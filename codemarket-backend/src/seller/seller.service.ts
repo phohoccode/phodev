@@ -50,6 +50,31 @@ export class SellerService {
     });
   }
 
+  async becomeSeller(userId: string, role: RoleName, dto: UpsertSellerProfileDto) {
+    const sellerRole = await this.prisma.role.findUnique({
+      where: { name: RoleName.seller },
+      select: { id: true },
+    });
+
+    if (!sellerRole) {
+      throw new NotFoundException('Seller role not found');
+    }
+
+    const profile = await this.upsertProfile(userId, dto);
+
+    if (role === RoleName.user) {
+      await this.prisma.user.update({
+        where: { id: userId },
+        data: { roleId: sellerRole.id },
+      });
+    }
+
+    return {
+      profile,
+      message: 'Seller profile created. Refresh auth session to continue.',
+    };
+  }
+
   async listProducts(userId: string, role: RoleName) {
     const seller = await this.requireSellerProfile(userId, role);
 
@@ -112,7 +137,7 @@ export class SellerService {
   }
 
   async updateProduct(userId: string, role: RoleName, productId: string, dto: UpdateSellerProductDto) {
-    await this.findOwnedProduct(userId, role, productId);
+    const existingProduct = await this.findOwnedProduct(userId, role, productId);
 
     if (dto.categoryId) {
       const category = await this.prisma.category.findFirst({
@@ -131,7 +156,7 @@ export class SellerService {
         price: dto.price,
         demoUrl: dto.demoUrl,
         technologies: dto.technologies,
-        status: ProductStatus.draft,
+        status: existingProduct.status,
       },
       include: {
         category: { select: { id: true, name: true, slug: true } },
@@ -193,6 +218,7 @@ export class SellerService {
   async uploadImage(userId: string, role: RoleName, productId: string, file: any) {
     await this.findOwnedProduct(userId, role, productId);
     if (!file) throw new BadRequestException('Image is required');
+    this.assertFileSize(file, Number(this.configService.get<string>('MAX_IMAGE_UPLOAD_BYTES') ?? 2 * 1024 * 1024));
     if (!file.mimetype?.startsWith('image/')) throw new BadRequestException('Only image files are allowed');
 
     const stored = this.storeFile(file, this.imageDir(), ['.jpg', '.jpeg', '.png', '.webp']);
@@ -213,6 +239,7 @@ export class SellerService {
   async uploadSourceFile(userId: string, role: RoleName, productId: string, file: any) {
     await this.findOwnedProduct(userId, role, productId);
     if (!file) throw new BadRequestException('Source file is required');
+    this.assertFileSize(file, Number(this.configService.get<string>('MAX_SOURCE_UPLOAD_BYTES') ?? 50 * 1024 * 1024));
 
     const stored = this.storeFile(file, this.fileDir(), ['.zip', '.rar']);
 
@@ -321,6 +348,26 @@ export class SellerService {
     };
   }
 
+  async listReviews(userId: string, role: RoleName) {
+    const seller = await this.requireSellerProfile(userId, role);
+    const reviews = await this.prisma.review.findMany({
+      where: { deletedAt: null, product: { sellerId: seller.id } },
+      include: {
+        user: { select: { id: true, email: true, fullName: true } },
+        product: { select: { id: true, title: true, slug: true, averageRating: true, reviewCount: true } },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    return reviews.map((review) => ({
+      ...review,
+      product: {
+        ...review.product,
+        averageRating: Number(review.product.averageRating),
+      },
+    }));
+  }
+
   private async requireSellerProfile(userId: string, role: RoleName) {
     const seller = await this.prisma.sellerProfile.findUnique({
       where: { userId },
@@ -420,5 +467,11 @@ export class SellerService {
     writeFileSync(relativePath, file.buffer);
 
     return { fileName, relativePath, ext };
+  }
+
+  private assertFileSize(file: any, maxBytes: number) {
+    if (file.size > maxBytes) {
+      throw new BadRequestException(`File too large. Max ${maxBytes} bytes`);
+    }
   }
 }

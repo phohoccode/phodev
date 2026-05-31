@@ -1,43 +1,49 @@
-'use client';
+"use client";
 
-import { FormEvent, useState } from 'react';
-import Link from 'next/link';
-import { useRouter } from 'next/navigation';
-import { LogIn } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Toast } from '@/components/ui/toast';
-import { login, saveAuthTokens } from '@/lib/auth';
+import { FormEvent, useState } from "react";
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
+import { LogIn } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Toast } from "@/components/ui/toast";
+import { VI } from "@/lib/i18n/vi";
+import { useAuth } from "@/components/auth/auth-provider";
+import { login } from "@/lib/auth";
 
 export function LoginForm() {
   const router = useRouter();
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [error, setError] = useState('');
+  const searchParams = useSearchParams();
+  const { refreshUser } = useAuth();
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setError('');
+    setError("");
 
-    if (!email.includes('@')) {
-      setError('Email khong hop le.');
+    if (!email.includes("@")) {
+      setError(VI.AUTH.EMAIL_INVALID);
       return;
     }
 
     if (password.length < 8) {
-      setError('Mat khau toi thieu 8 ky tu.');
+      setError(VI.AUTH.PASSWORD_TOO_SHORT);
       return;
     }
 
     setLoading(true);
 
     try {
-      const response = await login({ email, password });
-      saveAuthTokens(response);
-      router.push('/dashboard');
+      await login({ email, password });
+      await refreshUser();
+      router.push(searchParams.get("next") ?? "/dashboard");
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Dang nhap that bai.');
+      setError(
+        err instanceof Error ? err.message : VI.AUTH.INVALID_CREDENTIALS,
+      );
     } finally {
       setLoading(false);
     }
@@ -47,36 +53,40 @@ export function LoginForm() {
     <>
       <form onSubmit={handleSubmit} className="neo-card p-6">
         <div className="flex items-center gap-3 border-b-2 border-black pb-4">
-          <span className="grid h-12 w-12 place-items-center border-2 border-black bg-cyber shadow-brutal-sm">
+          <span className="grid h-12 w-12 place-items-center border-2 border-black bg-acid shadow-brutal-sm">
             <LogIn className="h-6 w-6" />
           </span>
           <div>
-            <h1 className="text-3xl font-black uppercase text-black">Login</h1>
-            <p className="text-sm font-semibold text-muted">Access your CodeMarket account.</p>
+            <h1 className="text-3xl font-black uppercase text-black">
+              {VI.AUTH.LOGIN}
+            </h1>
+            <p className="text-sm font-semibold text-muted">
+              Truy cập tài khoản CodeMarket của bạn.
+            </p>
           </div>
         </div>
 
         <div className="mt-6 grid gap-4">
           <label className="grid gap-2">
-            <span className="neo-label">Email</span>
+            <span className="neo-label">{VI.AUTH.EMAIL}</span>
             <Input
               type="email"
               required
               value={email}
               onChange={(event) => setEmail(event.target.value)}
-              placeholder="user@example.com"
+              placeholder={VI.AUTH.EMAIL_PLACEHOLDER}
               autoComplete="email"
             />
           </label>
           <label className="grid gap-2">
-            <span className="neo-label">Password</span>
+            <span className="neo-label">{VI.AUTH.PASSWORD}</span>
             <Input
               type="password"
               required
               minLength={8}
               value={password}
               onChange={(event) => setPassword(event.target.value)}
-              placeholder="Minimum 8 characters"
+              placeholder={VI.AUTH.PASSWORD_TOO_SHORT}
               autoComplete="current-password"
             />
           </label>
@@ -88,14 +98,22 @@ export function LoginForm() {
           </p>
         ) : null}
 
-        <Button type="submit" variant="yellow" className="mt-5 w-full" disabled={loading}>
-          {loading ? 'Loading...' : 'Login'}
+        <Button
+          type="submit"
+          variant="yellow"
+          className="mt-5 w-full"
+          disabled={loading}
+        >
+          {loading ? VI.COMMON.LOADING : VI.AUTH.LOGIN}
         </Button>
 
         <p className="mt-4 text-center text-sm font-semibold text-muted">
-          No account?{' '}
-          <Link href="/register" className="font-black text-black underline decoration-2 underline-offset-4">
-            Register
+          {VI.AUTH.DONT_HAVE_ACCOUNT}{" "}
+          <Link
+            href="/register"
+            className="font-black text-black underline decoration-2 underline-offset-4"
+          >
+            {VI.AUTH.REGISTER}
           </Link>
         </p>
       </form>

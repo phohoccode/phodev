@@ -2,12 +2,12 @@ import type { Product } from '@/types/product';
 import { cn } from '@/lib/utils';
 
 const toneClasses: Record<Product['previewTone'], string> = {
-  blue: 'bg-cyber',
-  green: 'bg-grass',
-  amber: 'bg-amber-500',
-  rose: 'bg-punch',
-  slate: 'bg-gray-200',
-  violet: 'bg-grape',
+  blue: 'bg-paper',
+  green: 'bg-paper',
+  amber: 'bg-paper',
+  rose: 'bg-paper',
+  slate: 'bg-paper',
+  violet: 'bg-paper',
 };
 
 export function ProductPreview({ product }: { product: Product }) {
@@ -17,7 +17,7 @@ export function ProductPreview({ product }: { product: Product }) {
         <div className="flex items-center gap-1.5 border-b-2 border-black pb-2">
           <span className="h-3 w-3 border-2 border-black bg-punch" />
           <span className="h-3 w-3 border-2 border-black bg-acid" />
-          <span className="h-3 w-3 border-2 border-black bg-grass" />
+          <span className="h-3 w-3 border-2 border-black bg-paper" />
           <span className="ml-auto h-3 w-14 border-2 border-black bg-gray-100" />
         </div>
         <div className="mt-3 grid grid-cols-[0.75fr_1.25fr] gap-2">
@@ -28,12 +28,12 @@ export function ProductPreview({ product }: { product: Product }) {
             <span className="block h-10 border-2 border-black bg-acid" />
           </div>
           <div className="border-2 border-black bg-paper p-2">
-            <span className="block h-4 w-2/3 border-2 border-black bg-punch" />
+            <span className="block h-4 w-2/3 border-2 border-black bg-black" />
             <span className="mt-2 block h-10 border-2 border-black bg-white" />
             <div className="mt-2 grid grid-cols-3 gap-1">
-              <span className="h-7 border-2 border-black bg-cyber" />
+              <span className="h-7 border-2 border-black bg-white" />
               <span className="h-7 border-2 border-black bg-acid" />
-              <span className="h-7 border-2 border-black bg-grass" />
+              <span className="h-7 border-2 border-black bg-white" />
             </div>
           </div>
         </div>

@@ -1,19 +1,22 @@
-'use client';
+"use client";
 
-import { FormEvent, useEffect, useState } from 'react';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Toast } from '@/components/ui/toast';
-import { sellerApi } from '@/lib/seller';
-import type { SellerProfile } from '@/types/seller';
+import { FormEvent, useEffect, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Toast } from "@/components/ui/toast";
+import { VI } from "@/lib/i18n/vi";
+import { sellerApi } from "@/lib/seller";
+import { formatStatus } from "@/lib/utils";
+import type { SellerProfile } from "@/types/seller";
 
 export default function SellerProfilePage() {
   const [profile, setProfile] = useState<SellerProfile | null>(null);
-  const [shopName, setShopName] = useState('');
-  const [bio, setBio] = useState('');
-  const [avatarUrl, setAvatarUrl] = useState('');
-  const [message, setMessage] = useState('');
-  const [toastType, setToastType] = useState<'success' | 'error'>('success');
+  const [shopName, setShopName] = useState("");
+  const [bio, setBio] = useState("");
+  const [avatarUrl, setAvatarUrl] = useState("");
+  const [message, setMessage] = useState("");
+  const [toastType, setToastType] = useState<"success" | "error">("success");
+  const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -23,12 +26,18 @@ export default function SellerProfilePage() {
         if (data) {
           setProfile(data);
           setShopName(data.shopName);
-          setBio(data.bio ?? '');
-          setAvatarUrl(data.avatarUrl ?? '');
+          setBio(data.bio ?? "");
+          setAvatarUrl(data.avatarUrl ?? "");
         }
       } catch (error) {
-        setToastType('error');
-        setMessage(error instanceof Error ? error.message : 'Khong the tai profile.');
+        setToastType("error");
+        setMessage(
+          error instanceof Error
+            ? error.message
+            : VI.MESSAGES.SOMETHING_WENT_WRONG,
+        );
+      } finally {
+        setLoading(false);
       }
     }
 
@@ -42,37 +51,60 @@ export default function SellerProfilePage() {
     try {
       const saved = await sellerApi.upsertProfile({ shopName, bio, avatarUrl });
       setProfile(saved);
-      setToastType('success');
-      setMessage('Da luu seller profile.');
+      setToastType("success");
+      setMessage(VI.SELLER.PRODUCT_UPDATED);
     } catch (error) {
-      setToastType('error');
-      setMessage(error instanceof Error ? error.message : 'Khong the luu profile.');
+      setToastType("error");
+      setMessage(
+        error instanceof Error
+          ? error.message
+          : VI.MESSAGES.SOMETHING_WENT_WRONG,
+      );
     } finally {
       setSaving(false);
-      window.setTimeout(() => setMessage(''), 2600);
+      window.setTimeout(() => setMessage(""), 2600);
     }
   }
 
   return (
     <div>
-      <div className="neo-panel mb-6 bg-punch p-6">
-        <p className="text-sm font-black uppercase text-black">Seller profile</p>
-        <h1 className="mt-2 text-4xl font-black uppercase text-black">Profile</h1>
+      <div className="neo-panel mb-6 bg-paper p-6">
+        <p className="text-sm font-black uppercase text-black">
+          {VI.SELLER.SELLER_PROFILE}
+        </p>
+        <h1 className="mt-2 text-4xl font-black uppercase text-black">
+          {VI.NAV.PROFILE}
+        </h1>
       </div>
+
+      {loading ? (
+        <div className="neo-card mb-6 bg-white p-6 font-black uppercase">
+          {VI.DASHBOARD.LOADING_SELLER_PROFILE}
+        </div>
+      ) : null}
 
       <form onSubmit={handleSubmit} className="neo-card bg-white p-5">
         <div className="grid gap-4 md:grid-cols-2">
           <label className="grid gap-2">
-            <span className="neo-label">Shop name</span>
-            <Input required minLength={3} value={shopName} onChange={(event) => setShopName(event.target.value)} />
+            <span className="neo-label">Tên shop</span>
+            <Input
+              required
+              minLength={3}
+              value={shopName}
+              onChange={(event) => setShopName(event.target.value)}
+            />
           </label>
           <label className="grid gap-2">
-            <span className="neo-label">Avatar URL</span>
-            <Input value={avatarUrl} onChange={(event) => setAvatarUrl(event.target.value)} placeholder="https://..." />
+            <span className="neo-label">URL ảnh đại diện</span>
+            <Input
+              value={avatarUrl}
+              onChange={(event) => setAvatarUrl(event.target.value)}
+              placeholder="https://..."
+            />
           </label>
         </div>
         <label className="mt-4 grid gap-2">
-          <span className="neo-label">Bio</span>
+          <span className="neo-label">Giới thiệu</span>
           <textarea
             value={bio}
             onChange={(event) => setBio(event.target.value)}
@@ -80,10 +112,15 @@ export default function SellerProfilePage() {
           />
         </label>
         <p className="mt-4 border-2 border-black bg-paper p-3 text-sm font-black shadow-brutal-sm">
-          Status: {profile?.status ?? 'not created'}
+          Trạng thái: {profile ? formatStatus(profile.status) : "chưa tạo"}
         </p>
-        <Button type="submit" variant="yellow" className="mt-5 w-full" disabled={saving}>
-          {saving ? 'Saving...' : 'Save profile'}
+        <Button
+          type="submit"
+          variant="yellow"
+          className="mt-5 w-full"
+          disabled={saving}
+        >
+          {saving ? "Đang lưu..." : "Lưu hồ sơ"}
         </Button>
       </form>
       <Toast message={message} type={toastType} />

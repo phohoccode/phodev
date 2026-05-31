@@ -1,40 +1,49 @@
-import type { Metadata } from 'next';
-import { notFound } from 'next/navigation';
-import { ProductCatalog } from '@/components/product/product-catalog';
-import { categories, findCategoryBySlug, products } from '@/lib/mock-data';
+import type { Metadata } from "next";
+import { Suspense } from "react";
+import { ProductCatalog } from "@/components/product/product-catalog";
+import { VI } from "@/lib/i18n/vi";
 
 type CategoryPageProps = {
   params: Promise<{ slug: string }>;
 };
 
-export async function generateStaticParams() {
-  return categories.map((category) => ({ slug: category.slug }));
-}
-
-export async function generateMetadata({ params }: CategoryPageProps): Promise<Metadata> {
+export async function generateMetadata({
+  params,
+}: CategoryPageProps): Promise<Metadata> {
   const { slug } = await params;
-  const category = findCategoryBySlug(slug);
 
   return {
-    title: category?.name ?? 'Category',
-    description: category?.description,
+    title: slug,
+    description: `Sản phẩm trong ${slug}`,
   };
 }
 
 export default async function CategoryPage({ params }: CategoryPageProps) {
   const { slug } = await params;
-  const category = findCategoryBySlug(slug);
-
-  if (!category) notFound();
+  const title = slug.replace(/-/g, " ");
 
   return (
     <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
-      <div className="neo-panel mb-6 bg-punch p-6">
-        <p className="text-sm font-black uppercase text-black">Category</p>
-        <h1 className="mt-2 text-4xl font-black uppercase leading-none text-black">{category.name}</h1>
-        <p className="mt-3 max-w-2xl text-sm font-bold leading-6 text-black">{category.description}</p>
+      <div className="neo-panel mb-6 bg-paper p-6">
+        <p className="text-sm font-black uppercase text-black">
+          {VI.PRODUCTS.CATEGORY}
+        </p>
+        <h1 className="mt-2 text-4xl font-black uppercase leading-none text-black">
+          {title}
+        </h1>
+        <p className="mt-3 max-w-2xl text-sm font-bold leading-6 text-black">
+          {VI.PRODUCTS.LIVE_PRODUCTS_FROM_API}
+        </p>
       </div>
-      <ProductCatalog products={products} categories={categories} initialCategory={category.slug} />
+      <Suspense
+        fallback={
+          <div className="neo-card bg-white p-6 font-black uppercase">
+            {VI.COMMON.LOADING}
+          </div>
+        }
+      >
+        <ProductCatalog initialCategory={slug} />
+      </Suspense>
     </div>
   );
 }

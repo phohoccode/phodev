@@ -1,0 +1,51 @@
+import type { NextRequest } from 'next/server';
+import { NextResponse } from 'next/server';
+import type { UserRole } from './types/user';
+
+function readRole(token?: string): UserRole | null {
+  if (!token) return null;
+  try {
+    const rawPayload = token.split('.')[1]?.replace(/-/g, '+').replace(/_/g, '/');
+    const payload = rawPayload ? rawPayload.padEnd(rawPayload.length + ((4 - (rawPayload.length % 4)) % 4), '=') : undefined;
+    if (!payload) return null;
+    const decoded = JSON.parse(atob(payload)) as { role?: UserRole; exp?: number };
+    if (decoded.exp && decoded.exp * 1000 < Date.now()) return null;
+    return decoded.role ?? null;
+  } catch {
+    return null;
+  }
+}
+
+export function middleware(request: NextRequest) {
+  const { pathname } = request.nextUrl;
+  const token = request.cookies.get('access_token')?.value;
+  const hasRefreshToken = Boolean(request.cookies.get('refresh_token')?.value);
+  const role = readRole(token);
+
+  if (pathname.startsWith('/dashboard') && !role) {
+    if (hasRefreshToken) return NextResponse.next();
+    return redirectLogin(request);
+  }
+
+  if (pathname.startsWith('/seller') && role !== 'seller' && role !== 'admin') {
+    if (!role && hasRefreshToken) return NextResponse.next();
+    return role ? NextResponse.redirect(new URL('/dashboard', request.url)) : redirectLogin(request);
+  }
+
+  if (pathname.startsWith('/admin') && role !== 'admin') {
+    if (!role && hasRefreshToken) return NextResponse.next();
+    return role ? NextResponse.redirect(new URL('/dashboard', request.url)) : redirectLogin(request);
+  }
+
+  return NextResponse.next();
+}
+
+function redirectLogin(request: NextRequest) {
+  const url = new URL('/login', request.url);
+  url.searchParams.set('next', request.nextUrl.pathname);
+  return NextResponse.redirect(url);
+}
+
+export const config = {
+  matcher: ['/dashboard/:path*', '/seller/:path*', '/admin/:path*'],
+};

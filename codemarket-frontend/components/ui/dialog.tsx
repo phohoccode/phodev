@@ -1,7 +1,8 @@
-'use client';
+"use client";
 
-import { X } from 'lucide-react';
-import { Button } from './button';
+import { X } from "lucide-react";
+import { Button } from "./button";
+import { VI } from "@/lib/i18n/vi";
 
 interface DialogProps {
   open: boolean;
@@ -21,15 +22,20 @@ export function Dialog({ open, title, children, onClose }: DialogProps) {
           <button
             type="button"
             onClick={onClose}
-            className="grid h-10 w-10 place-items-center border-2 border-black bg-punch text-black shadow-brutal-sm transition hover:-translate-x-0.5 hover:-translate-y-0.5"
-            aria-label="Dong"
+            className="grid h-10 w-10 place-items-center border-2 border-black bg-surface text-black shadow-brutal-sm transition hover:-translate-x-0.5 hover:-translate-y-0.5 hover:bg-punch"
+            aria-label={VI.COMMON.CLOSE}
           >
             <X className="h-5 w-5" />
           </button>
         </div>
         <div className="py-5">{children}</div>
-        <Button type="button" variant="yellow" className="w-full" onClick={onClose}>
-          Dong
+        <Button
+          type="button"
+          variant="yellow"
+          className="w-full"
+          onClick={onClose}
+        >
+          {VI.COMMON.CLOSE}
         </Button>
       </div>
     </div>

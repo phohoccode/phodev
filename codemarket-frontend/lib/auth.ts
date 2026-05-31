@@ -1,8 +1,6 @@
 import type { AuthResponse, LoginPayload, RegisterPayload } from '@/types/auth';
+import type { User } from '@/types/user';
 import { apiRequest } from './api';
-
-const ACCESS_TOKEN_KEY = 'codemarket_access_token';
-const REFRESH_TOKEN_KEY = 'codemarket_refresh_token';
 
 export async function login(payload: LoginPayload) {
   return apiRequest<AuthResponse>('/auth/login', {
@@ -18,16 +16,13 @@ export async function register(payload: RegisterPayload) {
   });
 }
 
-export function saveAuthTokens(auth: AuthResponse) {
-  window.localStorage.setItem(ACCESS_TOKEN_KEY, auth.accessToken);
-  window.localStorage.setItem(REFRESH_TOKEN_KEY, auth.refreshToken);
+export async function getCurrentUser() {
+  return apiRequest<User>('/auth/me');
 }
 
-export function getAccessToken() {
-  return window.localStorage.getItem(ACCESS_TOKEN_KEY);
-}
-
-export function clearAuthTokens() {
-  window.localStorage.removeItem(ACCESS_TOKEN_KEY);
-  window.localStorage.removeItem(REFRESH_TOKEN_KEY);
+export async function logout() {
+  return apiRequest<{ message: string }>('/auth/logout', {
+    method: 'POST',
+    body: JSON.stringify({}),
+  });
 }

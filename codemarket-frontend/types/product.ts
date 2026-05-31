@@ -30,6 +30,32 @@ export interface Product {
   reviewCount: number;
   salesCount: number;
   createdAt: string;
+  image?: string;
+  reviews?: ProductReview[];
+}
+
+export interface ProductReview {
+  id: string;
+  rating: number;
+  content?: string | null;
+  status: 'visible' | 'hidden';
+  createdAt: string;
+  user: {
+    id: string;
+    fullName?: string | null;
+    username?: string | null;
+    avatarUrl?: string | null;
+  };
+}
+
+export interface PaginatedProducts {
+  items: Product[];
+  total: number;
+  page: number;
+  limit: number;
+  totalPages: number;
+  hasNext: boolean;
+  hasPrev: boolean;
 }
 
 export interface ProductFilters {
@@ -38,5 +64,6 @@ export interface ProductFilters {
   technology: string;
   minPrice: string;
   maxPrice: string;
-  sort: 'latest' | 'price_asc' | 'price_desc' | 'best_selling' | 'highest_rating';
+  rating: string;
+  sort: 'latest' | 'price_asc' | 'price_desc' | 'best_selling' | 'highest_rating' | 'most_reviewed';
 }

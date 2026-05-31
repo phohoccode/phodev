@@ -7,13 +7,6 @@ import type {
 } from '@/types/seller';
 import { API_BASE_URL } from './constants';
 import { apiRequest } from './api';
-import { getAccessToken } from './auth';
-
-function requireToken() {
-  const token = getAccessToken();
-  if (!token) throw new Error('Vui long dang nhap bang tai khoan seller.');
-  return token;
-}
 
 async function upload(endpoint: string, file: File) {
   const formData = new FormData();
@@ -21,7 +14,7 @@ async function upload(endpoint: string, file: File) {
 
   const response = await fetch(`${API_BASE_URL}${endpoint}`, {
     method: 'POST',
-    headers: { Authorization: `Bearer ${requireToken()}` },
+    credentials: 'include',
     body: formData,
   });
 
@@ -35,57 +28,56 @@ async function upload(endpoint: string, file: File) {
 
 export const sellerApi = {
   getProfile() {
-    return apiRequest<SellerProfile | null>('/seller/profile', { token: requireToken() });
+    return apiRequest<SellerProfile | null>('/seller/profile');
   },
   upsertProfile(payload: { shopName: string; bio?: string; avatarUrl?: string }) {
     return apiRequest<SellerProfile>('/seller/profile', {
       method: 'PATCH',
-      token: requireToken(),
+      body: JSON.stringify(payload),
+    });
+  },
+  becomeSeller(payload: { shopName: string; bio?: string; avatarUrl?: string }) {
+    return apiRequest<{ profile: SellerProfile; message: string }>('/seller/become', {
+      method: 'POST',
       body: JSON.stringify(payload),
     });
   },
   getProducts() {
-    return apiRequest<SellerProduct[]>('/seller/products', { token: requireToken() });
+    return apiRequest<SellerProduct[]>('/seller/products');
   },
   getProduct(id: string) {
-    return apiRequest<SellerProduct>(`/seller/products/${id}`, { token: requireToken() });
+    return apiRequest<SellerProduct>(`/seller/products/${id}`);
   },
   createProduct(payload: SellerProductPayload) {
     return apiRequest<SellerProduct>('/seller/products', {
       method: 'POST',
-      token: requireToken(),
       body: JSON.stringify(payload),
     });
   },
   updateProduct(id: string, payload: Partial<SellerProductPayload>) {
     return apiRequest<SellerProduct>(`/seller/products/${id}`, {
       method: 'PATCH',
-      token: requireToken(),
       body: JSON.stringify(payload),
     });
   },
   submitProduct(id: string) {
     return apiRequest<SellerProduct>(`/seller/products/${id}/submit`, {
       method: 'PATCH',
-      token: requireToken(),
     });
   },
   hideProduct(id: string) {
     return apiRequest<SellerProduct>(`/seller/products/${id}/hide`, {
       method: 'PATCH',
-      token: requireToken(),
     });
   },
   showProduct(id: string) {
     return apiRequest<SellerProduct>(`/seller/products/${id}/show`, {
       method: 'PATCH',
-      token: requireToken(),
     });
   },
   deleteProduct(id: string) {
     return apiRequest<{ message: string }>(`/seller/products/${id}`, {
       method: 'DELETE',
-      token: requireToken(),
     });
   },
   uploadImage(productId: string, file: File) {
@@ -95,9 +87,15 @@ export const sellerApi = {
     return upload(`/seller/products/${productId}/files`, file);
   },
   getOrders() {
-    return apiRequest<SellerOrder[]>('/seller/orders', { token: requireToken() });
+    return apiRequest<SellerOrder[]>('/seller/orders');
+  },
+  getOrder(id: string) {
+    return apiRequest<SellerOrder>(`/seller/orders/${id}`);
   },
   getRevenue() {
-    return apiRequest<SellerRevenue>('/seller/revenue', { token: requireToken() });
+    return apiRequest<SellerRevenue>('/seller/revenue');
+  },
+  getReviews() {
+    return apiRequest<Array<{ id: string; rating: number; content?: string | null; status: string; product: { id: string; title: string; averageRating: number; reviewCount: number } }>>('/seller/reviews');
   },
 };

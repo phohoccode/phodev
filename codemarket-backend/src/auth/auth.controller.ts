@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, HttpStatus, Patch, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, HttpStatus, Patch, Post, Req, Res, UseGuards } from '@nestjs/common';
 import {
   ApiBearerAuth,
   ApiCreatedResponse,
@@ -6,6 +6,9 @@ import {
   ApiOperation,
   ApiTags,
 } from '@nestjs/swagger';
+import { Throttle } from '@nestjs/throttler';
+import type { Request, Response } from 'express';
+import { ConfigService } from '@nestjs/config';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import {
@@ -24,39 +27,52 @@ import { AuthService } from './auth.service';
 @ApiTags('Auth')
 @Controller('auth')
 export class AuthController {
-  constructor(private readonly authService: AuthService) {}
+  constructor(
+    private readonly authService: AuthService,
+    private readonly configService: ConfigService,
+  ) {}
 
   @Post('register')
   @ApiOperation({ summary: 'Register user account' })
   @ApiCreatedResponse({ type: AuthResponseDto })
-  register(@Body() dto: RegisterDto) {
-    return this.authService.register(dto);
+  async register(@Body() dto: RegisterDto, @Res({ passthrough: true }) response: Response) {
+    const auth = await this.authService.register(dto);
+    this.setAuthCookies(response, auth.accessToken, auth.refreshToken);
+    return { user: auth.user };
   }
 
   @Post('login')
+  @Throttle({ default: { ttl: 60000, limit: 5 } })
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Login and receive access/refresh tokens' })
   @ApiOkResponse({ type: AuthResponseDto })
-  login(@Body() dto: LoginDto) {
-    return this.authService.login(dto);
+  async login(@Body() dto: LoginDto, @Res({ passthrough: true }) response: Response) {
+    const auth = await this.authService.login(dto);
+    this.setAuthCookies(response, auth.accessToken, auth.refreshToken);
+    return { user: auth.user };
   }
 
   @Post('logout')
   @HttpCode(HttpStatus.OK)
-  @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
   @ApiOperation({ summary: 'Logout and revoke refresh token' })
   @ApiOkResponse({ type: MessageResponseDto })
-  logout(@Body() dto: RefreshTokenDto) {
-    return this.authService.logout(dto.refreshToken);
+  async logout(@Body() dto: Partial<RefreshTokenDto>, @Req() request: Request, @Res({ passthrough: true }) response: Response) {
+    const refreshToken = dto.refreshToken ?? this.readCookie(request, 'refresh_token');
+    const result = refreshToken ? await this.authService.logout(refreshToken) : { message: 'Logged out successfully' };
+    this.clearAuthCookies(response);
+    return result;
   }
 
   @Post('refresh')
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Rotate refresh token and issue new tokens' })
   @ApiOkResponse({ type: AuthResponseDto })
-  refresh(@Body() dto: RefreshTokenDto) {
-    return this.authService.refresh(dto.refreshToken);
+  async refresh(@Body() dto: Partial<RefreshTokenDto>, @Req() request: Request, @Res({ passthrough: true }) response: Response) {
+    const refreshToken = dto.refreshToken ?? this.readCookie(request, 'refresh_token');
+    const auth = await this.authService.refresh(refreshToken ?? '');
+    this.setAuthCookies(response, auth.accessToken, auth.refreshToken);
+    return { user: auth.user };
   }
 
   @Get('me')
@@ -93,5 +109,49 @@ export class AuthController {
   @ApiOkResponse({ type: MessageResponseDto })
   resetPassword(@Body() dto: ResetPasswordDto) {
     return this.authService.resetPassword(dto);
+  }
+
+  private setAuthCookies(response: Response, accessToken: string, refreshToken: string) {
+    const secure = this.configService.get<string>('NODE_ENV') === 'production';
+    response.cookie('access_token', accessToken, {
+      httpOnly: true,
+      sameSite: 'lax',
+      secure,
+      path: '/',
+      maxAge: this.cookieMaxAge('JWT_ACCESS_EXPIRES_IN', 15 * 60 * 1000),
+    });
+    response.cookie('refresh_token', refreshToken, {
+      httpOnly: true,
+      sameSite: 'lax',
+      secure,
+      path: '/',
+      maxAge: this.cookieMaxAge('JWT_REFRESH_EXPIRES_IN', 7 * 24 * 60 * 60 * 1000),
+    });
+  }
+
+  private clearAuthCookies(response: Response) {
+    const secure = this.configService.get<string>('NODE_ENV') === 'production';
+    response.clearCookie('access_token', { httpOnly: true, sameSite: 'lax', secure, path: '/' });
+    response.clearCookie('refresh_token', { httpOnly: true, sameSite: 'lax', secure, path: '/' });
+  }
+
+  private readCookie(request: Request, name: string) {
+    const cookieHeader = request.headers.cookie;
+    if (!cookieHeader) return undefined;
+    const cookies = Object.fromEntries(cookieHeader.split(';').map((cookie) => {
+      const [key, ...value] = cookie.trim().split('=');
+      return [key, decodeURIComponent(value.join('='))];
+    }));
+    return cookies[name];
+  }
+
+  private cookieMaxAge(key: string, fallback: number) {
+    const value = this.configService.get<string>(key);
+    const match = value ? /^(\d+)([smhd])?$/.exec(value) : null;
+    if (!match) return fallback;
+    const amount = Number(match[1]);
+    const unit = match[2] ?? 's';
+    const multipliers: Record<string, number> = { s: 1000, m: 60000, h: 3600000, d: 86400000 };
+    return amount * multipliers[unit];
   }
 }

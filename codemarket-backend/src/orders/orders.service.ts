@@ -1,5 +1,5 @@
 import { ForbiddenException, Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
-import { OrderStatus, RoleName } from '@prisma/client';
+import { OrderStatus, ProductStatus, RoleName } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateOrderDto } from './dto/create-order.dto';
 
@@ -44,6 +44,7 @@ export class OrdersService {
                 slug: true,
                 price: true,
                 sellerId: true,
+                status: true,
                 deletedAt: true,
               },
             },
@@ -56,7 +57,11 @@ export class OrdersService {
       throw new BadRequestException('Cart is empty');
     }
 
-    const invalidItem = cart.items.find((item) => item.product.deletedAt);
+    const invalidItem = cart.items.find(
+      (item) =>
+        item.product.deletedAt ||
+        item.product.status !== ProductStatus.approved,
+    );
     if (invalidItem) {
       throw new BadRequestException('Cart contains unavailable product');
     }

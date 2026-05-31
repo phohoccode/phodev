@@ -4,8 +4,20 @@
 
 :root {
   color-scheme: light;
-  background: #fff7df;
-  color: #111111;
+  --background: #f7f4ea;
+  --foreground: #171717;
+  --card: #fffef8;
+  --muted: #eee9dc;
+  --muted-foreground: #57534e;
+  --border: #171717;
+  --primary: #ffd95a;
+  --primary-foreground: #171717;
+  --success: #86d39a;
+  --warning: #ffd95a;
+  --danger: #ff7a70;
+  --info: #b8dcff;
+  background: var(--background);
+  color: var(--foreground);
 }
 
 * {
@@ -19,12 +31,15 @@ html {
 body {
   min-height: 100vh;
   margin: 0;
-  background: #fff7df;
-  color: #111111;
+  background: var(--background);
+  color: var(--foreground);
   font-family:
-    Arial,
-    Helvetica,
+    var(--font-plus-jakarta),
+    -apple-system,
+    BlinkMacSystemFont,
+    "Segoe UI",
     sans-serif;
+  font-weight: 500;
 }
 
 a {
@@ -40,13 +55,54 @@ textarea {
 }
 
 ::selection {
-  background: #f5ff3d;
-  color: #111111;
+  background: var(--primary);
+  color: var(--foreground);
+}
+
+/* Typography optimization for Vietnamese text */
+html {
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+/* Ensure line height is proper for Vietnamese tone marks */
+body,
+body * {
+  line-height: 1.5;
+  letter-spacing: 0.3px;
+}
+
+h1,
+h2,
+h3,
+h4,
+h5,
+h6 {
+  line-height: 1.4;
+  letter-spacing: -0.3px;
+  font-weight: 700;
+}
+
+p,
+span,
+div {
+  line-height: 1.6;
+}
+
+/* Button and input font optimization */
+button,
+input,
+select,
+textarea,
+label {
+  line-height: 1.5;
+  letter-spacing: 0.2px;
 }
 
 @layer components {
   .neo-card {
-    @apply border-2 border-black bg-white shadow-brutal;
+    @apply min-w-0 border-2 border-black bg-surface shadow-brutal;
   }
 
   .neo-card-hover {
@@ -54,18 +110,42 @@ textarea {
   }
 
   .neo-panel {
-    @apply border-2 border-black bg-paper shadow-brutal;
+    @apply min-w-0 border-2 border-black bg-paper shadow-brutal;
   }
 
   .neo-input {
-    @apply h-12 w-full border-2 border-black bg-white px-3 text-sm font-semibold text-black outline-none shadow-brutal-sm transition placeholder:text-gray-500 focus:-translate-x-0.5 focus:-translate-y-0.5 focus:bg-acid focus:shadow-brutal;
+    @apply h-12 w-full border-2 border-black bg-surface px-3 text-sm font-semibold text-black outline-none shadow-brutal-sm transition placeholder:text-gray-500 focus:-translate-x-0.5 focus:-translate-y-0.5 focus:bg-paper focus:shadow-brutal focus:ring-4 focus:ring-acid;
   }
 
   .neo-select {
-    @apply h-12 w-full border-2 border-black bg-white px-3 text-sm font-black text-black outline-none shadow-brutal-sm transition focus:-translate-x-0.5 focus:-translate-y-0.5 focus:bg-acid focus:shadow-brutal;
+    @apply h-12 w-full border-2 border-black bg-surface px-3 text-sm font-black text-black outline-none shadow-brutal-sm transition focus:-translate-x-0.5 focus:-translate-y-0.5 focus:bg-paper focus:shadow-brutal focus:ring-4 focus:ring-acid;
   }
 
   .neo-label {
     @apply text-xs font-black uppercase tracking-wide text-black;
+  }
+
+  .neo-section {
+    @apply border-2 border-black bg-paper shadow-brutal;
+  }
+
+  .neo-badge {
+    @apply inline-flex max-w-full min-w-0 items-center border-2 border-black bg-paper px-2.5 py-1 text-xs font-black uppercase leading-tight tracking-wide text-black shadow-brutal-sm;
+  }
+
+  .neo-button {
+    @apply inline-flex h-12 items-center justify-center gap-2 border-2 border-black px-4 text-sm font-black uppercase tracking-wide shadow-brutal transition hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-brutal-lg active:translate-x-0.5 active:translate-y-0.5 active:shadow-brutal-sm disabled:cursor-not-allowed disabled:opacity-60;
+  }
+
+  .neo-button-primary {
+    @apply neo-button bg-acid text-black hover:bg-surface;
+  }
+
+  .neo-button-secondary {
+    @apply neo-button bg-surface text-black hover:bg-paper;
+  }
+
+  .neo-button-danger {
+    @apply neo-button bg-punch text-black hover:bg-surface;
   }
 }

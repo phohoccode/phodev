@@ -1,7 +1,8 @@
-'use client';
+"use client";
 
-import { Search } from 'lucide-react';
-import { Input } from '@/components/ui/input';
+import { Search } from "lucide-react";
+import { Input } from "@/components/ui/input";
+import { VI } from "@/lib/i18n/vi";
 
 interface SearchBarProps {
   value: string;
@@ -12,7 +13,7 @@ interface SearchBarProps {
 export function SearchBar({
   value,
   onChange,
-  placeholder = 'Search source code, template, plugin...',
+  placeholder = VI.COMMON.SEARCH_PLACEHOLDER,
 }: SearchBarProps) {
   return (
     <label className="relative block">

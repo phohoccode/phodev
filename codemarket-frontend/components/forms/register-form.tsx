@@ -1,50 +1,53 @@
-'use client';
+"use client";
 
-import { FormEvent, useState } from 'react';
-import Link from 'next/link';
-import { useRouter } from 'next/navigation';
-import { UserPlus } from 'lucide-react';
-import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Toast } from '@/components/ui/toast';
-import { register, saveAuthTokens } from '@/lib/auth';
+import { FormEvent, useState } from "react";
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
+import { UserPlus } from "lucide-react";
+import { useAuth } from "@/components/auth/auth-provider";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Toast } from "@/components/ui/toast";
+import { register } from "@/lib/auth";
 
 export function RegisterForm() {
   const router = useRouter();
-  const [fullName, setFullName] = useState('');
-  const [username, setUsername] = useState('');
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [error, setError] = useState('');
+  const searchParams = useSearchParams();
+  const { refreshUser } = useAuth();
+  const [fullName, setFullName] = useState("");
+  const [username, setUsername] = useState("");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    setError('');
+    setError("");
 
     if (username && username.length < 3) {
-      setError('Username toi thieu 3 ky tu.');
+      setError("Tên đăng nhập tối thiểu 3 ký tự.");
       return;
     }
 
-    if (!email.includes('@')) {
-      setError('Email khong hop le.');
+    if (!email.includes("@")) {
+      setError("Email không hợp lệ.");
       return;
     }
 
     if (password.length < 8) {
-      setError('Mat khau toi thieu 8 ky tu.');
+      setError("Mật khẩu tối thiểu 8 ký tự.");
       return;
     }
 
     setLoading(true);
 
     try {
-      const response = await register({ fullName, username, email, password });
-      saveAuthTokens(response);
-      router.push('/dashboard');
+      await register({ fullName, username, email, password });
+      await refreshUser();
+      router.push(searchParams.get("next") ?? "/dashboard");
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Dang ky that bai.');
+      setError(err instanceof Error ? err.message : "Đăng ký thất bại.");
     } finally {
       setLoading(false);
     }
@@ -54,22 +57,22 @@ export function RegisterForm() {
     <>
       <form onSubmit={handleSubmit} className="neo-card p-6">
         <div className="flex items-center gap-3 border-b-2 border-black pb-4">
-          <span className="grid h-12 w-12 place-items-center border-2 border-black bg-punch shadow-brutal-sm">
+          <span className="grid h-12 w-12 place-items-center border-2 border-black bg-acid shadow-brutal-sm">
             <UserPlus className="h-6 w-6" />
           </span>
           <div>
-            <h1 className="text-3xl font-black uppercase text-black">Register</h1>
-            <p className="text-sm font-semibold text-muted">Buy and download digital products.</p>
+            <h1 className="text-3xl font-black uppercase text-black">Đăng ký</h1>
+            <p className="text-sm font-semibold text-muted">Mua và tải xuống sản phẩm số.</p>
           </div>
         </div>
 
         <div className="mt-6 grid gap-4">
           <label className="grid gap-2">
-            <span className="neo-label">Full name</span>
+            <span className="neo-label">Họ và tên</span>
             <Input value={fullName} onChange={(event) => setFullName(event.target.value)} placeholder="CodeMarket User" />
           </label>
           <label className="grid gap-2">
-            <span className="neo-label">Username</span>
+            <span className="neo-label">Tên đăng nhập</span>
             <Input
               value={username}
               minLength={3}
@@ -89,14 +92,14 @@ export function RegisterForm() {
             />
           </label>
           <label className="grid gap-2">
-            <span className="neo-label">Password</span>
+            <span className="neo-label">Mật khẩu</span>
             <Input
               type="password"
               required
               minLength={8}
               value={password}
               onChange={(event) => setPassword(event.target.value)}
-              placeholder="Minimum 8 characters"
+              placeholder="Tối thiểu 8 ký tự"
               autoComplete="new-password"
             />
           </label>
@@ -109,13 +112,13 @@ export function RegisterForm() {
         ) : null}
 
         <Button type="submit" variant="pink" className="mt-5 w-full" disabled={loading}>
-          {loading ? 'Loading...' : 'Create account'}
+          {loading ? "Đang xử lý..." : "Tạo tài khoản"}
         </Button>
 
         <p className="mt-4 text-center text-sm font-semibold text-muted">
-          Already have account?{' '}
+          Đã có tài khoản?{" "}
           <Link href="/login" className="font-black text-black underline decoration-2 underline-offset-4">
-            Login
+            Đăng nhập
           </Link>
         </p>
       </form>

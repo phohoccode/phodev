@@ -1,0 +1,75 @@
+import Link from "next/link";
+import {
+  BarChart3,
+  Boxes,
+  FolderTree,
+  Home,
+  MessageSquare,
+  ReceiptText,
+  Shield,
+  Users,
+} from "lucide-react";
+import { AuthGate } from "@/components/auth/auth-gate";
+import { VI } from "@/lib/i18n/vi";
+
+const navItems = [
+  { href: "/admin", label: VI.SELLER.OVERVIEW, icon: Home },
+  { href: "/admin/users", label: VI.ADMIN.MANAGE_USERS, icon: Users },
+  { href: "/admin/products", label: VI.ADMIN.MANAGE_PRODUCTS, icon: Boxes },
+  {
+    href: "/admin/categories",
+    label: VI.ADMIN.MANAGE_CATEGORIES,
+    icon: FolderTree,
+  },
+  { href: "/admin/orders", label: VI.ADMIN.MANAGE_ORDERS, icon: ReceiptText },
+  {
+    href: "/admin/reviews",
+    label: VI.ADMIN.MANAGE_REVIEWS,
+    icon: MessageSquare,
+  },
+  { href: "/admin/reports", label: VI.ADMIN.VIEW_REPORTS, icon: BarChart3 },
+];
+
+export default function AdminLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
+  return (
+    <AuthGate allowedRoles={["admin"]}>
+      <div className="mx-auto grid max-w-7xl gap-6 px-4 py-8 sm:px-6 lg:grid-cols-[260px_1fr] lg:px-8">
+        <aside className="neo-card h-fit bg-white p-4 lg:sticky lg:top-24">
+          <div className="flex items-center gap-3 border-b-2 border-black pb-4">
+            <span className="grid h-11 w-11 place-items-center border-2 border-black bg-acid shadow-brutal-sm">
+              <Shield className="h-5 w-5" />
+            </span>
+            <div>
+              <p className="text-lg font-black uppercase text-black">
+                {VI.ADMIN.ADMIN_DASHBOARD}
+              </p>
+              <p className="text-xs font-bold uppercase text-muted">
+                Bảng điều khiển
+              </p>
+            </div>
+          </div>
+          <nav className="mt-4 grid gap-2">
+            {navItems.map((item) => {
+              const Icon = item.icon;
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  className="flex items-center gap-2 border-2 border-black bg-paper px-3 py-2 text-sm font-black uppercase shadow-brutal-sm transition hover:-translate-x-0.5 hover:-translate-y-0.5 hover:bg-surface"
+                >
+                  <Icon className="h-4 w-4" />
+                  {item.label}
+                </Link>
+              );
+            })}
+          </nav>
+        </aside>
+        <section className="min-w-0">{children}</section>
+      </div>
+    </AuthGate>
+  );
+}

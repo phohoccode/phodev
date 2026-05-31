@@ -50,6 +50,13 @@ export class SellerController {
     return this.sellerService.upsertProfile(userId, dto);
   }
 
+  @Post('become')
+  @Roles(RoleName.user, RoleName.seller, RoleName.admin)
+  @ApiOperation({ summary: 'Create seller profile and promote current user to seller' })
+  becomeSeller(@CurrentUser() user: AuthenticatedUser, @Body() dto: UpsertSellerProfileDto) {
+    return this.sellerService.becomeSeller(user.id, user.role, dto);
+  }
+
   @Get('products')
   @ApiOperation({ summary: 'List seller products' })
   listProducts(@CurrentUser() user: AuthenticatedUser) {
@@ -145,5 +152,11 @@ export class SellerController {
   @ApiOkResponse({ description: 'Revenue summary by seller' })
   getRevenue(@CurrentUser() user: AuthenticatedUser) {
     return this.sellerService.getRevenue(user.id, user.role);
+  }
+
+  @Get('reviews')
+  @ApiOperation({ summary: 'List reviews for seller products' })
+  listReviews(@CurrentUser() user: AuthenticatedUser) {
+    return this.sellerService.listReviews(user.id, user.role);
   }
 }

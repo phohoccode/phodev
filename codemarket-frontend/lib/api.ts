@@ -1,23 +1,41 @@
 import { API_BASE_URL } from './constants';
 
 type RequestOptions = RequestInit & {
-  token?: string;
 };
 
 export async function apiRequest<T>(
   endpoint: string,
   options: RequestOptions = {},
 ): Promise<T> {
-  const { token, headers, ...rest } = options;
+  const { headers, ...rest } = options;
 
-  const response = await fetch(`${API_BASE_URL}${endpoint}`, {
+  const requestHeaders = {
+    'Content-Type': 'application/json',
+    ...headers,
+  };
+
+  let response = await fetch(`${API_BASE_URL}${endpoint}`, {
     ...rest,
-    headers: {
-      'Content-Type': 'application/json',
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      ...headers,
-    },
+    credentials: 'include',
+    headers: requestHeaders,
   });
+
+  if (response.status === 401 && endpoint !== '/auth/refresh') {
+    const refreshed = await fetch(`${API_BASE_URL}/auth/refresh`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({}),
+      }).then((res) => (res.ok ? res.json() : null));
+
+      if (refreshed) {
+        response = await fetch(`${API_BASE_URL}${endpoint}`, {
+          ...rest,
+          credentials: 'include',
+          headers: requestHeaders,
+        });
+      }
+  }
 
   if (!response.ok) {
     const data = await response.json().catch(() => null);

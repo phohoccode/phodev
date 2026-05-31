@@ -12,8 +12,53 @@ export function formatCurrency(value: number) {
   }).format(value);
 }
 
+function formatCompactUnit(value: number) {
+  return new Intl.NumberFormat('vi-VN', {
+    maximumFractionDigits: value >= 10 ? 0 : 2,
+    minimumFractionDigits: 0,
+  }).format(value);
+}
+
+export function formatCompactCurrency(value: number) {
+  const absolute = Math.abs(value);
+  const sign = value < 0 ? '-' : '';
+
+  if (absolute >= 1_000_000_000) {
+    return `${sign}${formatCompactUnit(absolute / 1_000_000_000)} tỷ đ`;
+  }
+
+  if (absolute >= 1_000_000) {
+    return `${sign}${formatCompactUnit(absolute / 1_000_000)} triệu đ`;
+  }
+
+  return formatCurrency(value);
+}
+
 export function clamp(value: number, min: number, max: number) {
   return Math.min(Math.max(value, min), max);
+}
+
+export function formatStatus(value?: string | null) {
+  const labels: Record<string, string> = {
+    user: 'Người dùng',
+    seller: 'Người bán',
+    admin: 'Quản trị',
+    active: 'Hoạt động',
+    blocked: 'Đã khóa',
+    visible: 'Hiển thị',
+    hidden: 'Đã ẩn',
+    draft: 'Bản nháp',
+    pending: 'Chờ duyệt',
+    approved: 'Đã duyệt',
+    rejected: 'Từ chối',
+    paid: 'Đã thanh toán',
+    cancelled: 'Đã hủy',
+    refunded: 'Đã hoàn tiền',
+    success: 'Thành công',
+    failed: 'Thất bại',
+  };
+
+  return value ? labels[value] ?? value : '-';
 }
 
 export const neo = {
@@ -21,5 +66,5 @@ export const neo = {
   cardHover: 'neo-card neo-card-hover',
   panel: 'neo-panel',
   focus:
-    'focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-punch focus-visible:ring-offset-2 focus-visible:ring-offset-canvas',
+    'focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-acid focus-visible:ring-offset-2 focus-visible:ring-offset-canvas',
 };

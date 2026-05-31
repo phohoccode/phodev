@@ -884,12 +884,6 @@ Yêu cầu frontend:
    - Review count.
 3. Cập nhật seller/admin dashboard:
    - Hiển thị rating/review của sản phẩm.
-
-Yêu cầu output:
-- Viết code backend theo từng file.
-- Viết code frontend theo từng file.
-- Cập nhật Prisma nếu cần.
-- Có hướng dẫn test.
 ```
 
 ### Checklist hoàn thành
@@ -960,7 +954,7 @@ Yêu cầu seed data:
    - Có trạng thái approved.
 5. Seed review mẫu nếu phù hợp.
 
-Yêu cầu README:
+Yêu cầu README:   
 1. Mô tả dự án.
 2. Công nghệ sử dụng.
 3. Cấu trúc thư mục.
@@ -983,12 +977,6 @@ Yêu cầu test API:
 - Liệt kê thứ tự test API bằng Postman/Swagger.
 - Ghi rõ method, endpoint, body mẫu.
 - Ghi rõ cần token user/seller/admin ở endpoint nào.
-
-Yêu cầu output:
-- Viết file seed.
-- Viết README.md.
-- Viết cấu hình security cần thêm.
-- Viết hướng dẫn test chi tiết.
 ```
 
 ### Checklist hoàn thành
@@ -1084,20 +1072,6 @@ Yêu cầu tối ưu:
 6. Tách component nếu file quá dài.
 7. Tách service/API client nếu bị lặp code.
 8. Cập nhật README nếu có thay đổi.
-
-Yêu cầu output:
-- Đưa ra danh sách lỗi/rủi ro có thể còn tồn tại.
-- Đưa ra checklist kiểm thử cuối.
-- Đề xuất các file cần sửa.
-- Viết code sửa nếu phát hiện lỗi.
-- Đề xuất hướng nâng cấp sau MVP:
-  - Tích hợp VNPay/Momo.
-  - Chat giữa buyer và seller.
-  - Wishlist.
-  - Coupon nâng cao.
-  - Report sản phẩm vi phạm.
-  - Cloud storage.
-  - Email notification.
 ```
 
 ### Checklist hoàn thành
@@ -1113,6 +1087,63 @@ Yêu cầu output:
 - [ ] Có checklist kiểm thử cuối.
 
 ---
+
+## Giai đoạn 11: API Integration & Mock Removal
+
+```text
+Tiếp tục dự án CodeMarket. Hãy thực hiện Giai đoạn 11: API Integration & Mock Removal.
+
+Mục tiêu:
+- Loại bỏ toàn bộ mock data.
+- Kết nối frontend với backend API thật.
+- Đồng bộ frontend và backend.
+
+Yêu cầu:
+1. Tìm toàn bộ mock data trong project:
+   - mock products
+   - mock categories
+   - mock users
+   - mock orders
+   - mock reviews
+   - fake dashboard statistics
+2. Tạo hoặc chuẩn hóa:
+   - lib/api.ts
+   - lib/services/*
+   - lib/types/*
+3. Kết nối API thật cho:
+   - Home page
+   - Product list
+   - Product detail
+   - Login
+   - Register
+   - Cart
+   - Checkout
+   - Orders
+   - Downloads
+   - Seller dashboard
+   - Admin dashboard
+4. Đồng bộ DTO backend với frontend types.
+5. Đồng bộ:
+   - pagination
+   - search
+   - filter
+   - sort
+6. Đồng bộ authentication:
+   - access token
+   - refresh token
+   - auth middleware
+7. Đồng bộ role:
+   - user
+   - seller
+   - admin
+8. Loại bỏ hard-code data khỏi page/component.
+9. Chuyển mock còn lại vào:
+   - lib/mock/
+10. Thêm loading state.
+11. Thêm error state.
+12. Thêm empty state.
+13. Kiểm tra toàn bộ route hoạt động với API thật.
+```
 
 ## Giai đoạn 11: Deployment, Docker, Production Config
 
@@ -1343,12 +1374,6 @@ Yêu cầu monitoring:
 2. Kiểm tra trạng thái database trong health check nếu phù hợp.
 3. Hướng dẫn tích hợp Sentry hoặc công cụ tương tự nếu cần.
 4. Hướng dẫn kiểm tra log production.
-
-Yêu cầu output:
-- Viết code metadata/sitemap/robots.
-- Viết code logging/health check.
-- Cập nhật env nếu cần.
-- Cập nhật README phần SEO/performance/monitoring.
 ```
 
 ### Checklist hoàn thành

@@ -1,0 +1,126 @@
+import { Injectable, NotFoundException } from '@nestjs/common';
+import { ProductStatus, ReviewStatus } from '@prisma/client';
+import { PrismaService } from '../prisma/prisma.service';
+import { ProductQueryDto } from './dto/product-query.dto';
+
+@Injectable()
+export class ProductsService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  async findAll(query: ProductQueryDto, role?: string) {
+    const page = query.page ?? 1;
+    const limit = query.limit ?? 12;
+    const skip = (page - 1) * limit;
+    const status = role === 'admin' || role === 'seller' ? query.status : undefined;
+    const where: any = {
+      deletedAt: null,
+      status: status ?? ProductStatus.approved,
+      ...(query.category && query.category !== 'all' ? { category: { slug: query.category } } : {}),
+      ...(query.minPrice !== undefined || query.maxPrice !== undefined
+        ? { price: { ...(query.minPrice !== undefined ? { gte: query.minPrice } : {}), ...(query.maxPrice !== undefined ? { lte: query.maxPrice } : {}) } }
+        : {}),
+      ...(query.rating !== undefined ? { averageRating: { gte: query.rating } } : {}),
+    };
+
+    if (query.q) {
+      where.OR = [
+        { title: { contains: query.q } },
+        { shortDescription: { contains: query.q } },
+        { description: { contains: query.q } },
+        { seller: { shopName: { contains: query.q } } },
+      ];
+    }
+
+    if (query.technology && query.technology !== 'all') {
+      where.technologies = { path: '$', string_contains: query.technology };
+    }
+
+    const orderBy = this.orderBy(query.sort);
+    const [items, total] = await Promise.all([
+      this.prisma.product.findMany({
+        where,
+        include: this.productInclude(),
+        orderBy,
+        skip,
+        take: limit,
+      }),
+      this.prisma.product.count({ where }),
+    ]);
+
+    return this.paginate(items.map((item) => this.serializeProduct(item)), total, page, limit);
+  }
+
+  async findBySlug(slug: string) {
+    const product = await this.prisma.product.findFirst({
+      where: { slug, deletedAt: null, status: ProductStatus.approved },
+      include: {
+        ...this.productInclude(),
+        reviews: {
+          where: { status: ReviewStatus.visible, deletedAt: null },
+          include: { user: { select: { id: true, fullName: true, username: true, avatarUrl: true } } },
+          orderBy: { createdAt: 'desc' },
+        },
+      },
+    });
+    if (!product) throw new NotFoundException('Product not found');
+    return {
+      ...this.serializeProduct(product),
+      reviews: product.reviews.map((review) => this.serializeReview(review)),
+    };
+  }
+
+  async categories() {
+    return this.prisma.category.findMany({
+      where: { deletedAt: null, isActive: true },
+      orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
+    });
+  }
+
+  private productInclude() {
+    return {
+      category: { select: { id: true, name: true, slug: true } },
+      seller: { select: { id: true, shopName: true, slug: true, avatarUrl: true } },
+      images: { orderBy: [{ isThumbnail: 'desc' as const }, { sortOrder: 'asc' as const }] },
+    };
+  }
+
+  private orderBy(sort = 'latest'): any {
+    if (sort === 'price_asc') return { price: 'asc' };
+    if (sort === 'price_desc') return { price: 'desc' };
+    if (sort === 'best_selling') return { salesCount: 'desc' };
+    if (sort === 'highest_rating') return { averageRating: 'desc' };
+    if (sort === 'most_reviewed') return { reviewCount: 'desc' };
+    return { createdAt: 'desc' };
+  }
+
+  private paginate(items: unknown[], total: number, page: number, limit: number) {
+    const totalPages = Math.max(1, Math.ceil(total / limit));
+    return { items, total, page, limit, totalPages, hasNext: page < totalPages, hasPrev: page > 1 };
+  }
+
+  private serializeProduct(product: any) {
+    const image = product.images?.[0]?.url ?? '/placeholder-product.png';
+    return {
+      ...product,
+      price: Number(product.price),
+      averageRating: Number(product.averageRating),
+      image,
+      previewImage: image,
+      previewTone: 'blue',
+      technologies: Array.isArray(product.technologies) ? product.technologies : [],
+      seller: { ...product.seller, rating: Number(product.averageRating), productCount: 0 },
+    };
+  }
+
+  private serializeReview(review: any) {
+    return {
+      ...review,
+      user: {
+        id: review.user.id,
+        fullName: review.user.fullName,
+        username: review.user.username,
+        avatarUrl: review.user.avatarUrl,
+      },
+    };
+  }
+}

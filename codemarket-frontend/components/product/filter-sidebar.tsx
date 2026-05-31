@@ -17,7 +17,7 @@ export function FilterSidebar({ categories, technologies, filters, onChange }: F
         <h2 className="text-lg font-black uppercase text-black">Filters</h2>
         <button
           type="button"
-          className="border-2 border-black bg-punch px-2 py-1 text-xs font-black uppercase shadow-brutal-sm transition hover:-translate-x-0.5 hover:-translate-y-0.5"
+          className="border-2 border-black bg-surface px-2 py-1 text-xs font-black uppercase shadow-brutal-sm transition hover:-translate-x-0.5 hover:-translate-y-0.5 hover:bg-punch"
           onClick={() =>
             onChange({
               keyword: '',
@@ -25,6 +25,7 @@ export function FilterSidebar({ categories, technologies, filters, onChange }: F
               technology: 'all',
               minPrice: '',
               maxPrice: '',
+              rating: '',
               sort: 'latest',
             })
           }
@@ -67,7 +68,7 @@ export function FilterSidebar({ categories, technologies, filters, onChange }: F
         </label>
 
         <div>
-          <span className="neo-label">Price range</span>
+          <span className="neo-label">Khoảng giá</span>
           <div className="mt-2 grid grid-cols-2 gap-2">
             <Input
               type="number"
@@ -85,6 +86,22 @@ export function FilterSidebar({ categories, technologies, filters, onChange }: F
             />
           </div>
         </div>
+
+        <label className="grid gap-2">
+          <span className="neo-label">Đánh giá</span>
+          <select
+            value={filters.rating}
+            onChange={(event) => onChange({ ...filters, rating: event.target.value })}
+            className="neo-select"
+          >
+            <option value="">All</option>
+            <option value="5">5 stars</option>
+            <option value="4">4+ stars</option>
+            <option value="3">3+ stars</option>
+            <option value="2">2+ stars</option>
+            <option value="1">1+ stars</option>
+          </select>
+        </label>
       </div>
     </aside>
   );

@@ -22,12 +22,12 @@ export function HeroSearch() {
         <Input
           value={keyword}
           onChange={(event) => setKeyword(event.target.value)}
-          placeholder="Search Next.js, plugin, admin dashboard..."
+          placeholder="Tìm Next.js, plugin, dashboard admin..."
           className="h-14 pl-10 text-base"
         />
       </label>
       <Button type="submit" variant="yellow" className="h-14">
-        Search
+        Tìm kiếm
       </Button>
     </form>
   );

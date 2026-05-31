@@ -1,39 +1,58 @@
-'use client';
+"use client";
 
-import { useEffect, useState } from 'react';
-import Link from 'next/link';
-import { EyeOff, Send, Trash2 } from 'lucide-react';
-import { Button, buttonClassName } from '@/components/ui/button';
-import { Toast } from '@/components/ui/toast';
-import { sellerApi } from '@/lib/seller';
-import { formatCurrency } from '@/lib/utils';
-import type { SellerProduct } from '@/types/seller';
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import { Eye, EyeOff, Send, Trash2 } from "lucide-react";
+import { Button, buttonClassName } from "@/components/ui/button";
+import { Toast } from "@/components/ui/toast";
+import { VI } from "@/lib/i18n/vi";
+import { getProductStatusLabel } from "@/lib/i18n/status-mapper";
+import { sellerApi } from "@/lib/seller";
+import { formatCurrency } from "@/lib/utils";
+import type { SellerProduct } from "@/types/seller";
 
 export default function SellerProductsPage() {
   const [products, setProducts] = useState<SellerProduct[]>([]);
-  const [message, setMessage] = useState('');
-  const [toastType, setToastType] = useState<'success' | 'error'>('success');
+  const [loading, setLoading] = useState(true);
+  const [message, setMessage] = useState("");
+  const [toastType, setToastType] = useState<"success" | "error">("success");
+  const [actionId, setActionId] = useState<string | null>(null);
 
   async function loadProducts() {
     try {
+      setLoading(true);
       setProducts(await sellerApi.getProducts());
     } catch (error) {
-      setToastType('error');
-      setMessage(error instanceof Error ? error.message : 'Khong the tai san pham.');
+      setToastType("error");
+      setMessage(
+        error instanceof Error
+          ? error.message
+          : VI.MESSAGES.SOMETHING_WENT_WRONG,
+      );
+    } finally {
+      setLoading(false);
     }
   }
 
-  async function runAction(action: () => Promise<unknown>, success: string) {
+  async function runAction(
+    id: string,
+    action: () => Promise<unknown>,
+    success: string,
+  ) {
     try {
+      setActionId(id);
       await action();
-      setToastType('success');
+      setToastType("success");
       setMessage(success);
       await loadProducts();
     } catch (error) {
-      setToastType('error');
-      setMessage(error instanceof Error ? error.message : 'Thao tac that bai.');
+      setToastType("error");
+      setMessage(
+        error instanceof Error ? error.message : VI.MESSAGES.OPERATION_FAILED,
+      );
     } finally {
-      window.setTimeout(() => setMessage(''), 2400);
+      setActionId(null);
+      window.setTimeout(() => setMessage(""), 2400);
     }
   }
 
@@ -43,62 +62,169 @@ export default function SellerProductsPage() {
 
   return (
     <div>
-      <div className="neo-panel mb-6 flex flex-col justify-between gap-4 bg-cyber p-6 sm:flex-row sm:items-center">
+      <div className="neo-panel mb-6 flex flex-col justify-between gap-4 bg-paper p-6 sm:flex-row sm:items-center">
         <div>
-          <p className="text-sm font-black uppercase text-black">Seller products</p>
-          <h1 className="mt-2 text-4xl font-black uppercase text-black">Products</h1>
+          <p className="text-sm font-black uppercase text-black">
+            {VI.SELLER.SELLER_DASHBOARD}
+          </p>
+          <h1 className="mt-2 text-4xl font-black uppercase text-black">
+            {VI.NAV.PRODUCTS}
+          </h1>
         </div>
-        <Link href="/seller/products/create" className={buttonClassName('pink')}>
-          Create
+        <Link
+          href="/seller/products/create"
+          className={buttonClassName("pink")}
+        >
+          {VI.COMMON.CREATE}
         </Link>
       </div>
 
       <div className="neo-card overflow-x-auto bg-white p-4">
-        <table className="w-full min-w-[760px] border-collapse text-left">
+        <table className="w-full min-w-[820px] table-fixed border-collapse text-left">
+          <colgroup>
+            <col className="w-[280px]" />
+            <col className="w-[130px]" />
+            <col className="w-[140px]" />
+            <col className="w-[90px]" />
+            <col className="w-[120px]" />
+            <col className="w-[220px]" />
+          </colgroup>
           <thead>
             <tr className="border-b-2 border-black">
-              <th className="p-3 text-xs font-black uppercase">Product</th>
-              <th className="p-3 text-xs font-black uppercase">Status</th>
-              <th className="p-3 text-xs font-black uppercase">Price</th>
-              <th className="p-3 text-xs font-black uppercase">Sales</th>
-              <th className="p-3 text-xs font-black uppercase">Actions</th>
+              <th className="p-3 text-xs font-black uppercase">Sản phẩm</th>
+              <th className="p-3 text-xs font-black uppercase">
+                {VI.ORDERS.ORDER_STATUS}
+              </th>
+              <th className="p-3 text-xs font-black uppercase">
+                {VI.PRODUCTS.PRICE}
+              </th>
+              <th className="p-3 text-xs font-black uppercase">Bán hàng</th>
+              <th className="p-3 text-xs font-black uppercase">
+                {VI.PRODUCTS.RATING}
+              </th>
+              <th className="p-3 text-xs font-black uppercase">
+                {VI.ADMIN.ACTION}
+              </th>
             </tr>
           </thead>
           <tbody>
-            {products.map((product) => (
-              <tr key={product.id} className="border-b-2 border-black last:border-b-0">
-                <td className="p-3">
-                  <Link href={`/seller/products/${product.id}/edit`} className="font-black uppercase text-black">
-                    {product.title}
-                  </Link>
-                  <p className="text-sm font-semibold text-muted">{product.category?.name}</p>
-                </td>
-                <td className="p-3">
-                  <span className="border-2 border-black bg-acid px-2 py-1 text-xs font-black uppercase shadow-brutal-sm">
-                    {product.status}
-                  </span>
-                </td>
-                <td className="p-3 font-black">{formatCurrency(product.price)}</td>
-                <td className="p-3 font-black">{product.salesCount}</td>
-                <td className="p-3">
-                  <div className="flex flex-wrap gap-2">
-                    <Button type="button" variant="secondary" className="h-10" onClick={() => runAction(() => sellerApi.submitProduct(product.id), 'Da submit san pham.')}>
-                      <Send className="h-4 w-4" />
-                    </Button>
-                    <Button type="button" variant="yellow" className="h-10" onClick={() => runAction(() => sellerApi.hideProduct(product.id), 'Da an san pham.')}>
-                      <EyeOff className="h-4 w-4" />
-                    </Button>
-                    <Button type="button" variant="pink" className="h-10" onClick={() => runAction(() => sellerApi.deleteProduct(product.id), 'Da xoa san pham.')}>
-                      <Trash2 className="h-4 w-4" />
-                    </Button>
-                  </div>
+            {loading ? (
+              <tr>
+                <td
+                  colSpan={6}
+                  className="p-6 text-center font-black uppercase text-muted"
+                >
+                  {VI.COMMON.LOADING}
                 </td>
               </tr>
-            ))}
-            {products.length === 0 ? (
+            ) : null}
+            {!loading &&
+              products.map((product) => (
+                <tr
+                  key={product.id}
+                  className="border-b-2 border-black last:border-b-0"
+                >
+                  <td className="min-w-0 p-3">
+                    <Link
+                      href={`/seller/products/${product.id}/edit`}
+                      className="line-clamp-2 break-words font-black uppercase text-black"
+                      title={product.title}
+                    >
+                      {product.title}
+                    </Link>
+                    <p className="truncate text-sm font-semibold text-muted" title={product.category?.name}>
+                      {product.category?.name}
+                    </p>
+                  </td>
+                  <td className="p-3">
+                    <span className="border-2 border-black bg-acid px-2 py-1 text-xs font-black uppercase shadow-brutal-sm">
+                      {getProductStatusLabel(product.status)}
+                    </span>
+                  </td>
+                  <td className="p-3 font-black tabular-nums" title={formatCurrency(product.price)}>
+                    {formatCurrency(product.price)}
+                  </td>
+                  <td className="p-3 font-black">{product.salesCount}</td>
+                  <td className="p-3 font-black">
+                    {product.averageRating.toFixed(1)} ({product.reviewCount})
+                  </td>
+                  <td className="p-3">
+                    <div className="flex flex-wrap gap-2">
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        className="h-10"
+                        disabled={actionId === product.id}
+                        onClick={() =>
+                          runAction(
+                            product.id,
+                            () => sellerApi.submitProduct(product.id),
+                            "Đã gửi sản phẩm để duyệt.",
+                          )
+                        }
+                      >
+                        <Send className="h-4 w-4" />
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="yellow"
+                        className="h-10"
+                        disabled={
+                          actionId === product.id || product.status === "hidden"
+                        }
+                        onClick={() =>
+                          runAction(
+                            product.id,
+                            () => sellerApi.hideProduct(product.id),
+                            "Đã ẩn sản phẩm.",
+                          )
+                        }
+                      >
+                        <EyeOff className="h-4 w-4" />
+                      </Button>
+                      {product.status === "hidden" ? (
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          className="h-10"
+                          disabled={actionId === product.id}
+                          onClick={() =>
+                            runAction(
+                              product.id,
+                              () => sellerApi.showProduct(product.id),
+                              "Đã hiển thị sản phẩm.",
+                            )
+                          }
+                        >
+                          <Eye className="h-4 w-4" />
+                        </Button>
+                      ) : null}
+                      <Button
+                        type="button"
+                        variant="pink"
+                        className="h-10"
+                        disabled={actionId === product.id}
+                        onClick={() =>
+                          runAction(
+                            product.id,
+                            () => sellerApi.deleteProduct(product.id),
+                            "Đã xóa sản phẩm.",
+                          )
+                        }
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </Button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            {!loading && products.length === 0 ? (
               <tr>
-                <td colSpan={5} className="p-6 text-center font-black uppercase text-muted">
-                  No products
+                <td
+                  colSpan={6}
+                  className="p-6 text-center font-black uppercase text-muted"
+                >
+                  {VI.EMPTY_STATES.NO_PRODUCTS}
                 </td>
               </tr>
             ) : null}

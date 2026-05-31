@@ -1,62 +1,262 @@
-import Link from 'next/link';
-import { Code2, Search, ShoppingCart, UserRound } from 'lucide-react';
-import { buttonClassName } from '@/components/ui/button';
-import { APP_NAME } from '@/lib/constants';
+"use client";
 
-const navItems = [
-  { href: '/', label: 'Home' },
-  { href: '/products', label: 'Products' },
-  { href: '/categories/nextjs', label: 'Next.js' },
-  { href: '/categories/ui-templates', label: 'UI Kits' },
+import Link from "next/link";
+import {
+  ChevronDown,
+  Code2,
+  Compass,
+  Download,
+  LayoutDashboard,
+  LogOut,
+  ReceiptText,
+  Search,
+  Shield,
+  ShoppingCart,
+  Store,
+  UserRound,
+} from "lucide-react";
+import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
+import { useAuth } from "@/components/auth/auth-provider";
+import { buttonClassName } from "@/components/ui/button";
+import { APP_NAME } from "@/lib/constants";
+import { cn } from "@/lib/utils";
+
+const mainNav = [
+  { href: "/", label: "Trang chủ" },
+  { href: "/products", label: "Sản phẩm" },
+];
+
+const exploreLinks = [
+  { href: "/categories/nextjs", label: "Next.js" },
+  { href: "/categories/ui-templates", label: "UI Kits" },
+  { href: "/become-seller", label: "Trở thành người bán" },
 ];
 
 export function Header() {
+  const router = useRouter();
+  const { user, loading, logout } = useAuth();
+  const [loggingOut, setLoggingOut] = useState(false);
+  const [exploreOpen, setExploreOpen] = useState(false);
+  const [accountOpen, setAccountOpen] = useState(false);
+  const exploreRef = useRef<HTMLDivElement>(null);
+  const accountRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    function closeOnOutsideClick(event: MouseEvent) {
+      const target = event.target as Node;
+      if (!exploreRef.current?.contains(target)) setExploreOpen(false);
+      if (!accountRef.current?.contains(target)) setAccountOpen(false);
+    }
+
+    document.addEventListener("mousedown", closeOnOutsideClick);
+    return () => document.removeEventListener("mousedown", closeOnOutsideClick);
+  }, []);
+
+  async function handleLogout() {
+    setLoggingOut(true);
+    try {
+      await logout();
+      setAccountOpen(false);
+      router.push("/login");
+      router.refresh();
+    } finally {
+      setLoggingOut(false);
+    }
+  }
+
+  const displayName =
+    user?.fullName ?? user?.username ?? user?.email?.split("@")[0] ?? "Tài khoản";
+
   return (
     <header className="sticky top-0 z-40 border-b-2 border-black bg-paper">
-      <div className="mx-auto flex h-16 max-w-7xl items-center gap-4 px-4 sm:px-6 lg:px-8">
-        <Link href="/" className="flex min-w-fit items-center gap-2 text-lg font-black uppercase text-black">
+      <div className="mx-auto flex h-16 max-w-7xl min-w-0 items-center gap-3 px-4 sm:px-6 lg:px-8">
+        <Link href="/" className="flex min-w-fit items-center gap-2 text-base font-black uppercase text-black sm:text-lg">
           <span className="grid h-10 w-10 place-items-center border-2 border-black bg-acid shadow-brutal-sm">
             <Code2 className="h-5 w-5" />
           </span>
-          {APP_NAME}
+          <span className="hidden xs:inline sm:inline">{APP_NAME}</span>
         </Link>
 
-        <nav className="hidden flex-1 items-center gap-2 md:flex">
-          {navItems.map((item) => (
-            <Link
-              key={item.href}
-              href={item.href}
-              className="border-2 border-transparent px-3 py-2 text-sm font-black uppercase transition hover:border-black hover:bg-cyber hover:shadow-brutal-sm"
+        <nav className="hidden items-center gap-2 md:flex">
+          {mainNav.map((item) => (
+            <HeaderLink key={item.href} href={item.href}>
+              {item.label}
+            </HeaderLink>
+          ))}
+
+          <div ref={exploreRef} className="relative">
+            <button
+              type="button"
+              className="inline-flex h-10 items-center gap-1 border-2 border-transparent px-3 text-sm font-black uppercase transition hover:border-black hover:bg-paper hover:shadow-brutal-sm"
+              onClick={() => setExploreOpen((current) => !current)}
+              aria-expanded={exploreOpen}
             >
+              Khám phá
+              <ChevronDown className="h-4 w-4" />
+            </button>
+            {exploreOpen ? (
+              <DropdownPanel align="left">
+                {exploreLinks.map((item) => (
+                  <DropdownLink key={item.href} href={item.href} onClick={() => setExploreOpen(false)}>
+                    <Compass className="h-4 w-4" />
+                    {item.label}
+                  </DropdownLink>
+                ))}
+              </DropdownPanel>
+            ) : null}
+          </div>
+        </nav>
+
+        <div className="ml-auto flex min-w-0 items-center gap-2">
+          <IconLink href="/products" label="Tìm kiếm">
+            <Search className="h-5 w-5" />
+          </IconLink>
+          <IconLink href="/cart" label="Giỏ hàng" tone="yellow">
+            <ShoppingCart className="h-5 w-5" />
+          </IconLink>
+
+          {!loading && !user ? (
+            <div className="flex items-center gap-2">
+              <Link href="/login" className={buttonClassName("secondary", "h-10 px-3")}>
+                <UserRound className="h-4 w-4" />
+                <span className="hidden sm:inline">Đăng nhập</span>
+              </Link>
+              <Link href="/register" className={buttonClassName("pink", "hidden h-10 lg:inline-flex")}>
+                Đăng ký
+              </Link>
+            </div>
+          ) : null}
+
+          {!loading && user ? (
+            <div ref={accountRef} className="relative min-w-0">
+              <button
+                type="button"
+                className={cn(
+                  "flex h-11 max-w-[150px] min-w-0 items-center justify-center gap-2 border-2 border-black bg-surface px-4 text-center text-sm font-bold uppercase leading-none text-black shadow-[3px_3px_0_#000] transition hover:-translate-x-0.5 hover:-translate-y-0.5 hover:bg-paper hover:shadow-brutal focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-acid focus-visible:ring-offset-2 focus-visible:ring-offset-canvas active:translate-x-0.5 active:translate-y-0.5 active:shadow-brutal-sm sm:max-w-[220px]",
+                )}
+                onClick={() => setAccountOpen((current) => !current)}
+                aria-expanded={accountOpen}
+              >
+                <UserRound className="h-4 w-4 shrink-0" />
+                <span className="min-w-0 truncate leading-none">{displayName}</span>
+                <ChevronDown className="h-4 w-4 shrink-0" />
+              </button>
+
+              {accountOpen ? (
+                <DropdownPanel align="right">
+                  <DropdownLink href="/dashboard" onClick={() => setAccountOpen(false)}>
+                    <LayoutDashboard className="h-4 w-4" />
+                    Tài khoản
+                  </DropdownLink>
+                  <DropdownLink href="/dashboard/purchases" onClick={() => setAccountOpen(false)}>
+                    <ReceiptText className="h-4 w-4" />
+                    Đơn mua
+                  </DropdownLink>
+                  <DropdownLink href="/dashboard/downloads" onClick={() => setAccountOpen(false)}>
+                    <Download className="h-4 w-4" />
+                    Tải xuống
+                  </DropdownLink>
+                  {user.role.name === "seller" || user.role.name === "admin" ? (
+                    <DropdownLink href="/seller" onClick={() => setAccountOpen(false)}>
+                      <Store className="h-4 w-4" />
+                      Trung tâm người bán
+                    </DropdownLink>
+                  ) : null}
+                  {user.role.name === "admin" ? (
+                    <DropdownLink href="/admin" onClick={() => setAccountOpen(false)}>
+                      <Shield className="h-4 w-4" />
+                      Quản trị
+                    </DropdownLink>
+                  ) : null}
+                  <button
+                    type="button"
+                    className="flex w-full min-w-0 items-center gap-2 border-2 border-black bg-surface px-3 py-2 text-left text-sm font-black uppercase leading-tight shadow-brutal-sm transition hover:-translate-x-0.5 hover:-translate-y-0.5 hover:bg-punch disabled:cursor-not-allowed disabled:opacity-60"
+                    onClick={handleLogout}
+                    disabled={loggingOut}
+                  >
+                    <LogOut className="h-4 w-4" />
+                    {loggingOut ? "Đang đăng xuất..." : "Đăng xuất"}
+                  </button>
+                </DropdownPanel>
+              ) : null}
+            </div>
+          ) : null}
+        </div>
+      </div>
+
+      <div className="border-t-2 border-black bg-white px-4 py-2 md:hidden">
+        <div className="mx-auto flex max-w-7xl items-center gap-2 overflow-x-auto">
+          {mainNav.map((item) => (
+            <Link key={item.href} href={item.href} className="min-w-fit border-2 border-black bg-paper px-3 py-1.5 text-xs font-black uppercase shadow-brutal-sm">
               {item.label}
             </Link>
           ))}
-        </nav>
-
-        <div className="ml-auto flex items-center gap-2">
-          <Link
-            href="/products"
-            className="hidden h-10 w-10 place-items-center border-2 border-black bg-white shadow-brutal-sm transition hover:-translate-x-0.5 hover:-translate-y-0.5 hover:bg-cyber sm:grid"
-            aria-label="Tim kiem"
-          >
-            <Search className="h-5 w-5" />
+          <Link href="/categories/nextjs" className="min-w-fit border-2 border-black bg-paper px-3 py-1.5 text-xs font-black uppercase shadow-brutal-sm">
+            Next.js
           </Link>
-          <Link
-            href="/cart"
-            className="hidden h-10 w-10 place-items-center border-2 border-black bg-white shadow-brutal-sm transition hover:-translate-x-0.5 hover:-translate-y-0.5 hover:bg-acid sm:grid"
-            aria-label="Gio hang"
-          >
-            <ShoppingCart className="h-5 w-5" />
-          </Link>
-          <Link href="/login" className={buttonClassName('secondary', 'h-10 px-3')}>
-            <UserRound className="h-4 w-4" />
-            <span className="hidden sm:inline">Login</span>
-          </Link>
-          <Link href="/register" className={buttonClassName('pink', 'hidden h-10 sm:inline-flex')}>
-            Join
+          <Link href="/categories/ui-templates" className="min-w-fit border-2 border-black bg-acid px-3 py-1.5 text-xs font-black uppercase shadow-brutal-sm">
+            UI Kits
           </Link>
         </div>
       </div>
     </header>
+  );
+}
+
+function HeaderLink({ href, children }: { href: string; children: React.ReactNode }) {
+  return (
+    <Link href={href} className="border-2 border-transparent px-3 py-2 text-sm font-black uppercase transition hover:border-black hover:bg-paper hover:shadow-brutal-sm">
+      {children}
+    </Link>
+  );
+}
+
+function IconLink({
+  href,
+  label,
+  tone = "blue",
+  children,
+}: {
+  href: string;
+  label: string;
+  tone?: "blue" | "yellow";
+  children: React.ReactNode;
+}) {
+  return (
+    <Link
+      href={href}
+      className={cn(
+        "flex h-11 w-11 shrink-0 items-center justify-center border-2 border-black bg-white shadow-[3px_3px_0_#000] transition hover:-translate-x-0.5 hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-acid focus-visible:ring-offset-2 focus-visible:ring-offset-canvas active:translate-x-0.5 active:translate-y-0.5 active:shadow-brutal-sm",
+        tone === "yellow" ? "hover:bg-acid" : "hover:bg-paper",
+      )}
+      aria-label={label}
+    >
+      {children}
+    </Link>
+  );
+}
+
+function DropdownPanel({ align, children }: { align: "left" | "right"; children: React.ReactNode }) {
+  return (
+    <div className={cn("absolute top-12 z-50 grid min-w-56 max-w-[calc(100vw-2rem)] gap-2 border-2 border-black bg-white p-2 shadow-brutal", align === "right" ? "right-0" : "left-0")}>
+      {children}
+    </div>
+  );
+}
+
+function DropdownLink({
+  href,
+  onClick,
+  children,
+}: {
+  href: string;
+  onClick?: () => void;
+  children: React.ReactNode;
+}) {
+  return (
+    <Link href={href} onClick={onClick} className="flex min-w-0 items-center gap-2 border-2 border-black bg-paper px-3 py-2 text-sm font-black uppercase leading-tight shadow-brutal-sm transition hover:-translate-x-0.5 hover:-translate-y-0.5 hover:bg-surface">
+      {children}
+    </Link>
   );
 }
