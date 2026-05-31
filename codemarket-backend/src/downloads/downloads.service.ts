@@ -1,0 +1,167 @@
+import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { OrderStatus } from '@prisma/client';
+import { createReadStream, existsSync, statSync } from 'fs';
+import * as path from 'path';
+import { PrismaService } from '../prisma/prisma.service';
+
+@Injectable()
+export class DownloadsService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  async findPurchasedProducts(userId: string) {
+    const orderItems = await this.prisma.orderItem.findMany({
+      where: {
+        order: {
+          userId,
+          status: OrderStatus.paid,
+          deletedAt: null,
+        },
+      },
+      include: {
+        order: { select: { id: true, orderNumber: true, paidAt: true } },
+        product: {
+          select: {
+            id: true,
+            title: true,
+            slug: true,
+            price: true,
+            category: { select: { id: true, name: true, slug: true } },
+            seller: { select: { id: true, shopName: true, slug: true } },
+            files: {
+              where: { isActive: true, deletedAt: null },
+              select: {
+                id: true,
+                originalName: true,
+                fileName: true,
+                fileExt: true,
+                mimeType: true,
+                size: true,
+                version: true,
+                createdAt: true,
+              },
+            },
+          },
+        },
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    const byProduct = new Map<string, any>();
+    for (const item of orderItems) {
+      if (!byProduct.has(item.productId)) {
+        byProduct.set(item.productId, {
+          orderItemId: item.id,
+          order: item.order,
+          product: {
+            ...item.product,
+            price: Number(item.product.price),
+          },
+          files: item.product.files,
+        });
+      }
+    }
+
+    return Array.from(byProduct.values());
+  }
+
+  async findProductFiles(userId: string, productId: string) {
+    await this.assertCanDownloadProduct(userId, productId);
+
+    return this.prisma.productFile.findMany({
+      where: {
+        productId,
+        isActive: true,
+        deletedAt: null,
+      },
+      select: {
+        id: true,
+        originalName: true,
+        fileName: true,
+        fileExt: true,
+        mimeType: true,
+        size: true,
+        version: true,
+        createdAt: true,
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+  }
+
+  async prepareDownload(
+    userId: string,
+    productFileId: string,
+    meta: { ipAddress?: string; userAgent?: string },
+  ) {
+    const productFile = await this.prisma.productFile.findFirst({
+      where: {
+        id: productFileId,
+        isActive: true,
+        deletedAt: null,
+      },
+      include: {
+        product: {
+          select: { id: true, title: true },
+        },
+      },
+    });
+
+    if (!productFile) {
+      throw new NotFoundException('Product file not found');
+    }
+
+    const orderItem = await this.assertCanDownloadProduct(userId, productFile.productId);
+    const filePath = path.isAbsolute(productFile.path)
+      ? productFile.path
+      : path.join(process.cwd(), productFile.path);
+
+    if (!existsSync(filePath)) {
+      throw new NotFoundException('Source file is missing on server');
+    }
+
+    await this.prisma.$transaction([
+      this.prisma.download.create({
+        data: {
+          userId,
+          productId: productFile.productId,
+          orderItemId: orderItem.id,
+          productFileId: productFile.id,
+          ipAddress: meta.ipAddress,
+          userAgent: meta.userAgent,
+        },
+      }),
+      this.prisma.product.update({
+        where: { id: productFile.productId },
+        data: { downloadCount: { increment: 1 } },
+      }),
+    ]);
+
+    const stat = statSync(filePath);
+
+    return {
+      stream: createReadStream(filePath),
+      fileName: productFile.originalName,
+      mimeType: productFile.mimeType || 'application/octet-stream',
+      size: stat.size,
+    };
+  }
+
+  private async assertCanDownloadProduct(userId: string, productId: string) {
+    const orderItem = await this.prisma.orderItem.findFirst({
+      where: {
+        productId,
+        order: {
+          userId,
+          status: OrderStatus.paid,
+          deletedAt: null,
+        },
+      },
+      select: { id: true },
+    });
+
+    if (!orderItem) {
+      throw new ForbiddenException('You must buy this product before download');
+    }
+
+    return orderItem;
+  }
+}

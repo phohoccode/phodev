@@ -1,0 +1,136 @@
+import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { RoleName } from '@prisma/client';
+import { PrismaService } from '../prisma/prisma.service';
+import { RolesService } from '../roles/roles.service';
+import { UpdateProfileDto } from './dto/update-profile.dto';
+
+const userSelect = {
+  id: true,
+  email: true,
+  username: true,
+  fullName: true,
+  avatarUrl: true,
+  phone: true,
+  status: true,
+  role: {
+    select: {
+      id: true,
+      name: true,
+    },
+  },
+  createdAt: true,
+  updatedAt: true,
+};
+
+@Injectable()
+export class UsersService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly rolesService: RolesService,
+  ) {}
+
+  async createUser(data: {
+    email: string;
+    passwordHash: string;
+    username?: string;
+    fullName?: string;
+    roleName?: RoleName;
+  }) {
+    const duplicatedUser = await this.prisma.user.findFirst({
+      where: {
+        OR: [
+          { email: data.email },
+          ...(data.username ? [{ username: data.username }] : []),
+        ],
+      },
+    });
+
+    if (duplicatedUser) {
+      throw new ConflictException('Email or username already exists');
+    }
+
+    const role = await this.rolesService.findByName(data.roleName ?? RoleName.user);
+
+    const user = await this.prisma.user.create({
+      data: {
+        email: data.email,
+        passwordHash: data.passwordHash,
+        username: data.username,
+        fullName: data.fullName,
+        roleId: role.id,
+      },
+      select: userSelect,
+    });
+
+    return user;
+  }
+
+  async findById(id: string) {
+    const user = await this.prisma.user.findFirst({
+      where: { id, deletedAt: null },
+      select: userSelect,
+    });
+
+    if (!user) {
+      throw new NotFoundException('User not found');
+    }
+
+    return user;
+  }
+
+  async findByEmailWithPassword(email: string) {
+    return this.prisma.user.findFirst({
+      where: { email, deletedAt: null },
+      include: {
+        role: {
+          select: {
+            id: true,
+            name: true,
+          },
+        },
+      },
+    });
+  }
+
+  async findByIdWithPassword(id: string) {
+    return this.prisma.user.findFirst({
+      where: { id, deletedAt: null },
+      include: {
+        role: {
+          select: {
+            id: true,
+            name: true,
+          },
+        },
+      },
+    });
+  }
+
+  async updateProfile(userId: string, dto: UpdateProfileDto) {
+    if (dto.username) {
+      const duplicatedUser = await this.prisma.user.findFirst({
+        where: {
+          username: dto.username,
+          id: { not: userId },
+        },
+      });
+
+      if (duplicatedUser) {
+        throw new ConflictException('Username already exists');
+      }
+    }
+
+    return this.prisma.user.update({
+      where: { id: userId },
+      data: dto,
+      select: userSelect,
+    });
+  }
+
+  async updatePassword(userId: string, passwordHash: string): Promise<void> {
+    await this.prisma.user.update({
+      where: { id: userId },
+      data: { passwordHash },
+    });
+  }
+}

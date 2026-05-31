@@ -1,0 +1,87 @@
+import type { Product } from './product';
+
+export type OrderStatus = 'pending' | 'paid' | 'cancelled' | 'refunded';
+export type PaymentStatus = 'pending' | 'success' | 'failed';
+export type PaymentMethod = 'mock' | 'vnpay' | 'momo' | 'paypal';
+
+export interface CartItem {
+  id: string;
+  productId: string;
+  quantity: number;
+  price: number;
+  lineTotal: number;
+  product: Pick<Product, 'id' | 'title' | 'slug' | 'price' | 'category' | 'seller'> & {
+    thumbnailUrl?: string | null;
+  };
+}
+
+export interface Cart {
+  id: string;
+  userId: string;
+  items: CartItem[];
+  itemCount: number;
+  subtotal: number;
+  updatedAt: string;
+}
+
+export interface Payment {
+  id: string;
+  orderId: string;
+  userId: string;
+  amount: number;
+  method: PaymentMethod;
+  status: PaymentStatus;
+  transactionId?: string | null;
+  failedReason?: string | null;
+  paidAt?: string | null;
+  createdAt: string;
+}
+
+export interface OrderItem {
+  id: string;
+  productId: string;
+  sellerId: string;
+  productTitle: string;
+  productSlug: string;
+  unitPrice: number;
+  quantity: number;
+  totalPrice: number;
+  product?: Product & {
+    files?: DownloadFile[];
+  };
+}
+
+export interface Order {
+  id: string;
+  orderNumber: string;
+  status: OrderStatus;
+  subtotal: number;
+  discountTotal: number;
+  total: number;
+  paidAt?: string | null;
+  createdAt: string;
+  items: OrderItem[];
+  payments: Payment[];
+}
+
+export interface DownloadFile {
+  id: string;
+  originalName: string;
+  fileName: string;
+  fileExt: string;
+  mimeType: string;
+  size: number;
+  version?: string | null;
+  createdAt: string;
+}
+
+export interface PurchasedProduct {
+  orderItemId: string;
+  order: {
+    id: string;
+    orderNumber: string;
+    paidAt?: string | null;
+  };
+  product: Product;
+  files: DownloadFile[];
+}

@@ -1,0 +1,37 @@
+'use client';
+
+import { X } from 'lucide-react';
+import { Button } from './button';
+
+interface DialogProps {
+  open: boolean;
+  title: string;
+  children: React.ReactNode;
+  onClose: () => void;
+}
+
+export function Dialog({ open, title, children, onClose }: DialogProps) {
+  if (!open) return null;
+
+  return (
+    <div className="fixed inset-0 z-50 grid place-items-center bg-black/45 p-4">
+      <div className="w-full max-w-md border-2 border-black bg-white p-5 shadow-brutal-lg">
+        <div className="flex items-center justify-between gap-4 border-b-2 border-black pb-3">
+          <h2 className="text-xl font-black uppercase text-black">{title}</h2>
+          <button
+            type="button"
+            onClick={onClose}
+            className="grid h-10 w-10 place-items-center border-2 border-black bg-punch text-black shadow-brutal-sm transition hover:-translate-x-0.5 hover:-translate-y-0.5"
+            aria-label="Dong"
+          >
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+        <div className="py-5">{children}</div>
+        <Button type="button" variant="yellow" className="w-full" onClick={onClose}>
+          Dong
+        </Button>
+      </div>
+    </div>
+  );
+}

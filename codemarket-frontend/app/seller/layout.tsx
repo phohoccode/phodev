@@ -1,0 +1,44 @@
+import Link from 'next/link';
+import { BarChart3, Boxes, Home, ReceiptText, Store, UserRound } from 'lucide-react';
+
+const navItems = [
+  { href: '/seller', label: 'Overview', icon: Home },
+  { href: '/seller/products', label: 'Products', icon: Boxes },
+  { href: '/seller/orders', label: 'Orders', icon: ReceiptText },
+  { href: '/seller/revenue', label: 'Revenue', icon: BarChart3 },
+  { href: '/seller/profile', label: 'Profile', icon: UserRound },
+];
+
+export default function SellerLayout({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="mx-auto grid max-w-7xl gap-6 px-4 py-8 sm:px-6 lg:grid-cols-[260px_1fr] lg:px-8">
+      <aside className="neo-card h-fit bg-white p-4 lg:sticky lg:top-24">
+        <div className="flex items-center gap-3 border-b-2 border-black pb-4">
+          <span className="grid h-11 w-11 place-items-center border-2 border-black bg-acid shadow-brutal-sm">
+            <Store className="h-5 w-5" />
+          </span>
+          <div>
+            <p className="text-lg font-black uppercase text-black">Seller</p>
+            <p className="text-xs font-bold uppercase text-muted">Dashboard</p>
+          </div>
+        </div>
+        <nav className="mt-4 grid gap-2">
+          {navItems.map((item) => {
+            const Icon = item.icon;
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                className="flex items-center gap-2 border-2 border-black bg-paper px-3 py-2 text-sm font-black uppercase shadow-brutal-sm transition hover:-translate-x-0.5 hover:-translate-y-0.5 hover:bg-cyber"
+              >
+                <Icon className="h-4 w-4" />
+                {item.label}
+              </Link>
+            );
+          })}
+        </nav>
+      </aside>
+      <section className="min-w-0">{children}</section>
+    </div>
+  );
+}

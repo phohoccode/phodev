@@ -1,0 +1,108 @@
+'use client';
+
+import { useEffect, useState } from 'react';
+import Link from 'next/link';
+import { Download } from 'lucide-react';
+import { Button, buttonClassName } from '@/components/ui/button';
+import { Toast } from '@/components/ui/toast';
+import { downloadApi } from '@/lib/commerce';
+import { formatCurrency } from '@/lib/utils';
+import type { PurchasedProduct } from '@/types/order';
+
+export default function DownloadsPage() {
+  const [products, setProducts] = useState<PurchasedProduct[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [message, setMessage] = useState('');
+  const [toastType, setToastType] = useState<'success' | 'error'>('success');
+
+  useEffect(() => {
+    async function load() {
+      try {
+        setProducts(await downloadApi.getPurchasedProducts());
+      } catch (error) {
+        setToastType('error');
+        setMessage(error instanceof Error ? error.message : 'Khong the tai danh sach download.');
+      } finally {
+        setLoading(false);
+      }
+    }
+
+    void load();
+  }, []);
+
+  async function handleDownload(fileId: string, fileName: string) {
+    try {
+      await downloadApi.downloadFile(fileId, fileName);
+      setToastType('success');
+      setMessage('Dang tai file.');
+    } catch (error) {
+      setToastType('error');
+      setMessage(error instanceof Error ? error.message : 'Download that bai.');
+    } finally {
+      window.setTimeout(() => setMessage(''), 2600);
+    }
+  }
+
+  return (
+    <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+      <div className="neo-panel mb-6 bg-cyber p-6">
+        <p className="text-sm font-black uppercase text-black">Dashboard</p>
+        <h1 className="mt-2 text-4xl font-black uppercase text-black">Downloads</h1>
+      </div>
+
+      {loading ? <div className="neo-card p-6 font-black">Loading downloads...</div> : null}
+
+      {!loading && products.length === 0 ? (
+        <div className="neo-card bg-white p-8 text-center">
+          <h2 className="text-2xl font-black uppercase text-black">No paid products</h2>
+          <Link href="/products" className={buttonClassName('yellow', 'mt-5')}>
+            Browse products
+          </Link>
+        </div>
+      ) : null}
+
+      <div className="grid gap-4">
+        {products.map((item) => (
+          <article key={item.product.id} className="neo-card bg-white p-5">
+            <div className="flex flex-col justify-between gap-4 border-b-2 border-black pb-4 sm:flex-row sm:items-center">
+              <div>
+                <Link href={`/products/${item.product.slug}`} className="text-xl font-black uppercase text-black">
+                  {item.product.title}
+                </Link>
+                <p className="mt-1 text-sm font-semibold text-muted">
+                  {item.order.orderNumber} · {formatCurrency(item.product.price)}
+                </p>
+              </div>
+              <span className="w-fit border-2 border-black bg-grass px-3 py-1 text-sm font-black uppercase shadow-brutal-sm">
+                Paid
+              </span>
+            </div>
+
+            <div className="mt-4 grid gap-3">
+              {item.files.length === 0 ? (
+                <p className="border-2 border-black bg-punch p-3 text-sm font-black text-black shadow-brutal-sm">
+                  Seller chua upload file active.
+                </p>
+              ) : null}
+              {item.files.map((file) => (
+                <div key={file.id} className="flex flex-col justify-between gap-3 border-2 border-black bg-paper p-3 shadow-brutal-sm sm:flex-row sm:items-center">
+                  <div>
+                    <p className="font-black text-black">{file.originalName}</p>
+                    <p className="text-sm font-semibold text-muted">
+                      {file.fileExt.toUpperCase()} · {(file.size / 1024 / 1024).toFixed(2)} MB
+                    </p>
+                  </div>
+                  <Button type="button" variant="yellow" onClick={() => handleDownload(file.id, file.originalName)}>
+                    <Download className="h-4 w-4" />
+                    Download
+                  </Button>
+                </div>
+              ))}
+            </div>
+          </article>
+        ))}
+      </div>
+      <Toast message={message} type={toastType} />
+    </div>
+  );
+}

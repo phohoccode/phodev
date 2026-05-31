@@ -1,0 +1,50 @@
+import { Controller, Get, Ip, Param, Req, Res, StreamableFile, UseGuards } from '@nestjs/common';
+import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
+import type { Request, Response } from 'express';
+import { CurrentUser } from '../common/decorators/current-user.decorator';
+import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
+import { DownloadsService } from './downloads.service';
+
+@ApiTags('Downloads')
+@ApiBearerAuth()
+@UseGuards(JwtAuthGuard)
+@Controller('downloads')
+export class DownloadsController {
+  constructor(private readonly downloadsService: DownloadsService) {}
+
+  @Get()
+  @ApiOperation({ summary: 'List purchased products available for download' })
+  @ApiOkResponse({ description: 'Purchased products with active files' })
+  findPurchasedProducts(@CurrentUser('id') userId: string) {
+    return this.downloadsService.findPurchasedProducts(userId);
+  }
+
+  @Get('products/:productId')
+  @ApiOperation({ summary: 'List downloadable files for a purchased product' })
+  findProductFiles(@CurrentUser('id') userId: string, @Param('productId') productId: string) {
+    return this.downloadsService.findProductFiles(userId, productId);
+  }
+
+  @Get('files/:productFileId')
+  @ApiOperation({ summary: 'Download source file after paid-order permission check' })
+  async downloadFile(
+    @CurrentUser('id') userId: string,
+    @Param('productFileId') productFileId: string,
+    @Ip() ipAddress: string,
+    @Req() request: Request,
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    const file = await this.downloadsService.prepareDownload(userId, productFileId, {
+      ipAddress,
+      userAgent: request.headers['user-agent'],
+    });
+
+    response.set({
+      'Content-Type': file.mimeType,
+      'Content-Length': file.size.toString(),
+      'Content-Disposition': `attachment; filename="${encodeURIComponent(file.fileName)}"`,
+    });
+
+    return new StreamableFile(file.stream);
+  }
+}
