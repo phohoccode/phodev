@@ -287,7 +287,7 @@ export function SellerProductForm({ productId }: SellerProductFormProps) {
           className="mt-5 w-full"
           disabled={saving}
         >
-          {saving ? VI.COMMON.LOADING : VI.SELLER.PRODUCT_UPDATED}
+          {saving ? VI.COMMON.LOADING : "Lưu sản phẩm"}
         </Button>
       </form>
       <Toast message={message} type={toastType} />

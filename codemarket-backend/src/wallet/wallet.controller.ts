@@ -1,0 +1,95 @@
+import { Body, Controller, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
+import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { RoleName } from '@prisma/client';
+import { CurrentUser } from '../common/decorators/current-user.decorator';
+import { Roles } from '../common/decorators/roles.decorator';
+import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
+import { RolesGuard } from '../common/guards/roles.guard';
+import { CreatePayoutRequestDto } from './dto/create-payout-request.dto';
+import { MarkPayoutPaidDto } from './dto/mark-payout-paid.dto';
+import { RejectPayoutDto } from './dto/reject-payout.dto';
+import { UpdatePayoutMethodDto } from './dto/update-payout-method.dto';
+import { WalletQueryDto } from './dto/wallet-query.dto';
+import { WalletService } from './wallet.service';
+
+@ApiTags('Wallet')
+@ApiBearerAuth()
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Controller()
+export class WalletController {
+  constructor(private readonly walletService: WalletService) {}
+
+  @Roles(RoleName.seller, RoleName.admin)
+  @Get('seller/wallet')
+  @ApiOperation({ summary: 'Get current seller wallet' })
+  getWallet(@CurrentUser('id') userId: string) {
+    return this.walletService.getSellerWallet(userId);
+  }
+
+  @Roles(RoleName.seller, RoleName.admin)
+  @Get('seller/wallet/transactions')
+  @ApiOperation({ summary: 'List current seller wallet transactions' })
+  getTransactions(@CurrentUser('id') userId: string, @Query() query: WalletQueryDto) {
+    return this.walletService.getSellerTransactions(userId, query);
+  }
+
+  @Roles(RoleName.seller, RoleName.admin)
+  @Get('seller/payout-method')
+  getPayoutMethod(@CurrentUser('id') userId: string) {
+    return this.walletService.getPayoutMethod(userId);
+  }
+
+  @Roles(RoleName.seller, RoleName.admin)
+  @Patch('seller/payout-method')
+  updatePayoutMethod(@CurrentUser('id') userId: string, @Body() dto: UpdatePayoutMethodDto) {
+    return this.walletService.updatePayoutMethod(userId, dto);
+  }
+
+  @Roles(RoleName.seller, RoleName.admin)
+  @Get('seller/payouts')
+  getSellerPayouts(@CurrentUser('id') userId: string, @Query() query: WalletQueryDto) {
+    return this.walletService.listSellerPayouts(userId, query);
+  }
+
+  @Roles(RoleName.seller, RoleName.admin)
+  @Post('seller/payouts')
+  createSellerPayout(@CurrentUser('id') userId: string, @Body() dto: CreatePayoutRequestDto) {
+    return this.walletService.createPayoutRequest(userId, dto);
+  }
+
+  @Roles(RoleName.admin)
+  @Get('admin/payouts')
+  getAdminPayouts(@Query() query: WalletQueryDto) {
+    return this.walletService.listAdminPayouts(query);
+  }
+
+  @Roles(RoleName.admin)
+  @Get('admin/payouts/:id')
+  getAdminPayout(@Param('id') id: string) {
+    return this.walletService.getAdminPayout(id);
+  }
+
+  @Roles(RoleName.admin)
+  @Patch('admin/payouts/:id/approve')
+  approvePayout(@CurrentUser('id') actorId: string, @Param('id') id: string) {
+    return this.walletService.approvePayout(actorId, id);
+  }
+
+  @Roles(RoleName.admin)
+  @Patch('admin/payouts/:id/reject')
+  rejectPayout(@CurrentUser('id') actorId: string, @Param('id') id: string, @Body() dto: RejectPayoutDto) {
+    return this.walletService.rejectPayout(actorId, id, dto);
+  }
+
+  @Roles(RoleName.admin)
+  @Patch('admin/payouts/:id/mark-paid')
+  markPayoutPaid(@CurrentUser('id') actorId: string, @Param('id') id: string, @Body() dto: MarkPayoutPaidDto) {
+    return this.walletService.markPayoutPaid(actorId, id, dto);
+  }
+
+  @Roles(RoleName.admin)
+  @Patch('admin/wallet-transactions/:id/release')
+  releaseTransaction(@CurrentUser('id') actorId: string, @Param('id') id: string) {
+    return this.walletService.releaseTransaction(actorId, id);
+  }
+}

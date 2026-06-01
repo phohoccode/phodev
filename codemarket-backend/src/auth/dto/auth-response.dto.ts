@@ -16,10 +16,3 @@ export class MessageResponseDto {
   @ApiProperty()
   message: string;
 }
-
-export class ForgotPasswordResponseDto extends MessageResponseDto {
-  @ApiProperty({
-    description: 'MVP only. Later this token should be sent by email.',
-  })
-  resetToken: string;
-}

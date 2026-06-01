@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Download, ReceiptText, ShoppingCart, Store } from "lucide-react";
+import { Download, Flag, ReceiptText, ShoppingCart, Store } from "lucide-react";
 import { VI } from "@/lib/i18n/vi";
 
 const cards = [
@@ -25,6 +25,13 @@ const cards = [
     tone: "bg-paper",
   },
   {
+    href: "/dashboard/reports",
+    label: "Báo cáo của tôi",
+    text: "Theo dõi các báo cáo sản phẩm bạn đã gửi.",
+    icon: Flag,
+    tone: "bg-paper",
+  },
+  {
     href: "/become-seller",
     label: VI.SELLER.BECOME_SELLER,
     text: VI.DASHBOARD.BECOME_SELLER_DESC,
@@ -35,7 +42,7 @@ const cards = [
 
 export default function DashboardPage() {
   return (
-    <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+    <div className="mx-auto max-w-[90rem] px-4 py-8 sm:px-6 lg:px-8">
       <div className="neo-panel mb-6 bg-acid p-6">
         <p className="text-sm font-black uppercase text-black">
           {VI.NAV.DASHBOARD}
@@ -44,7 +51,7 @@ export default function DashboardPage() {
           {VI.DASHBOARD.MY_ACCOUNT}
         </h1>
       </div>
-      <div className="grid gap-4 md:grid-cols-4">
+      <div className="grid gap-4 md:grid-cols-5">
         {cards.map((card) => {
           const Icon = card.icon;
           return (

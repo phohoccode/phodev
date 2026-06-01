@@ -73,31 +73,26 @@ export class OrdersService {
     const discountTotal = 0;
     const total = subtotal - discountTotal;
 
-    const order = await this.prisma.$transaction(async (tx) => {
-      const createdOrder = await tx.order.create({
-        data: {
-          userId,
-          orderNumber: this.generateOrderNumber(),
-          status: OrderStatus.pending,
-          subtotal,
-          discountTotal,
-          total,
-          items: {
-            create: cart.items.map((item) => ({
-              productId: item.product.id,
-              sellerId: item.product.sellerId,
-              productTitle: item.product.title,
-              productSlug: item.product.slug,
-              unitPrice: item.product.price,
-              quantity: item.quantity,
-              totalPrice: Number(item.product.price) * item.quantity,
-            })),
-          },
+    const order = await this.prisma.order.create({
+      data: {
+        userId,
+        orderNumber: this.generateOrderNumber(),
+        status: OrderStatus.pending,
+        subtotal,
+        discountTotal,
+        total,
+        items: {
+          create: cart.items.map((item) => ({
+            productId: item.product.id,
+            sellerId: item.product.sellerId,
+            productTitle: item.product.title,
+            productSlug: item.product.slug,
+            unitPrice: item.product.price,
+            quantity: item.quantity,
+            totalPrice: Number(item.product.price) * item.quantity,
+          })),
         },
-      });
-
-      await tx.cartItem.deleteMany({ where: { cartId: cart.id } });
-      return createdOrder;
+      },
     });
 
     return this.findOne(userId, RoleName.user, order.id);

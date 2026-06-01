@@ -1,0 +1,55 @@
+import { BadRequestException, Injectable } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { PayOS } from '@payos/node';
+
+@Injectable()
+export class PayosService {
+  constructor(private readonly configService: ConfigService) {}
+
+  private client() {
+    const clientId = this.configService.get<string>('PAYOS_CLIENT_ID');
+    const apiKey = this.configService.get<string>('PAYOS_API_KEY');
+    const checksumKey = this.configService.get<string>('PAYOS_CHECKSUM_KEY');
+
+    if (!clientId || !apiKey || !checksumKey) {
+      throw new BadRequestException('payOS chưa được cấu hình');
+    }
+
+    return new PayOS({ clientId, apiKey, checksumKey });
+  }
+
+  createPaymentLink(data: {
+    orderId: string;
+    orderCode: number;
+    amount: number;
+    description: string;
+    items: Array<{ name: string; quantity: number; price: number }>;
+  }) {
+    const returnUrl =
+      this.configService.get<string>('PAYOS_RETURN_URL') ??
+      'http://localhost:3000/checkout/success';
+    const cancelUrl =
+      this.configService.get<string>('PAYOS_CANCEL_URL') ??
+      'http://localhost:3000/checkout/cancel';
+
+    return this.client().paymentRequests.create({
+      orderCode: data.orderCode,
+      amount: data.amount,
+      description: data.description,
+      items: data.items,
+      returnUrl: this.withOrderId(returnUrl, data.orderId),
+      cancelUrl: this.withOrderId(cancelUrl, data.orderId),
+      expiredAt: Math.floor(Date.now() / 1000) + 15 * 60,
+    });
+  }
+
+  verifyWebhook(body: unknown) {
+    return this.client().webhooks.verify(body as any);
+  }
+
+  private withOrderId(url: string, orderId: string) {
+    const parsed = new URL(url);
+    parsed.searchParams.set('orderId', orderId);
+    return parsed.toString();
+  }
+}

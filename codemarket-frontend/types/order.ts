@@ -1,8 +1,8 @@
 import type { Product } from './product';
 
 export type OrderStatus = 'pending' | 'paid' | 'cancelled' | 'refunded';
-export type PaymentStatus = 'pending' | 'success' | 'failed';
-export type PaymentMethod = 'mock' | 'vnpay' | 'momo' | 'paypal';
+export type PaymentStatus = 'pending' | 'success' | 'failed' | 'cancelled';
+export type PaymentMethod = 'mock' | 'payos' | 'vnpay' | 'momo' | 'paypal';
 
 export interface CartItem {
   id: string;
@@ -30,11 +30,33 @@ export interface Payment {
   userId: string;
   amount: number;
   method: PaymentMethod;
+  provider?: string | null;
   status: PaymentStatus;
   transactionId?: string | null;
+  providerTransactionId?: string | null;
+  orderCode?: string | null;
+  checkoutUrl?: string | null;
+  qrCode?: string | null;
+  expiredAt?: string | null;
   failedReason?: string | null;
   paidAt?: string | null;
   createdAt: string;
+}
+
+export interface PayosPaymentResponse {
+  orderId: string;
+  orderNumber: string;
+  status: OrderStatus;
+  payment: Payment | null;
+}
+
+export interface OrderPaymentStatus {
+  orderId: string;
+  orderNumber: string;
+  status: OrderStatus;
+  paidAt?: string | null;
+  total: number;
+  payment: Payment | null;
 }
 
 export interface OrderItem {

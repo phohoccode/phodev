@@ -1,88 +1,87 @@
-'use client';
+"use client";
 
-import { useEffect, useMemo, useState } from 'react';
-import { AdminStatCard } from '@/components/admin/admin-stat-card';
-import { StatusBadge } from '@/components/admin/status-badge';
-import { Toast } from '@/components/ui/toast';
-import { adminApi } from '@/lib/admin';
-import { formatCompactCurrency, formatCurrency } from '@/lib/utils';
-import type { AdminReport, AuditLog } from '@/types/admin';
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import { AdminPagination, pageMeta } from "@/components/admin/admin-pagination";
+import { StatusBadge } from "@/components/admin/status-badge";
+import { Button, buttonClassName } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Toast } from "@/components/ui/toast";
+import { productReportApi } from "@/lib/marketplace";
+import type { ProductReport, ProductReportStatus } from "@/types/marketplace";
 
-export default function AdminReportsPage() {
-  const [report, setReport] = useState<AdminReport | null>(null);
-  const [logs, setLogs] = useState<AuditLog[]>([]);
-  const [message, setMessage] = useState('');
+export default function AdminProductReportsPage() {
+  const [items, setItems] = useState<ProductReport[]>([]);
+  const [q, setQ] = useState("");
+  const [status, setStatus] = useState<ProductReportStatus | "">("");
+  const [meta, setMeta] = useState({ page: 1, totalPages: 1, total: 0 });
+  const [loading, setLoading] = useState(true);
+  const [message, setMessage] = useState("");
 
-  const maxRevenue = useMemo(() => Math.max(1, ...(report?.monthlyRevenue ?? []).map((item) => item.revenue)), [report]);
+  async function load(nextPage = 1) {
+    try {
+      setLoading(true);
+      const result = await productReportApi.adminList({ q, status: status || undefined, page: nextPage });
+      setItems(result.items);
+      setMeta(pageMeta(result));
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Không thể tải báo cáo sản phẩm.");
+    } finally {
+      setLoading(false);
+    }
+  }
 
   useEffect(() => {
-    Promise.all([adminApi.reports(), adminApi.auditLogs()])
-      .then(([nextReport, nextLogs]) => { setReport(nextReport); setLogs(nextLogs.items); })
-      .catch((error) => setMessage(error instanceof Error ? error.message : 'Không thể tải báo cáo'));
+    void load(1);
   }, []);
 
   return (
     <div>
       <div className="neo-panel mb-6 bg-paper p-6">
-        <p className="text-sm font-black uppercase text-black">Bảng quản trị</p>
-        <h1 className="mt-2 text-4xl font-black uppercase text-black">Báo cáo</h1>
+        <h1 className="text-4xl font-black uppercase text-black">Báo cáo sản phẩm</h1>
+        <div className="mt-4 grid gap-3 md:grid-cols-[1fr_220px_auto]">
+          <Input value={q} onChange={(event) => setQ(event.target.value)} placeholder="Tìm sản phẩm, người bán, user" />
+          <select
+            value={status}
+            onChange={(event) => setStatus(event.target.value as ProductReportStatus | "")}
+            className="border-2 border-black bg-white px-3 py-3 font-bold shadow-brutal-sm outline-none focus:ring-4 focus:ring-acid"
+          >
+            <option value="">Tất cả trạng thái</option>
+            <option value="pending">Chờ xử lý</option>
+            <option value="reviewing">Đang xem xét</option>
+            <option value="resolved">Đã xử lý</option>
+            <option value="rejected">Từ chối</option>
+          </select>
+          <Button type="button" onClick={() => load(1)}>Lọc</Button>
+        </div>
       </div>
 
-      <div className="grid gap-4 md:grid-cols-5">
-        <AdminStatCard label="Người dùng" value={report?.users ?? 0} tone="yellow" />
-        <AdminStatCard label="Người bán" value={report?.sellers ?? 0} tone="blue" />
-        <AdminStatCard label="Sản phẩm" value={report?.products ?? 0} tone="pink" />
-        <AdminStatCard label="Đơn hàng" value={report?.orders ?? 0} tone="green" />
-        <AdminStatCard label="Doanh thu" value={formatCurrency(report?.totalRevenue ?? 0)} tone="yellow" />
-      </div>
+      {loading ? <div className="neo-card bg-white p-6 font-black uppercase">Đang tải báo cáo...</div> : null}
+      {!loading && items.length === 0 ? <div className="neo-card bg-white p-6 font-black uppercase">Chưa có báo cáo sản phẩm.</div> : null}
 
-      <section className="mt-6 neo-card bg-white p-5">
-        <h2 className="border-b-2 border-black pb-3 text-2xl font-black uppercase text-black">Doanh thu theo tháng</h2>
-        <div className="mt-5 grid gap-3">
-          {(report?.monthlyRevenue ?? []).map((item) => (
-            <div key={item.month} className="grid min-w-0 gap-2 sm:grid-cols-[120px_minmax(0,1fr)_140px] sm:items-center">
-              <p className="truncate font-black uppercase text-black" title={item.month}>{item.month}</p>
-              <div className="h-8 border-2 border-black bg-paper">
-                <div className="h-full bg-acid" style={{ width: `${Math.max(4, (item.revenue / maxRevenue) * 100)}%` }} />
+      <div className="grid gap-4">
+        {items.map((item) => (
+          <article key={item.id} className="neo-card bg-white p-5">
+            <div className="flex flex-col justify-between gap-3 sm:flex-row">
+              <div className="min-w-0">
+                <p className="line-clamp-2 break-words text-xl font-black uppercase text-black" title={item.product.title}>
+                  {item.product.title}
+                </p>
+                <p className="mt-1 break-all text-sm font-semibold text-muted">
+                  {item.reporter.email} - {item.seller.shopName}
+                </p>
               </div>
-              <p className="font-black tracking-tight text-black tabular-nums sm:text-right" title={formatCurrency(item.revenue)}>{formatCompactCurrency(item.revenue)}</p>
+              <StatusBadge value={item.status} />
             </div>
-          ))}
-          {!report?.monthlyRevenue.length ? <p className="font-black uppercase text-muted">Chưa có dữ liệu doanh thu</p> : null}
-        </div>
-      </section>
+            <p className="mt-3 line-clamp-3 break-words font-semibold text-black">{item.description || "Không có mô tả"}</p>
+            <Link href={`/admin/reports/${item.id}`} className={buttonClassName("yellow", "mt-4")}>
+              Xem chi tiết
+            </Link>
+          </article>
+        ))}
+      </div>
 
-      <section className="mt-6 grid gap-6 lg:grid-cols-2">
-        <div className="neo-card bg-white p-5">
-          <h2 className="border-b-2 border-black pb-3 text-2xl font-black uppercase text-black">Sản phẩm bán chạy</h2>
-          <div className="mt-4 grid gap-3">
-            {(report?.topProducts ?? []).map((product) => (
-              <div key={product.id} className="min-w-0 border-2 border-black bg-paper p-3 shadow-brutal-sm">
-                <p className="line-clamp-2 break-words font-black text-black" title={product.title}>{product.title}</p>
-                <p className="text-sm font-semibold text-muted">{product.salesCount} lượt bán</p>
-              </div>
-            ))}
-            {!report?.topProducts.length ? <p className="font-black uppercase text-muted">Chưa có dữ liệu sản phẩm</p> : null}
-          </div>
-        </div>
-
-        <div className="neo-card bg-white p-5">
-          <h2 className="border-b-2 border-black pb-3 text-2xl font-black uppercase text-black">Nhật ký quản trị</h2>
-          <div className="mt-4 grid gap-3">
-            {logs.map((log) => (
-              <div key={log.id} className="min-w-0 border-2 border-black bg-paper p-3 shadow-brutal-sm">
-                <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
-                  <p className="min-w-0 break-words font-black uppercase text-black" title={log.action}>{log.action}</p>
-                  <StatusBadge value={log.entityType} />
-                </div>
-                <p className="mt-2 text-sm font-semibold text-muted">{log.actor?.email ?? 'hệ thống'} - {new Date(log.createdAt).toLocaleString()}</p>
-              </div>
-            ))}
-            {!logs.length ? <p className="font-black uppercase text-muted">Chưa có nhật ký</p> : null}
-          </div>
-        </div>
-      </section>
-
+      <AdminPagination {...meta} onPageChange={load} />
       <Toast message={message} type="error" />
     </div>
   );

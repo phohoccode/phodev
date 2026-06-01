@@ -70,3 +70,72 @@ export interface SellerProductPayload {
   demoUrl?: string;
   technologies?: string[];
 }
+
+export type SellerTransactionType = 'sale' | 'payout' | 'refund' | 'adjustment';
+export type SellerTransactionStatus = 'pending' | 'available' | 'held' | 'paid' | 'refunded' | 'cancelled';
+export type PayoutRequestStatus = 'pending' | 'approved' | 'rejected' | 'paid' | 'cancelled';
+
+export interface SellerWallet {
+  id: string;
+  sellerId: string;
+  totalRevenue: number;
+  availableBalance: number;
+  pendingBalance: number;
+  heldBalance: number;
+  withdrawnBalance: number;
+  currency: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SellerTransaction {
+  id: string;
+  sellerId: string;
+  walletId: string;
+  orderId?: string | null;
+  orderItemId?: string | null;
+  productId?: string | null;
+  paymentId?: string | null;
+  grossAmount: number;
+  platformFee: number;
+  netAmount: number;
+  type: SellerTransactionType;
+  status: SellerTransactionStatus;
+  availableAt?: string | null;
+  createdAt: string;
+  product?: { id: string; title: string; slug: string } | null;
+  order?: { id: string; orderNumber: string } | null;
+}
+
+export interface SellerPayoutMethod {
+  id: string;
+  sellerId: string;
+  bankName: string;
+  bankBin?: string | null;
+  bankAccountNumber: string;
+  bankAccountName: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PayoutRequest {
+  id: string;
+  sellerId: string;
+  walletId: string;
+  amount: number;
+  status: PayoutRequestStatus;
+  bankName: string;
+  bankBin?: string | null;
+  bankAccountNumber: string;
+  bankAccountName: string;
+  adminNote?: string | null;
+  requestedAt: string;
+  approvedAt?: string | null;
+  rejectedAt?: string | null;
+  paidAt?: string | null;
+  payoutProvider?: string | null;
+  payoutReference?: string | null;
+  seller?: { id: string; shopName: string; slug: string };
+  wallet?: SellerWallet;
+  processedBy?: { id: string; email: string; fullName?: string | null } | null;
+}

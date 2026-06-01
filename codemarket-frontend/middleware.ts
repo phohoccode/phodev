@@ -23,21 +23,21 @@ export function middleware(request: NextRequest) {
   const role = readRole(token);
 
   if (pathname.startsWith('/dashboard') && !role) {
-    if (hasRefreshToken) return NextResponse.next();
+    if (hasRefreshToken) return withNoIndex(NextResponse.next(), pathname);
     return redirectLogin(request);
   }
 
   if (pathname.startsWith('/seller') && role !== 'seller' && role !== 'admin') {
-    if (!role && hasRefreshToken) return NextResponse.next();
+    if (!role && hasRefreshToken) return withNoIndex(NextResponse.next(), pathname);
     return role ? NextResponse.redirect(new URL('/dashboard', request.url)) : redirectLogin(request);
   }
 
   if (pathname.startsWith('/admin') && role !== 'admin') {
-    if (!role && hasRefreshToken) return NextResponse.next();
+    if (!role && hasRefreshToken) return withNoIndex(NextResponse.next(), pathname);
     return role ? NextResponse.redirect(new URL('/dashboard', request.url)) : redirectLogin(request);
   }
 
-  return NextResponse.next();
+  return withNoIndex(NextResponse.next(), pathname);
 }
 
 function redirectLogin(request: NextRequest) {
@@ -46,6 +46,30 @@ function redirectLogin(request: NextRequest) {
   return NextResponse.redirect(url);
 }
 
+const NO_INDEX_PATHS = [
+  '/admin',
+  '/auth',
+  '/cart',
+  '/checkout',
+  '/dashboard',
+  '/forgot-password',
+  '/login',
+  '/register',
+  '/resend-verification-email',
+  '/reset-password',
+  '/seller',
+  '/verify-email',
+];
+
+function withNoIndex(response: NextResponse, pathname: string) {
+  if (NO_INDEX_PATHS.some((path) => pathname === path || pathname.startsWith(`${path}/`))) {
+    response.headers.set('X-Robots-Tag', 'noindex, nofollow');
+  }
+  return response;
+}
+
 export const config = {
-  matcher: ['/dashboard/:path*', '/seller/:path*', '/admin/:path*'],
+  matcher: [
+    '/((?!_next/static|_next/image|images|favicon.ico|robots.txt|sitemap.xml).*)',
+  ],
 };

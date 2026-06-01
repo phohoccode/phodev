@@ -13,7 +13,6 @@ import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import {
   AuthResponseDto,
-  ForgotPasswordResponseDto,
   MessageResponseDto,
 } from './dto/auth-response.dto';
 import { ChangePasswordDto } from './dto/change-password.dto';
@@ -21,7 +20,9 @@ import { ForgotPasswordDto } from './dto/forgot-password.dto';
 import { LoginDto } from './dto/login.dto';
 import { RefreshTokenDto } from './dto/refresh-token.dto';
 import { RegisterDto } from './dto/register.dto';
+import { ResendVerificationEmailDto } from './dto/resend-verification-email.dto';
 import { ResetPasswordDto } from './dto/reset-password.dto';
+import { VerifyEmailDto } from './dto/verify-email.dto';
 import { AuthService } from './auth.service';
 
 @ApiTags('Auth')
@@ -34,11 +35,9 @@ export class AuthController {
 
   @Post('register')
   @ApiOperation({ summary: 'Register user account' })
-  @ApiCreatedResponse({ type: AuthResponseDto })
-  async register(@Body() dto: RegisterDto, @Res({ passthrough: true }) response: Response) {
-    const auth = await this.authService.register(dto);
-    this.setAuthCookies(response, auth.accessToken, auth.refreshToken);
-    return { user: auth.user };
+  @ApiCreatedResponse({ type: MessageResponseDto })
+  register(@Body() dto: RegisterDto) {
+    return this.authService.register(dto);
   }
 
   @Post('login')
@@ -97,8 +96,8 @@ export class AuthController {
 
   @Post('forgot-password')
   @HttpCode(HttpStatus.OK)
-  @ApiOperation({ summary: 'Generate reset token for MVP flow' })
-  @ApiOkResponse({ type: ForgotPasswordResponseDto })
+  @ApiOperation({ summary: 'Send password reset instructions' })
+  @ApiOkResponse({ type: MessageResponseDto })
   forgotPassword(@Body() dto: ForgotPasswordDto) {
     return this.authService.forgotPassword(dto);
   }
@@ -109,6 +108,46 @@ export class AuthController {
   @ApiOkResponse({ type: MessageResponseDto })
   resetPassword(@Body() dto: ResetPasswordDto) {
     return this.authService.resetPassword(dto);
+  }
+
+  @Post('verify-email')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Verify email by token' })
+  @ApiOkResponse({ type: MessageResponseDto })
+  verifyEmail(@Body() dto: VerifyEmailDto) {
+    return this.authService.verifyEmail(dto);
+  }
+
+  @Post('resend-verification-email')
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Resend verification email' })
+  @ApiOkResponse({ type: MessageResponseDto })
+  resendVerificationEmail(@Body() dto: ResendVerificationEmailDto) {
+    return this.authService.resendVerificationEmail(dto);
+  }
+
+  @Get('google')
+  @ApiOperation({ summary: 'Redirect to Google login' })
+  google(@Res() response: Response) {
+    response.redirect(this.authService.getGoogleAuthUrl());
+  }
+
+  @Get('google/callback')
+  @ApiOperation({ summary: 'Handle Google login callback' })
+  async googleCallback(@Req() request: Request, @Res() response: Response) {
+    const code = String(request.query.code ?? '');
+
+    if (!code) {
+      return response.redirect(`${this.frontendUrl()}/login?google=failed`);
+    }
+
+    try {
+      const auth = await this.authService.loginWithGoogle(code);
+      this.setAuthCookies(response, auth.accessToken, auth.refreshToken);
+      return response.redirect(`${this.frontendUrl()}/auth/callback?success=true`);
+    } catch {
+      return response.redirect(`${this.frontendUrl()}/login?google=failed`);
+    }
   }
 
   private setAuthCookies(response: Response, accessToken: string, refreshToken: string) {
@@ -153,5 +192,9 @@ export class AuthController {
     const unit = match[2] ?? 's';
     const multipliers: Record<string, number> = { s: 1000, m: 60000, h: 3600000, d: 86400000 };
     return amount * multipliers[unit];
+  }
+
+  private frontendUrl() {
+    return this.configService.get<string>('FRONTEND_URL') ?? 'http://localhost:3000';
   }
 }

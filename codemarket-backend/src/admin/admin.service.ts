@@ -1,12 +1,17 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
-import { OrderStatus, ProductStatus, ReviewStatus, RoleName } from '@prisma/client';
-import { PrismaService } from '../prisma/prisma.service';
-import { AdminQueryDto } from './dto/admin-query.dto';
-import { CreateCategoryDto, UpdateCategoryDto } from './dto/category.dto';
-import { OrderQueryDto } from './dto/order-query.dto';
-import { RejectProductDto } from './dto/reject-product.dto';
-import { UpdateUserRoleDto } from './dto/update-user-role.dto';
-import { UpdateUserStatusDto } from './dto/update-user-status.dto';
+import { Injectable, NotFoundException } from "@nestjs/common";
+import {
+  OrderStatus,
+  ProductStatus,
+  ReviewStatus,
+  RoleName,
+} from "@prisma/client";
+import { PrismaService } from "../prisma/prisma.service";
+import { AdminQueryDto } from "./dto/admin-query.dto";
+import { CreateCategoryDto, UpdateCategoryDto } from "./dto/category.dto";
+import { OrderQueryDto } from "./dto/order-query.dto";
+import { RejectProductDto } from "./dto/reject-product.dto";
+import { UpdateUserRoleDto } from "./dto/update-user-role.dto";
+import { UpdateUserStatusDto } from "./dto/update-user-status.dto";
 
 @Injectable()
 export class AdminService {
@@ -39,7 +44,7 @@ export class AdminService {
           role: { select: { id: true, name: true } },
           sellerProfile: { select: { id: true, shopName: true, status: true } },
         },
-        orderBy: { createdAt: 'desc' },
+        orderBy: { createdAt: "desc" },
         skip,
         take: limit,
       }),
@@ -66,21 +71,33 @@ export class AdminService {
         _count: { select: { orders: true, reviews: true, downloads: true } },
       },
     });
-    if (!user) throw new NotFoundException('User not found');
+    if (!user) throw new NotFoundException("User not found");
     return user;
   }
 
-  async updateUserStatus(actorId: string, id: string, dto: UpdateUserStatusDto) {
-    const user = await this.prisma.user.update({ where: { id }, data: { status: dto.status } });
-    await this.audit(actorId, 'admin.user.status', 'user', id, dto);
+  async updateUserStatus(
+    actorId: string,
+    id: string,
+    dto: UpdateUserStatusDto,
+  ) {
+    const user = await this.prisma.user.update({
+      where: { id },
+      data: { status: dto.status },
+    });
+    await this.audit(actorId, "admin.user.status", "user", id, dto);
     return user;
   }
 
   async updateUserRole(actorId: string, id: string, dto: UpdateUserRoleDto) {
-    const role = await this.prisma.role.findUnique({ where: { name: dto.role } });
-    if (!role) throw new NotFoundException('Role not found');
-    const user = await this.prisma.user.update({ where: { id }, data: { roleId: role.id } });
-    await this.audit(actorId, 'admin.user.role', 'user', id, dto);
+    const role = await this.prisma.role.findUnique({
+      where: { name: dto.role },
+    });
+    if (!role) throw new NotFoundException("Role not found");
+    const user = await this.prisma.user.update({
+      where: { id },
+      data: { roleId: role.id },
+    });
+    await this.audit(actorId, "admin.user.role", "user", id, dto);
     return user;
   }
 
@@ -89,7 +106,12 @@ export class AdminService {
     const where = {
       deletedAt: null,
       ...(query.q
-        ? { OR: [{ title: { contains: query.q } }, { slug: { contains: query.q } }] }
+        ? {
+            OR: [
+              { title: { contains: query.q } },
+              { slug: { contains: query.q } },
+            ],
+          }
         : {}),
     };
     const [items, total] = await Promise.all([
@@ -99,53 +121,93 @@ export class AdminService {
           category: { select: { id: true, name: true, slug: true } },
           seller: { select: { id: true, shopName: true, slug: true } },
         },
-        orderBy: { createdAt: 'desc' },
+        orderBy: { createdAt: "desc" },
         skip,
         take: limit,
       }),
       this.prisma.product.count({ where }),
     ]);
-    return this.paginate(items.map((item) => this.product(item)), total, page, limit);
+    return this.paginate(
+      items.map((item) => this.product(item)),
+      total,
+      page,
+      limit,
+    );
   }
 
   async approveProduct(actorId: string, id: string) {
     const product = await this.prisma.product.update({
       where: { id },
-      data: { status: ProductStatus.approved, rejectReason: null, approvedAt: new Date(), publishedAt: new Date() },
+      data: {
+        status: ProductStatus.approved,
+        rejectReason: null,
+        approvedAt: new Date(),
+        publishedAt: new Date(),
+      },
     });
-    await this.audit(actorId, 'admin.product.approve', 'product', id);
+    await this.audit(actorId, "admin.product.approve", "product", id);
     return this.product(product);
   }
 
   async rejectProduct(actorId: string, id: string, dto: RejectProductDto) {
     const product = await this.prisma.product.update({
       where: { id },
-      data: { status: ProductStatus.rejected, rejectReason: dto.reason ?? 'Rejected by admin' },
+      data: {
+        status: ProductStatus.rejected,
+        rejectReason: dto.reason ?? "Rejected by admin",
+      },
     });
-    await this.audit(actorId, 'admin.product.reject', 'product', id, dto);
+    await this.audit(actorId, "admin.product.reject", "product", id, dto);
     return this.product(product);
   }
 
   async hideProduct(actorId: string, id: string) {
-    const product = await this.prisma.product.update({ where: { id }, data: { status: ProductStatus.hidden } });
-    await this.audit(actorId, 'admin.product.hide', 'product', id);
+    const product = await this.prisma.product.update({
+      where: { id },
+      data: { status: ProductStatus.hidden },
+    });
+    await this.audit(actorId, "admin.product.hide", "product", id);
+    return this.product(product);
+  }
+
+  async showProduct(actorId: string, id: string) {
+    const product = await this.prisma.product.update({
+      where: { id },
+      data: { status: ProductStatus.approved },
+    });
+    await this.audit(actorId, "admin.product.show", "product", id);
     return this.product(product);
   }
 
   async deleteProduct(actorId: string, id: string) {
-    await this.prisma.product.update({ where: { id }, data: { deletedAt: new Date() } });
-    await this.audit(actorId, 'admin.product.delete', 'product', id);
-    return { message: 'Product deleted' };
+    await this.prisma.product.update({
+      where: { id },
+      data: { deletedAt: new Date() },
+    });
+    await this.audit(actorId, "admin.product.delete", "product", id);
+    return { message: "Product deleted" };
   }
 
   async categories(query: AdminQueryDto) {
     const { page, limit, skip } = this.page(query);
     const where = {
       deletedAt: null,
-      ...(query.q ? { OR: [{ name: { contains: query.q } }, { slug: { contains: query.q } }] } : {}),
+      ...(query.q
+        ? {
+            OR: [
+              { name: { contains: query.q } },
+              { slug: { contains: query.q } },
+            ],
+          }
+        : {}),
     };
     const [items, total] = await Promise.all([
-      this.prisma.category.findMany({ where, orderBy: { createdAt: 'desc' }, skip, take: limit }),
+      this.prisma.category.findMany({
+        where,
+        orderBy: { createdAt: "desc" },
+        skip,
+        take: limit,
+      }),
       this.prisma.category.count({ where }),
     ]);
     return this.paginate(items, total, page, limit);
@@ -153,41 +215,71 @@ export class AdminService {
 
   async createCategory(actorId: string, dto: CreateCategoryDto) {
     const category = await this.prisma.category.create({
-      data: { ...dto, slug: await this.uniqueCategorySlug(dto.name), isActive: dto.isActive ?? true },
+      data: {
+        ...dto,
+        slug: await this.uniqueCategorySlug(dto.name),
+        isActive: dto.isActive ?? true,
+      },
     });
-    await this.audit(actorId, 'admin.category.create', 'category', category.id, dto);
+    await this.audit(
+      actorId,
+      "admin.category.create",
+      "category",
+      category.id,
+      dto,
+    );
     return category;
   }
 
   async updateCategory(actorId: string, id: string, dto: UpdateCategoryDto) {
     const category = await this.prisma.category.update({
       where: { id },
-      data: { ...dto, ...(dto.name ? { slug: await this.uniqueCategorySlug(dto.name, id) } : {}) },
+      data: {
+        ...dto,
+        ...(dto.name
+          ? { slug: await this.uniqueCategorySlug(dto.name, id) }
+          : {}),
+      },
     });
-    await this.audit(actorId, 'admin.category.update', 'category', id, dto);
+    await this.audit(actorId, "admin.category.update", "category", id, dto);
     return category;
   }
 
   async deleteCategory(actorId: string, id: string) {
-    await this.prisma.category.update({ where: { id }, data: { deletedAt: new Date(), isActive: false } });
-    await this.audit(actorId, 'admin.category.delete', 'category', id);
-    return { message: 'Category deleted' };
+    await this.prisma.category.update({
+      where: { id },
+      data: { deletedAt: new Date(), isActive: false },
+    });
+    await this.audit(actorId, "admin.category.delete", "category", id);
+    return { message: "Category deleted" };
   }
 
   async orders(query: OrderQueryDto) {
     const { page, limit, skip } = this.page(query);
-    const where = { deletedAt: null, ...(query.status ? { status: query.status } : {}) };
+    const where = {
+      deletedAt: null,
+      ...(query.status ? { status: query.status } : {}),
+    };
     const [items, total] = await Promise.all([
       this.prisma.order.findMany({
         where,
-        include: { user: { select: { id: true, email: true, fullName: true } }, items: true, payments: true },
-        orderBy: { createdAt: 'desc' },
+        include: {
+          user: { select: { id: true, email: true, fullName: true } },
+          items: true,
+          payments: true,
+        },
+        orderBy: { createdAt: "desc" },
         skip,
         take: limit,
       }),
       this.prisma.order.count({ where }),
     ]);
-    return this.paginate(items.map((item) => this.serializeOrderBase(item)), total, page, limit);
+    return this.paginate(
+      items.map((item) => this.serializeOrderBase(item)),
+      total,
+      page,
+      limit,
+    );
   }
 
   async order(id: string) {
@@ -195,11 +287,13 @@ export class AdminService {
       where: { id },
       include: {
         user: { select: { id: true, email: true, fullName: true } },
-        items: { include: { seller: { select: { id: true, shopName: true } } } },
+        items: {
+          include: { seller: { select: { id: true, shopName: true } } },
+        },
         payments: true,
       },
     });
-    if (!order) throw new NotFoundException('Order not found');
+    if (!order) throw new NotFoundException("Order not found");
     return this.orderSerialize(order);
   }
 
@@ -216,7 +310,7 @@ export class AdminService {
           user: { select: { id: true, email: true, fullName: true } },
           product: { select: { id: true, title: true, slug: true } },
         },
-        orderBy: { createdAt: 'desc' },
+        orderBy: { createdAt: "desc" },
         skip,
         take: limit,
       }),
@@ -226,40 +320,60 @@ export class AdminService {
   }
 
   async hideReview(actorId: string, id: string) {
-    const review = await this.prisma.review.update({ where: { id }, data: { status: ReviewStatus.hidden } });
+    const review = await this.prisma.review.update({
+      where: { id },
+      data: { status: ReviewStatus.hidden },
+    });
     await this.recalculateProductRating(review.productId);
-    await this.audit(actorId, 'admin.review.hide', 'review', id);
+    await this.audit(actorId, "admin.review.hide", "review", id);
+    return review;
+  }
+
+  async showReview(actorId: string, id: string) {
+    const review = await this.prisma.review.update({
+      where: { id },
+      data: { status: ReviewStatus.visible },
+    });
+    await this.recalculateProductRating(review.productId);
+    await this.audit(actorId, "admin.review.show", "review", id);
     return review;
   }
 
   async deleteReview(actorId: string, id: string) {
-    const review = await this.prisma.review.update({ where: { id }, data: { deletedAt: new Date(), status: ReviewStatus.hidden } });
+    const review = await this.prisma.review.update({
+      where: { id },
+      data: { deletedAt: new Date(), status: ReviewStatus.hidden },
+    });
     await this.recalculateProductRating(review.productId);
-    await this.audit(actorId, 'admin.review.delete', 'review', id);
-    return { message: 'Review deleted' };
+    await this.audit(actorId, "admin.review.delete", "review", id);
+    return { message: "Review deleted" };
   }
 
   async reports() {
-    const [users, sellers, products, orders, paidOrders, topProducts] = await Promise.all([
-      this.prisma.user.count({ where: { deletedAt: null } }),
-      this.prisma.sellerProfile.count({ where: { deletedAt: null } }),
-      this.prisma.product.count({ where: { deletedAt: null } }),
-      this.prisma.order.count({ where: { deletedAt: null } }),
-      this.prisma.order.findMany({ where: { status: OrderStatus.paid, deletedAt: null }, select: { total: true, paidAt: true, createdAt: true } }),
-      this.prisma.product.findMany({
-        where: { deletedAt: null },
-        select: { id: true, title: true, slug: true, salesCount: true },
-        orderBy: { salesCount: 'desc' },
-        take: 5,
-      }),
-    ]);
+    const [users, sellers, products, orders, paidOrders, topProducts] =
+      await Promise.all([
+        this.prisma.user.count({ where: { deletedAt: null } }),
+        this.prisma.sellerProfile.count({ where: { deletedAt: null } }),
+        this.prisma.product.count({ where: { deletedAt: null } }),
+        this.prisma.order.count({ where: { deletedAt: null } }),
+        this.prisma.order.findMany({
+          where: { status: OrderStatus.paid, deletedAt: null },
+          select: { total: true, paidAt: true, createdAt: true },
+        }),
+        this.prisma.product.findMany({
+          where: { deletedAt: null },
+          select: { id: true, title: true, slug: true, salesCount: true },
+          orderBy: { salesCount: "desc" },
+          take: 5,
+        }),
+      ]);
     const monthly = new Map<string, number>();
     let totalRevenue = 0;
     for (const order of paidOrders) {
       const value = Number(order.total);
       totalRevenue += value;
       const date = order.paidAt ?? order.createdAt;
-      const key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
+      const key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
       monthly.set(key, (monthly.get(key) ?? 0) + value);
     }
     return {
@@ -269,7 +383,9 @@ export class AdminService {
       orders,
       totalRevenue,
       topProducts,
-      monthlyRevenue: Array.from(monthly.entries()).map(([month, revenue]) => ({ month, revenue })).sort((a, b) => a.month.localeCompare(b.month)),
+      monthlyRevenue: Array.from(monthly.entries())
+        .map(([month, revenue]) => ({ month, revenue }))
+        .sort((a, b) => a.month.localeCompare(b.month)),
     };
   }
 
@@ -277,8 +393,10 @@ export class AdminService {
     const { page, limit, skip } = this.page(query);
     const [items, total] = await Promise.all([
       this.prisma.auditLog.findMany({
-        include: { actor: { select: { id: true, email: true, fullName: true } } },
-        orderBy: { createdAt: 'desc' },
+        include: {
+          actor: { select: { id: true, email: true, fullName: true } },
+        },
+        orderBy: { createdAt: "desc" },
         skip,
         take: limit,
       }),
@@ -287,9 +405,21 @@ export class AdminService {
     return this.paginate(items, total, page, limit);
   }
 
-  private async audit(actorId: string, action: string, entityType: string, entityId?: string, metadata?: unknown) {
+  private async audit(
+    actorId: string,
+    action: string,
+    entityType: string,
+    entityId?: string,
+    metadata?: unknown,
+  ) {
     await this.prisma.auditLog.create({
-      data: { actorId, action, entityType, entityId, metadata: metadata as any },
+      data: {
+        actorId,
+        action,
+        entityType,
+        entityId,
+        metadata: metadata as any,
+      },
     });
   }
 
@@ -299,24 +429,53 @@ export class AdminService {
     return { page, limit, skip: (page - 1) * limit };
   }
 
-  private paginate(items: unknown[], total: number, page: number, limit: number) {
+  private paginate(
+    items: unknown[],
+    total: number,
+    page: number,
+    limit: number,
+  ) {
     const totalPages = Math.max(1, Math.ceil(total / limit));
-    return { items, total, page, limit, totalPages, hasNext: page < totalPages, hasPrev: page > 1 };
+    return {
+      items,
+      total,
+      page,
+      limit,
+      totalPages,
+      hasNext: page < totalPages,
+      hasPrev: page > 1,
+    };
   }
 
   private product(product: any) {
-    return { ...product, price: Number(product.price), averageRating: Number(product.averageRating) };
+    return {
+      ...product,
+      price: Number(product.price),
+      averageRating: Number(product.averageRating),
+    };
   }
 
   private serializeOrderBase(order: any) {
-    return { ...order, subtotal: Number(order.subtotal), discountTotal: Number(order.discountTotal), total: Number(order.total) };
+    return {
+      ...order,
+      subtotal: Number(order.subtotal),
+      discountTotal: Number(order.discountTotal),
+      total: Number(order.total),
+    };
   }
 
   private orderSerialize(order: any) {
     return {
       ...this.serializeOrderBase(order),
-      items: order.items.map((item: any) => ({ ...item, unitPrice: Number(item.unitPrice), totalPrice: Number(item.totalPrice) })),
-      payments: order.payments.map((payment: any) => ({ ...payment, amount: Number(payment.amount) })),
+      items: order.items.map((item: any) => ({
+        ...item,
+        unitPrice: Number(item.unitPrice),
+        totalPrice: Number(item.totalPrice),
+      })),
+      payments: order.payments.map((payment: any) => ({
+        ...payment,
+        amount: Number(payment.amount),
+      })),
     };
   }
 
@@ -336,14 +495,23 @@ export class AdminService {
   }
 
   private slugify(value: string) {
-    return value.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+    return value
+      .toLowerCase()
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "");
   }
 
   private async uniqueCategorySlug(name: string, excludeId?: string) {
     const base = this.slugify(name);
     let slug = base;
     let index = 1;
-    while (await this.prisma.category.findFirst({ where: { slug, ...(excludeId ? { id: { not: excludeId } } : {}) } })) {
+    while (
+      await this.prisma.category.findFirst({
+        where: { slug, ...(excludeId ? { id: { not: excludeId } } : {}) },
+      })
+    ) {
       slug = `${base}-${index}`;
       index += 1;
     }

@@ -1,31 +1,73 @@
-import { ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import { OrderStatus, ReviewStatus } from '@prisma/client';
-import { PrismaService } from '../prisma/prisma.service';
-import { CreateReviewDto } from './dto/create-review.dto';
+import {
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from "@nestjs/common";
+import { OrderStatus, ReviewStatus } from "@prisma/client";
+import { PrismaService } from "../prisma/prisma.service";
+import { CreateReviewDto } from "./dto/create-review.dto";
 
 @Injectable()
 export class ReviewsService {
   constructor(private readonly prisma: PrismaService) {}
 
   async create(userId: string, productId: string, dto: CreateReviewDto) {
-    const existing = await this.prisma.review.findUnique({ where: { userId_productId: { userId, productId } } });
-    if (existing && !existing.deletedAt) throw new ConflictException('You already reviewed this product');
+    const existing = await this.prisma.review.findUnique({
+      where: { userId_productId: { userId, productId } },
+    });
+    if (existing && !existing.deletedAt)
+      throw new ConflictException("You already reviewed this product");
 
     const orderItem = await this.prisma.orderItem.findFirst({
-      where: { productId, order: { userId, status: OrderStatus.paid, deletedAt: null } },
-      orderBy: { createdAt: 'desc' },
+      where: {
+        productId,
+        order: { userId, status: OrderStatus.paid, deletedAt: null },
+      },
+      orderBy: { createdAt: "desc" },
     });
-    if (!orderItem) throw new ForbiddenException('Only buyers can review this product');
+    if (!orderItem)
+      throw new ForbiddenException("Only buyers can review this product");
 
     const review = existing
       ? await this.prisma.review.update({
           where: { id: existing.id },
-          data: { rating: dto.rating, content: dto.content, status: ReviewStatus.visible, deletedAt: null, orderItemId: orderItem.id },
-          include: { user: { select: { id: true, fullName: true, username: true, avatarUrl: true } } },
+          data: {
+            rating: dto.rating,
+            content: dto.content,
+            status: ReviewStatus.visible,
+            deletedAt: null,
+            orderItemId: orderItem.id,
+          },
+          include: {
+            user: {
+              select: {
+                id: true,
+                fullName: true,
+                username: true,
+                avatarUrl: true,
+              },
+            },
+          },
         })
       : await this.prisma.review.create({
-          data: { userId, productId, orderItemId: orderItem.id, rating: dto.rating, content: dto.content },
-          include: { user: { select: { id: true, fullName: true, username: true, avatarUrl: true } } },
+          data: {
+            userId,
+            productId,
+            orderItemId: orderItem.id,
+            rating: dto.rating,
+            content: dto.content,
+          },
+          include: {
+            user: {
+              select: {
+                id: true,
+                fullName: true,
+                username: true,
+                avatarUrl: true,
+              },
+            },
+          },
         });
 
     await this.recalculateProductRating(productId);
@@ -35,34 +77,67 @@ export class ReviewsService {
   async list(productId: string) {
     return this.prisma.review.findMany({
       where: { productId, status: ReviewStatus.visible, deletedAt: null },
-      include: { user: { select: { id: true, fullName: true, username: true, avatarUrl: true } } },
-      orderBy: { createdAt: 'desc' },
+      include: {
+        user: {
+          select: { id: true, fullName: true, username: true, avatarUrl: true },
+        },
+      },
+      orderBy: { createdAt: "desc" },
     });
   }
 
   async eligibility(userId: string, productId: string) {
     const [orderItem, review] = await Promise.all([
-      this.prisma.orderItem.findFirst({ where: { productId, order: { userId, status: OrderStatus.paid, deletedAt: null } } }),
-      this.prisma.review.findUnique({ where: { userId_productId: { userId, productId } } }),
+      this.prisma.orderItem.findFirst({
+        where: {
+          productId,
+          order: { userId, status: OrderStatus.paid, deletedAt: null },
+        },
+      }),
+      this.prisma.review.findUnique({
+        where: { userId_productId: { userId, productId } },
+      }),
     ]);
-    return { canReview: Boolean(orderItem && (!review || review.deletedAt)), hasPurchased: Boolean(orderItem), hasReviewed: Boolean(review && !review.deletedAt) };
+    return {
+      canReview: Boolean(orderItem && (!review || review.deletedAt)),
+      hasPurchased: Boolean(orderItem),
+      hasReviewed: Boolean(review && !review.deletedAt),
+    };
   }
 
   async sellerReviews(userId: string, role: string) {
-    const seller = role === 'admin' ? null : await this.prisma.sellerProfile.findUnique({ where: { userId } });
-    if (role !== 'admin' && !seller) throw new NotFoundException('Seller profile not found');
+    const seller =
+      role === "admin"
+        ? null
+        : await this.prisma.sellerProfile.findUnique({ where: { userId } });
+    if (role !== "admin" && !seller)
+      throw new NotFoundException("Seller profile not found");
     return this.prisma.review.findMany({
-      where: { deletedAt: null, product: role === 'admin' ? {} : { sellerId: seller!.id } },
+      where: {
+        deletedAt: null,
+        product: role === "admin" ? {} : { sellerId: seller!.id },
+      },
       include: {
         user: { select: { id: true, email: true, fullName: true } },
-        product: { select: { id: true, title: true, slug: true, averageRating: true, reviewCount: true } },
+        product: {
+          select: {
+            id: true,
+            title: true,
+            slug: true,
+            averageRating: true,
+            reviewCount: true,
+          },
+        },
       },
-      orderBy: { createdAt: 'desc' },
+      orderBy: { createdAt: "desc" },
     });
   }
 
   async hide(reviewId: string) {
-    const review = await this.prisma.review.update({ where: { id: reviewId }, data: { status: ReviewStatus.hidden } });
+    const review = await this.prisma.review.update({
+      where: { id: reviewId },
+      data: { status: ReviewStatus.hidden },
+    });
     await this.recalculateProductRating(review.productId);
     return review;
   }

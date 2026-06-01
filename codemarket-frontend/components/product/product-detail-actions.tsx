@@ -3,28 +3,43 @@
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { ShoppingCart, Trash2, Zap } from 'lucide-react';
+import { useAuth } from '@/components/auth/auth-provider';
 import { Button } from '@/components/ui/button';
 import { Dialog } from '@/components/ui/dialog';
 import { Toast } from '@/components/ui/toast';
-import { CART_CHANGED_EVENT, emitCartChanged, findCartItem } from '@/lib/cart-state';
+import { CART_CHANGED_EVENT, emitCartChanged, findCartItem, getCachedCart, getSharedCart } from '@/lib/cart-state';
 import { cartApi } from '@/lib/commerce';
 import { VI } from '@/lib/i18n/vi';
-import type { CartItem } from '@/types/order';
+import type { Cart, CartItem } from '@/types/order';
 
 export function ProductDetailActions({ productId }: { productId: string }) {
   const router = useRouter();
+  const { user, loading: authLoading } = useAuth();
   const [dialogOpen, setDialogOpen] = useState(false);
   const [toast, setToast] = useState('');
   const [toastType, setToastType] = useState<'success' | 'error'>('success');
   const [loading, setLoading] = useState(false);
   const [cartItem, setCartItem] = useState<CartItem | null>(null);
+  const userId = user?.id;
 
   useEffect(() => {
     let active = true;
 
     async function loadCartState() {
+      if (authLoading) return;
+      if (!userId) {
+        setCartItem(null);
+        return;
+      }
+
+      const cachedCart = getCachedCart();
+      if (cachedCart !== undefined) {
+        setCartItem(findCartItem(cachedCart, productId));
+        return;
+      }
+
       try {
-        const cart = await cartApi.getCart();
+        const cart = await getSharedCart(cartApi.getCart);
         if (active) setCartItem(findCartItem(cart, productId));
       } catch {
         if (active) setCartItem(null);
@@ -32,7 +47,7 @@ export function ProductDetailActions({ productId }: { productId: string }) {
     }
 
     function sync(event: Event) {
-      const cart = (event as CustomEvent).detail ?? null;
+      const cart = (event as CustomEvent<Cart | null>).detail ?? null;
       setCartItem(findCartItem(cart, productId));
     }
 
@@ -42,14 +57,19 @@ export function ProductDetailActions({ productId }: { productId: string }) {
       active = false;
       window.removeEventListener(CART_CHANGED_EVENT, sync);
     };
-  }, [productId]);
+  }, [authLoading, productId, userId]);
 
   async function addToCart(redirectToCheckout = false) {
+    if (!userId) {
+      router.push('/login');
+      return;
+    }
+
     setLoading(true);
     setToast('');
 
     try {
-      const cart = cartItem ? await cartApi.getCart() : await cartApi.addItem(productId);
+      const cart = cartItem ? (getCachedCart() ?? await getSharedCart(cartApi.getCart)) : await cartApi.addItem(productId);
       setCartItem(findCartItem(cart, productId));
       emitCartChanged(cart);
       setToastType('success');

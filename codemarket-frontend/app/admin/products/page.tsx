@@ -1,14 +1,26 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Toast } from "@/components/ui/toast";
 import { AdminPagination, pageMeta } from "@/components/admin/admin-pagination";
 import { StatusBadge } from "@/components/admin/status-badge";
+import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { Input } from "@/components/ui/input";
+import { Toast } from "@/components/ui/toast";
 import { adminApi } from "@/lib/admin";
 import { formatCurrency } from "@/lib/utils";
 import type { AdminProduct } from "@/types/admin";
+import { VI } from "@/lib/i18n/vi";
+
+type PendingAction = {
+  id: string;
+  title: string;
+  description: string;
+  confirmText: string;
+  variant?: "default" | "danger";
+  fn: () => Promise<unknown>;
+  ok: string;
+};
 
 export default function AdminProductsPage() {
   const [items, setItems] = useState<AdminProduct[]>([]);
@@ -18,6 +30,9 @@ export default function AdminProductsPage() {
   const [toastType, setToastType] = useState<"success" | "error">("success");
   const [loading, setLoading] = useState(true);
   const [actionId, setActionId] = useState<string | null>(null);
+  const [pendingAction, setPendingAction] = useState<PendingAction | null>(
+    null,
+  );
 
   async function load(nextPage = meta.page) {
     try {
@@ -34,13 +49,15 @@ export default function AdminProductsPage() {
       setLoading(false);
     }
   }
-  async function action(id: string, fn: () => Promise<unknown>, ok: string) {
-    if (!window.confirm("Xác nhận thao tác?")) return;
+
+  async function runPendingAction() {
+    if (!pendingAction) return;
     try {
-      setActionId(id);
-      await fn();
+      setActionId(pendingAction.id);
+      await pendingAction.fn();
       setToastType("success");
-      setMessage(ok);
+      setMessage(pendingAction.ok);
+      setPendingAction(null);
       await load();
     } catch (error) {
       setToastType("error");
@@ -49,6 +66,26 @@ export default function AdminProductsPage() {
       setActionId(null);
     }
   }
+
+  const handleToggleProductVisibility = (
+    id: string,
+    title: string,
+    status: AdminProduct["status"],
+  ) => {
+    setPendingAction({
+      id: id,
+      title: status === "hidden" ? "Hiện sản phẩm" : "Ẩn sản phẩm",
+      description: `${status === "hidden" ? "Hiện" : "Ẩn"} sản phẩm "${title}" trong marketplace?`,
+      confirmText: status === "hidden" ? "Hiện" : "Ẩn",
+      variant: status === "hidden" ? "default" : "danger",
+      fn: () =>
+        status === "hidden"
+          ? adminApi.showProduct(id)
+          : adminApi.hideProduct(id),
+      ok: status === "hidden" ? "Đã hiện" : "Đã ẩn",
+    });
+  };
+
   useEffect(() => {
     void load(1);
   }, []);
@@ -68,6 +105,7 @@ export default function AdminProductsPage() {
           </Button>
         </div>
       </div>
+
       <div className="neo-card overflow-x-auto bg-white p-4">
         <table className="w-full min-w-[900px] table-fixed text-left">
           <colgroup>
@@ -91,88 +129,160 @@ export default function AdminProductsPage() {
           <tbody>
             {loading ? (
               <tr>
-                <td colSpan={6} className="p-6 text-center font-black uppercase text-muted">Đang tải sản phẩm...</td>
+                <td
+                  colSpan={6}
+                  className="p-6 text-center font-black uppercase text-muted"
+                >
+                  Đang tải sản phẩm...
+                </td>
               </tr>
             ) : null}
-            {!loading && items.map((p) => (
-              <tr
-                key={p.id}
-                className="border-b-2 border-black last:border-b-0"
-              >
-                <td className="min-w-0 p-3">
-                  <p className="line-clamp-2 break-words font-black" title={p.title}>{p.title}</p>
-                  <p className="truncate text-sm font-semibold text-muted" title={p.category?.name}>
-                    {p.category?.name}
-                  </p>
-                </td>
-                <td className="min-w-0 p-3 font-semibold">
-                  <span className="block truncate" title={p.seller?.shopName ?? "-"}>
-                    {p.seller?.shopName ?? "-"}
-                  </span>
-                </td>
-                <td className="p-3 font-black tabular-nums" title={formatCurrency(p.price)}>{formatCurrency(p.price)}</td>
-                <td className="p-3 font-black">
-                  {p.averageRating.toFixed(1)} ({p.reviewCount})
-                </td>
-                <td className="p-3">
-                  <StatusBadge value={p.status} />
-                </td>
-                <td className="p-3 flex flex-wrap gap-2">
-                  <Button
-                    type="button"
-                    variant="yellow"
-                    className="h-10"
-                    disabled={actionId === p.id}
-                    onClick={() =>
-                      action(p.id, () => adminApi.approveProduct(p.id), "Đã duyệt")
-                    }
+            {!loading &&
+              items.map((p) => (
+                <tr
+                  key={p.id}
+                  className="border-b-2 border-black last:border-b-0"
+                >
+                  <td className="min-w-0 p-3">
+                    <p
+                      className="line-clamp-2 break-words font-black"
+                      title={p.title}
+                    >
+                      {p.title}
+                    </p>
+                    <p
+                      className="truncate text-sm font-semibold text-muted"
+                      title={p.category?.name}
+                    >
+                      {p.category?.name}
+                    </p>
+                  </td>
+                  <td className="min-w-0 p-3 font-semibold">
+                    <span
+                      className="block truncate"
+                      title={p.seller?.shopName ?? "-"}
+                    >
+                      {p.seller?.shopName ?? "-"}
+                    </span>
+                  </td>
+                  <td
+                    className="p-3 font-black tabular-nums"
+                    title={formatCurrency(p.price)}
                   >
-                    Duyệt
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    className="h-10"
-                    disabled={actionId === p.id}
-                    onClick={() =>
-                      action(
-                        p.id,
-                        () => adminApi.rejectProduct(p.id, "Bị từ chối bởi quản trị viên"),
-                        "Đã từ chối",
-                      )
-                    }
-                  >
-                    Từ chối
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="pink"
-                    className="h-10"
-                    disabled={actionId === p.id}
-                    onClick={() =>
-                      action(p.id, () => adminApi.hideProduct(p.id), "Đã ẩn")
-                    }
-                  >
-                    Ẩn
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="pink"
-                    className="h-10"
-                    disabled={actionId === p.id}
-                    onClick={() =>
-                      action(p.id, () => adminApi.deleteProduct(p.id), "Đã xóa")
-                    }
-                  >
-                    Xóa
-                  </Button>
+                    {formatCurrency(p.price)}
+                  </td>
+                  <td className="p-3 font-black">
+                    {p.averageRating.toFixed(1)} ({p.reviewCount})
+                  </td>
+                  <td className="p-3">
+                    <StatusBadge value={p.status} />
+                  </td>
+                  <td className="flex flex-wrap gap-2 p-3">
+                    {(p.status === "pending" || p.status === "rejected") && (
+                      <Button
+                        type="button"
+                        variant="yellow"
+                        className="h-10"
+                        disabled={actionId === p.id}
+                        onClick={() =>
+                          setPendingAction({
+                            id: p.id,
+                            title: "Duyệt sản phẩm",
+                            description: `Xác nhận duyệt sản phẩm "${p.title}"?`,
+                            confirmText: "Duyệt",
+                            fn: () => adminApi.approveProduct(p.id),
+                            ok: "Đã duyệt",
+                          })
+                        }
+                      >
+                        Duyệt
+                      </Button>
+                    )}
+                    {(p.status === "pending" || p.status === "approved") && (
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        className="h-10"
+                        disabled={actionId === p.id}
+                        onClick={() =>
+                          setPendingAction({
+                            id: p.id,
+                            title: "Từ chối sản phẩm",
+                            description: `Sản phẩm "${p.title}" sẽ bị từ chối.`,
+                            confirmText: "Từ chối",
+                            variant: "danger",
+                            fn: () =>
+                              adminApi.rejectProduct(
+                                p.id,
+                                "Bị từ chối bởi quản trị viên",
+                              ),
+                            ok: "Đã từ chối",
+                          })
+                        }
+                      >
+                        Từ chối
+                      </Button>
+                    )}
+
+                    <Button
+                      type="button"
+                      variant={p.status === "hidden" ? "primary" : "pink"}
+                      className="h-10"
+                      disabled={actionId === p.id}
+                      onClick={() =>
+                        handleToggleProductVisibility(p.id, p.title, p.status)
+                      }
+                    >
+                      {p.status === "hidden" ? "Hiện" : "Ẩn"}
+                    </Button>
+                    <Button
+                      type="button"
+                      variant="pink"
+                      className="h-10"
+                      disabled={actionId === p.id}
+                      onClick={() =>
+                        setPendingAction({
+                          id: p.id,
+                          title: "Xóa sản phẩm",
+                          description: `Xóa sản phẩm "${p.title}"?`,
+                          confirmText: "Xóa",
+                          variant: "danger",
+                          fn: () => adminApi.deleteProduct(p.id),
+                          ok: "Đã xóa",
+                        })
+                      }
+                    >
+                      Xóa
+                    </Button>
+                  </td>
+                </tr>
+              ))}
+            {!loading && items.length === 0 ? (
+              <tr>
+                <td
+                  colSpan={6}
+                  className="p-6 text-center font-black uppercase text-muted"
+                >
+                  {VI.EMPTY_STATES.NO_PRODUCTS}
                 </td>
               </tr>
-            ))}
+            ) : null}
           </tbody>
         </table>
         <AdminPagination {...meta} onPageChange={load} />
       </div>
+
+      <ConfirmDialog
+        open={Boolean(pendingAction)}
+        title={pendingAction?.title ?? ""}
+        description={pendingAction?.description ?? ""}
+        confirmText={pendingAction?.confirmText}
+        cancelText="Hủy"
+        variant={pendingAction?.variant}
+        loading={Boolean(actionId)}
+        onConfirm={runPendingAction}
+        onClose={() => setPendingAction(null)}
+      />
       <Toast message={message} type={toastType} />
     </div>
   );

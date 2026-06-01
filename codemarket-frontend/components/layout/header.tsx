@@ -6,6 +6,7 @@ import {
   Code2,
   Compass,
   Download,
+  Flag,
   LayoutDashboard,
   LogOut,
   ReceiptText,
@@ -19,8 +20,16 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { useAuth } from "@/components/auth/auth-provider";
 import { buttonClassName } from "@/components/ui/button";
+import {
+  CART_CHANGED_EVENT,
+  getCachedCart,
+  getCartCount,
+  getSharedCart,
+} from "@/lib/cart-state";
+import { cartApi } from "@/lib/commerce";
 import { APP_NAME } from "@/lib/constants";
 import { cn } from "@/lib/utils";
+import type { Cart } from "@/types/order";
 
 const mainNav = [
   { href: "/", label: "Trang chủ" },
@@ -39,6 +48,7 @@ export function Header() {
   const [loggingOut, setLoggingOut] = useState(false);
   const [exploreOpen, setExploreOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
+  const [cartCount, setCartCount] = useState(0);
   const exploreRef = useRef<HTMLDivElement>(null);
   const accountRef = useRef<HTMLDivElement>(null);
 
@@ -53,6 +63,43 @@ export function Header() {
     return () => document.removeEventListener("mousedown", closeOnOutsideClick);
   }, []);
 
+  useEffect(() => {
+    let active = true;
+
+    async function loadCartCount() {
+      if (loading) return;
+      if (!user) {
+        setCartCount(0);
+        return;
+      }
+
+      const cachedCart = getCachedCart();
+      if (cachedCart !== undefined) {
+        setCartCount(getCartCount(cachedCart));
+        return;
+      }
+
+      try {
+        const cart = await getSharedCart(cartApi.getCart);
+        if (active) setCartCount(getCartCount(cart));
+      } catch {
+        if (active) setCartCount(0);
+      }
+    }
+
+    function sync(event: Event) {
+      const cart = (event as CustomEvent<Cart | null>).detail ?? null;
+      setCartCount(getCartCount(cart));
+    }
+
+    void loadCartCount();
+    window.addEventListener(CART_CHANGED_EVENT, sync);
+    return () => {
+      active = false;
+      window.removeEventListener(CART_CHANGED_EVENT, sync);
+    };
+  }, [loading, user?.id]);
+
   async function handleLogout() {
     setLoggingOut(true);
     try {
@@ -66,12 +113,18 @@ export function Header() {
   }
 
   const displayName =
-    user?.fullName ?? user?.username ?? user?.email?.split("@")[0] ?? "Tài khoản";
+    user?.fullName ??
+    user?.username ??
+    user?.email?.split("@")[0] ??
+    "Tài khoản";
 
   return (
     <header className="sticky top-0 z-40 border-b-2 border-black bg-paper">
-      <div className="mx-auto flex h-16 max-w-7xl min-w-0 items-center gap-3 px-4 sm:px-6 lg:px-8">
-        <Link href="/" className="flex min-w-fit items-center gap-2 text-base font-black uppercase text-black sm:text-lg">
+      <div className="mx-auto flex h-16 max-w-[90rem] min-w-0 items-center gap-3 px-4 sm:px-6 lg:px-8">
+        <Link
+          href="/"
+          className="flex min-w-fit items-center gap-2 text-base font-black uppercase text-black sm:text-lg"
+        >
           <span className="grid h-10 w-10 place-items-center border-2 border-black bg-acid shadow-brutal-sm">
             <Code2 className="h-5 w-5" />
           </span>
@@ -98,7 +151,11 @@ export function Header() {
             {exploreOpen ? (
               <DropdownPanel align="left">
                 {exploreLinks.map((item) => (
-                  <DropdownLink key={item.href} href={item.href} onClick={() => setExploreOpen(false)}>
+                  <DropdownLink
+                    key={item.href}
+                    href={item.href}
+                    onClick={() => setExploreOpen(false)}
+                  >
                     <Compass className="h-4 w-4" />
                     {item.label}
                   </DropdownLink>
@@ -112,17 +169,31 @@ export function Header() {
           <IconLink href="/products" label="Tìm kiếm">
             <Search className="h-5 w-5" />
           </IconLink>
-          <IconLink href="/cart" label="Giỏ hàng" tone="yellow">
+          <IconLink
+            href="/cart"
+            label="Giỏ hàng"
+            tone="yellow"
+            badgeCount={cartCount}
+          >
             <ShoppingCart className="h-5 w-5" />
           </IconLink>
 
           {!loading && !user ? (
             <div className="flex items-center gap-2">
-              <Link href="/login" className={buttonClassName("secondary", "h-10 px-3")}>
+              <Link
+                href="/login"
+                className={buttonClassName("secondary", "h-10 px-3")}
+              >
                 <UserRound className="h-4 w-4" />
                 <span className="hidden sm:inline">Đăng nhập</span>
               </Link>
-              <Link href="/register" className={buttonClassName("pink", "hidden h-10 lg:inline-flex")}>
+              <Link
+                href="/register"
+                className={buttonClassName(
+                  "pink",
+                  "hidden h-10 lg:inline-flex",
+                )}
+              >
                 Đăng ký
               </Link>
             </div>
@@ -139,32 +210,56 @@ export function Header() {
                 aria-expanded={accountOpen}
               >
                 <UserRound className="h-4 w-4 shrink-0" />
-                <span className="min-w-0 truncate leading-none">{displayName}</span>
+                <span className="min-w-0 truncate leading-none">
+                  {displayName}
+                </span>
                 <ChevronDown className="h-4 w-4 shrink-0" />
               </button>
 
               {accountOpen ? (
                 <DropdownPanel align="right">
-                  <DropdownLink href="/dashboard" onClick={() => setAccountOpen(false)}>
+                  <DropdownLink
+                    href="/dashboard"
+                    onClick={() => setAccountOpen(false)}
+                  >
                     <LayoutDashboard className="h-4 w-4" />
                     Tài khoản
                   </DropdownLink>
-                  <DropdownLink href="/dashboard/purchases" onClick={() => setAccountOpen(false)}>
+                  <DropdownLink
+                    href="/dashboard/purchases"
+                    onClick={() => setAccountOpen(false)}
+                  >
                     <ReceiptText className="h-4 w-4" />
                     Đơn mua
                   </DropdownLink>
-                  <DropdownLink href="/dashboard/downloads" onClick={() => setAccountOpen(false)}>
+                  <DropdownLink
+                    href="/dashboard/downloads"
+                    onClick={() => setAccountOpen(false)}
+                  >
                     <Download className="h-4 w-4" />
                     Tải xuống
                   </DropdownLink>
+                  <DropdownLink
+                    href="/dashboard/reports"
+                    onClick={() => setAccountOpen(false)}
+                  >
+                    <Flag className="h-4 w-4" />
+                    Báo cáo của tôi
+                  </DropdownLink>
                   {user.role.name === "seller" || user.role.name === "admin" ? (
-                    <DropdownLink href="/seller" onClick={() => setAccountOpen(false)}>
+                    <DropdownLink
+                      href="/seller"
+                      onClick={() => setAccountOpen(false)}
+                    >
                       <Store className="h-4 w-4" />
-                      Trung tâm người bán
+                      Trang người bán
                     </DropdownLink>
                   ) : null}
                   {user.role.name === "admin" ? (
-                    <DropdownLink href="/admin" onClick={() => setAccountOpen(false)}>
+                    <DropdownLink
+                      href="/admin"
+                      onClick={() => setAccountOpen(false)}
+                    >
                       <Shield className="h-4 w-4" />
                       Quản trị
                     </DropdownLink>
@@ -186,16 +281,26 @@ export function Header() {
       </div>
 
       <div className="border-t-2 border-black bg-white px-4 py-2 md:hidden">
-        <div className="mx-auto flex max-w-7xl items-center gap-2 overflow-x-auto">
+        <div className="mx-auto flex max-w-[90rem] items-center gap-2 overflow-x-auto">
           {mainNav.map((item) => (
-            <Link key={item.href} href={item.href} className="min-w-fit border-2 border-black bg-paper px-3 py-1.5 text-xs font-black uppercase shadow-brutal-sm">
+            <Link
+              key={item.href}
+              href={item.href}
+              className="min-w-fit border-2 border-black bg-paper px-3 py-1.5 text-xs font-black uppercase shadow-brutal-sm"
+            >
               {item.label}
             </Link>
           ))}
-          <Link href="/categories/nextjs" className="min-w-fit border-2 border-black bg-paper px-3 py-1.5 text-xs font-black uppercase shadow-brutal-sm">
+          <Link
+            href="/categories/nextjs"
+            className="min-w-fit border-2 border-black bg-paper px-3 py-1.5 text-xs font-black uppercase shadow-brutal-sm"
+          >
             Next.js
           </Link>
-          <Link href="/categories/ui-templates" className="min-w-fit border-2 border-black bg-acid px-3 py-1.5 text-xs font-black uppercase shadow-brutal-sm">
+          <Link
+            href="/categories/ui-templates"
+            className="min-w-fit border-2 border-black bg-acid px-3 py-1.5 text-xs font-black uppercase shadow-brutal-sm"
+          >
             UI Kits
           </Link>
         </div>
@@ -204,9 +309,18 @@ export function Header() {
   );
 }
 
-function HeaderLink({ href, children }: { href: string; children: React.ReactNode }) {
+function HeaderLink({
+  href,
+  children,
+}: {
+  href: string;
+  children: React.ReactNode;
+}) {
   return (
-    <Link href={href} className="border-2 border-transparent px-3 py-2 text-sm font-black uppercase transition hover:border-black hover:bg-paper hover:shadow-brutal-sm">
+    <Link
+      href={href}
+      className="border-2 border-transparent px-3 py-2 text-sm font-black uppercase transition hover:border-black hover:bg-paper hover:shadow-brutal-sm"
+    >
       {children}
     </Link>
   );
@@ -216,30 +330,53 @@ function IconLink({
   href,
   label,
   tone = "blue",
+  badgeCount = 0,
   children,
 }: {
   href: string;
   label: string;
   tone?: "blue" | "yellow";
+  badgeCount?: number;
   children: React.ReactNode;
 }) {
+  const badgeLabel = badgeCount > 99 ? "99+" : String(badgeCount);
+
   return (
     <Link
       href={href}
       className={cn(
-        "flex h-11 w-11 shrink-0 items-center justify-center border-2 border-black bg-white shadow-[3px_3px_0_#000] transition hover:-translate-x-0.5 hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-acid focus-visible:ring-offset-2 focus-visible:ring-offset-canvas active:translate-x-0.5 active:translate-y-0.5 active:shadow-brutal-sm",
+        "relative flex h-11 w-11 shrink-0 items-center justify-center border-2 border-black bg-white shadow-[3px_3px_0_#000] transition hover:-translate-x-0.5 hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-acid focus-visible:ring-offset-2 focus-visible:ring-offset-canvas active:translate-x-0.5 active:translate-y-0.5 active:shadow-brutal-sm",
         tone === "yellow" ? "hover:bg-acid" : "hover:bg-paper",
       )}
       aria-label={label}
     >
       {children}
+      {badgeCount > 0 ? (
+        <span
+          className="absolute -right-2 -top-2 grid min-h-5 min-w-5 place-items-center border-2 border-black bg-punch px-1 text-[10px] font-black leading-none text-black shadow-[2px_2px_0_#000]"
+          aria-label={`${badgeLabel} sản phẩm trong giỏ`}
+        >
+          {badgeLabel}
+        </span>
+      ) : null}
     </Link>
   );
 }
 
-function DropdownPanel({ align, children }: { align: "left" | "right"; children: React.ReactNode }) {
+function DropdownPanel({
+  align,
+  children,
+}: {
+  align: "left" | "right";
+  children: React.ReactNode;
+}) {
   return (
-    <div className={cn("absolute top-12 z-50 grid min-w-56 max-w-[calc(100vw-2rem)] gap-2 border-2 border-black bg-white p-2 shadow-brutal", align === "right" ? "right-0" : "left-0")}>
+    <div
+      className={cn(
+        "absolute top-12 z-50 grid min-w-56 max-w-[calc(100vw-2rem)] gap-2 border-2 border-black bg-white p-2 shadow-brutal",
+        align === "right" ? "right-0" : "left-0",
+      )}
+    >
       {children}
     </div>
   );
@@ -255,7 +392,11 @@ function DropdownLink({
   children: React.ReactNode;
 }) {
   return (
-    <Link href={href} onClick={onClick} className="flex min-w-0 items-center gap-2 border-2 border-black bg-paper px-3 py-2 text-sm font-black uppercase leading-tight shadow-brutal-sm transition hover:-translate-x-0.5 hover:-translate-y-0.5 hover:bg-surface">
+    <Link
+      href={href}
+      onClick={onClick}
+      className="flex min-w-0 items-center gap-2 border-2 border-black bg-paper px-3 py-2 text-sm font-black uppercase leading-tight shadow-brutal-sm transition hover:-translate-x-0.5 hover:-translate-y-0.5 hover:bg-surface"
+    >
       {children}
     </Link>
   );

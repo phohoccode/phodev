@@ -81,14 +81,14 @@ export default function CartPage() {
   }, []);
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+    <div className="mx-auto max-w-[90rem] px-4 py-8 sm:px-6 lg:px-8">
       <div className="neo-panel mb-6 bg-paper p-6">
         <p className="text-sm font-black uppercase text-black">
           {VI.CART.CART}
         </p>
-        <h1 className="mt-2 text-4xl font-black uppercase text-black">
-          {VI.CART.YOUR_CART_EMPTY}
-        </h1>
+        <h3 className="mt-2 text-2xl font-black uppercase text-black">
+          Kiểm tra lại sản phẩm đã chọn trước khi tiến hành thanh toán.
+        </h3>
       </div>
 
       {loading ? (
@@ -104,7 +104,7 @@ export default function CartPage() {
             Thêm mã nguồn hoặc template trước khi thanh toán.
           </p>
           <Link href="/products" className={buttonClassName("yellow", "mt-5")}>
-            {VI.PRODUCTS.PRODUCT_DETAILS}
+            Khám phá thêm sản phẩm
           </Link>
         </div>
       ) : null}
@@ -123,10 +123,16 @@ export default function CartPage() {
                     >
                       {item.product.title}
                     </Link>
-                    <p className="mt-1 truncate text-sm font-semibold text-muted" title={item.product.category.name}>
+                    <p
+                      className="mt-1 truncate text-sm font-semibold text-muted"
+                      title={item.product.category.name}
+                    >
                       {item.product.category.name}
                     </p>
-                    <p className="mt-3 text-sm font-black text-black tabular-nums" title={formatCurrency(item.price)}>
+                    <p
+                      className="mt-3 text-sm font-black text-black tabular-nums"
+                      title={formatCurrency(item.price)}
+                    >
                       {formatCurrency(item.price)}
                     </p>
                   </div>
@@ -134,11 +140,11 @@ export default function CartPage() {
                     <Button
                       type="button"
                       variant="secondary"
-                      className="h-10 w-10 px-0"
+                      className="!h-10 px-0"
                       onClick={() => updateQuantity(item.id, item.quantity - 1)}
                       disabled={pendingItemId === item.id || item.quantity <= 1}
                     >
-                      <Minus className="h-4 w-4" />
+                      <Minus size={16} />
                     </Button>
                     <span className="grid h-10 min-w-12 place-items-center border-2 border-black bg-acid px-3 font-black shadow-brutal-sm">
                       {item.quantity}
@@ -146,7 +152,7 @@ export default function CartPage() {
                     <Button
                       type="button"
                       variant="secondary"
-                      className="h-10 w-10 px-0"
+                      className="!h-10 px-0"
                       onClick={() => updateQuantity(item.id, item.quantity + 1)}
                       disabled={pendingItemId === item.id}
                     >
@@ -155,7 +161,7 @@ export default function CartPage() {
                     <Button
                       type="button"
                       variant="pink"
-                      className="h-10 w-10 px-0"
+                      className="!h-10 px-0"
                       onClick={() => removeItem(item.id)}
                       disabled={pendingItemId === item.id}
                     >
@@ -169,15 +175,20 @@ export default function CartPage() {
 
           <aside className="neo-card h-fit bg-white p-5">
             <h2 className="border-b-2 border-black pb-3 text-2xl font-black uppercase text-black">
-              Tóm tắt
+              Chi tiết đơn hàng
             </h2>
             <div className="mt-4 flex justify-between text-sm font-black uppercase">
-              <span>Sản phẩm</span>
+              <span>Số lượng sản phẩm</span>
               <span>{cart.itemCount}</span>
             </div>
             <div className="mt-3 flex min-w-0 justify-between gap-3 text-xl font-black">
               <span>{VI.CART.CART_TOTAL}</span>
-              <span className="min-w-0 break-words text-right tracking-tight tabular-nums" title={formatCurrency(cart.subtotal)}>{formatCurrency(cart.subtotal)}</span>
+              <span
+                className="min-w-0 break-words text-right tracking-tight tabular-nums"
+                title={formatCurrency(cart.subtotal)}
+              >
+                {formatCurrency(cart.subtotal)}
+              </span>
             </div>
             <Link
               href="/checkout"

@@ -9,6 +9,7 @@ import { StatusBadge } from "@/components/admin/status-badge";
 import { adminApi } from "@/lib/admin";
 import type { AdminUser } from "@/types/admin";
 import type { UserRole } from "@/types/user";
+import { useAuth } from "@/components/auth/auth-provider";
 
 export default function AdminUsersPage() {
   const [items, setItems] = useState<AdminUser[]>([]);
@@ -18,6 +19,7 @@ export default function AdminUsersPage() {
   const [toastType, setToastType] = useState<"success" | "error">("success");
   const [loading, setLoading] = useState(true);
   const [actionId, setActionId] = useState<string | null>(null);
+  const { user: currentUser } = useAuth();
 
   async function load(nextPage = meta.page) {
     try {
@@ -27,7 +29,9 @@ export default function AdminUsersPage() {
       setMeta(pageMeta(result));
     } catch (error) {
       setToastType("error");
-      setMessage(error instanceof Error ? error.message : "Không thể tải người dùng");
+      setMessage(
+        error instanceof Error ? error.message : "Không thể tải người dùng",
+      );
     } finally {
       setLoading(false);
     }
@@ -47,6 +51,15 @@ export default function AdminUsersPage() {
       setActionId(null);
     }
   }
+
+  const handleCheckSelfAction = (id: string) => {
+    if (id === currentUser?.id) {
+      setToastType("error");
+      setMessage("Bạn không thể thực hiện thao tác này trên chính mình");
+      return true;
+    }
+    return false;
+  };
 
   useEffect(() => {
     void load(1);
@@ -103,8 +116,13 @@ export default function AdminUsersPage() {
                   className="border-b-2 border-black last:border-b-0"
                 >
                   <td className="min-w-0 p-3">
-                    <p className="break-all font-black" title={user.email}>{user.email}</p>
-                    <p className="truncate text-sm font-semibold text-muted" title={user.fullName ?? user.username ?? undefined}>
+                    <p className="break-all font-black" title={user.email}>
+                      {user.email}
+                    </p>
+                    <p
+                      className="truncate text-sm font-semibold text-muted"
+                      title={user.fullName ?? user.username ?? undefined}
+                    >
                       {user.fullName ?? user.username}
                     </p>
                   </td>
@@ -115,7 +133,10 @@ export default function AdminUsersPage() {
                     <StatusBadge value={user.status} />
                   </td>
                   <td className="min-w-0 p-3 font-semibold">
-                    <span className="block truncate" title={user.sellerProfile?.shopName ?? "-"}>
+                    <span
+                      className="block truncate"
+                      title={user.sellerProfile?.shopName ?? "-"}
+                    >
                       {user.sellerProfile?.shopName ?? "-"}
                     </span>
                   </td>
@@ -126,7 +147,8 @@ export default function AdminUsersPage() {
                         variant="yellow"
                         className="h-10"
                         disabled={actionId === user.id}
-                        onClick={() =>
+                        onClick={() => {
+                          if (handleCheckSelfAction(user.id)) return;
                           action(
                             user.id,
                             () =>
@@ -135,8 +157,8 @@ export default function AdminUsersPage() {
                                 user.status === "active" ? "blocked" : "active",
                               ),
                             "Đã cập nhật trạng thái",
-                          )
-                        }
+                          );
+                        }}
                       >
                         {user.status === "active" ? "Khóa" : "Mở khóa"}
                       </Button>
@@ -150,13 +172,14 @@ export default function AdminUsersPage() {
                             disabled={
                               actionId === user.id || user.role.name === role
                             }
-                            onClick={() =>
+                            onClick={() => {
+                              if (handleCheckSelfAction(user.id)) return;
                               action(
                                 user.id,
                                 () => adminApi.updateUserRole(user.id, role),
                                 "Đã cập nhật vai trò",
-                              )
-                            }
+                              );
+                            }}
                           >
                             {role}
                           </Button>

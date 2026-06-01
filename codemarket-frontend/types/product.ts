@@ -24,7 +24,7 @@ export interface Product {
   category: Category;
   technologies: string[];
   demoUrl?: string;
-  previewTone: 'blue' | 'green' | 'amber' | 'rose' | 'slate' | 'violet';
+  previewTone: "blue" | "green" | "amber" | "rose" | "slate" | "violet";
   seller: SellerSummary;
   averageRating: number;
   reviewCount: number;
@@ -38,7 +38,7 @@ export interface ProductReview {
   id: string;
   rating: number;
   content?: string | null;
-  status: 'visible' | 'hidden';
+  status: "visible" | "hidden";
   createdAt: string;
   user: {
     id: string;
@@ -58,6 +58,19 @@ export interface PaginatedProducts {
   hasPrev: boolean;
 }
 
+export interface SellerPublicProfile {
+  id: string;
+  shopName: string;
+  displayName: string;
+  slug: string;
+  bio?: string | null;
+  avatarUrl?: string | null;
+  totalProducts: number;
+  averageRating: number;
+  totalSales: number;
+  joinedAt: string;
+}
+
 export interface ProductFilters {
   keyword: string;
   category: string;
@@ -65,5 +78,11 @@ export interface ProductFilters {
   minPrice: string;
   maxPrice: string;
   rating: string;
-  sort: 'latest' | 'price_asc' | 'price_desc' | 'best_selling' | 'highest_rating' | 'most_reviewed';
+  sort:
+    | "latest"
+    | "price_asc"
+    | "price_desc"
+    | "best_selling"
+    | "highest_rating"
+    | "most_reviewed";
 }

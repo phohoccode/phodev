@@ -83,6 +83,9 @@ Frontend: `http://localhost:3000`
 - Downloads: `/api/downloads`, `/api/downloads/files/:productFileId`
 - Seller: `/api/seller/profile`, `/api/seller/products`, `/api/seller/orders`, `/api/seller/revenue`
 - Admin: `/api/admin/users`, `/api/admin/products`, `/api/admin/categories`, `/api/admin/orders`, `/api/admin/reviews`, `/api/admin/reports`
+- Reports/Disputes: `/api/products/:productId/reports`, `/api/reports/admin`, `/api/disputes`
+- Seller wallet/payout: `/api/seller/wallet`, `/api/seller/wallet/transactions`, `/api/seller/payouts`, `/api/seller/payout-method`
+- Admin payout: `/api/admin/payouts`, `/api/admin/wallet-transactions/:id/release`
 
 ## Luồng test mua hàng
 
@@ -117,7 +120,34 @@ Frontend: `http://localhost:3000`
 - Public: `/`, `/products`, `/products/[slug]`, `/login`, `/register`.
 - Buyer: `/cart`, `/checkout`, `/dashboard`, `/dashboard/purchases`, `/dashboard/downloads`.
 - Seller: `/seller`, `/seller/products`, `/seller/products/create`, `/seller/orders`, `/seller/revenue`, `/seller/profile`.
-- Admin: `/admin`, `/admin/users`, `/admin/products`, `/admin/categories`, `/admin/orders`, `/admin/reviews`, `/admin/reports`.
+- Seller wallet: `/seller/wallet`, `/seller/payouts`, `/seller/payout-method`.
+- Admin: `/admin`, `/admin/users`, `/admin/products`, `/admin/categories`, `/admin/orders`, `/admin/reviews`, `/admin/reports`, `/admin/payouts`.
+
+## Seller wallet và payout
+
+- Buyer vẫn thanh toán bằng QR payOS.
+- Seller wallet chỉ ghi nhận doanh thu khi webhook payOS verify thành công và payment chuyển `success`.
+- Mỗi order item tạo một `seller_transaction` type `sale`; unique `orderItemId + sellerId + type` để webhook gửi lại không cộng tiền trùng.
+- Tiền sale vào `pendingBalance` trước. Admin release transaction để chuyển sang `availableBalance`.
+- Nếu transaction liên quan dispute đang mở, admin không release được cho đến khi dispute xử lý xong.
+- Seller tạo payout từ `availableBalance`; hệ thống trừ tiền thật khi admin đánh dấu payout `paid`.
+- MVP payout là thủ công: admin chuyển khoản ngoài hệ thống rồi bấm `Đã thanh toán`.
+- Các field provider/reference đã có để sau này tích hợp payout provider.
+
+## Checklist test seller wallet/payout
+
+1. Buyer tạo order từ cart và tạo QR payOS.
+2. payOS webhook success gọi `/api/payments/payos/webhook`.
+3. Kiểm tra payment thành `success`, order thành `paid`.
+4. Kiểm tra bảng `seller_transactions` có transaction type `sale` cho từng order item.
+5. Gửi lại webhook cùng `orderCode`, kiểm tra không tạo transaction trùng và không cộng tiền trùng.
+6. Seller vào `/seller/wallet`, thấy `pendingBalance`.
+7. Admin release transaction qua `/api/admin/wallet-transactions/:id/release`, seller thấy tiền sang `availableBalance`.
+8. Seller cập nhật `/seller/payout-method`.
+9. Seller tạo payout ở `/seller/payouts`.
+10. Admin vào `/admin/payouts/:id` approve hoặc reject.
+11. Nếu approve, admin chuyển khoản thủ công rồi bấm `Đã thanh toán`.
+12. Kiểm tra wallet giảm `availableBalance`, tăng `withdrawnBalance`, tạo transaction type `payout`.
 
 ## Lưu ý bảo mật
 
@@ -134,3 +164,14 @@ Frontend: `http://localhost:3000`
 - Response lỗi thống nhất qua exception filter.
 
 Chi tiết test API: xem [docs/api-test.md](docs/api-test.md).
+
+## SEO va monitoring
+
+- Frontend dung env `NEXT_PUBLIC_SITE_URL`, `NEXT_PUBLIC_SITE_NAME`, `NEXT_PUBLIC_DEFAULT_OG_IMAGE`.
+- Sitemap public: `/sitemap.xml`; robots: `/robots.txt`.
+- Route rieng tu nhu `/dashboard`, `/seller`, `/admin`, `/cart`, `/checkout`, `/login`, `/register` duoc gan `noindex`.
+- Backend ghi request log voi `requestId`, method, URL, status, response time, userId va role neu co.
+- Error log khong ghi body/header nhay cam; stack trace chi ghi khi khong phai production.
+- Health endpoints chay duoi global prefix API: `/api/health`, `/api/health/live`, `/api/health/ready`.
+- `/api/health/ready` kiem tra database va trang thai cau hinh payOS o muc co/thieu, khong goi payOS ben ngoai.
+- Khi deploy production, nen them Sentry hoac provider tuong duong cho frontend/backend, cau hinh DSN qua env va tat log payload nhay cam.

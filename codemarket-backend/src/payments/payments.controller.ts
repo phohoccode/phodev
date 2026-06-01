@@ -1,34 +1,88 @@
-import { Body, Controller, Get, Param, Post, UseGuards } from '@nestjs/common';
-import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
-import { CurrentUser } from '../common/decorators/current-user.decorator';
-import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
-import { AuthenticatedUser } from '../auth/interfaces/jwt-payload.interface';
-import { MockPaymentDto } from './dto/mock-payment.dto';
-import { PaymentsService } from './payments.service';
+import { Body, Controller, Get, Param, Post, UseGuards } from "@nestjs/common";
+import {
+  ApiBearerAuth,
+  ApiOkResponse,
+  ApiOperation,
+  ApiTags,
+} from "@nestjs/swagger";
+import { CurrentUser } from "../common/decorators/current-user.decorator";
+import { JwtAuthGuard } from "../common/guards/jwt-auth.guard";
+import { AuthenticatedUser } from "../auth/interfaces/jwt-payload.interface";
+import { CreatePayosPaymentDto } from "./dto/create-payos-payment.dto";
+import { MockPaymentDto } from "./dto/mock-payment.dto";
+import { PayosWebhookDto } from "./dto/payos-webhook.dto";
+import { PaymentsService } from "./payments.service";
 
-@ApiTags('Payments')
-@ApiBearerAuth()
-@UseGuards(JwtAuthGuard)
+@ApiTags("Payments")
 @Controller()
 export class PaymentsController {
   constructor(private readonly paymentsService: PaymentsService) {}
 
-  @Post('payments/mock')
-  @ApiOperation({ summary: 'Mock payment and update order status when successful' })
-  @ApiOkResponse({ description: 'Payment record' })
-  payMock(@CurrentUser('id') userId: string, @Body() dto: MockPaymentDto) {
+  @Post("payments/mock")
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({
+    summary: "Mock payment and update order status when successful",
+  })
+  @ApiOkResponse({ description: "Payment record" })
+  payMock(@CurrentUser("id") userId: string, @Body() dto: MockPaymentDto) {
     return this.paymentsService.payMock(userId, dto);
   }
 
-  @Get('payments/:id')
-  @ApiOperation({ summary: 'Get payment detail' })
-  findOne(@CurrentUser() user: AuthenticatedUser, @Param('id') paymentId: string) {
+  @Post("payments/payos/create")
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: "Create payOS payment link for an order" })
+  createPayosPayment(
+    @CurrentUser("id") userId: string,
+    @Body() dto: CreatePayosPaymentDto,
+  ) {
+    return this.paymentsService.createPayosPayment(userId, dto);
+  }
+
+  @Post("payments/payos/webhook")
+  @ApiOperation({ summary: "payOS payment webhook" })
+  handlePayosWebhook(
+    @Body() dto: any,
+    // PayosWebhookDto
+  ) {
+    return this.paymentsService.handlePayosWebhook(dto);
+  }
+
+  @Get("payments/orders/:orderId/status")
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: "Get order payment status" })
+  getOrderPaymentStatus(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param("orderId") orderId: string,
+  ) {
+    return this.paymentsService.getOrderPaymentStatus(
+      user.id,
+      user.role,
+      orderId,
+    );
+  }
+
+  @Get("payments/:id")
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: "Get payment detail" })
+  findOne(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param("id") paymentId: string,
+  ) {
     return this.paymentsService.findOne(user.id, user.role, paymentId);
   }
 
-  @Get('orders/:orderId/payments')
-  @ApiOperation({ summary: 'Get payments for an order' })
-  findByOrder(@CurrentUser() user: AuthenticatedUser, @Param('orderId') orderId: string) {
+  @Get("orders/:orderId/payments")
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: "Get payments for an order" })
+  findByOrder(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param("orderId") orderId: string,
+  ) {
     return this.paymentsService.findByOrder(user.id, user.role, orderId);
   }
 }

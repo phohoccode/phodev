@@ -50,6 +50,15 @@ export class SellerController {
     return this.sellerService.upsertProfile(userId, dto);
   }
 
+  @Post('profile/avatar')
+  @UseInterceptors(FileInterceptor('file'))
+  @ApiConsumes('multipart/form-data')
+  @ApiBody({ schema: { type: 'object', properties: { file: { type: 'string', format: 'binary' } } } })
+  @ApiOperation({ summary: 'Upload seller shop avatar' })
+  uploadProfileAvatar(@CurrentUser() user: AuthenticatedUser, @UploadedFile() file: any) {
+    return this.sellerService.uploadProfileAvatar(user.id, user.role, file);
+  }
+
   @Post('become')
   @Roles(RoleName.user, RoleName.seller, RoleName.admin)
   @ApiOperation({ summary: 'Create seller profile and promote current user to seller' })

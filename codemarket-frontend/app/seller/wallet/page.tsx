@@ -1,0 +1,85 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { StatusBadge } from "@/components/admin/status-badge";
+import { SellerStatCard } from "@/components/seller/seller-stat-card";
+import { Toast } from "@/components/ui/toast";
+import { sellerApi } from "@/lib/seller";
+import { formatCurrency } from "@/lib/utils";
+import type { SellerTransaction, SellerWallet } from "@/types/seller";
+
+export default function SellerWalletPage() {
+  const [wallet, setWallet] = useState<SellerWallet | null>(null);
+  const [transactions, setTransactions] = useState<SellerTransaction[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [message, setMessage] = useState("");
+
+  useEffect(() => {
+    async function load() {
+      try {
+        const [nextWallet, nextTransactions] = await Promise.all([
+          sellerApi.getWallet(),
+          sellerApi.getWalletTransactions(),
+        ]);
+        setWallet(nextWallet);
+        setTransactions(nextTransactions.items);
+      } catch (error) {
+        setMessage(error instanceof Error ? error.message : "Không thể tải ví người bán.");
+      } finally {
+        setLoading(false);
+      }
+    }
+    void load();
+  }, []);
+
+  return (
+    <div>
+      <div className="neo-panel mb-6 bg-paper p-6">
+        <p className="text-sm font-black uppercase text-black">Ví người bán</p>
+        <h1 className="mt-2 text-4xl font-black uppercase text-black">Số dư và giao dịch</h1>
+      </div>
+
+      {loading ? <div className="neo-card mb-6 bg-white p-6 font-black uppercase">Đang tải ví...</div> : null}
+
+      <div className="grid gap-4 md:grid-cols-5">
+        <SellerStatCard label="Tổng doanh thu" value={formatCurrency(wallet?.totalRevenue ?? 0)} tone="yellow" />
+        <SellerStatCard label="Khả dụng" value={formatCurrency(wallet?.availableBalance ?? 0)} tone="green" />
+        <SellerStatCard label="Đang chờ" value={formatCurrency(wallet?.pendingBalance ?? 0)} tone="blue" />
+        <SellerStatCard label="Bị giữ" value={formatCurrency(wallet?.heldBalance ?? 0)} tone="pink" />
+        <SellerStatCard label="Đã rút" value={formatCurrency(wallet?.withdrawnBalance ?? 0)} tone="yellow" />
+      </div>
+
+      <section className="mt-6 neo-card bg-white p-5">
+        <h2 className="border-b-2 border-black pb-3 text-2xl font-black uppercase">Lịch sử giao dịch</h2>
+        <div className="mt-4 overflow-x-auto">
+          <table className="w-full min-w-[760px] border-collapse text-left">
+            <thead>
+              <tr className="border-b-2 border-black">
+                <th className="p-3 font-black uppercase">Loại</th>
+                <th className="p-3 font-black uppercase">Sản phẩm</th>
+                <th className="p-3 font-black uppercase">Trạng thái</th>
+                <th className="p-3 text-right font-black uppercase">Net</th>
+                <th className="p-3 font-black uppercase">Ngày</th>
+              </tr>
+            </thead>
+            <tbody>
+              {transactions.map((item) => (
+                <tr key={item.id} className="border-b-2 border-black">
+                  <td className="p-3 font-bold uppercase">{item.type}</td>
+                  <td className="max-w-[260px] truncate p-3 font-bold" title={item.product?.title ?? item.order?.orderNumber ?? item.id}>
+                    {item.product?.title ?? item.order?.orderNumber ?? "-"}
+                  </td>
+                  <td className="p-3"><StatusBadge value={item.status} /></td>
+                  <td className="p-3 text-right font-black tabular-nums">{formatCurrency(item.netAmount)}</td>
+                  <td className="p-3 font-semibold">{new Date(item.createdAt).toLocaleDateString("vi-VN")}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          {!transactions.length && !loading ? <p className="p-4 font-black uppercase text-muted">Chưa có giao dịch.</p> : null}
+        </div>
+      </section>
+      <Toast message={message} type="error" />
+    </div>
+  );
+}

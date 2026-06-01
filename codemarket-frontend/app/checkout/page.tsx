@@ -1,133 +1,338 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { CheckCircle2 } from "lucide-react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { CheckCircle2, ExternalLink } from "lucide-react";
 import { Button, buttonClassName } from "@/components/ui/button";
 import { Toast } from "@/components/ui/toast";
 import { emitCartChanged } from "@/lib/cart-state";
 import { cartApi, orderApi, paymentApi } from "@/lib/commerce";
 import { formatCurrency } from "@/lib/utils";
-import type { Cart, Order, PaymentMethod } from "@/types/order";
+import type {
+  Cart,
+  OrderPaymentStatus,
+  PayosPaymentResponse,
+} from "@/types/order";
+import QRCode from "react-qr-code";
 
-export default function CheckoutPage() {
+function CheckoutContent() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const orderIdFromUrl = searchParams.get("orderId");
   const [cart, setCart] = useState<Cart | null>(null);
-  const [method, setMethod] = useState<PaymentMethod>("mock");
   const [loading, setLoading] = useState(true);
-  const [paying, setPaying] = useState(false);
-  const [createdOrder, setCreatedOrder] = useState<Order | null>(null);
+  const [creating, setCreating] = useState(false);
+  const [payment, setPayment] = useState<PayosPaymentResponse | null>(null);
+  const [status, setStatus] = useState<OrderPaymentStatus | null>(null);
   const [message, setMessage] = useState("");
-  const [toastType, setToastType] = useState<"success" | "error">("success");
+  const [toastType, setToastType] = useState<"success" | "error" | "warning">(
+    "success",
+  );
+  const pollCount = useRef(0);
 
   useEffect(() => {
+    let active = true;
+
     async function load() {
       try {
-        setCart(await cartApi.getCart());
+        if (orderIdFromUrl) {
+          const nextStatus = await paymentApi.getOrderStatus(orderIdFromUrl);
+          if (!active) return;
+          setStatus(nextStatus);
+          setPayment({
+            orderId: nextStatus.orderId,
+            orderNumber: nextStatus.orderNumber,
+            status: nextStatus.status,
+            payment: nextStatus.payment,
+          });
+          if (nextStatus.status === "paid") emitCartChanged(null);
+          return;
+        }
+
+        const nextCart = await cartApi.getCart();
+        if (active) setCart(nextCart);
       } catch (error) {
+        if (!active) return;
         setToastType("error");
-        setMessage(error instanceof Error ? error.message : "Không thể tải trang thanh toán.");
+        setMessage(
+          error instanceof Error
+            ? error.message
+            : "Không thể tải trang thanh toán.",
+        );
       } finally {
-        setLoading(false);
+        if (active) setLoading(false);
       }
     }
 
     void load();
-  }, []);
+    return () => {
+      active = false;
+    };
+  }, [orderIdFromUrl]);
 
-  async function confirmPayment() {
-    setPaying(true);
+  useEffect(() => {
+    if (!payment?.orderId || status?.status === "paid") return;
+    pollCount.current = 0;
+    const timer = window.setInterval(() => {
+      pollCount.current += 1;
+      console.log(`Checking payment status... (attempt ${pollCount.current})`);
+      void checkStatus(false);
+      if (pollCount.current >= 24) window.clearInterval(timer);
+    }, 5000);
+    return () => window.clearInterval(timer);
+  }, [payment?.orderId, status?.status]);
+
+  async function createPayosPayment() {
+    setCreating(true);
     setMessage("");
 
     try {
       const order = await orderApi.createFromCart();
-      await paymentApi.payMock(order.id, true);
-      const paidOrder = await orderApi.getOne(order.id);
-      setCreatedOrder(paidOrder);
-      setCart(null);
-      emitCartChanged(null);
+      const result = await paymentApi.createPayos(order.id);
+      setPayment(result);
+      setStatus({
+        orderId: result.orderId,
+        orderNumber: result.orderNumber,
+        status: result.status,
+        total: result.payment?.amount ?? order.total,
+        payment: result.payment,
+      });
+      router.replace(`/checkout?orderId=${result.orderId}`);
       setToastType("success");
-      setMessage("Thanh toán thành công.");
+      setMessage("Đã tạo mã thanh toán payOS.");
     } catch (error) {
       setToastType("error");
-      setMessage(error instanceof Error ? error.message : "Thanh toán thất bại.");
+      setMessage(
+        error instanceof Error
+          ? error.message
+          : "Không thể tạo thanh toán payOS.",
+      );
     } finally {
-      setPaying(false);
+      setCreating(false);
       window.setTimeout(() => setMessage(""), 2600);
     }
   }
 
+  async function checkStatus(showToast = true) {
+    if (!payment?.orderId) return;
+    try {
+      const nextStatus = await paymentApi.getOrderStatus(payment.orderId);
+      setStatus(nextStatus);
+      if (nextStatus.status === "paid") {
+        emitCartChanged(null);
+        setToastType("success");
+        setMessage("Thanh toán đã được xác nhận.");
+      } else if (showToast) {
+        setToastType("warning");
+        setMessage("Đơn hàng vẫn đang chờ xác nhận thanh toán.");
+      }
+    } catch (error) {
+      setToastType("error");
+      setMessage(
+        error instanceof Error
+          ? error.message
+          : "Không thể kiểm tra trạng thái.",
+      );
+    } finally {
+      if (showToast) window.setTimeout(() => setMessage(""), 2600);
+    }
+  }
+
+  const currentPayment = payment?.payment ?? status?.payment ?? null;
+
   return (
-    <div className="mx-auto max-w-5xl px-4 py-8 sm:px-6 lg:px-8">
+    <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
       <div className="neo-panel mb-6 bg-acid p-6">
         <p className="text-sm font-black uppercase text-black">Thanh toán</p>
-        <h1 className="mt-2 text-4xl font-black uppercase text-black">Thanh toán thử nghiệm</h1>
+        <h1 className="mt-2 text-4xl font-black uppercase text-black">
+          Thanh toán qua payOS
+        </h1>
       </div>
 
-      {loading ? <div className="neo-card p-6 font-black">Đang tải...</div> : null}
+      {loading ? (
+        <div className="neo-card p-6 font-black">Đang tải...</div>
+      ) : null}
 
-      {createdOrder ? (
+      {status?.status === "paid" ? (
         <div className="neo-card bg-white p-8 text-center">
           <CheckCircle2 className="mx-auto h-16 w-16 fill-grass text-black" />
-          <h2 className="mt-4 text-3xl font-black uppercase text-black">Đã thanh toán</h2>
+          <h2 className="mt-4 text-3xl font-black uppercase text-black">
+            Đã thanh toán
+          </h2>
           <p className="mt-2 font-semibold text-muted">
-            Đơn hàng {createdOrder.orderNumber} đã được thanh toán.
+            Đơn hàng {status.orderNumber} đã được xác nhận thanh toán.
           </p>
           <div className="mt-6 flex flex-col justify-center gap-3 sm:flex-row">
-            <Link href="/dashboard/purchases" className={buttonClassName("secondary")}>
+            <Link
+              href="/dashboard/purchases"
+              className={buttonClassName("secondary")}
+            >
               Đơn mua
             </Link>
-            <Link href="/dashboard/downloads" className={buttonClassName("yellow")}>
+            <Link
+              href="/dashboard/downloads"
+              className={buttonClassName("yellow")}
+            >
               Tải xuống
             </Link>
           </div>
         </div>
       ) : null}
 
-      {!loading && !createdOrder && (!cart || cart.items.length === 0) ? (
+      {!loading && !payment && (!cart || cart.items.length === 0) ? (
         <div className="neo-card bg-white p-8 text-center">
-          <h2 className="text-2xl font-black uppercase text-black">Không có gì để thanh toán</h2>
+          <h2 className="text-2xl font-black uppercase text-black">
+            Không có gì để thanh toán
+          </h2>
           <Link href="/products" className={buttonClassName("yellow", "mt-5")}>
             Xem sản phẩm
           </Link>
         </div>
       ) : null}
 
-      {!loading && !createdOrder && cart && cart.items.length > 0 ? (
+      {!loading && !payment && cart && cart.items.length > 0 ? (
         <div className="grid min-w-0 gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
           <section className="neo-card bg-white p-5">
-            <h2 className="border-b-2 border-black pb-3 text-2xl font-black uppercase text-black">Tóm tắt đơn hàng</h2>
+            <h2 className="border-b-2 border-black pb-3 text-2xl font-black uppercase text-black">
+              Tóm tắt đơn hàng
+            </h2>
             <div className="mt-4 grid gap-3">
               {cart.items.map((item) => (
-                <div key={item.id} className="flex min-w-0 justify-between gap-4 border-2 border-black bg-paper p-3 shadow-brutal-sm">
+                <div
+                  key={item.id}
+                  className="flex min-w-0 justify-between gap-4 border-2 border-black bg-paper p-3 shadow-brutal-sm"
+                >
                   <div className="min-w-0">
-                    <p className="line-clamp-2 break-words font-black text-black" title={item.product.title}>{item.product.title}</p>
-                    <p className="text-sm font-semibold text-muted">x{item.quantity}</p>
+                    <p
+                      className="line-clamp-2 break-words font-black text-black"
+                      title={item.product.title}
+                    >
+                      {item.product.title}
+                    </p>
+                    <p className="text-sm font-semibold text-muted">
+                      x{item.quantity}
+                    </p>
                   </div>
-                  <p className="shrink-0 text-right font-black tracking-tight text-black tabular-nums" title={formatCurrency(item.lineTotal)}>{formatCurrency(item.lineTotal)}</p>
+                  <p
+                    className="shrink-0 text-right font-black tracking-tight text-black tabular-nums"
+                    title={formatCurrency(item.lineTotal)}
+                  >
+                    {formatCurrency(item.lineTotal)}
+                  </p>
                 </div>
               ))}
             </div>
           </section>
 
           <aside className="neo-card h-fit bg-white p-5">
-            <label className="grid gap-2">
-              <span className="neo-label">Phương thức thanh toán</span>
-              <select value={method} onChange={(event) => setMethod(event.target.value as PaymentMethod)} className="neo-select">
-                <option value="mock">Thanh toán giả lập</option>
-              </select>
-            </label>
+            <p className="neo-label">Phương thức thanh toán</p>
+            <p className="mt-2 border-2 border-black bg-paper p-3 text-sm font-black uppercase shadow-brutal-sm">
+              payOS QR
+            </p>
             <div className="mt-5 flex min-w-0 justify-between gap-3 text-xl font-black">
               <span>Tổng cộng</span>
-              <span className="min-w-0 break-words text-right tracking-tight tabular-nums" title={formatCurrency(cart.subtotal)}>{formatCurrency(cart.subtotal)}</span>
+              <span
+                className="min-w-0 break-words text-right tracking-tight tabular-nums"
+                title={formatCurrency(cart.subtotal)}
+              >
+                {formatCurrency(cart.subtotal)}
+              </span>
             </div>
-            <Button type="button" variant="pink" className="mt-5 w-full" disabled={paying || method !== "mock"} onClick={confirmPayment}>
-              {paying ? "Đang xử lý..." : "Xác nhận thanh toán"}
+            <Button
+              type="button"
+              variant="pink"
+              className="mt-5 w-full"
+              disabled={creating}
+              onClick={createPayosPayment}
+            >
+              {creating ? "Đang tạo..." : "Tạo thanh toán payOS"}
             </Button>
+          </aside>
+        </div>
+      ) : null}
+
+      {payment && status?.status !== "paid" ? (
+        <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
+          <section className="neo-card bg-white p-6">
+            <h2 className="text-2xl font-black uppercase text-black">
+              Quét QR hoặc mở link payOS
+            </h2>
+            <p className="mt-2 font-semibold text-muted">
+              Đơn hàng {payment.orderNumber} đang chờ xác nhận. Hệ thống chỉ mở
+              tải file sau khi webhook payOS xác nhận thanh toán.
+            </p>
+            {currentPayment?.qrCode ? (
+              <div className="mt-5 inline-block sm:w-auto w-full border-2 border-black bg-white p-3 shadow-brutal">
+                <div className="sm:h-64 sm:w-64 w-full h-full object-contain">
+                  <QRCode
+                    value={currentPayment.qrCode}
+                    size={256}
+                    bgColor="#ffffff"
+                    style={{ height: "auto", maxWidth: "100%", width: "100%" }}
+                    fgColor="#000000"
+                    level="H"
+                  />
+                </div>
+              </div>
+            ) : null}
+            <div className="mt-5 flex flex-col gap-3 sm:flex-row">
+              {currentPayment?.checkoutUrl ? (
+                <a
+                  href={currentPayment.checkoutUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className={buttonClassName("pink")}
+                >
+                  Thanh toán qua payOS
+                  <ExternalLink className="h-4 w-4" />
+                </a>
+              ) : null}
+              <Button
+                type="button"
+                variant="yellow"
+                onClick={() => checkStatus(true)}
+              >
+                Tôi đã thanh toán, kiểm tra trạng thái
+              </Button>
+            </div>
+          </section>
+
+          <aside className="neo-card h-fit bg-white p-5">
+            <p className="neo-label">Thông tin thanh toán</p>
+            <div className="mt-4 grid gap-3 text-sm font-black">
+              <div className="flex justify-between gap-3">
+                <span>Mã đơn</span>
+                <span className="break-all text-right">
+                  {payment.orderNumber}
+                </span>
+              </div>
+              <div className="flex justify-between gap-3">
+                <span>Số tiền</span>
+                <span className="text-right tabular-nums">
+                  {formatCurrency(currentPayment?.amount ?? status?.total ?? 0)}
+                </span>
+              </div>
+              <div className="flex justify-between gap-3">
+                <span>Trạng thái</span>
+                <span className="text-right uppercase">
+                  {status?.status ?? payment.status}
+                </span>
+              </div>
+            </div>
           </aside>
         </div>
       ) : null}
 
       <Toast message={message} type={toastType} />
     </div>
+  );
+}
+
+export default function CheckoutPage() {
+  return (
+    <Suspense fallback={<div className="mx-auto max-w-7xl px-4 py-8 font-black uppercase">Đang tải...</div>}>
+      <CheckoutContent />
+    </Suspense>
   );
 }

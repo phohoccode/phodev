@@ -1,0 +1,189 @@
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { DisputeAuthorRole, DisputeStatus, OrderStatus, RoleName } from '@prisma/client';
+import { PrismaService } from '../prisma/prisma.service';
+import { CreateDisputeCommentDto } from './dto/create-dispute-comment.dto';
+import { CreateDisputeDto } from './dto/create-dispute.dto';
+import { DisputeQueryDto } from './dto/dispute-query.dto';
+import { UpdateDisputeDto } from './dto/update-dispute.dto';
+
+@Injectable()
+export class DisputesService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  async create(buyerId: string, dto: CreateDisputeDto) {
+    const order = await this.prisma.order.findFirst({
+      where: { id: dto.orderId, userId: buyerId, status: OrderStatus.paid, deletedAt: null },
+      include: { items: { where: { id: dto.orderItemId } } },
+    });
+    if (!order) throw new BadRequestException('Only paid orders can be disputed');
+    const item = order.items[0];
+    if (!item) throw new NotFoundException('Order item not found');
+
+    const existing = await this.prisma.dispute.findUnique({
+      where: { orderItemId_buyerId: { orderItemId: item.id, buyerId } },
+      select: { id: true },
+    });
+    if (existing) throw new ConflictException('Dispute already exists for this item');
+
+    const dispute = await this.prisma.dispute.create({
+      data: {
+        orderId: order.id,
+        orderItemId: item.id,
+        productId: item.productId,
+        buyerId,
+        sellerId: item.sellerId,
+        reason: dto.reason,
+        description: dto.description,
+        status: DisputeStatus.open,
+        comments: {
+          create: {
+            authorId: buyerId,
+            authorRole: DisputeAuthorRole.buyer,
+            message: dto.description,
+          },
+        },
+      },
+      include: this.include(),
+    });
+
+    return this.serialize(dispute);
+  }
+
+  async listForUser(userId: string, role: RoleName, scope: 'buyer' | 'seller' | 'admin', query: DisputeQueryDto) {
+    const page = query.page ?? 1;
+    const limit = query.limit ?? 20;
+    const skip = (page - 1) * limit;
+    const where: any = {
+      ...(query.status ? { status: query.status } : {}),
+      ...(query.q
+        ? {
+            OR: [
+              { description: { contains: query.q } },
+              { product: { title: { contains: query.q } } },
+              { order: { orderNumber: { contains: query.q } } },
+            ],
+          }
+        : {}),
+    };
+
+    if (scope === 'buyer') where.buyerId = userId;
+    if (scope === 'seller') where.sellerId = (await this.requireSeller(userId)).id;
+    if (scope === 'admin' && role !== RoleName.admin) throw new ForbiddenException('Admin only');
+
+    const [items, total] = await Promise.all([
+      this.prisma.dispute.findMany({ where, include: this.include(), orderBy: { createdAt: 'desc' }, skip, take: limit }),
+      this.prisma.dispute.count({ where }),
+    ]);
+
+    return this.paginate(items.map((item) => this.serialize(item)), total, page, limit);
+  }
+
+  async get(userId: string, role: RoleName, id: string) {
+    const dispute = await this.prisma.dispute.findUnique({
+      where: { id },
+      include: this.include(true),
+    });
+    if (!dispute) throw new NotFoundException('Dispute not found');
+    await this.assertCanView(userId, role, dispute);
+    return this.serialize(dispute);
+  }
+
+  async addComment(userId: string, role: RoleName, id: string, dto: CreateDisputeCommentDto) {
+    const dispute = await this.prisma.dispute.findUnique({ where: { id }, include: this.include() });
+    if (!dispute) throw new NotFoundException('Dispute not found');
+    await this.assertCanView(userId, role, dispute);
+
+    const comment = await this.prisma.disputeComment.create({
+      data: {
+        disputeId: id,
+        authorId: userId,
+        authorRole: await this.authorRole(userId, role, dispute),
+        message: dto.message,
+      },
+    });
+    return comment;
+  }
+
+  async updateAdmin(actorId: string, id: string, dto: UpdateDisputeDto) {
+    const dispute = await this.prisma.dispute.update({
+      where: { id },
+      data: {
+        status: dto.status,
+        adminNote: dto.adminNote,
+        resolution: dto.resolution,
+        resolvedById:
+          dto.status === DisputeStatus.resolved || dto.status === DisputeStatus.rejected
+            ? actorId
+            : undefined,
+        resolvedAt:
+          dto.status === DisputeStatus.resolved || dto.status === DisputeStatus.rejected
+            ? new Date()
+            : undefined,
+      },
+      include: this.include(true),
+    });
+
+    await this.prisma.auditLog.create({
+      data: {
+        actorId,
+        action: `admin.dispute.${dto.status}`,
+        entityType: 'dispute',
+        entityId: id,
+        metadata: dto as any,
+      },
+    });
+    return this.serialize(dispute);
+  }
+
+  private include(withComments = false) {
+    return {
+      order: { select: { id: true, orderNumber: true, status: true, paidAt: true } },
+      orderItem: { select: { id: true, productTitle: true, productSlug: true, totalPrice: true } },
+      product: { select: { id: true, title: true, slug: true } },
+      buyer: { select: { id: true, email: true, fullName: true, username: true } },
+      seller: { select: { id: true, shopName: true, slug: true, userId: true } },
+      resolvedBy: { select: { id: true, email: true, fullName: true } },
+      comments: withComments
+        ? {
+            include: { author: { select: { id: true, email: true, fullName: true, username: true } } },
+            orderBy: { createdAt: 'asc' as const },
+          }
+        : false,
+    };
+  }
+
+  private async assertCanView(userId: string, role: RoleName, dispute: any) {
+    if (role === RoleName.admin || dispute.buyerId === userId) return;
+    if (role === RoleName.seller) {
+      const seller = await this.requireSeller(userId);
+      if (seller.id === dispute.sellerId) return;
+    }
+    throw new ForbiddenException('You cannot access this dispute');
+  }
+
+  private async authorRole(userId: string, role: RoleName, dispute: any) {
+    if (role === RoleName.admin) return DisputeAuthorRole.admin;
+    if (dispute.buyerId === userId) return DisputeAuthorRole.buyer;
+    return DisputeAuthorRole.seller;
+  }
+
+  private async requireSeller(userId: string) {
+    const seller = await this.prisma.sellerProfile.findUnique({ where: { userId }, select: { id: true } });
+    if (!seller) throw new NotFoundException('Seller profile not found');
+    return seller;
+  }
+
+  private paginate(items: unknown[], total: number, page: number, limit: number) {
+    const totalPages = Math.max(1, Math.ceil(total / limit));
+    return { items, total, page, limit, totalPages, hasNext: page < totalPages, hasPrev: page > 1 };
+  }
+
+  private serialize(dispute: any) {
+    return {
+      ...dispute,
+      orderItem: dispute.orderItem
+        ? { ...dispute.orderItem, totalPrice: Number(dispute.orderItem.totalPrice) }
+        : null,
+    };
+  }
+}

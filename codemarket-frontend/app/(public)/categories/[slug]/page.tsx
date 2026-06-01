@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { ProductCatalog } from "@/components/product/product-catalog";
 import { VI } from "@/lib/i18n/vi";
+import { buildMetadata } from "@/lib/seo";
 
 type CategoryPageProps = {
   params: Promise<{ slug: string }>;
@@ -11,11 +12,14 @@ export async function generateMetadata({
   params,
 }: CategoryPageProps): Promise<Metadata> {
   const { slug } = await params;
+  const title = slug.replace(/-/g, " ");
 
-  return {
-    title: slug,
-    description: `Sản phẩm trong ${slug}`,
-  };
+  return buildMetadata({
+    title,
+    description: `Sản phẩm trong danh mục ${title} trên CodeMarket.`,
+    path: `/categories/${slug}`,
+    keywords: [title, "source code", "template"],
+  });
 }
 
 export default async function CategoryPage({ params }: CategoryPageProps) {
@@ -23,7 +27,7 @@ export default async function CategoryPage({ params }: CategoryPageProps) {
   const title = slug.replace(/-/g, " ");
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+    <div className="mx-auto max-w-[90rem] px-4 py-8 sm:px-6 lg:px-8">
       <div className="neo-panel mb-6 bg-paper p-6">
         <p className="text-sm font-black uppercase text-black">
           {VI.PRODUCTS.CATEGORY}

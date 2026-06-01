@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { cache } from "react";
 import { ArrowLeft, ExternalLink, ShieldCheck } from "lucide-react";
 import { ProductDetailActions } from "@/components/product/product-detail-actions";
+import { ProductReportButton } from "@/components/product/product-report-button";
 import { PriceTag } from "@/components/product/price-tag";
 import { ProductPreview } from "@/components/product/product-preview";
 import { RatingStars } from "@/components/product/rating-stars";
@@ -10,6 +12,7 @@ import { ReviewPanel } from "@/components/product/review-panel";
 import { Badge } from "@/components/ui/badge";
 import { buttonClassName } from "@/components/ui/button";
 import { defaultProductFilters, productsApi } from "@/lib/products";
+import { absoluteUrl, buildMetadata } from "@/lib/seo";
 import { VI } from "@/lib/i18n/vi";
 import type { Product } from "@/types/product";
 
@@ -19,13 +22,15 @@ type ProductDetailPageProps = {
 
 export const dynamic = "force-dynamic";
 
-async function getProduct(slug: string): Promise<Product | null> {
+const getProduct = cache(async function getProduct(
+  slug: string,
+): Promise<Product | null> {
   try {
     return await productsApi.detail(slug);
   } catch {
     return null;
   }
-}
+});
 
 export async function generateMetadata({
   params,
@@ -33,10 +38,16 @@ export async function generateMetadata({
   const { slug } = await params;
   const product = await getProduct(slug);
 
-  return {
+  return buildMetadata({
     title: product?.title ?? "Sản phẩm",
-    description: product?.shortDescription,
-  };
+    description:
+      product?.shortDescription ??
+      "Chi tiết sản phẩm số, mã nguồn hoặc template trên CodeMarket.",
+    path: `/products/${slug}`,
+    image: product?.image,
+    keywords: product ? [product.category.name, ...product.technologies] : [],
+  });
+
 }
 
 export default async function ProductDetailPage({
@@ -51,9 +62,40 @@ export default async function ProductDetailPage({
     .list({ ...defaultProductFilters, category: product.category.slug }, 1, 3)
     .then((result) => result.items.filter((item) => item.id !== product.id))
     .catch(() => []);
+  const productJsonLd = {
+    "@context": "https://schema.org",
+    "@type": "Product",
+    name: product.title,
+    description: product.shortDescription || product.description,
+    image: product.image ? [absoluteUrl(product.image)] : undefined,
+    sku: product.id,
+    brand: {
+      "@type": "Brand",
+      name: product.seller.shopName,
+    },
+    offers: {
+      "@type": "Offer",
+      url: absoluteUrl(`/products/${product.slug}`),
+      priceCurrency: "VND",
+      price: product.price,
+      availability: "https://schema.org/InStock",
+    },
+    aggregateRating:
+      product.reviewCount > 0
+        ? {
+            "@type": "AggregateRating",
+            ratingValue: product.averageRating,
+            reviewCount: product.reviewCount,
+          }
+        : undefined,
+  };
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+    <div className="mx-auto max-w-[90rem] px-4 py-8 sm:px-6 lg:px-8">
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: JSON.stringify(productJsonLd) }}
+      />
       <Link
         href="/products"
         className="inline-flex items-center gap-2 font-black uppercase underline decoration-4 underline-offset-4"
@@ -91,16 +133,21 @@ export default async function ProductDetailPage({
               ].map(([label, value], index) => (
                 <div
                   key={label}
-                className={
-                  index === 1
+                  className={
+                    index === 1
                       ? "min-w-0 border-2 border-black bg-acid p-4 shadow-brutal-sm"
                       : "min-w-0 border-2 border-black bg-white p-4 shadow-brutal-sm"
                   }
                 >
-                  <p className="truncate text-xs font-black uppercase text-muted" title={String(label)}>
+                  <p
+                    className="truncate text-xs font-black uppercase text-muted"
+                    title={String(label)}
+                  >
                     {label}
                   </p>
-                  <p className="mt-1 break-words text-2xl font-black leading-tight text-black tabular-nums">{value}</p>
+                  <p className="mt-1 break-words text-2xl font-black leading-tight text-black tabular-nums">
+                    {value}
+                  </p>
                 </div>
               ))}
             </div>
@@ -127,6 +174,7 @@ export default async function ProductDetailPage({
           <div className="mt-6">
             <ProductDetailActions productId={product.id} />
           </div>
+          <ProductReportButton productId={product.id} />
 
           {product.demoUrl ? (
             <Link
@@ -157,9 +205,13 @@ export default async function ProductDetailPage({
             <p className="text-xs font-black uppercase text-muted">
               {VI.PRODUCTS.SELLER}
             </p>
-            <p className="mt-1 break-words text-xl font-black text-black" title={product.seller.shopName}>
+            <Link
+              href={`/sellers/${product.seller.slug}`}
+              className="mt-1 break-words text-xl font-black text-black hover:underline"
+              title={product.seller.shopName}
+            >
               {product.seller.shopName}
-            </p>
+            </Link>
             <p className="mt-1 text-sm font-semibold text-muted">
               {product.seller.productCount} {VI.NAV.PRODUCTS.toLowerCase()} -{" "}
               {product.seller.rating.toFixed(1)}/5
@@ -180,7 +232,10 @@ export default async function ProductDetailPage({
                 href={`/products/${item.slug}`}
                 className="neo-card-hover min-w-0 bg-white p-5"
               >
-                <h3 className="line-clamp-2 break-words text-xl font-black uppercase text-black" title={item.title}>
+                <h3
+                  className="line-clamp-2 break-words text-xl font-black uppercase text-black"
+                  title={item.title}
+                >
                   {item.title}
                 </h3>
                 <p className="mt-2 line-clamp-3 break-words text-sm font-semibold text-muted">

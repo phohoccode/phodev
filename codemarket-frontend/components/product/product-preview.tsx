@@ -1,4 +1,6 @@
+import Image from 'next/image';
 import type { Product } from '@/types/product';
+import { mediaUrl } from '@/lib/constants';
 import { cn } from '@/lib/utils';
 
 const toneClasses: Record<Product['previewTone'], string> = {
@@ -11,6 +13,23 @@ const toneClasses: Record<Product['previewTone'], string> = {
 };
 
 export function ProductPreview({ product }: { product: Product }) {
+  if (product.image) {
+    return (
+      <div className={cn('relative h-44 overflow-hidden border-2 border-black bg-white', toneClasses[product.previewTone])}>
+        <Image
+          src={mediaUrl(product.image)}
+          alt={product.title}
+          fill
+          sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
+          className="object-cover"
+        />
+        <span className="absolute bottom-3 right-3 border-2 border-black bg-black px-2 py-1 text-xs font-black uppercase text-white">
+          {product.category.name}
+        </span>
+      </div>
+    );
+  }
+
   return (
     <div className={cn('relative h-44 overflow-hidden border-2 border-black p-3', toneClasses[product.previewTone])}>
       <div className="h-full border-2 border-black bg-white p-2 shadow-brutal-sm">

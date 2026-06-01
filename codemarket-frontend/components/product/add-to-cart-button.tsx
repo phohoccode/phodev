@@ -3,16 +3,19 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ShoppingCart, Trash2 } from "lucide-react";
+import { useAuth } from "@/components/auth/auth-provider";
 import { Button } from "@/components/ui/button";
 import { Toast } from "@/components/ui/toast";
 import {
   CART_CHANGED_EVENT,
   emitCartChanged,
   findCartItem,
+  getCachedCart,
+  getSharedCart,
 } from "@/lib/cart-state";
 import { cartApi } from "@/lib/commerce";
 import { VI } from "@/lib/i18n/vi";
-import type { CartItem } from "@/types/order";
+import type { Cart, CartItem } from "@/types/order";
 
 interface AddToCartButtonProps {
   productId: string;
@@ -21,17 +24,31 @@ interface AddToCartButtonProps {
 
 export function AddToCartButton({ productId, compact }: AddToCartButtonProps) {
   const router = useRouter();
+  const { user, loading: authLoading } = useAuth();
   const [message, setMessage] = useState("");
   const [type, setType] = useState<"success" | "error">("success");
   const [loading, setLoading] = useState(false);
   const [cartItem, setCartItem] = useState<CartItem | null>(null);
+  const userId = user?.id;
 
   useEffect(() => {
     let active = true;
 
     async function loadCartState() {
+      if (authLoading) return;
+      if (!userId) {
+        setCartItem(null);
+        return;
+      }
+
+      const cachedCart = getCachedCart();
+      if (cachedCart !== undefined) {
+        setCartItem(findCartItem(cachedCart, productId));
+        return;
+      }
+
       try {
-        const cart = await cartApi.getCart();
+        const cart = await getSharedCart(cartApi.getCart);
         if (active) setCartItem(findCartItem(cart, productId));
       } catch {
         if (active) setCartItem(null);
@@ -39,7 +56,7 @@ export function AddToCartButton({ productId, compact }: AddToCartButtonProps) {
     }
 
     function sync(event: Event) {
-      const cart = (event as CustomEvent).detail ?? null;
+      const cart = ((event as CustomEvent<Cart | null>).detail ?? null);
       setCartItem(findCartItem(cart, productId));
     }
 
@@ -49,9 +66,14 @@ export function AddToCartButton({ productId, compact }: AddToCartButtonProps) {
       active = false;
       window.removeEventListener(CART_CHANGED_EVENT, sync);
     };
-  }, [productId]);
+  }, [authLoading, productId, userId]);
 
   async function handleToggle() {
+    if (!userId) {
+      router.push("/login");
+      return;
+    }
+
     setLoading(true);
     setMessage("");
 

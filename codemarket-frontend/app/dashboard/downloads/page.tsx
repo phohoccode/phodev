@@ -14,7 +14,9 @@ export default function DownloadsPage() {
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState("");
   const [toastType, setToastType] = useState<"success" | "error">("success");
-  const [downloadingFileId, setDownloadingFileId] = useState<string | null>(null);
+  const [downloadingFileId, setDownloadingFileId] = useState<string | null>(
+    null,
+  );
 
   useEffect(() => {
     async function load() {
@@ -22,7 +24,11 @@ export default function DownloadsPage() {
         setProducts(await downloadApi.getPurchasedProducts());
       } catch (error) {
         setToastType("error");
-        setMessage(error instanceof Error ? error.message : "Không thể tải danh sách tải xuống.");
+        setMessage(
+          error instanceof Error
+            ? error.message
+            : "Không thể tải danh sách tải xuống.",
+        );
       } finally {
         setLoading(false);
       }
@@ -47,19 +53,27 @@ export default function DownloadsPage() {
   }
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+    <div className="mx-auto max-w-[90rem] px-4 py-8 sm:px-6 lg:px-8">
       <div className="neo-panel mb-6 bg-paper p-6">
         <p className="text-sm font-black uppercase text-black">Tài khoản</p>
-        <h1 className="mt-2 text-4xl font-black uppercase text-black">Tải xuống</h1>
+        <h1 className="mt-2 text-4xl font-black uppercase text-black">
+          Tải xuống
+        </h1>
       </div>
 
-      {loading ? <div className="neo-card p-6 font-black">Đang tải danh sách tải xuống...</div> : null}
+      {loading ? (
+        <div className="neo-card p-6 font-black">
+          Đang tải danh sách tải xuống...
+        </div>
+      ) : null}
 
       {!loading && products.length === 0 ? (
         <div className="neo-card bg-white p-8 text-center">
-          <h2 className="text-2xl font-black uppercase text-black">Chưa có sản phẩm đã mua</h2>
+          <h2 className="text-2xl font-black uppercase text-black">
+            Chưa có sản phẩm nào được mua.
+          </h2>
           <Link href="/products" className={buttonClassName("yellow", "mt-5")}>
-            Xem sản phẩm
+            Mua sắm ngay
           </Link>
         </div>
       ) : null}
@@ -69,11 +83,15 @@ export default function DownloadsPage() {
           <article key={item.product.id} className="neo-card bg-white p-5">
             <div className="flex flex-col justify-between gap-4 border-b-2 border-black pb-4 sm:flex-row sm:items-center">
               <div>
-                <Link href={`/products/${item.product.slug}`} className="text-xl font-black uppercase text-black">
+                <Link
+                  href={`/products/${item.product.slug}`}
+                  className="text-xl font-black uppercase text-black"
+                >
                   {item.product.title}
                 </Link>
                 <p className="mt-1 text-sm font-semibold text-muted">
-                  {item.order.orderNumber} - {formatCurrency(item.product.price)}
+                  {item.order.orderNumber} -{" "}
+                  {formatCurrency(item.product.price)}
                 </p>
               </div>
               <span className="w-fit border-2 border-black bg-grass px-3 py-1 text-sm font-black uppercase shadow-brutal-sm">
@@ -88,16 +106,27 @@ export default function DownloadsPage() {
                 </p>
               ) : null}
               {item.files.map((file) => (
-                <div key={file.id} className="flex flex-col justify-between gap-3 border-2 border-black bg-paper p-3 shadow-brutal-sm sm:flex-row sm:items-center">
+                <div
+                  key={file.id}
+                  className="flex flex-col justify-between gap-3 border-2 border-black bg-paper p-3 shadow-brutal-sm sm:flex-row sm:items-center"
+                >
                   <div>
                     <p className="font-black text-black">{file.originalName}</p>
                     <p className="text-sm font-semibold text-muted">
-                      {file.fileExt.toUpperCase()} - {(file.size / 1024 / 1024).toFixed(2)} MB
+                      {file.fileExt.toUpperCase()} -{" "}
+                      {(file.size / 1024 / 1024).toFixed(2)} MB
                     </p>
                   </div>
-                  <Button type="button" variant="yellow" disabled={downloadingFileId === file.id} onClick={() => handleDownload(file.id, file.originalName)}>
+                  <Button
+                    type="button"
+                    variant="yellow"
+                    disabled={downloadingFileId === file.id}
+                    onClick={() => handleDownload(file.id, file.originalName)}
+                  >
                     <Download className="h-4 w-4" />
-                    {downloadingFileId === file.id ? "Đang tải..." : "Tải xuống"}
+                    {downloadingFileId === file.id
+                      ? "Đang tải..."
+                      : "Tải xuống"}
                   </Button>
                 </div>
               ))}

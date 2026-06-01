@@ -1,11 +1,13 @@
 "use client";
 
-import { FormEvent, useEffect, useState } from "react";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Toast } from "@/components/ui/toast";
+import { FormEvent, useEffect, useMemo, useState } from "react";
 import { AdminPagination, pageMeta } from "@/components/admin/admin-pagination";
 import { StatusBadge } from "@/components/admin/status-badge";
+import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { Input } from "@/components/ui/input";
+import { InputDialog } from "@/components/ui/input-dialog";
+import { Toast } from "@/components/ui/toast";
 import { adminApi } from "@/lib/admin";
 import type { AdminCategory } from "@/types/admin";
 
@@ -19,6 +21,25 @@ export default function AdminCategoriesPage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [actionId, setActionId] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<AdminCategory | null>(null);
+  const [editTarget, setEditTarget] = useState<AdminCategory | null>(null);
+
+  const editFields = useMemo(
+    () => [
+      {
+        name: "name",
+        label: "Tên danh mục",
+        value: editTarget?.name ?? "",
+        required: true,
+      },
+      {
+        name: "description",
+        label: "Mô tả",
+        value: editTarget?.description ?? "",
+      },
+    ],
+    [editTarget],
+  );
 
   async function load(nextPage = meta.page) {
     try {
@@ -28,13 +49,12 @@ export default function AdminCategoriesPage() {
       setMeta(pageMeta(result));
     } catch (error) {
       setToastType("error");
-      setMessage(
-        error instanceof Error ? error.message : "Không thể tải danh mục",
-      );
+      setMessage(error instanceof Error ? error.message : "Không thể tải danh mục");
     } finally {
       setLoading(false);
     }
   }
+
   async function submit(e: FormEvent) {
     e.preventDefault();
     try {
@@ -52,13 +72,15 @@ export default function AdminCategoriesPage() {
       setSaving(false);
     }
   }
-  async function remove(id: string) {
-    if (!window.confirm("Xóa danh mục này?")) return;
+
+  async function remove() {
+    if (!deleteTarget) return;
     try {
-      setActionId(id);
-      await adminApi.deleteCategory(id);
+      setActionId(deleteTarget.id);
+      await adminApi.deleteCategory(deleteTarget.id);
       setToastType("success");
       setMessage("Đã xóa danh mục");
+      setDeleteTarget(null);
       await load();
     } catch (error) {
       setToastType("error");
@@ -67,19 +89,18 @@ export default function AdminCategoriesPage() {
       setActionId(null);
     }
   }
-  async function edit(category: AdminCategory) {
-    const nextName = window.prompt("Tên danh mục", category.name);
-    if (!nextName) return;
-    const nextDescription =
-      window.prompt("Mô tả", category.description ?? "") ?? undefined;
+
+  async function edit(values: Record<string, string>) {
+    if (!editTarget) return;
     try {
-      setActionId(category.id);
-      await adminApi.updateCategory(category.id, {
-        name: nextName,
-        description: nextDescription,
+      setActionId(editTarget.id);
+      await adminApi.updateCategory(editTarget.id, {
+        name: values.name,
+        description: values.description || undefined,
       });
       setToastType("success");
       setMessage("Đã cập nhật danh mục");
+      setEditTarget(null);
       await load();
     } catch (error) {
       setToastType("error");
@@ -88,6 +109,7 @@ export default function AdminCategoriesPage() {
       setActionId(null);
     }
   }
+
   async function toggle(category: AdminCategory) {
     try {
       setActionId(category.id);
@@ -104,6 +126,7 @@ export default function AdminCategoriesPage() {
       setActionId(null);
     }
   }
+
   useEffect(() => {
     void load(1);
   }, []);
@@ -113,25 +136,15 @@ export default function AdminCategoriesPage() {
       <div className="neo-panel mb-6 bg-paper p-6">
         <h1 className="text-4xl font-black uppercase text-black">Danh mục</h1>
       </div>
-      <form
-        onSubmit={submit}
-        className="neo-card mb-6 grid gap-3 bg-white p-4 md:grid-cols-[1fr_1fr_auto]"
-      >
-        <Input
-          required
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          placeholder="Tên danh mục"
-        />
-        <Input
-          value={description}
-          onChange={(e) => setDescription(e.target.value)}
-          placeholder="Mô tả"
-        />
+
+      <form onSubmit={submit} className="neo-card mb-6 grid gap-3 bg-white p-4 md:grid-cols-[1fr_1fr_auto]">
+        <Input required value={name} onChange={(e) => setName(e.target.value)} placeholder="Tên danh mục" />
+        <Input value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Mô tả" />
         <Button type="submit" variant="pink" disabled={saving}>
           {saving ? "Đang tạo..." : "Tạo"}
         </Button>
       </form>
+
       <div className="neo-card overflow-x-auto bg-white p-4">
         <table className="w-full min-w-[720px] text-left">
           <thead>
@@ -145,56 +158,60 @@ export default function AdminCategoriesPage() {
           <tbody>
             {loading ? (
               <tr>
-                <td colSpan={4} className="p-6 text-center font-black uppercase text-muted">Đang tải danh mục...</td>
+                <td colSpan={4} className="p-6 text-center font-black uppercase text-muted">
+                  Đang tải danh mục...
+                </td>
               </tr>
             ) : null}
-            {!loading && items.map((c) => (
-              <tr
-                key={c.id}
-                className="border-b-2 border-black last:border-b-0"
-              >
-                <td className="p-3 font-black">{c.name}</td>
-                <td className="p-3 font-semibold">{c.slug}</td>
-                <td className="p-3">
-                  <StatusBadge value={c.isActive ? "active" : "hidden"} />
-                </td>
-                <td className="p-3">
-                  <div className="flex flex-wrap gap-2">
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      className="h-10"
-                      disabled={actionId === c.id}
-                      onClick={() => edit(c)}
-                    >
-                      Sửa
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="yellow"
-                      className="h-10"
-                      disabled={actionId === c.id}
-                      onClick={() => toggle(c)}
-                    >
-                      {c.isActive ? "Ẩn" : "Hiện"}
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="pink"
-                      className="h-10"
-                      disabled={actionId === c.id}
-                      onClick={() => remove(c.id)}
-                    >
-                      Xóa
-                    </Button>
-                  </div>
-                </td>
-              </tr>
-            ))}
+            {!loading &&
+              items.map((c) => (
+                <tr key={c.id} className="border-b-2 border-black last:border-b-0">
+                  <td className="p-3 font-black">{c.name}</td>
+                  <td className="p-3 font-semibold">{c.slug}</td>
+                  <td className="p-3">
+                    <StatusBadge value={c.isActive ? "active" : "hidden"} />
+                  </td>
+                  <td className="p-3">
+                    <div className="flex flex-wrap gap-2">
+                      <Button type="button" variant="secondary" className="h-10" disabled={actionId === c.id} onClick={() => setEditTarget(c)}>
+                        Sửa
+                      </Button>
+                      <Button type="button" variant="yellow" className="h-10" disabled={actionId === c.id} onClick={() => toggle(c)}>
+                        {c.isActive ? "Ẩn" : "Hiện"}
+                      </Button>
+                      <Button type="button" variant="pink" className="h-10" disabled={actionId === c.id} onClick={() => setDeleteTarget(c)}>
+                        Xóa
+                      </Button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
           </tbody>
         </table>
         <AdminPagination {...meta} onPageChange={load} />
       </div>
+
+      <InputDialog
+        open={Boolean(editTarget)}
+        title="Sửa danh mục"
+        fields={editFields}
+        confirmText="Lưu"
+        cancelText="Hủy"
+        loading={Boolean(actionId)}
+        onConfirm={edit}
+        onClose={() => setEditTarget(null)}
+      />
+      <ConfirmDialog
+        open={Boolean(deleteTarget)}
+        title="Xóa danh mục"
+        description={`Xóa danh mục "${deleteTarget?.name ?? ""}"?`}
+        confirmText="Xóa"
+        cancelText="Hủy"
+        variant="danger"
+        loading={Boolean(actionId)}
+        onConfirm={remove}
+        onClose={() => setDeleteTarget(null)}
+      />
       <Toast message={message} type={toastType} />
     </div>
   );

@@ -1,8 +1,10 @@
-import { ArgumentsHost, Catch, ExceptionFilter, HttpException, HttpStatus } from '@nestjs/common';
+import { ArgumentsHost, Catch, ExceptionFilter, HttpException, HttpStatus, Logger } from '@nestjs/common';
 import type { Request, Response } from 'express';
 
 @Catch()
 export class HttpExceptionFilter implements ExceptionFilter {
+  private readonly logger = new Logger(HttpExceptionFilter.name);
+
   catch(exception: unknown, host: ArgumentsHost) {
     const ctx = host.switchToHttp();
     const response = ctx.getResponse<Response>();
@@ -15,6 +17,23 @@ export class HttpExceptionFilter implements ExceptionFilter {
         : exception instanceof Error
           ? exception.message
           : 'Internal server error';
+    const errorLog = {
+      requestId: request.header('x-request-id'),
+      status,
+      method: request.method,
+      path: request.url,
+      message,
+      stack:
+        process.env.NODE_ENV !== 'production' && exception instanceof Error
+          ? exception.stack
+          : undefined,
+    };
+
+    if (status >= HttpStatus.INTERNAL_SERVER_ERROR) {
+      this.logger.error(JSON.stringify(errorLog));
+    } else {
+      this.logger.warn(JSON.stringify(errorLog));
+    }
 
     response.status(status).json({
       success: false,

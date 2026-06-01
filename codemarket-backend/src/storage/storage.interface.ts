@@ -1,0 +1,41 @@
+import type { Readable } from 'stream';
+
+export type StorageUploadFile = {
+  buffer: Buffer;
+  originalname: string;
+  mimetype: string;
+  size: number;
+};
+
+export type StorageObject = {
+  driver: 'r2';
+  bucket: string;
+  key: string;
+  url?: string;
+  originalName: string;
+  mimeType: string;
+  size: number;
+  ext: string;
+};
+
+export type UploadOptions = {
+  keyPrefix: string;
+  allowedExts: string[];
+  allowedMimeTypes?: string[];
+  maxSizeBytes: number;
+};
+
+export type PrivateFileStream = {
+  stream: Readable;
+  contentLength?: number;
+  contentType?: string;
+};
+
+export interface StorageDriver {
+  uploadPublicImage(file: StorageUploadFile, options: UploadOptions): Promise<StorageObject>;
+  uploadPrivateFile(file: StorageUploadFile, options: UploadOptions): Promise<StorageObject>;
+  deleteObject(bucket: string, key: string): Promise<void>;
+  getPublicImageUrl(key: string): string;
+  getSignedDownloadUrl(key: string, expiresIn?: number): Promise<string>;
+  streamPrivateFile(key: string): Promise<PrivateFileStream>;
+}

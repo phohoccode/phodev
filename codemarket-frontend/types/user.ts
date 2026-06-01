@@ -6,6 +6,9 @@ export interface User {
   username?: string | null;
   fullName?: string | null;
   avatarUrl?: string | null;
+  provider?: string;
+  emailVerified?: boolean;
+  emailVerifiedAt?: string | null;
   role: {
     id: string;
     name: UserRole;

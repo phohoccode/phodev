@@ -1,11 +1,28 @@
-import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import { OrderStatus, PaymentMethod, PaymentStatus, RoleName } from '@prisma/client';
-import { PrismaService } from '../prisma/prisma.service';
-import { MockPaymentDto } from './dto/mock-payment.dto';
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from "@nestjs/common";
+import {
+  OrderStatus,
+  PaymentMethod,
+  PaymentStatus,
+  RoleName,
+} from "@prisma/client";
+import { PrismaService } from "../prisma/prisma.service";
+import { WalletService } from "../wallet/wallet.service";
+import { CreatePayosPaymentDto } from "./dto/create-payos-payment.dto";
+import { MockPaymentDto } from "./dto/mock-payment.dto";
+import { PayosService } from "./payos.service";
 
 @Injectable()
 export class PaymentsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly payosService: PayosService,
+    private readonly walletService: WalletService,
+  ) {}
 
   async payMock(userId: string, dto: MockPaymentDto) {
     const order = await this.prisma.order.findUnique({
@@ -14,23 +31,28 @@ export class PaymentsService {
     });
 
     if (!order || order.deletedAt) {
-      throw new NotFoundException('Order not found');
+      throw new NotFoundException("Order not found");
     }
 
     if (order.userId !== userId) {
-      throw new ForbiddenException('You cannot pay this order');
+      throw new ForbiddenException("You cannot pay this order");
     }
 
     if (order.status === OrderStatus.paid) {
-      throw new BadRequestException('Order is already paid');
+      throw new BadRequestException("Order is already paid");
     }
 
-    if (order.status !== OrderStatus.pending && order.status !== OrderStatus.cancelled) {
-      throw new BadRequestException('Order cannot be paid');
+    if (
+      order.status !== OrderStatus.pending &&
+      order.status !== OrderStatus.cancelled
+    ) {
+      throw new BadRequestException("Order cannot be paid");
     }
 
     const shouldSucceed = dto.shouldSucceed ?? true;
-    const paymentStatus = shouldSucceed ? PaymentStatus.success : PaymentStatus.failed;
+    const paymentStatus = shouldSucceed
+      ? PaymentStatus.success
+      : PaymentStatus.failed;
 
     const result = await this.prisma.$transaction(async (tx) => {
       const payment = await tx.payment.create({
@@ -42,9 +64,9 @@ export class PaymentsService {
           status: paymentStatus,
           transactionId: `MOCK-${Date.now()}`,
           paidAt: shouldSucceed ? new Date() : null,
-          failedReason: shouldSucceed ? null : 'Mock payment failed',
+          failedReason: shouldSucceed ? null : "Mock payment failed",
           providerData: {
-            gateway: 'mock',
+            gateway: "mock",
             shouldSucceed,
           },
         },
@@ -67,6 +89,10 @@ export class PaymentsService {
             }),
           ),
         );
+
+        await tx.cartItem.deleteMany({
+          where: { cart: { userId: order.userId } },
+        });
       }
 
       return payment;
@@ -82,11 +108,11 @@ export class PaymentsService {
     });
 
     if (!payment) {
-      throw new NotFoundException('Payment not found');
+      throw new NotFoundException("Payment not found");
     }
 
     if (role !== RoleName.admin && payment.userId !== userId) {
-      throw new ForbiddenException('You cannot access this payment');
+      throw new ForbiddenException("You cannot access this payment");
     }
 
     return this.serializePayment(payment);
@@ -99,19 +125,233 @@ export class PaymentsService {
     });
 
     if (!order) {
-      throw new NotFoundException('Order not found');
+      throw new NotFoundException("Order not found");
     }
 
     if (role !== RoleName.admin && order.userId !== userId) {
-      throw new ForbiddenException('You cannot access these payments');
+      throw new ForbiddenException("You cannot access these payments");
     }
 
     const payments = await this.prisma.payment.findMany({
       where: { orderId },
-      orderBy: { createdAt: 'desc' },
+      orderBy: { createdAt: "desc" },
     });
 
     return payments.map((payment) => this.serializePayment(payment));
+  }
+
+  async createPayosPayment(userId: string, dto: CreatePayosPaymentDto) {
+    const order = await this.prisma.order.findUnique({
+      where: { id: dto.orderId },
+      include: { items: true, payments: { orderBy: { createdAt: "desc" } } },
+    });
+
+    if (!order || order.deletedAt) {
+      throw new NotFoundException("Order not found");
+    }
+
+    if (order.userId !== userId) {
+      throw new ForbiddenException("You cannot pay this order");
+    }
+
+    if (order.status === OrderStatus.paid) {
+      const payment = order.payments.find(
+        (item) => item.method === PaymentMethod.payos,
+      );
+      return {
+        orderId: order.id,
+        orderNumber: order.orderNumber,
+        status: order.status,
+        payment: payment ? this.serializePayment(payment) : null,
+      };
+    }
+
+    if (order.status !== OrderStatus.pending) {
+      throw new BadRequestException("Order cannot be paid");
+    }
+
+    const existingPayment = order.payments.find(
+      (payment) =>
+        payment.method === PaymentMethod.payos &&
+        payment.status === PaymentStatus.pending &&
+        payment.checkoutUrl,
+    );
+
+    if (existingPayment) {
+      return {
+        orderId: order.id,
+        orderNumber: order.orderNumber,
+        status: order.status,
+        payment: this.serializePayment(existingPayment),
+      };
+    }
+
+    const amount = Math.round(Number(order.total));
+    if (amount <= 0) {
+      throw new BadRequestException("Invalid order amount");
+    }
+
+    const orderCode = this.generateOrderCode();
+    const paymentLink = await this.payosService.createPaymentLink({
+      orderId: order.id,
+      orderCode,
+      amount,
+      description: `CodeMarket ${order.orderNumber}`.slice(0, 25),
+      items: order.items.map((item) => ({
+        name: item.productTitle.slice(0, 50),
+        quantity: item.quantity,
+        price: Math.round(Number(item.unitPrice)),
+      })),
+    });
+
+    const payment = await this.prisma.payment.create({
+      data: {
+        orderId: order.id,
+        userId,
+        amount: order.total,
+        method: PaymentMethod.payos,
+        provider: "payos",
+        status: PaymentStatus.pending,
+        orderCode: String(paymentLink.orderCode),
+        checkoutUrl: paymentLink.checkoutUrl,
+        qrCode: paymentLink.qrCode,
+        expiredAt: paymentLink.expiredAt
+          ? new Date(paymentLink.expiredAt * 1000)
+          : null,
+        providerTransactionId: paymentLink.paymentLinkId,
+        providerData: paymentLink as any,
+      },
+    });
+
+    return {
+      orderId: order.id,
+      orderNumber: order.orderNumber,
+      status: order.status,
+      payment: this.serializePayment(payment),
+    };
+  }
+
+  async handlePayosWebhook(body: unknown) {
+    const data = await this.payosService.verifyWebhook(body);
+
+    console.log("Webhook data after verification:", data);
+
+    const orderCode = String(data.orderCode);
+    const payment = await this.prisma.payment.findFirst({
+      where: {
+        orderCode,
+        method: PaymentMethod.payos,
+      },
+      include: { order: { include: { items: true } } },
+    });
+
+    console.log("Matching payment record:", payment);
+
+    if (!payment) {
+      throw new NotFoundException("Payment not found");
+    }
+
+    const amountMatched = Math.round(Number(payment.amount)) === data.amount;
+    if (!amountMatched) {
+      throw new BadRequestException("Payment amount does not match");
+    }
+
+    console.log("Amount matched:", amountMatched);
+
+    if (payment.order.status === OrderStatus.paid) {
+      if (payment.status === PaymentStatus.success) {
+        await this.prisma.$transaction(async (tx) => {
+          await tx.cartItem.deleteMany({
+            where: { cart: { userId: payment.order.userId } },
+          });
+          await this.walletService.recordPayosSale(tx, payment.id, payment.orderId, {
+            source: "payos_webhook_replay",
+            orderCode,
+            reference: data.reference,
+          });
+        });
+      }
+      return { success: true };
+    }
+
+    const isPaid = data.code === "00";
+    if (!isPaid) {
+      await this.prisma.payment.update({
+        where: { id: payment.id },
+        data: {
+          status: PaymentStatus.failed,
+          failedReason: data.desc,
+          rawWebhook: body as any,
+        },
+      });
+      return { success: true };
+    }
+
+    await this.prisma.$transaction(async (tx) => {
+      await tx.payment.update({
+        where: { id: payment.id },
+        data: {
+          status: PaymentStatus.success,
+          transactionId: data.reference,
+          providerTransactionId: data.paymentLinkId,
+          paidAt: new Date(),
+          rawWebhook: body as any,
+        },
+      });
+
+      const updatedOrder = await tx.order.updateMany({
+        where: { id: payment.orderId, status: { not: OrderStatus.paid } },
+        data: { status: OrderStatus.paid, paidAt: new Date() },
+      });
+
+      if (updatedOrder.count > 0) {
+        await Promise.all(
+          payment.order.items.map((item) =>
+            tx.product.update({
+              where: { id: item.productId },
+              data: { salesCount: { increment: item.quantity } },
+            }),
+          ),
+        );
+        await this.walletService.recordPayosSale(tx, payment.id, payment.orderId, {
+          source: "payos_webhook",
+          orderCode,
+          reference: data.reference,
+          paymentLinkId: data.paymentLinkId,
+        });
+        await tx.cartItem.deleteMany({
+          where: { cart: { userId: payment.order.userId } },
+        });
+      }
+    });
+
+    return { success: true };
+  }
+
+  async getOrderPaymentStatus(userId: string, role: RoleName, orderId: string) {
+    const order = await this.prisma.order.findUnique({
+      where: { id: orderId },
+      include: { payments: { orderBy: { createdAt: "desc" } } },
+    });
+
+    if (!order || order.deletedAt) {
+      throw new NotFoundException("Order not found");
+    }
+
+    if (role !== RoleName.admin && order.userId !== userId) {
+      throw new ForbiddenException("You cannot access this order");
+    }
+
+    return {
+      orderId: order.id,
+      orderNumber: order.orderNumber,
+      status: order.status,
+      paidAt: order.paidAt,
+      total: Number(order.total),
+      payment: order.payments[0]
+        ? this.serializePayment(order.payments[0])
+        : null,
+    };
   }
 
   private serializePayment(payment: any) {
@@ -119,5 +359,9 @@ export class PaymentsService {
       ...payment,
       amount: Number(payment.amount),
     };
+  }
+
+  private generateOrderCode() {
+    return Number(`${Date.now()}${Math.floor(Math.random() * 90 + 10)}`);
   }
 }

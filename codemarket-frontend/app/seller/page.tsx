@@ -42,7 +42,7 @@ export default function SellerOverviewPage() {
   return (
     <div>
       <div className="neo-panel mb-6 bg-acid p-6">
-        <p className="text-sm font-black uppercase text-black">Trung tâm người bán</p>
+        <p className="text-sm font-black uppercase text-black">Gian hàng của tôi</p>
         <h1 className="mt-2 text-4xl font-black uppercase text-black">
           {VI.SELLER.OVERVIEW}
         </h1>

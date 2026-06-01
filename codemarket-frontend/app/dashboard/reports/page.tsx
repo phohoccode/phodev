@@ -1,0 +1,101 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import { AdminPagination, pageMeta } from "@/components/admin/admin-pagination";
+import { StatusBadge } from "@/components/admin/status-badge";
+import { Button, buttonClassName } from "@/components/ui/button";
+import { Toast } from "@/components/ui/toast";
+import { productReportApi } from "@/lib/marketplace";
+import type { MyProductReport, ProductReportStatus } from "@/types/marketplace";
+
+const reasonLabels: Record<string, string> = {
+  copyright: "Vi phạm bản quyền",
+  broken_file: "File lỗi/sai mô tả",
+  spam_or_scam: "Spam/lừa đảo",
+  inappropriate: "Không phù hợp",
+  other: "Lý do khác",
+};
+
+export default function MyReportsPage() {
+  const [items, setItems] = useState<MyProductReport[]>([]);
+  const [status, setStatus] = useState<ProductReportStatus | "">("");
+  const [meta, setMeta] = useState({ page: 1, totalPages: 1, total: 0 });
+  const [loading, setLoading] = useState(true);
+  const [message, setMessage] = useState("");
+
+  async function load(page = 1) {
+    try {
+      setLoading(true);
+      const result = await productReportApi.mine({ status: status || undefined, page });
+      setItems(result.items);
+      setMeta(pageMeta(result));
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Không thể tải báo cáo của tôi.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    void load(1);
+  }, []);
+
+  return (
+    <div className="mx-auto max-w-[90rem] px-4 py-8 sm:px-6 lg:px-8">
+      <div className="neo-panel mb-6 bg-paper p-6">
+        <p className="text-sm font-black uppercase text-black">Tài khoản</p>
+        <h1 className="mt-2 text-4xl font-black uppercase text-black">Báo cáo của tôi</h1>
+        <div className="mt-4 flex flex-col gap-3 sm:flex-row">
+          <select
+            value={status}
+            onChange={(event) => setStatus(event.target.value as ProductReportStatus | "")}
+            className="border-2 border-black bg-white px-3 py-3 font-bold shadow-brutal-sm outline-none focus:ring-4 focus:ring-acid"
+          >
+            <option value="">Tất cả trạng thái</option>
+            <option value="pending">Đang chờ</option>
+            <option value="reviewing">Đang xem xét</option>
+            <option value="resolved">Đã xử lý</option>
+            <option value="rejected">Đã từ chối</option>
+          </select>
+          <Button type="button" onClick={() => load(1)}>Lọc</Button>
+        </div>
+      </div>
+
+      {loading ? <div className="neo-card bg-white p-6 font-black uppercase">Đang tải báo cáo...</div> : null}
+
+      {!loading && items.length === 0 ? (
+        <div className="neo-card bg-white p-8 text-center">
+          <h2 className="text-2xl font-black uppercase text-black">Bạn chưa gửi báo cáo nào.</h2>
+          <Link href="/products" className={buttonClassName("yellow", "mt-5")}>Quay lại danh sách sản phẩm</Link>
+        </div>
+      ) : null}
+
+      <div className="grid gap-4">
+        {items.map((item) => (
+          <article key={item.id} className="neo-card bg-white p-5">
+            <div className="flex flex-col justify-between gap-3 sm:flex-row">
+              <div className="min-w-0">
+                <p className="line-clamp-2 break-words text-xl font-black uppercase text-black" title={item.productName}>
+                  {item.productName}
+                </p>
+                <p className="mt-1 text-sm font-semibold text-muted">
+                  {reasonLabels[item.reason]} - {new Date(item.createdAt).toLocaleDateString("vi-VN")}
+                </p>
+                <p className="mt-1 truncate text-sm font-semibold text-muted" title={item.sellerName ?? ""}>
+                  {item.sellerName ?? "Người bán"}
+                </p>
+              </div>
+              <StatusBadge value={item.status} />
+            </div>
+            <p className="mt-3 line-clamp-2 break-words font-semibold text-black">{item.description || "Không có mô tả"}</p>
+            <Link href={`/dashboard/reports/${item.id}`} className={buttonClassName("yellow", "mt-4")}>Xem chi tiết</Link>
+          </article>
+        ))}
+      </div>
+
+      <AdminPagination {...meta} onPageChange={load} />
+      <Toast message={message} type="error" />
+    </div>
+  );
+}

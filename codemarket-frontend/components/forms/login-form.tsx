@@ -6,10 +6,11 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { LogIn } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { PasswordInput } from "@/components/ui/password-input";
 import { Toast } from "@/components/ui/toast";
 import { VI } from "@/lib/i18n/vi";
 import { useAuth } from "@/components/auth/auth-provider";
-import { login } from "@/lib/auth";
+import { googleLoginUrl, login } from "@/lib/auth";
 
 export function LoginForm() {
   const router = useRouter();
@@ -19,6 +20,7 @@ export function LoginForm() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
+  const googleFailed = searchParams.get("google") === "failed";
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -80,8 +82,7 @@ export function LoginForm() {
           </label>
           <label className="grid gap-2">
             <span className="neo-label">{VI.AUTH.PASSWORD}</span>
-            <Input
-              type="password"
+            <PasswordInput
               required
               minLength={8}
               value={password}
@@ -98,6 +99,12 @@ export function LoginForm() {
           </p>
         ) : null}
 
+        {googleFailed ? (
+          <p className="mt-4 border-2 border-black bg-punch p-3 text-sm font-black text-black shadow-brutal-sm">
+            Đăng nhập bằng Google thất bại. Vui lòng thử lại.
+          </p>
+        ) : null}
+
         <Button
           type="submit"
           variant="yellow"
@@ -106,6 +113,33 @@ export function LoginForm() {
         >
           {loading ? VI.COMMON.LOADING : VI.AUTH.LOGIN}
         </Button>
+
+        <a
+          href={googleLoginUrl()}
+          className="mt-3 flex h-12 w-full items-center justify-center border-2 border-black bg-white px-4 text-sm font-black uppercase text-black shadow-brutal transition hover:-translate-x-0.5 hover:-translate-y-0.5 hover:bg-paper hover:shadow-brutal-lg"
+        >
+          Đăng nhập bằng Google
+        </a>
+
+        <p className="mt-4 text-center text-sm font-semibold text-muted">
+          <Link
+            href="/forgot-password"
+            className="font-black text-black underline decoration-2 underline-offset-4"
+          >
+            Quên mật khẩu?
+          </Link>
+        </p>
+
+        {error.includes("chưa xác thực email") ? (
+          <p className="mt-3 text-center text-sm font-semibold text-muted">
+            <Link
+              href="/resend-verification-email"
+              className="font-black text-black underline decoration-2 underline-offset-4"
+            >
+              Gửi lại email xác thực
+            </Link>
+          </p>
+        ) : null}
 
         <p className="mt-4 text-center text-sm font-semibold text-muted">
           {VI.AUTH.DONT_HAVE_ACCOUNT}{" "}

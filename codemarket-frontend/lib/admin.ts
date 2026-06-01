@@ -9,6 +9,7 @@ import type {
   PageResult,
 } from "@/types/admin";
 import type { UserRole } from "@/types/user";
+import type { PayoutRequest, SellerTransaction } from "@/types/seller";
 import { apiRequest } from "./api";
 
 function qs(params: Record<string, string | number | undefined>) {
@@ -22,8 +23,7 @@ function qs(params: Record<string, string | number | undefined>) {
 
 export const adminApi = {
   users(params: { q?: string; page?: number } = {}) {
-    return apiRequest<PageResult<AdminUser>>(`/admin/users${qs(params)}`, {
-    });
+    return apiRequest<PageResult<AdminUser>>(`/admin/users${qs(params)}`, {});
   },
   updateUserStatus(id: string, status: "active" | "blocked") {
     return apiRequest<AdminUser>(`/admin/users/${id}/status`, {
@@ -38,9 +38,7 @@ export const adminApi = {
     });
   },
   products(params: { q?: string; page?: number } = {}) {
-    return apiRequest<PageResult<AdminProduct>>(
-      `/admin/products${qs(params)}`,
-    );
+    return apiRequest<PageResult<AdminProduct>>(`/admin/products${qs(params)}`);
   },
   approveProduct(id: string) {
     return apiRequest<AdminProduct>(`/admin/products/${id}/approve`, {
@@ -55,6 +53,11 @@ export const adminApi = {
   },
   hideProduct(id: string) {
     return apiRequest<AdminProduct>(`/admin/products/${id}/hide`, {
+      method: "PATCH",
+    });
+  },
+  showProduct(id: string) {
+    return apiRequest<AdminProduct>(`/admin/products/${id}/show`, {
       method: "PATCH",
     });
   },
@@ -93,15 +96,21 @@ export const adminApi = {
     });
   },
   orders(params: { status?: string; page?: number } = {}) {
-    return apiRequest<PageResult<AdminOrder>>(`/admin/orders${qs(params)}`, {
-    });
+    return apiRequest<PageResult<AdminOrder>>(`/admin/orders${qs(params)}`, {});
   },
   reviews(params: { q?: string; page?: number } = {}) {
-    return apiRequest<PageResult<AdminReview>>(`/admin/reviews${qs(params)}`, {
-    });
+    return apiRequest<PageResult<AdminReview>>(
+      `/admin/reviews${qs(params)}`,
+      {},
+    );
   },
   hideReview(id: string) {
     return apiRequest<AdminReview>(`/admin/reviews/${id}/hide`, {
+      method: "PATCH",
+    });
+  },
+  showReview(id: string) {
+    return apiRequest<AdminReview>(`/admin/reviews/${id}/show`, {
       method: "PATCH",
     });
   },
@@ -114,7 +123,45 @@ export const adminApi = {
     return apiRequest<AdminReport>("/admin/reports");
   },
   auditLogs(params: { page?: number } = {}) {
-    return apiRequest<PageResult<AuditLog>>(`/admin/audit-logs${qs(params)}`, {
+    return apiRequest<PageResult<AuditLog>>(
+      `/admin/audit-logs${qs(params)}`,
+      {},
+    );
+  },
+  payouts(params: { page?: number; status?: string } = {}) {
+    return apiRequest<PageResult<PayoutRequest>>(`/admin/payouts${qs(params)}`);
+  },
+  payout(id: string) {
+    return apiRequest<PayoutRequest>(`/admin/payouts/${id}`);
+  },
+  approvePayout(id: string) {
+    return apiRequest<PayoutRequest>(`/admin/payouts/${id}/approve`, {
+      method: "PATCH",
     });
+  },
+  rejectPayout(id: string, adminNote?: string) {
+    return apiRequest<PayoutRequest>(`/admin/payouts/${id}/reject`, {
+      method: "PATCH",
+      body: JSON.stringify({ adminNote }),
+    });
+  },
+  markPayoutPaid(
+    id: string,
+    payload: {
+      payoutProvider?: string;
+      payoutReference?: string;
+      adminNote?: string;
+    },
+  ) {
+    return apiRequest<PayoutRequest>(`/admin/payouts/${id}/mark-paid`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    });
+  },
+  releaseWalletTransaction(id: string) {
+    return apiRequest<SellerTransaction>(
+      `/admin/wallet-transactions/${id}/release`,
+      { method: "PATCH" },
+    );
   },
 };

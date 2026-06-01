@@ -27,20 +27,20 @@ async function main() {
 
   await prisma.user.upsert({
     where: { email: 'admin@example.com' },
-    update: { passwordHash: adminPassword, roleId: roleMap.get(RoleName.admin)! },
-    create: { email: 'admin@example.com', username: 'admin', fullName: 'Admin Demo', passwordHash: adminPassword, roleId: roleMap.get(RoleName.admin)! },
+    update: { passwordHash: adminPassword, roleId: roleMap.get(RoleName.admin)!, emailVerified: true, emailVerifiedAt: new Date() },
+    create: { email: 'admin@example.com', username: 'admin', fullName: 'Admin Demo', passwordHash: adminPassword, roleId: roleMap.get(RoleName.admin)!, emailVerified: true, emailVerifiedAt: new Date() },
   });
 
   const sellerUser = await prisma.user.upsert({
     where: { email: 'seller@example.com' },
-    update: { passwordHash: sellerPassword, roleId: roleMap.get(RoleName.seller)! },
-    create: { email: 'seller@example.com', username: 'seller', fullName: 'Seller Demo', passwordHash: sellerPassword, roleId: roleMap.get(RoleName.seller)! },
+    update: { passwordHash: sellerPassword, roleId: roleMap.get(RoleName.seller)!, emailVerified: true, emailVerifiedAt: new Date() },
+    create: { email: 'seller@example.com', username: 'seller', fullName: 'Seller Demo', passwordHash: sellerPassword, roleId: roleMap.get(RoleName.seller)!, emailVerified: true, emailVerifiedAt: new Date() },
   });
 
   const buyer = await prisma.user.upsert({
     where: { email: 'user@example.com' },
-    update: { passwordHash: userPassword, roleId: roleMap.get(RoleName.user)! },
-    create: { email: 'user@example.com', username: 'buyer', fullName: 'Buyer Demo', passwordHash: userPassword, roleId: roleMap.get(RoleName.user)! },
+    update: { passwordHash: userPassword, roleId: roleMap.get(RoleName.user)!, emailVerified: true, emailVerifiedAt: new Date() },
+    create: { email: 'user@example.com', username: 'buyer', fullName: 'Buyer Demo', passwordHash: userPassword, roleId: roleMap.get(RoleName.user)!, emailVerified: true, emailVerifiedAt: new Date() },
   });
 
   const seller = await prisma.sellerProfile.upsert({

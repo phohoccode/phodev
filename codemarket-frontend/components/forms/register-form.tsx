@@ -2,28 +2,26 @@
 
 import { FormEvent, useState } from "react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
 import { UserPlus } from "lucide-react";
-import { useAuth } from "@/components/auth/auth-provider";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { PasswordInput } from "@/components/ui/password-input";
 import { Toast } from "@/components/ui/toast";
 import { register } from "@/lib/auth";
 
 export function RegisterForm() {
-  const router = useRouter();
-  const searchParams = useSearchParams();
-  const { refreshUser } = useAuth();
   const [fullName, setFullName] = useState("");
   const [username, setUsername] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
   const [loading, setLoading] = useState(false);
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     setError("");
+    setSuccess("");
 
     if (username && username.length < 3) {
       setError("Tên đăng nhập tối thiểu 3 ký tự.");
@@ -43,9 +41,11 @@ export function RegisterForm() {
     setLoading(true);
 
     try {
-      await register({ fullName, username, email, password });
-      await refreshUser();
-      router.push(searchParams.get("next") ?? "/dashboard");
+      const result = await register({ fullName, username, email, password });
+      setSuccess(
+        result.message ||
+          "Đăng ký thành công. Vui lòng kiểm tra email để xác thực tài khoản.",
+      );
     } catch (err) {
       setError(err instanceof Error ? err.message : "Đăng ký thất bại.");
     } finally {
@@ -93,8 +93,7 @@ export function RegisterForm() {
           </label>
           <label className="grid gap-2">
             <span className="neo-label">Mật khẩu</span>
-            <Input
-              type="password"
+            <PasswordInput
               required
               minLength={8}
               value={password}
@@ -111,6 +110,18 @@ export function RegisterForm() {
           </p>
         ) : null}
 
+        {success ? (
+          <div className="mt-4 border-2 border-black bg-acid p-3 text-sm font-black text-black shadow-brutal-sm">
+            <p>{success}</p>
+            <Link
+              href="/resend-verification-email"
+              className="mt-2 inline-block underline decoration-2 underline-offset-4"
+            >
+              Gửi lại email xác thực
+            </Link>
+          </div>
+        ) : null}
+
         <Button type="submit" variant="pink" className="mt-5 w-full" disabled={loading}>
           {loading ? "Đang xử lý..." : "Tạo tài khoản"}
         </Button>
@@ -122,7 +133,7 @@ export function RegisterForm() {
           </Link>
         </p>
       </form>
-      <Toast message={error} type="error" />
+      <Toast message={error || success} type={error ? "error" : "success"} />
     </>
   );
 }

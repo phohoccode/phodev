@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { EmptyState } from "@/components/common/empty-state";
@@ -16,6 +16,20 @@ import { ProductGrid } from "./product-grid";
 import { SearchBar } from "./search-bar";
 
 const PAGE_SIZE = 6;
+const DEFAULT_TECHNOLOGIES = [
+  "Next.js",
+  "React",
+  "TypeScript",
+  "Tailwind CSS",
+  "NestJS",
+  "Node.js",
+  "Prisma",
+  "MySQL",
+  "Laravel",
+  "Vue",
+  "Nuxt",
+  "PHP",
+];
 
 interface ProductCatalogProps {
   products?: Product[];
@@ -61,17 +75,21 @@ export function ProductCatalog({
     readFilters(searchParams, initialCategory),
   );
   const [keywordDraft, setKeywordDraft] = useState(filters.keyword);
+  const [priceDraft, setPriceDraft] = useState({
+    minPrice: filters.minPrice,
+    maxPrice: filters.maxPrice,
+  });
 
   const technologies = useMemo(
-    () =>
-      Array.from(
-        new Set(
-          products
-            .concat(fallbackProductsRef.current)
-            .flatMap((product) => product.technologies),
-        ),
-      ).sort(),
-    [products],
+    () => {
+      const fromInitialProducts = fallbackProductsRef.current.flatMap(
+        (product) => product.technologies,
+      );
+      return Array.from(
+        new Set([...DEFAULT_TECHNOLOGIES, ...fromInitialProducts]),
+      ).sort();
+    },
+    [],
   );
 
   useEffect(() => {
@@ -81,9 +99,29 @@ export function ProductCatalog({
         setPage(1);
         return { ...current, keyword: keywordDraft };
       });
-    }, 350);
+    }, 500);
     return () => window.clearTimeout(timer);
   }, [keywordDraft]);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setFilters((current) => {
+        if (
+          current.minPrice === priceDraft.minPrice &&
+          current.maxPrice === priceDraft.maxPrice
+        ) {
+          return current;
+        }
+        setPage(1);
+        return {
+          ...current,
+          minPrice: priceDraft.minPrice,
+          maxPrice: priceDraft.maxPrice,
+        };
+      });
+    }, 500);
+    return () => window.clearTimeout(timer);
+  }, [priceDraft.maxPrice, priceDraft.minPrice]);
 
   useEffect(() => {
     const params = new URLSearchParams();
@@ -160,11 +198,26 @@ export function ProductCatalog({
     page,
   ]);
 
-  function updateFilters(nextFilters: ProductFilters) {
+  const updateFilters = useCallback((nextFilters: ProductFilters) => {
     setFilters(nextFilters);
     setKeywordDraft(nextFilters.keyword);
+    setPriceDraft({
+      minPrice: nextFilters.minPrice,
+      maxPrice: nextFilters.maxPrice,
+    });
     setPage(1);
-  }
+  }, []);
+
+  const updatePriceDraft = useCallback(
+    (nextPrice: Pick<ProductFilters, "minPrice" | "maxPrice">) => {
+      setPriceDraft(nextPrice);
+    },
+    [],
+  );
+
+  const updateKeywordDraft = useCallback((value: string) => {
+    setKeywordDraft(value);
+  }, []);
 
   return (
     <div className="grid gap-6 lg:grid-cols-[280px_1fr]">
@@ -172,13 +225,15 @@ export function ProductCatalog({
         categories={categories}
         technologies={technologies}
         filters={filters}
+        priceDraft={priceDraft}
         onChange={updateFilters}
+        onPriceDraftChange={updatePriceDraft}
       />
 
       <section className="min-w-0">
         <div className="neo-panel p-4">
           <div className="grid gap-3 md:grid-cols-[1fr_220px]">
-            <SearchBar value={keywordDraft} onChange={setKeywordDraft} />
+            <SearchBar value={keywordDraft} onChange={updateKeywordDraft} />
             <select
               value={filters.sort}
               onChange={(event) =>
@@ -187,7 +242,7 @@ export function ProductCatalog({
                   sort: event.target.value as ProductFilters["sort"],
                 })
               }
-              className="neo-select"
+              className="neo-select !h-14"
             >
               {SORT_OPTIONS.map((option) => (
                 <option key={option.value} value={option.value}>
@@ -219,7 +274,7 @@ export function ProductCatalog({
 
         <div className="neo-panel mt-6 flex items-center justify-between gap-3 p-3">
           <p className="text-sm font-black text-black">
-            {products.length}/{total} items
+            {products.length}/{total} sản phẩm
           </p>
           <div className="flex items-center gap-2">
             <Button

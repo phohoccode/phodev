@@ -1,0 +1,179 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import { useParams } from "next/navigation";
+import { StatusBadge } from "@/components/admin/status-badge";
+import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { Toast } from "@/components/ui/toast";
+import { productReportApi } from "@/lib/marketplace";
+import type { ProductReport, ProductReportStatus } from "@/types/marketplace";
+
+export default function AdminProductReportDetailPage() {
+  const { id } = useParams<{ id: string }>();
+  const [report, setReport] = useState<ProductReport | null>(null);
+  const [adminNote, setAdminNote] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [message, setMessage] = useState("");
+  const [toastType, setToastType] = useState<"success" | "error">("success");
+  const [confirmHide, setConfirmHide] = useState(false);
+
+  async function load() {
+    try {
+      setLoading(true);
+      const next = await productReportApi.adminDetail(id);
+      setReport(next);
+      setAdminNote(next.adminNote ?? "");
+    } catch (error) {
+      setToastType("error");
+      setMessage(
+        error instanceof Error ? error.message : "Không thể tải báo cáo.",
+      );
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function update(status: ProductReportStatus) {
+    try {
+      setSaving(true);
+      setReport(await productReportApi.adminUpdate(id, { status, adminNote }));
+      setToastType("success");
+      setMessage("Đã cập nhật báo cáo.");
+    } catch (error) {
+      setToastType("error");
+      setMessage(
+        error instanceof Error ? error.message : "Không thể cập nhật.",
+      );
+    } finally {
+      setSaving(false);
+      window.setTimeout(() => setMessage(""), 2600);
+    }
+  }
+
+  async function hideProduct() {
+    try {
+      setSaving(true);
+      setReport(await productReportApi.hideProduct(id));
+      setToastType("success");
+      setMessage("Đã ẩn sản phẩm và xử lý báo cáo.");
+      setConfirmHide(false);
+    } catch (error) {
+      setToastType("error");
+      setMessage(
+        error instanceof Error ? error.message : "Không thể ẩn sản phẩm.",
+      );
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  useEffect(() => {
+    void load();
+  }, [id]);
+
+  if (loading)
+    return (
+      <div className="neo-card bg-white p-6 font-black uppercase">
+        Đang tải báo cáo...
+      </div>
+    );
+  if (!report)
+    return (
+      <div className="neo-card bg-white p-6 font-black uppercase">
+        Không tìm thấy báo cáo.
+      </div>
+    );
+
+  return (
+    <div>
+      <div className="neo-panel mb-6 bg-paper p-6">
+        <p className="text-sm font-black uppercase text-muted">
+          Báo cáo sản phẩm
+        </p>
+        <h1 className="mt-2 break-words text-4xl font-black uppercase text-black">
+          {report.product.title}
+        </h1>
+      </div>
+
+      <section className="neo-card bg-white p-5">
+        <div className="flex flex-wrap items-center gap-3">
+          <StatusBadge value={report.status} />
+          <StatusBadge value={report.reason} />
+          <Link
+            className="font-black underline decoration-4 underline-offset-4"
+            href={`/products/${report.product.slug}`}
+          >
+            Xem sản phẩm
+          </Link>
+        </div>
+        <div className="mt-5 grid gap-3 font-semibold">
+          <p className="break-all">Người báo cáo: {report.reporter.email}</p>
+          <p className="break-words">Người bán: {report.seller.shopName}</p>
+          <p className="break-words">Mô tả: {report.description || "-"}</p>
+        </div>
+        <label className="mt-5 grid gap-2">
+          <span className="text-sm font-black uppercase">Ghi chú admin</span>
+          <textarea
+            value={adminNote}
+            onChange={(event) => setAdminNote(event.target.value)}
+            rows={4}
+            className="border-2 border-black bg-white p-3 font-bold shadow-brutal-sm outline-none focus:ring-4 focus:ring-acid"
+          />
+        </label>
+        <div className="mt-5 flex flex-wrap gap-2">
+          <Button
+            type="button"
+            variant="secondary"
+            disabled={saving}
+            onClick={() => update("reviewing")}
+          >
+            Đang xem xét
+          </Button>
+          <Button
+            type="button"
+            variant="yellow"
+            disabled={saving}
+            onClick={() => update("resolved")}
+          >
+            Xử lý xong
+          </Button>
+          <Button
+            type="button"
+            variant="pink"
+            disabled={saving}
+            onClick={() => update("rejected")}
+          >
+            Từ chối
+          </Button>
+          <Button
+            type="button"
+            variant="pink"
+            disabled={saving || report.product.status === "hidden"}
+            onClick={() => {
+              if (report.product.status === "hidden") return;
+              setConfirmHide(true);
+            }}
+          >
+            Ẩn sản phẩm
+          </Button>
+        </div>
+      </section>
+
+      <ConfirmDialog
+        open={confirmHide}
+        title="Ẩn sản phẩm"
+        description="Ẩn sản phẩm này khỏi marketplace và đánh dấu báo cáo đã xử lý?"
+        confirmText="Ẩn sản phẩm"
+        cancelText="Hủy"
+        variant="danger"
+        loading={saving}
+        onConfirm={hideProduct}
+        onClose={() => setConfirmHide(false)}
+      />
+      <Toast message={message} type={toastType} />
+    </div>
+  );
+}

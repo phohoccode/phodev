@@ -3,22 +3,41 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { buttonClassName } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
+import { Dialog } from "@/components/ui/dialog";
 import { Toast } from "@/components/ui/toast";
 import { VI } from "@/lib/i18n/vi";
 import { orderApi } from "@/lib/commerce";
+import { disputeApi } from "@/lib/marketplace";
 import { formatCurrency, formatStatus } from "@/lib/utils";
-import type { Order } from "@/types/order";
+import type { Order, OrderItem } from "@/types/order";
+import type { DisputeReason } from "@/types/marketplace";
+
+const disputeReasons: Array<{ value: DisputeReason; label: string }> = [
+  { value: "download_failed", label: "File không tải được" },
+  { value: "wrong_description", label: "File sai mô tả" },
+  { value: "severe_bug", label: "Source code lỗi nghiêm trọng" },
+  { value: "different_preview", label: "Sản phẩm không giống preview" },
+  { value: "seller_no_support", label: "Seller không hỗ trợ" },
+  { value: "other", label: "Lý do khác" },
+];
 
 export default function PurchasesPage() {
   const [orders, setOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState("");
+  const [toastType, setToastType] = useState<"success" | "error">("error");
+  const [selected, setSelected] = useState<{ order: Order; item: OrderItem } | null>(null);
+  const [reason, setReason] = useState<DisputeReason>("download_failed");
+  const [description, setDescription] = useState("");
+  const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
     async function load() {
       try {
         setOrders(await orderApi.getMine());
       } catch (error) {
+        setToastType("error");
         setMessage(
           error instanceof Error
             ? error.message
@@ -32,8 +51,31 @@ export default function PurchasesPage() {
     void load();
   }, []);
 
+  async function submitDispute() {
+    if (!selected) return;
+    try {
+      setSubmitting(true);
+      await disputeApi.create({
+        orderId: selected.order.id,
+        orderItemId: selected.item.id,
+        reason,
+        description,
+      });
+      setToastType("success");
+      setMessage("Đã tạo tranh chấp.");
+      setSelected(null);
+      setDescription("");
+    } catch (error) {
+      setToastType("error");
+      setMessage(error instanceof Error ? error.message : "Không thể tạo tranh chấp.");
+    } finally {
+      setSubmitting(false);
+      window.setTimeout(() => setMessage(""), 2600);
+    }
+  }
+
   return (
-    <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+    <div className="mx-auto max-w-[90rem] px-4 py-8 sm:px-6 lg:px-8">
       <div className="neo-panel mb-6 bg-paper p-6">
         <p className="text-sm font-black uppercase text-black">Tài khoản</p>
         <h1 className="mt-2 text-4xl font-black uppercase text-black">
@@ -76,7 +118,7 @@ export default function PurchasesPage() {
               {order.items.map((item) => (
                 <div
                   key={item.id}
-                  className="flex justify-between gap-4 border-2 border-black bg-paper p-3 shadow-brutal-sm"
+                  className="flex flex-col justify-between gap-4 border-2 border-black bg-paper p-3 shadow-brutal-sm sm:flex-row sm:items-center"
                 >
                   <div>
                     <p className="font-black text-black">{item.productTitle}</p>
@@ -84,9 +126,16 @@ export default function PurchasesPage() {
                       x{item.quantity}
                     </p>
                   </div>
-                  <p className="font-black text-black">
-                    {formatCurrency(item.totalPrice)}
-                  </p>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <p className="font-black text-black">
+                      {formatCurrency(item.totalPrice)}
+                    </p>
+                    {order.status === "paid" ? (
+                      <Button type="button" variant="secondary" className="!h-10" onClick={() => setSelected({ order, item })}>
+                        Tạo tranh chấp
+                      </Button>
+                    ) : null}
+                  </div>
                 </div>
               ))}
             </div>
@@ -106,7 +155,21 @@ export default function PurchasesPage() {
           </article>
         ))}
       </div>
-      <Toast message={message} type="error" />
+      <Dialog open={Boolean(selected)} title="Tạo tranh chấp" onClose={() => setSelected(null)}>
+        <div className="grid gap-4">
+          <p className="font-black text-black">{selected?.item.productTitle}</p>
+          <select value={reason} onChange={(event) => setReason(event.target.value as DisputeReason)} className="border-2 border-black bg-white px-3 py-3 font-bold shadow-brutal-sm outline-none focus:ring-4 focus:ring-acid">
+            {disputeReasons.map((item) => (
+              <option key={item.value} value={item.value}>{item.label}</option>
+            ))}
+          </select>
+          <textarea value={description} onChange={(event) => setDescription(event.target.value)} rows={4} className="border-2 border-black bg-white p-3 font-bold shadow-brutal-sm outline-none focus:ring-4 focus:ring-acid" placeholder="Mô tả vấn đề bạn gặp phải" />
+          <Button type="button" variant="pink" disabled={submitting || description.trim().length < 10} onClick={submitDispute}>
+            {submitting ? "Đang gửi..." : "Gửi tranh chấp"}
+          </Button>
+        </div>
+      </Dialog>
+      <Toast message={message} type={toastType} />
     </div>
   );
 }

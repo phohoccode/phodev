@@ -2,6 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import { getCurrentUser, logout as logoutRequest } from '@/lib/auth';
+import { clearCartCache, emitCartChanged } from '@/lib/cart-state';
 import type { User } from '@/types/user';
 
 interface AuthContextValue {
@@ -32,6 +33,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const logout = useCallback(async () => {
     await logoutRequest().catch(() => undefined);
+    clearCartCache();
+    emitCartChanged(null);
     setUser(null);
   }, []);
 

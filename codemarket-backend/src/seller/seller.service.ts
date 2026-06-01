@@ -7,10 +7,8 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { OrderStatus, ProductStatus, RoleName, SellerStatus } from '@prisma/client';
-import { randomBytes } from 'crypto';
-import { mkdirSync, writeFileSync } from 'fs';
-import * as path from 'path';
 import { PrismaService } from '../prisma/prisma.service';
+import { StorageService } from '../storage/storage.service';
 import { CreateSellerProductDto } from './dto/create-seller-product.dto';
 import { UpdateSellerProductDto } from './dto/update-seller-product.dto';
 import { UpsertSellerProfileDto } from './dto/upsert-seller-profile.dto';
@@ -20,6 +18,7 @@ export class SellerService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly configService: ConfigService,
+    private readonly storageService: StorageService,
   ) {}
 
   async getProfile(userId: string) {
@@ -73,6 +72,26 @@ export class SellerService {
       profile,
       message: 'Seller profile created. Refresh auth session to continue.',
     };
+  }
+
+  async uploadProfileAvatar(userId: string, role: RoleName, file: any) {
+    const seller = await this.requireSellerProfile(userId, role);
+    if (!file) throw new BadRequestException('Avatar is required');
+    const stored = await this.storageService.uploadPublicImage(file, {
+      keyPrefix: `sellers/avatars/${seller.id}`,
+      allowedExts: ['.jpg', '.jpeg', '.png', '.webp'],
+      allowedMimeTypes: ['image/jpeg', 'image/png', 'image/webp'],
+      maxSizeBytes: this.maxUploadBytes('MAX_IMAGE_SIZE_MB', 2),
+    });
+
+    return this.prisma.sellerProfile.update({
+      where: { id: seller.id },
+      data: {
+        avatarUrl: stored.url,
+        avatarBucket: stored.bucket,
+        avatarStorageKey: stored.key,
+      },
+    });
   }
 
   async listProducts(userId: string, role: RoleName) {
@@ -218,16 +237,24 @@ export class SellerService {
   async uploadImage(userId: string, role: RoleName, productId: string, file: any) {
     await this.findOwnedProduct(userId, role, productId);
     if (!file) throw new BadRequestException('Image is required');
-    this.assertFileSize(file, Number(this.configService.get<string>('MAX_IMAGE_UPLOAD_BYTES') ?? 2 * 1024 * 1024));
-    if (!file.mimetype?.startsWith('image/')) throw new BadRequestException('Only image files are allowed');
-
-    const stored = this.storeFile(file, this.imageDir(), ['.jpg', '.jpeg', '.png', '.webp']);
+    const stored = await this.storageService.uploadPublicImage(file, {
+      keyPrefix: `products/images/${productId}`,
+      allowedExts: ['.jpg', '.jpeg', '.png', '.webp'],
+      allowedMimeTypes: ['image/jpeg', 'image/png', 'image/webp'],
+      maxSizeBytes: this.maxUploadBytes('MAX_IMAGE_SIZE_MB', 2),
+    });
 
     const image = await this.prisma.productImage.create({
       data: {
         productId,
-        url: `/uploads/images/${stored.fileName}`,
-        path: stored.relativePath,
+        url: stored.url ?? this.storageService.getPublicImageUrl(stored.key),
+        path: stored.key,
+        storageDriver: stored.driver,
+        bucket: stored.bucket,
+        storageKey: stored.key,
+        originalName: stored.originalName,
+        mimeType: stored.mimeType,
+        size: stored.size,
         altText: file.originalname,
         isThumbnail: true,
       },
@@ -239,19 +266,31 @@ export class SellerService {
   async uploadSourceFile(userId: string, role: RoleName, productId: string, file: any) {
     await this.findOwnedProduct(userId, role, productId);
     if (!file) throw new BadRequestException('Source file is required');
-    this.assertFileSize(file, Number(this.configService.get<string>('MAX_SOURCE_UPLOAD_BYTES') ?? 50 * 1024 * 1024));
-
-    const stored = this.storeFile(file, this.fileDir(), ['.zip', '.rar']);
+    const stored = await this.storageService.uploadPrivateFile(file, {
+      keyPrefix: `products/files/${productId}`,
+      allowedExts: ['.zip', '.rar'],
+      allowedMimeTypes: [
+        'application/zip',
+        'application/x-zip-compressed',
+        'application/vnd.rar',
+        'application/x-rar-compressed',
+        'application/octet-stream',
+      ],
+      maxSizeBytes: this.maxUploadBytes('MAX_SOURCE_FILE_SIZE_MB', 50),
+    });
 
     return this.prisma.productFile.create({
       data: {
         productId,
         originalName: file.originalname,
-        fileName: stored.fileName,
+        fileName: stored.key.split('/').pop() ?? stored.key,
         fileExt: stored.ext,
-        mimeType: file.mimetype || 'application/octet-stream',
-        size: file.size,
-        path: stored.relativePath,
+        mimeType: stored.mimeType,
+        size: stored.size,
+        path: stored.key,
+        storageDriver: stored.driver,
+        bucket: stored.bucket,
+        storageKey: stored.key,
         isActive: true,
       },
     });
@@ -447,31 +486,8 @@ export class SellerService {
       .replace(/^-+|-+$/g, '');
   }
 
-  private imageDir() {
-    return this.configService.get<string>('UPLOAD_IMAGE_DIR') ?? 'uploads/images';
-  }
-
-  private fileDir() {
-    return this.configService.get<string>('UPLOAD_FILE_DIR') ?? 'uploads/files';
-  }
-
-  private storeFile(file: any, targetDir: string, allowedExts: string[]) {
-    const ext = path.extname(file.originalname).toLowerCase();
-    if (!allowedExts.includes(ext)) {
-      throw new BadRequestException(`Only ${allowedExts.join(', ')} files are allowed`);
-    }
-
-    mkdirSync(targetDir, { recursive: true });
-    const fileName = `${Date.now()}-${randomBytes(8).toString('hex')}${ext}`;
-    const relativePath = path.join(targetDir, fileName).replace(/\\/g, '/');
-    writeFileSync(relativePath, file.buffer);
-
-    return { fileName, relativePath, ext };
-  }
-
-  private assertFileSize(file: any, maxBytes: number) {
-    if (file.size > maxBytes) {
-      throw new BadRequestException(`File too large. Max ${maxBytes} bytes`);
-    }
+  private maxUploadBytes(envKey: string, fallbackMb: number) {
+    const mb = Number(this.configService.get<string>(envKey) ?? fallbackMb);
+    return mb * 1024 * 1024;
   }
 }

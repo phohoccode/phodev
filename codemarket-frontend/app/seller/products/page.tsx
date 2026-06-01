@@ -10,6 +10,7 @@ import { getProductStatusLabel } from "@/lib/i18n/status-mapper";
 import { sellerApi } from "@/lib/seller";
 import { formatCurrency } from "@/lib/utils";
 import type { SellerProduct } from "@/types/seller";
+import { StatusBadge } from "@/components/admin/status-badge";
 
 export default function SellerProductsPage() {
   const [products, setProducts] = useState<SellerProduct[]>([]);
@@ -75,7 +76,7 @@ export default function SellerProductsPage() {
           href="/seller/products/create"
           className={buttonClassName("pink")}
         >
-          {VI.COMMON.CREATE}
+          Thêm sản phẩm
         </Link>
       </div>
 
@@ -132,16 +133,23 @@ export default function SellerProductsPage() {
                     >
                       {product.title}
                     </Link>
-                    <p className="truncate text-sm font-semibold text-muted" title={product.category?.name}>
+                    <p
+                      className="truncate text-sm font-semibold text-muted"
+                      title={product.category?.name}
+                    >
                       {product.category?.name}
                     </p>
                   </td>
                   <td className="p-3">
-                    <span className="border-2 border-black bg-acid px-2 py-1 text-xs font-black uppercase shadow-brutal-sm">
-                      {getProductStatusLabel(product.status)}
-                    </span>
+                    <StatusBadge
+                      value={product.status}
+                      label={getProductStatusLabel(product.status)}
+                    />
                   </td>
-                  <td className="p-3 font-black tabular-nums" title={formatCurrency(product.price)}>
+                  <td
+                    className="p-3 font-black tabular-nums"
+                    title={formatCurrency(product.price)}
+                  >
                     {formatCurrency(product.price)}
                   </td>
                   <td className="p-3 font-black">{product.salesCount}</td>
@@ -150,55 +158,50 @@ export default function SellerProductsPage() {
                   </td>
                   <td className="p-3">
                     <div className="flex flex-wrap gap-2">
-                      <Button
-                        type="button"
-                        variant="secondary"
-                        className="h-10"
-                        disabled={actionId === product.id}
-                        onClick={() =>
-                          runAction(
-                            product.id,
-                            () => sellerApi.submitProduct(product.id),
-                            "Đã gửi sản phẩm để duyệt.",
-                          )
-                        }
-                      >
-                        <Send className="h-4 w-4" />
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="yellow"
-                        className="h-10"
-                        disabled={
-                          actionId === product.id || product.status === "hidden"
-                        }
-                        onClick={() =>
-                          runAction(
-                            product.id,
-                            () => sellerApi.hideProduct(product.id),
-                            "Đã ẩn sản phẩm.",
-                          )
-                        }
-                      >
-                        <EyeOff className="h-4 w-4" />
-                      </Button>
-                      {product.status === "hidden" ? (
+                      {product.status === "draft" && (
                         <Button
                           type="button"
+                          title="Gửi sản phẩm cho quản trị viên phê duyệt"
                           variant="secondary"
                           className="h-10"
                           disabled={actionId === product.id}
                           onClick={() =>
                             runAction(
                               product.id,
-                              () => sellerApi.showProduct(product.id),
-                              "Đã hiển thị sản phẩm.",
+                              () => sellerApi.submitProduct(product.id),
+                              "Đã gửi sản phẩm để duyệt.",
                             )
                           }
                         >
-                          <Eye className="h-4 w-4" />
+                          <Send className="h-4 w-4" />
                         </Button>
-                      ) : null}
+                      )}
+                      <Button
+                        type="button"
+                        variant={
+                          product.status === "hidden" ? "secondary" : "yellow"
+                        }
+                        className="h-10"
+                        disabled={actionId === product.id}
+                        onClick={() =>
+                          runAction(
+                            product.id,
+                            () =>
+                              product.status === "hidden"
+                                ? sellerApi.showProduct(product.id)
+                                : sellerApi.hideProduct(product.id),
+                            product.status === "hidden"
+                              ? "Đã hiển thị sản phẩm."
+                              : "Đã ẩn sản phẩm.",
+                          )
+                        }
+                      >
+                        {product.status === "hidden" ? (
+                          <Eye className="h-4 w-4" />
+                        ) : (
+                          <EyeOff className="h-4 w-4" />
+                        )}
+                      </Button>
                       <Button
                         type="button"
                         variant="pink"

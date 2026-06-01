@@ -11,6 +11,10 @@ const userSelect = {
   fullName: true,
   avatarUrl: true,
   phone: true,
+  provider: true,
+  googleId: true,
+  emailVerified: true,
+  emailVerifiedAt: true,
   status: true,
   role: {
     select: {
@@ -31,9 +35,14 @@ export class UsersService {
 
   async createUser(data: {
     email: string;
-    passwordHash: string;
+    passwordHash?: string | null;
     username?: string;
     fullName?: string;
+    avatarUrl?: string | null;
+    provider?: string;
+    googleId?: string | null;
+    emailVerified?: boolean;
+    emailVerifiedAt?: Date | null;
     roleName?: RoleName;
   }) {
     const duplicatedUser = await this.prisma.user.findFirst({
@@ -57,6 +66,11 @@ export class UsersService {
         passwordHash: data.passwordHash,
         username: data.username,
         fullName: data.fullName,
+        avatarUrl: data.avatarUrl,
+        provider: data.provider ?? 'credentials',
+        googleId: data.googleId,
+        emailVerified: data.emailVerified ?? false,
+        emailVerifiedAt: data.emailVerifiedAt,
         roleId: role.id,
       },
       select: userSelect,

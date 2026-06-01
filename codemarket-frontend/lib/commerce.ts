@@ -1,4 +1,12 @@
-import type { Cart, DownloadFile, Order, Payment, PurchasedProduct } from '@/types/order';
+import type {
+  Cart,
+  DownloadFile,
+  Order,
+  OrderPaymentStatus,
+  PayosPaymentResponse,
+  Payment,
+  PurchasedProduct,
+} from '@/types/order';
 import { API_BASE_URL } from './constants';
 import { apiRequest } from './api';
 
@@ -51,6 +59,15 @@ export const paymentApi = {
       method: 'POST',
       body: JSON.stringify({ orderId, shouldSucceed }),
     });
+  },
+  createPayos(orderId: string) {
+    return apiRequest<PayosPaymentResponse>('/payments/payos/create', {
+      method: 'POST',
+      body: JSON.stringify({ orderId }),
+    });
+  },
+  getOrderStatus(orderId: string) {
+    return apiRequest<OrderPaymentStatus>(`/payments/orders/${orderId}/status`);
   },
 };
 

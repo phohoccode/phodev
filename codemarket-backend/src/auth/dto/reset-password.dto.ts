@@ -12,4 +12,10 @@ export class ResetPasswordDto {
   @MinLength(8)
   @MaxLength(72)
   newPassword: string;
+
+  @ApiProperty({ example: 'NewStrongPass123' })
+  @IsString()
+  @MinLength(8)
+  @MaxLength(72)
+  confirmPassword: string;
 }

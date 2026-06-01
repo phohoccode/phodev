@@ -269,7 +269,7 @@ export const VI = {
     THIS_YEAR: "Năm nay",
     SALES: "Bán hàng",
     ORDER_FULFILLED: "Đã giao hàng",
-    ORDER_PENDING: "Đang chờ",
+    ORDER_PENDING: "Đơn hàng đang chờ",
     MARK_AS_SHIPPED: "Đánh dấu là đã giao",
     SELLER_PROFILE: "Hồ sơ người bán",
     SHOP_NAME: "Tên cửa hàng",
