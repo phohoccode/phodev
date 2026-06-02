@@ -22,6 +22,11 @@ const nextConfig: NextConfig = {
         port: "3001",
         pathname: "/**",
       },
+      {
+        protocol: "https",
+        hostname: "*.r2.dev",
+        pathname: "/**",
+      },
       ...(r2PublicImagesHost
         ? [
             {

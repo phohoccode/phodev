@@ -164,4 +164,21 @@ export const adminApi = {
       { method: "PATCH" },
     );
   },
+  pendingSellerTransactions(params: { page?: number; limit?: number } = {}) {
+    return apiRequest<PageResult<SellerTransaction>>(
+      `/admin/seller-transactions/pending${qs(params)}`,
+    );
+  },
+  releaseSellerTransaction(id: string) {
+    return apiRequest<SellerTransaction>(
+      `/admin/seller-transactions/${id}/release`,
+      { method: "POST" },
+    );
+  },
+  holdSellerTransaction(id: string) {
+    return apiRequest<SellerTransaction>(
+      `/admin/seller-transactions/${id}/hold`,
+      { method: "POST" },
+    );
+  },
 };

@@ -69,3 +69,95 @@ export class DisputesController {
     return this.disputesService.updateAdmin(actorId, id, dto);
   }
 }
+
+@ApiTags('My Disputes')
+@ApiBearerAuth()
+@UseGuards(JwtAuthGuard)
+@Controller('me/disputes')
+export class MyDisputesController {
+  constructor(private readonly disputesService: DisputesService) {}
+
+  @Get()
+  mine(@CurrentUser() user: AuthenticatedUser, @Query() query: DisputeQueryDto) {
+    return this.disputesService.listForUser(user.id, user.role, 'buyer', query);
+  }
+
+  @Get(':id')
+  get(@CurrentUser() user: AuthenticatedUser, @Param('id') id: string) {
+    return this.disputesService.get(user.id, user.role, id);
+  }
+
+  @Post(':id/messages')
+  comment(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id') id: string,
+    @Body() dto: CreateDisputeCommentDto,
+  ) {
+    return this.disputesService.addComment(user.id, user.role, id, dto);
+  }
+}
+
+@ApiTags('Seller Disputes')
+@ApiBearerAuth()
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles(RoleName.seller, RoleName.admin)
+@Controller('seller/disputes')
+export class SellerDisputesController {
+  constructor(private readonly disputesService: DisputesService) {}
+
+  @Get()
+  list(@CurrentUser() user: AuthenticatedUser, @Query() query: DisputeQueryDto) {
+    return this.disputesService.listForUser(user.id, user.role, 'seller', query);
+  }
+
+  @Get(':id')
+  get(@CurrentUser() user: AuthenticatedUser, @Param('id') id: string) {
+    return this.disputesService.get(user.id, user.role, id);
+  }
+
+  @Post(':id/messages')
+  comment(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id') id: string,
+    @Body() dto: CreateDisputeCommentDto,
+  ) {
+    return this.disputesService.addComment(user.id, user.role, id, dto);
+  }
+}
+
+@ApiTags('Admin Disputes')
+@ApiBearerAuth()
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles(RoleName.admin)
+@Controller('admin/disputes')
+export class AdminDisputesController {
+  constructor(private readonly disputesService: DisputesService) {}
+
+  @Get()
+  list(@CurrentUser() user: AuthenticatedUser, @Query() query: DisputeQueryDto) {
+    return this.disputesService.listForUser(user.id, user.role, 'admin', query);
+  }
+
+  @Get(':id')
+  get(@CurrentUser() user: AuthenticatedUser, @Param('id') id: string) {
+    return this.disputesService.get(user.id, user.role, id);
+  }
+
+  @Post(':id/messages')
+  comment(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id') id: string,
+    @Body() dto: CreateDisputeCommentDto,
+  ) {
+    return this.disputesService.addComment(user.id, user.role, id, dto);
+  }
+
+  @Patch(':id/status')
+  updateStatus(
+    @CurrentUser('id') actorId: string,
+    @Param('id') id: string,
+    @Body() dto: UpdateDisputeDto,
+  ) {
+    return this.disputesService.updateAdmin(actorId, id, dto);
+  }
+}

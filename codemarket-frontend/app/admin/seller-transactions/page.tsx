@@ -1,0 +1,208 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { StatusBadge } from "@/components/admin/status-badge";
+import { Button } from "@/components/ui/button";
+import { Toast } from "@/components/ui/toast";
+import { adminApi } from "@/lib/admin";
+import { formatCurrency } from "@/lib/utils";
+import type { SellerTransaction } from "@/types/seller";
+
+export default function AdminSellerTransactionsPage() {
+  const [items, setItems] = useState<SellerTransaction[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [actionId, setActionId] = useState<string | null>(null);
+  const [message, setMessage] = useState("");
+  const [toastType, setToastType] = useState<"success" | "error">("success");
+
+  async function load() {
+    setLoading(true);
+    try {
+      const result = await adminApi.pendingSellerTransactions({ limit: 50 });
+      setItems(result.items);
+    } catch (error) {
+      showToast(
+        error instanceof Error
+          ? error.message
+          : "Không thể tải giao dịch chờ duyệt.",
+        "error",
+      );
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    void load();
+  }, []);
+
+  function showToast(text: string, type: "success" | "error") {
+    setToastType(type);
+    setMessage(text);
+    window.setTimeout(() => setMessage(""), 2600);
+  }
+
+  async function handleRelease(id: string) {
+    setActionId(id);
+    try {
+      await adminApi.releaseSellerTransaction(id);
+      setItems((current) => current.filter((item) => item.id !== id));
+      showToast("Đã duyệt tiền chờ cho người bán.", "success");
+    } catch (error) {
+      showToast(
+        error instanceof Error ? error.message : "Không thể duyệt giao dịch.",
+        "error",
+      );
+    } finally {
+      setActionId(null);
+    }
+  }
+
+  async function handleHold(id: string) {
+    setActionId(id);
+    try {
+      await adminApi.holdSellerTransaction(id);
+      setItems((current) => current.filter((item) => item.id !== id));
+      showToast("Đã chuyển giao dịch sang trạng thái giữ tiền.", "success");
+    } catch (error) {
+      showToast(
+        error instanceof Error ? error.message : "Không thể giữ giao dịch.",
+        "error",
+      );
+    } finally {
+      setActionId(null);
+    }
+  }
+
+  return (
+    <div>
+      <div className="neo-panel mb-6 bg-paper p-6">
+        <p className="text-sm font-black uppercase text-black">Ví người bán</p>
+        <h1 className="mt-2 break-words text-4xl font-black uppercase text-black">
+          Giao dịch chờ duyệt
+        </h1>
+        <p className="mt-3 max-w-3xl text-sm font-bold leading-6 text-muted">
+          Duyệt doanh thu đã thanh toán từ trạng thái đang chờ sang khả dụng cho
+          seller.
+        </p>
+      </div>
+
+      <section className="neo-card bg-white p-5">
+        {loading ? (
+          <div className="p-4 font-black uppercase">Đang tải giao dịch...</div>
+        ) : null}
+
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[1100px] border-collapse text-left">
+            <thead>
+              <tr className="border-b-2 border-black">
+                <th className="p-3 whitespace-nowrap font-black">
+                  Mã giao dịch
+                </th>
+                <th className="p-3 whitespace-nowrap font-black">Sản phẩm</th>
+                <th className="p-3 whitespace-nowrap font-black">Người mua</th>
+                <th className="p-3 whitespace-nowrap font-black">Người bán</th>
+                <th className="p-3 whitespace-nowrap text-right font-black">
+                  Tổng đơn
+                </th>
+                <th className="p-3 whitespace-nowrap text-right font-black">
+                  Phí
+                </th>
+                <th className="p-3 whitespace-nowrap text-right font-black">
+                  Net
+                </th>
+                <th className="p-3 whitespace-nowrap font-black ">
+                  Trạng thái
+                </th>
+                <th className="p-3 whitespace-nowrap font-black ">
+                  Ngày thanh toán
+                </th>
+                <th className="p-3 whitespace-nowrap text-right font-black ">
+                  Thao tác
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {items.map((item) => (
+                <tr key={item.id} className="border-b-2 border-black align-top">
+                  <td
+                    className="max-w-[150px] truncate p-3 font-bold"
+                    title={item.id}
+                  >
+                    {item.id}
+                  </td>
+                  <td className="max-w-[240px] p-3 font-bold">
+                    <span className="line-clamp-2 break-words">
+                      {item.product?.title ??
+                        item.orderItem?.productTitle ??
+                        "-"}
+                    </span>
+                  </td>
+                  <td className="max-w-[220px] p-3 font-semibold">
+                    <span
+                      className="block truncate"
+                      title={item.order?.user?.email}
+                    >
+                      {item.order?.user?.fullName ||
+                        item.order?.user?.email ||
+                        "-"}
+                    </span>
+                  </td>
+                  <td
+                    className="max-w-[200px] truncate p-3 font-semibold"
+                    title={item.seller?.shopName}
+                  >
+                    {item.seller?.shopName ?? "-"}
+                  </td>
+                  <td className="p-3 text-right font-black tabular-nums">
+                    {formatCurrency(item.order?.total ?? item.grossAmount)}
+                  </td>
+                  <td className="p-3 text-right font-black tabular-nums">
+                    {formatCurrency(item.platformFee)}
+                  </td>
+                  <td className="p-3 text-right font-black tabular-nums">
+                    {formatCurrency(item.netAmount)}
+                  </td>
+                  <td className="p-3">
+                    <StatusBadge value={item.status} />
+                  </td>
+                  <td className="p-3 font-semibold">
+                    {item.order?.paidAt
+                      ? new Date(item.order.paidAt).toLocaleDateString("vi-VN")
+                      : "-"}
+                  </td>
+                  <td className="p-3">
+                    <div className="flex justify-end gap-2">
+                      <Button
+                        variant="yellow"
+                        disabled={actionId === item.id}
+                        onClick={() => void handleRelease(item.id)}
+                      >
+                        {actionId === item.id ? "Đang xử lý..." : "Duyệt tiền"}
+                      </Button>
+                      <Button
+                        variant="secondary"
+                        disabled={actionId === item.id}
+                        onClick={() => void handleHold(item.id)}
+                      >
+                        Giữ tiền
+                      </Button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+
+        {!items.length && !loading ? (
+          <div className="p-6 text-center font-black uppercase text-muted">
+            Không có giao dịch chờ duyệt.
+          </div>
+        ) : null}
+      </section>
+
+      <Toast message={message} type={toastType} />
+    </div>
+  );
+}

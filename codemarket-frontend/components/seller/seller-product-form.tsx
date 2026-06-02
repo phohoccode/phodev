@@ -1,15 +1,24 @@
-"use client";
+﻿"use client";
 
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useEffect, useMemo, useState } from "react";
+import Image from "next/image";
 import { useRouter } from "next/navigation";
+import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { FileUploadField } from "@/components/ui/FileUploadField";
 import { Input } from "@/components/ui/input";
 import { Toast } from "@/components/ui/toast";
 import { VI } from "@/lib/i18n/vi";
+import {
+  MAX_IMAGE_SIZE_MB,
+  MAX_PRODUCT_PRICE,
+  MAX_SOURCE_FILE_SIZE_MB,
+  MIN_PRODUCT_PRICE,
+  mediaUrl,
+} from "@/lib/constants";
 import { productsApi } from "@/lib/products";
 import { sellerApi } from "@/lib/seller";
-import { formatStatus } from "@/lib/utils";
+import { formatCurrency, formatStatus } from "@/lib/utils";
 import type { Category } from "@/types/product";
 import type { SellerProduct, SellerProductPayload } from "@/types/seller";
 
@@ -24,10 +33,10 @@ export function SellerProductForm({ productId }: SellerProductFormProps) {
   const [categoryId, setCategoryId] = useState("");
   const [shortDescription, setShortDescription] = useState("");
   const [description, setDescription] = useState("");
-  const [price, setPrice] = useState("0");
+  const [price, setPrice] = useState(String(MIN_PRODUCT_PRICE));
   const [demoUrl, setDemoUrl] = useState("");
   const [technologies, setTechnologies] = useState("Next.js, Tailwind CSS");
-  const [imageFile, setImageFile] = useState<File | null>(null);
+  const [imageFiles, setImageFiles] = useState<File[]>([]);
   const [sourceFile, setSourceFile] = useState<File | null>(null);
   const [categories, setCategories] = useState<Category[]>([]);
   const [loading, setLoading] = useState(Boolean(productId));
@@ -39,6 +48,39 @@ export function SellerProductForm({ productId }: SellerProductFormProps) {
   const [sourceUploadError, setSourceUploadError] = useState("");
   const [message, setMessage] = useState("");
   const [toastType, setToastType] = useState<"success" | "error">("success");
+  const imagePreviews = useMemo(
+    () =>
+      imageFiles.map((file) => ({
+        file,
+        url: URL.createObjectURL(file),
+      })),
+    [imageFiles],
+  );
+  const priceHelpText = `Giá sản phẩm phải từ ${formatCurrency(
+    MIN_PRODUCT_PRICE,
+  )} đến ${formatCurrency(MAX_PRODUCT_PRICE)}.`;
+  const priceError = useMemo(() => {
+    if (!price.trim()) return "Vui lòng nhập giá sản phẩm.";
+    const value = Number(price);
+    if (!Number.isFinite(value)) return "Giá sản phẩm phải là số hợp lệ.";
+    if (value < MIN_PRODUCT_PRICE) {
+      return `Giá quá thấp. Vui lòng nhập từ ${formatCurrency(
+        MIN_PRODUCT_PRICE,
+      )} trở lên.`;
+    }
+    if (value > MAX_PRODUCT_PRICE) {
+      return `Giá quá cao. Vui lòng nhập không quá ${formatCurrency(
+        MAX_PRODUCT_PRICE,
+      )}.`;
+    }
+    return "";
+  }, [price]);
+
+  useEffect(() => {
+    return () => {
+      imagePreviews.forEach((preview) => URL.revokeObjectURL(preview.url));
+    };
+  }, [imagePreviews]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -103,6 +145,28 @@ export function SellerProductForm({ productId }: SellerProductFormProps) {
     setImageUploadError("");
     setSourceUploadError("");
 
+    if (priceError) {
+      setSaving(false);
+      setToastType("error");
+      setMessage(priceError);
+      return;
+    }
+
+    if (!productId && !sourceFile) {
+      setSaving(false);
+      setSourceUploadError("Vui lòng chọn file ZIP nguồn sản phẩm trước khi lưu.");
+      setToastType("error");
+      setMessage("Vui lòng chọn file ZIP nguồn sản phẩm trước khi lưu.");
+      return;
+    }
+
+    if (sourceUploadError || imageUploadError) {
+      setSaving(false);
+      setToastType("error");
+      setMessage(sourceUploadError || imageUploadError);
+      return;
+    }
+
     const payload: SellerProductPayload = {
       categoryId,
       title,
@@ -118,36 +182,8 @@ export function SellerProductForm({ productId }: SellerProductFormProps) {
 
     try {
       const saved = productId
-        ? await sellerApi.updateProduct(productId, payload)
-        : await sellerApi.createProduct(payload);
-
-      if (imageFile) {
-        try {
-          setUploadingImage(true);
-          await sellerApi.uploadImage(saved.id, imageFile);
-        } catch (error) {
-          setImageUploadError(
-            error instanceof Error ? error.message : "Upload thất bại",
-          );
-          throw error;
-        } finally {
-          setUploadingImage(false);
-        }
-      }
-
-      if (sourceFile) {
-        try {
-          setUploadingSource(true);
-          await sellerApi.uploadSourceFile(saved.id, sourceFile);
-        } catch (error) {
-          setSourceUploadError(
-            error instanceof Error ? error.message : "Upload thất bại",
-          );
-          throw error;
-        } finally {
-          setUploadingSource(false);
-        }
-      }
+        ? await sellerApi.updateProduct(productId, payload, { sourceFile, imageFiles })
+        : await sellerApi.createProduct(payload, { sourceFile, imageFiles });
 
       setToastType("success");
       setMessage(VI.SELLER.PRODUCT_UPDATED);
@@ -166,6 +202,78 @@ export function SellerProductForm({ productId }: SellerProductFormProps) {
     }
   }
 
+  function handleDemoImages(files?: FileList | null) {
+    setImageUploadError("");
+    if (!files) return;
+
+    const selected = Array.from(files);
+    const invalid = selected.find(
+      (file) => !["image/jpeg", "image/png", "image/webp"].includes(file.type),
+    );
+    if (invalid) {
+      setImageUploadError("Chá»‰ há»— trá»£ áº£nh JPG, PNG hoáº·c WEBP");
+      return;
+    }
+
+    const tooLarge = selected.find((file) => file.size > MAX_IMAGE_SIZE_MB * 1024 * 1024);
+    if (tooLarge) {
+      setImageUploadError(`Tối đa ${MAX_IMAGE_SIZE_MB}MB cho mỗi ảnh demo`);
+      return;
+    }
+
+    const total =
+      (product?.images.length ?? 0) + imageFiles.length + selected.length;
+    if (total > 11) {
+      setImageUploadError("Tối đa 10 ảnh demo và 1 ảnh thumbnail");
+      return;
+    }
+
+    setImageFiles((current) => [...current, ...selected]);
+  }
+
+  function handleSourceFile(file: File | null) {
+    setSourceUploadError("");
+    if (!file) {
+      setSourceFile(null);
+      return;
+    }
+    if (!file.name.toLowerCase().endsWith(".zip")) {
+      setSourceFile(null);
+      setSourceUploadError("Vui lòng chọn file ZIP hợp lệ cho mã nguồn sản phẩm.");
+      return;
+    }
+    if (file.size > MAX_SOURCE_FILE_SIZE_MB * 1024 * 1024) {
+      setSourceFile(null);
+      setSourceUploadError(
+        `Tệp sản phẩm vượt quá dung lượng cho phép. Vui lòng chọn file ZIP không quá ${MAX_SOURCE_FILE_SIZE_MB} MB.`,
+      );
+      return;
+    }
+    setSourceFile(file);
+  }
+
+  async function deleteExistingImage(imageId: string) {
+    if (!productId) return;
+    try {
+      await sellerApi.deleteImage(productId, imageId);
+      setProduct((current) =>
+        current
+          ? {
+              ...current,
+              images: current.images.filter((image) => image.id !== imageId),
+            }
+          : current,
+      );
+      setToastType("success");
+      setMessage("Đã xóa ảnh demo");
+    } catch (error) {
+      setToastType("error");
+      setMessage(
+        error instanceof Error ? error.message : "Không thể xóa ảnh demo",
+      );
+    }
+  }
+
   if (loading)
     return (
       <div className="neo-card bg-white p-6 font-black uppercase">
@@ -176,7 +284,7 @@ export function SellerProductForm({ productId }: SellerProductFormProps) {
   return (
     <>
       <form onSubmit={handleSubmit} className="neo-card bg-white p-5">
-        <div className="grid gap-4 md:grid-cols-2">
+        <div className="grid gap-4 md:grid-cols-2 items-start">
           <label className="grid gap-2">
             <span className="neo-label">{VI.SELLER.PRODUCT_TITLE}</span>
             <Input
@@ -211,10 +319,21 @@ export function SellerProductForm({ productId }: SellerProductFormProps) {
             <span className="neo-label">{VI.PRODUCTS.PRICE}</span>
             <Input
               type="number"
-              min="0"
+              min={MIN_PRODUCT_PRICE}
+              max={MAX_PRODUCT_PRICE}
+              step={1000}
               value={price}
               onChange={(event) => setPrice(event.target.value)}
+              aria-invalid={Boolean(priceError)}
             />
+            <span className="text-xs font-bold text-muted">
+              {priceHelpText}
+            </span>
+            {priceError ? (
+              <span className="text-sm font-black text-punch">
+                {priceError}
+              </span>
+            ) : null}
           </label>
           <label className="grid gap-2">
             <span className="neo-label">{VI.SELLER.PREVIEW_IMAGE}</span>
@@ -252,23 +371,104 @@ export function SellerProductForm({ productId }: SellerProductFormProps) {
           />
         </label>
 
-        <div className="mt-4 grid items-stretch gap-4 md:grid-cols-2">
+        <div className="mt-4 grid items-start gap-4 md:grid-cols-2">
+          <div className="grid gap-2">
+            <span className="neo-label">Hình demo sản phẩm</span>
+            <div className="min-h-40 border-2 border-black bg-paper p-3 shadow-brutal-sm">
+              <label className="flex min-h-28 cursor-pointer flex-col items-center justify-center border-2 border-dashed border-black bg-white p-4 text-center font-black uppercase transition hover:bg-acid">
+                Chọn nhiều hình demo
+                <span className="mt-1 text-xs font-semibold normal-case text-muted">
+                  PNG, JPG hoặc WEBP, tối đa 2MB/hình
+                </span>
+                <input
+                  type="file"
+                  multiple
+                  accept="image/jpeg,image/png,image/webp"
+                  className="sr-only"
+                  disabled={saving}
+                  onChange={(event) => {
+                    handleDemoImages(event.target.files);
+                    event.currentTarget.value = "";
+                  }}
+                />
+              </label>
+
+              {(product?.images.length ?? 0) + imagePreviews.length > 0 ? (
+                <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
+                  {(product?.images ?? []).map((image) => (
+                    <div
+                      key={image.id}
+                      className="relative aspect-video overflow-hidden border-2 border-black bg-white"
+                    >
+                      <Image
+                        src={mediaUrl(image.url)}
+                        alt={image.altText ?? image.alt ?? title}
+                        fill
+                        className="object-cover"
+                        sizes="160px"
+                      />
+                      <button
+                        type="button"
+                        className="absolute right-1 top-1 grid h-8 w-8 place-items-center border-2 border-black bg-punch shadow-brutal-sm"
+                        onClick={() => void deleteExistingImage(image.id)}
+                        aria-label="Xóa ?nh demo"
+                      >
+                        <X className="h-4 w-4" />
+                      </button>
+                    </div>
+                  ))}
+                  {imagePreviews.map((preview, index) => (
+                    <div
+                      key={preview.url}
+                      className="relative aspect-video overflow-hidden border-2 border-black bg-white"
+                    >
+                      <Image
+                        src={preview.url}
+                        alt={preview.file.name}
+                        fill
+                        className="object-cover"
+                        sizes="160px"
+                      />
+                      <button
+                        type="button"
+                        className="absolute right-1 top-1 grid h-8 w-8 place-items-center border-2 border-black bg-punch shadow-brutal-sm"
+                        onClick={() =>
+                          setImageFiles((current) =>
+                            current.filter(
+                              (_, fileIndex) => fileIndex !== index,
+                            ),
+                          )
+                        }
+                        aria-label="Xóa ?nh dã ch?n"
+                      >
+                        <X className="h-4 w-4" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              ) : null}
+              {uploadingImage ? (
+                <p className="mt-2 text-sm font-black">Đang tải ảnh...</p>
+              ) : null}
+              {imageUploadError ? (
+                <p className="mt-2 text-sm font-black text-punch">
+                  {imageUploadError}
+                </p>
+              ) : null}
+            </div>
+          </div>
           <FileUploadField
-            label="Ảnh xem trước"
-            accept="image/jpeg,image/png,image/webp"
-            value={imageFile ?? product?.images.find((item) => item.isThumbnail)?.url ?? product?.images[0]?.url ?? null}
-            onChange={setImageFile}
-            helperText="Hỗ trợ JPG, PNG, WEBP"
-            error={imageUploadError}
-            disabled={saving}
-            isUploading={uploadingImage}
-          />
-          <FileUploadField
-            label="Tệp nguồn (.zip/.rar)"
-            accept=".zip,.rar"
-            value={sourceFile ?? product?.files.find((item) => item.isActive)?.originalName ?? product?.files[0]?.originalName ?? null}
-            onChange={setSourceFile}
-            helperText="Chỉ hỗ trợ .zip hoặc .rar"
+            label="File nguồn sản phẩm"
+            accept=".zip"
+            className="!h-auto"
+            value={
+              sourceFile ??
+              product?.files.find((item) => item.isActive)?.originalName ??
+              product?.files[0]?.originalName ??
+              null
+            }
+            onChange={handleSourceFile}
+            helperText={`Chỉ hỗ trợ .zip, tối đa ${MAX_SOURCE_FILE_SIZE_MB}MB`}
             error={sourceUploadError}
             disabled={saving}
             isUploading={uploadingSource}
@@ -285,7 +485,12 @@ export function SellerProductForm({ productId }: SellerProductFormProps) {
           type="submit"
           variant="pink"
           className="mt-5 w-full"
-          disabled={saving}
+          disabled={
+            saving ||
+            Boolean(sourceUploadError) ||
+            Boolean(imageUploadError) ||
+            (!productId && !sourceFile)
+          }
         >
           {saving ? VI.COMMON.LOADING : "Lưu sản phẩm"}
         </Button>

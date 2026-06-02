@@ -1,15 +1,21 @@
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
   IsArray,
+  IsDefined,
   IsNumber,
   IsOptional,
   IsString,
   IsUrl,
+  Max,
   MaxLength,
   Min,
   MinLength,
 } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import {
+  DEFAULT_MAX_PRODUCT_PRICE,
+  DEFAULT_MIN_PRODUCT_PRICE,
+} from '../../common/config/product-price.config';
 
 export class CreateSellerProductDto {
   @ApiProperty()
@@ -34,8 +40,17 @@ export class CreateSellerProductDto {
 
   @ApiProperty({ example: 1490000 })
   @Type(() => Number)
-  @IsNumber()
-  @Min(0)
+  @IsDefined({ message: 'Vui lòng nhập giá sản phẩm' })
+  @IsNumber(
+    { allowInfinity: false, allowNaN: false, maxDecimalPlaces: 2 },
+    { message: 'Giá sản phẩm phải là số hợp lệ' },
+  )
+  @Min(DEFAULT_MIN_PRODUCT_PRICE, {
+    message: 'Giá sản phẩm quá thấp',
+  })
+  @Max(DEFAULT_MAX_PRODUCT_PRICE, {
+    message: 'Giá sản phẩm quá cao',
+  })
   price: number;
 
   @ApiPropertyOptional()
@@ -45,6 +60,21 @@ export class CreateSellerProductDto {
 
   @ApiPropertyOptional({ type: [String], example: ['Next.js', 'NestJS'] })
   @IsOptional()
+  @Transform(({ value }) => {
+    if (Array.isArray(value)) return value;
+    if (typeof value === 'string') {
+      try {
+        const parsed = JSON.parse(value);
+        if (Array.isArray(parsed)) return parsed;
+      } catch {
+        return value
+          .split(',')
+          .map((item) => item.trim())
+          .filter(Boolean);
+      }
+    }
+    return value;
+  })
   @IsArray()
   @IsString({ each: true })
   technologies?: string[];

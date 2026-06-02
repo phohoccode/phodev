@@ -3,10 +3,11 @@
 import { memo } from 'react';
 import type { Category, ProductFilters } from '@/types/product';
 import { Input } from '@/components/ui/input';
+import type { TechnologyOption } from '@/lib/technology';
 
 interface FilterSidebarProps {
   categories: Category[];
-  technologies: string[];
+  technologies: TechnologyOption[];
   filters: ProductFilters;
   priceDraft: Pick<ProductFilters, 'minPrice' | 'maxPrice'>;
   onChange: (filters: ProductFilters) => void;
@@ -70,8 +71,8 @@ function FilterSidebarComponent({
           >
             <option value="all">Tất cả</option>
             {technologies.map((technology) => (
-              <option key={technology} value={technology}>
-                {technology}
+              <option key={technology.value} value={technology.value}>
+                {technology.label}
               </option>
             ))}
           </select>

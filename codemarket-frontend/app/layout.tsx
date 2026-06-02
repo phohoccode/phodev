@@ -3,6 +3,7 @@ import { Plus_Jakarta_Sans } from "next/font/google";
 import { AuthProvider } from "@/components/auth/auth-provider";
 import { Footer } from "@/components/layout/footer";
 import { Header } from "@/components/layout/header";
+import { TopLoaderProvider } from "@/components/providers/top-loader-provider";
 import { DEFAULT_OG_IMAGE, SITE_NAME, SITE_URL } from "@/lib/constants";
 import { absoluteUrl } from "@/lib/seo";
 import "./globals.css";
@@ -75,6 +76,7 @@ export default function RootLayout({
   return (
     <html lang="vi" className={plusJakartaSans.className}>
       <body>
+        <TopLoaderProvider />
         <AuthProvider>
           <Header />
           <main>{children}</main>

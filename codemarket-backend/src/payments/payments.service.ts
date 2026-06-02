@@ -234,8 +234,6 @@ export class PaymentsService {
   async handlePayosWebhook(body: unknown) {
     const data = await this.payosService.verifyWebhook(body);
 
-    console.log("Webhook data after verification:", data);
-
     const orderCode = String(data.orderCode);
     const payment = await this.prisma.payment.findFirst({
       where: {
@@ -244,8 +242,6 @@ export class PaymentsService {
       },
       include: { order: { include: { items: true } } },
     });
-
-    console.log("Matching payment record:", payment);
 
     if (!payment) {
       throw new NotFoundException("Payment not found");
@@ -256,19 +252,19 @@ export class PaymentsService {
       throw new BadRequestException("Payment amount does not match");
     }
 
-    console.log("Amount matched:", amountMatched);
+    const webhookSnapshot = {
+      orderCode,
+      code: data.code,
+      desc: data.desc,
+      amount: data.amount,
+      reference: data.reference,
+      paymentLinkId: data.paymentLinkId,
+    };
 
     if (payment.order.status === OrderStatus.paid) {
       if (payment.status === PaymentStatus.success) {
-        await this.prisma.$transaction(async (tx) => {
-          await tx.cartItem.deleteMany({
-            where: { cart: { userId: payment.order.userId } },
-          });
-          await this.walletService.recordPayosSale(tx, payment.id, payment.orderId, {
-            source: "payos_webhook_replay",
-            orderCode,
-            reference: data.reference,
-          });
+        await this.prisma.cartItem.deleteMany({
+          where: { cart: { userId: payment.order.userId } },
         });
       }
       return { success: true };
@@ -281,7 +277,7 @@ export class PaymentsService {
         data: {
           status: PaymentStatus.failed,
           failedReason: data.desc,
-          rawWebhook: body as any,
+          rawWebhook: webhookSnapshot,
         },
       });
       return { success: true };
@@ -295,7 +291,7 @@ export class PaymentsService {
           transactionId: data.reference,
           providerTransactionId: data.paymentLinkId,
           paidAt: new Date(),
-          rawWebhook: body as any,
+          rawWebhook: webhookSnapshot,
         },
       });
 
@@ -313,12 +309,17 @@ export class PaymentsService {
             }),
           ),
         );
-        await this.walletService.recordPayosSale(tx, payment.id, payment.orderId, {
-          source: "payos_webhook",
-          orderCode,
-          reference: data.reference,
-          paymentLinkId: data.paymentLinkId,
-        });
+        await this.walletService.recordPayosSale(
+          tx,
+          payment.id,
+          payment.orderId,
+          {
+            source: "payos_webhook",
+            orderCode,
+            reference: data.reference,
+            paymentLinkId: data.paymentLinkId,
+          },
+        );
         await tx.cartItem.deleteMany({
           where: { cart: { userId: payment.order.userId } },
         });

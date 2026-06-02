@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { Banknote, ReceiptText, ShoppingBag } from "lucide-react";
 import { SellerStatCard } from "@/components/seller/seller-stat-card";
 import { Toast } from "@/components/ui/toast";
 import { VI } from "@/lib/i18n/vi";
@@ -58,16 +59,19 @@ export default function SellerRevenuePage() {
           label={VI.SELLER.TOTAL_REVENUE}
           value={formatCurrency(revenue?.totalRevenue ?? 0)}
           tone="pink"
+          icon={Banknote}
         />
         <SellerStatCard
           label={VI.SELLER.TOTAL_SALES}
           value={revenue?.totalSales ?? 0}
           tone="yellow"
+          icon={ShoppingBag}
         />
         <SellerStatCard
           label={VI.SELLER.ORDER_PENDING}
           value={revenue?.orderItemCount ?? 0}
           tone="green"
+          icon={ReceiptText}
         />
       </div>
 

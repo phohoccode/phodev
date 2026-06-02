@@ -9,6 +9,7 @@ import {
   Flag,
   LayoutDashboard,
   LogOut,
+  MessageSquareWarning,
   ReceiptText,
   Search,
   Shield,
@@ -165,7 +166,7 @@ export function Header() {
           </div>
         </nav>
 
-        <div className="ml-auto flex min-w-0 items-center gap-2">
+        <div className="ml-auto flex min-w-0 items-center gap-2.5">
           <IconLink href="/products" label="Tìm kiếm">
             <Search className="h-5 w-5" />
           </IconLink>
@@ -245,6 +246,13 @@ export function Header() {
                   >
                     <Flag className="h-4 w-4" />
                     Báo cáo của tôi
+                  </DropdownLink>
+                  <DropdownLink
+                    href="/dashboard/disputes"
+                    onClick={() => setAccountOpen(false)}
+                  >
+                    <MessageSquareWarning className="h-4 w-4" />
+                    Tranh chấp của tôi
                   </DropdownLink>
                   {user.role.name === "seller" || user.role.name === "admin" ? (
                     <DropdownLink

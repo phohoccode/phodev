@@ -3,6 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
 import { NestExpressApplication } from '@nestjs/platform-express';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import { json, urlencoded } from 'express';
 import helmet from 'helmet';
 import { AppModule } from './app.module';
 import { HttpExceptionFilter } from './common/filters/http-exception.filter';
@@ -10,15 +11,41 @@ import { HttpExceptionFilter } from './common/filters/http-exception.filter';
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
   const configService = app.get(ConfigService);
+  const nodeEnv = configService.get<string>('NODE_ENV') ?? 'development';
+  const configuredOrigins =
+    configService
+      .get<string>('CORS_ORIGIN')
+      ?.split(',')
+      .map((origin) => origin.trim())
+      .filter(Boolean) ??
+    configService
+      .get<string>('FRONTEND_URL')
+      ?.split(',')
+      .map((origin) => origin.trim())
+      .filter(Boolean) ??
+    [];
 
   app.setGlobalPrefix('api');
+  app.disable('x-powered-by');
   app.use(helmet());
+  app.use(json({ limit: configService.get<string>('JSON_BODY_LIMIT') ?? '1mb' }));
+  app.use(
+    urlencoded({
+      extended: true,
+      limit: configService.get<string>('JSON_BODY_LIMIT') ?? '1mb',
+    }),
+  );
   app.useStaticAssets(configService.get<string>('UPLOAD_IMAGE_DIR') ?? 'uploads/images', {
     prefix: '/uploads/images/',
   });
 
   app.enableCors({
-    origin: configService.get<string>('CORS_ORIGIN')?.split(',') ?? true,
+    origin:
+      configuredOrigins.length > 0
+        ? configuredOrigins
+        : nodeEnv === 'production'
+          ? false
+          : true,
     credentials: true,
   });
 

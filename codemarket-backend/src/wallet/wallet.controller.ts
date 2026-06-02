@@ -88,6 +88,27 @@ export class WalletController {
   }
 
   @Roles(RoleName.admin)
+  @Get('admin/seller-transactions/pending')
+  @ApiOperation({ summary: 'List pending seller sale transactions' })
+  getPendingSellerTransactions(@Query() query: WalletQueryDto) {
+    return this.walletService.listPendingSellerTransactions(query);
+  }
+
+  @Roles(RoleName.admin)
+  @Post('admin/seller-transactions/:id/release')
+  @ApiOperation({ summary: 'Release pending seller revenue to available balance' })
+  releaseSellerTransaction(@CurrentUser('id') actorId: string, @Param('id') id: string) {
+    return this.walletService.releaseTransaction(actorId, id);
+  }
+
+  @Roles(RoleName.admin)
+  @Post('admin/seller-transactions/:id/hold')
+  @ApiOperation({ summary: 'Move pending seller revenue to held balance' })
+  holdSellerTransaction(@CurrentUser('id') actorId: string, @Param('id') id: string) {
+    return this.walletService.holdTransaction(actorId, id);
+  }
+
+  @Roles(RoleName.admin)
   @Patch('admin/wallet-transactions/:id/release')
   releaseTransaction(@CurrentUser('id') actorId: string, @Param('id') id: string) {
     return this.walletService.releaseTransaction(actorId, id);

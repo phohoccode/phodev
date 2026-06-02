@@ -17,7 +17,16 @@ export interface SellerProfile {
 
 export interface SellerProduct extends Product {
   status: ProductStatus;
-  images: Array<{ id: string; url: string; path: string; isThumbnail: boolean }>;
+  images: Array<{
+    id: string;
+    url: string;
+    path?: string;
+    key?: string;
+    alt?: string | null;
+    altText?: string | null;
+    sortOrder: number;
+    isThumbnail: boolean;
+  }>;
   files: Array<{
     id: string;
     originalName: string;
@@ -102,9 +111,25 @@ export interface SellerTransaction {
   type: SellerTransactionType;
   status: SellerTransactionStatus;
   availableAt?: string | null;
+  releasedAt?: string | null;
+  releasedByAdminId?: string | null;
   createdAt: string;
   product?: { id: string; title: string; slug: string } | null;
-  order?: { id: string; orderNumber: string } | null;
+  seller?: { id: string; shopName: string; slug: string } | null;
+  order?: {
+    id: string;
+    orderNumber: string;
+    total?: number;
+    paidAt?: string | null;
+    user?: { id: string; email: string; fullName?: string | null };
+  } | null;
+  orderItem?: {
+    id: string;
+    productTitle: string;
+    quantity: number;
+    unitPrice: number;
+    totalPrice: number;
+  } | null;
 }
 
 export interface SellerPayoutMethod {

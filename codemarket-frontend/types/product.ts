@@ -31,7 +31,16 @@ export interface Product {
   salesCount: number;
   createdAt: string;
   image?: string;
+  images?: ProductImage[];
   reviews?: ProductReview[];
+}
+
+export interface ProductImage {
+  id: string;
+  url: string;
+  key?: string;
+  alt?: string | null;
+  sortOrder: number;
 }
 
 export interface ProductReview {

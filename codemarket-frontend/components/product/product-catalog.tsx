@@ -9,6 +9,7 @@ import { LoadingSkeleton } from "@/components/common/loading-skeleton";
 import { Button } from "@/components/ui/button";
 import { SORT_OPTIONS } from "@/lib/constants";
 import { defaultProductFilters, productsApi } from "@/lib/products";
+import { buildTechnologyOptions, normalizeTechnology } from "@/lib/technology";
 import type { Category, Product, ProductFilters } from "@/types/product";
 import { CategoryTabs } from "./category-tabs";
 import { FilterSidebar } from "./filter-sidebar";
@@ -45,7 +46,10 @@ function readFilters(
     ...defaultProductFilters,
     keyword: searchParams.get("q") ?? defaultProductFilters.keyword,
     category: searchParams.get("category") ?? initialCategory,
-    technology: searchParams.get("technology") ?? defaultProductFilters.technology,
+    technology:
+      searchParams.get("technology") && searchParams.get("technology") !== "all"
+        ? normalizeTechnology(searchParams.get("technology") ?? "")
+        : defaultProductFilters.technology,
     minPrice: searchParams.get("minPrice") ?? defaultProductFilters.minPrice,
     maxPrice: searchParams.get("maxPrice") ?? defaultProductFilters.maxPrice,
     rating: searchParams.get("rating") ?? defaultProductFilters.rating,
@@ -85,9 +89,7 @@ export function ProductCatalog({
       const fromInitialProducts = fallbackProductsRef.current.flatMap(
         (product) => product.technologies,
       );
-      return Array.from(
-        new Set([...DEFAULT_TECHNOLOGIES, ...fromInitialProducts]),
-      ).sort();
+      return buildTechnologyOptions([...DEFAULT_TECHNOLOGIES, ...fromInitialProducts]);
     },
     [],
   );
@@ -268,7 +270,7 @@ export function ProductCatalog({
             <ProductGrid products={products} />
           ) : null}
           {!error && !isLoading && products.length === 0 ? (
-            <EmptyState />
+            <EmptyState title="Không tìm thấy sản phẩm phù hợp với bộ lọc." />
           ) : null}
         </div>
 

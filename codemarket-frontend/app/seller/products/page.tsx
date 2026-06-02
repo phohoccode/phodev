@@ -11,6 +11,17 @@ import { sellerApi } from "@/lib/seller";
 import { formatCurrency } from "@/lib/utils";
 import type { SellerProduct } from "@/types/seller";
 import { StatusBadge } from "@/components/admin/status-badge";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+
+type PendingAction = {
+  id: string;
+  title: string;
+  description: string;
+  confirmText: string;
+  variant?: "default" | "danger";
+  fn: () => Promise<unknown>;
+  ok: string;
+};
 
 export default function SellerProductsPage() {
   const [products, setProducts] = useState<SellerProduct[]>([]);
@@ -18,6 +29,9 @@ export default function SellerProductsPage() {
   const [message, setMessage] = useState("");
   const [toastType, setToastType] = useState<"success" | "error">("success");
   const [actionId, setActionId] = useState<string | null>(null);
+  const [pendingAction, setPendingAction] = useState<PendingAction | null>(
+    null,
+  );
 
   async function loadProducts() {
     try {
@@ -46,6 +60,7 @@ export default function SellerProductsPage() {
       setToastType("success");
       setMessage(success);
       await loadProducts();
+      if (pendingAction) setPendingAction(null);
     } catch (error) {
       setToastType("error");
       setMessage(
@@ -128,8 +143,8 @@ export default function SellerProductsPage() {
                   <td className="min-w-0 p-3">
                     <Link
                       href={`/seller/products/${product.id}/edit`}
-                      className="line-clamp-2 break-words font-black uppercase text-black"
-                      title={product.title}
+                      className="line-clamp-2 hover:underline break-words font-black uppercase text-black"
+                      title={`Chỉnh sửa sản phẩm ${product.title}`}
                     >
                       {product.title}
                     </Link>
@@ -176,43 +191,49 @@ export default function SellerProductsPage() {
                           <Send className="h-4 w-4" />
                         </Button>
                       )}
-                      <Button
-                        type="button"
-                        variant={
-                          product.status === "hidden" ? "secondary" : "yellow"
-                        }
-                        className="h-10"
-                        disabled={actionId === product.id}
-                        onClick={() =>
-                          runAction(
-                            product.id,
-                            () =>
+                      {product.status !== "draft" && (
+                        <Button
+                          type="button"
+                          variant={
+                            product.status === "hidden" ? "secondary" : "yellow"
+                          }
+                          className="h-10"
+                          disabled={actionId === product.id}
+                          onClick={() =>
+                            runAction(
+                              product.id,
+                              () =>
+                                product.status === "hidden"
+                                  ? sellerApi.showProduct(product.id)
+                                  : sellerApi.hideProduct(product.id),
                               product.status === "hidden"
-                                ? sellerApi.showProduct(product.id)
-                                : sellerApi.hideProduct(product.id),
-                            product.status === "hidden"
-                              ? "Đã hiển thị sản phẩm."
-                              : "Đã ẩn sản phẩm.",
-                          )
-                        }
-                      >
-                        {product.status === "hidden" ? (
-                          <Eye className="h-4 w-4" />
-                        ) : (
-                          <EyeOff className="h-4 w-4" />
-                        )}
-                      </Button>
+                                ? "Đã hiển thị sản phẩm."
+                                : "Đã ẩn sản phẩm.",
+                            )
+                          }
+                        >
+                          {product.status === "hidden" ? (
+                            <Eye className="h-4 w-4" />
+                          ) : (
+                            <EyeOff className="h-4 w-4" />
+                          )}
+                        </Button>
+                      )}
                       <Button
                         type="button"
                         variant="pink"
                         className="h-10"
                         disabled={actionId === product.id}
                         onClick={() =>
-                          runAction(
-                            product.id,
-                            () => sellerApi.deleteProduct(product.id),
-                            "Đã xóa sản phẩm.",
-                          )
+                          setPendingAction({
+                            id: product.id,
+                            title: "Xóa sản phẩm này?",
+                            description: `Bạn có chắc chắn muốn xóa sản phẩm "${product.title}"? Hành động này không thể hoàn tác.`,
+                            confirmText: "Xóa",
+                            variant: "danger",
+                            fn: () => sellerApi.deleteProduct(product.id),
+                            ok: "Đã xóa sản phẩm.",
+                          })
                         }
                       >
                         <Trash2 className="h-4 w-4" />
@@ -235,6 +256,21 @@ export default function SellerProductsPage() {
         </table>
       </div>
       <Toast message={message} type={toastType} />
+
+      <ConfirmDialog
+        open={Boolean(pendingAction)}
+        title={pendingAction?.title ?? ""}
+        description={pendingAction?.description ?? ""}
+        confirmText={pendingAction?.confirmText}
+        cancelText="Hủy"
+        variant={pendingAction?.variant}
+        loading={Boolean(actionId)}
+        onConfirm={() => {
+          if (!pendingAction) return;
+          runAction(pendingAction.id, pendingAction.fn, pendingAction.ok);
+        }}
+        onClose={() => setPendingAction(null)}
+      />
     </div>
   );
 }

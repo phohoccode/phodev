@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { buttonClassName } from "@/components/ui/button";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
@@ -12,6 +13,7 @@ import { disputeApi } from "@/lib/marketplace";
 import { formatCurrency, formatStatus } from "@/lib/utils";
 import type { Order, OrderItem } from "@/types/order";
 import type { DisputeReason } from "@/types/marketplace";
+import { StatusBadge } from "@/components/admin/status-badge";
 
 const disputeReasons: Array<{ value: DisputeReason; label: string }> = [
   { value: "download_failed", label: "File không tải được" },
@@ -23,11 +25,15 @@ const disputeReasons: Array<{ value: DisputeReason; label: string }> = [
 ];
 
 export default function PurchasesPage() {
+  const router = useRouter();
   const [orders, setOrders] = useState<Order[]>([]);
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState("");
   const [toastType, setToastType] = useState<"success" | "error">("error");
-  const [selected, setSelected] = useState<{ order: Order; item: OrderItem } | null>(null);
+  const [selected, setSelected] = useState<{
+    order: Order;
+    item: OrderItem;
+  } | null>(null);
   const [reason, setReason] = useState<DisputeReason>("download_failed");
   const [description, setDescription] = useState("");
   const [submitting, setSubmitting] = useState(false);
@@ -55,7 +61,7 @@ export default function PurchasesPage() {
     if (!selected) return;
     try {
       setSubmitting(true);
-      await disputeApi.create({
+      const dispute = await disputeApi.create({
         orderId: selected.order.id,
         orderItemId: selected.item.id,
         reason,
@@ -65,9 +71,12 @@ export default function PurchasesPage() {
       setMessage("Đã tạo tranh chấp.");
       setSelected(null);
       setDescription("");
+      router.push(`/dashboard/disputes/${dispute.id}`);
     } catch (error) {
       setToastType("error");
-      setMessage(error instanceof Error ? error.message : "Không thể tạo tranh chấp.");
+      setMessage(
+        error instanceof Error ? error.message : "Không thể tạo tranh chấp.",
+      );
     } finally {
       setSubmitting(false);
       window.setTimeout(() => setMessage(""), 2600);
@@ -110,9 +119,7 @@ export default function PurchasesPage() {
                   {new Date(order.createdAt).toLocaleString("vi-VN")}
                 </p>
               </div>
-              <span className="w-fit border-2 border-black bg-acid px-3 py-1 text-sm font-black uppercase shadow-brutal-sm">
-                {formatStatus(order.status)}
-              </span>
+              <StatusBadge value={order.status} />
             </div>
             <div className="mt-4 grid gap-3">
               {order.items.map((item) => (
@@ -131,7 +138,12 @@ export default function PurchasesPage() {
                       {formatCurrency(item.totalPrice)}
                     </p>
                     {order.status === "paid" ? (
-                      <Button type="button" variant="secondary" className="!h-10" onClick={() => setSelected({ order, item })}>
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        className="!h-10"
+                        onClick={() => setSelected({ order, item })}
+                      >
                         Tạo tranh chấp
                       </Button>
                     ) : null}
@@ -155,16 +167,37 @@ export default function PurchasesPage() {
           </article>
         ))}
       </div>
-      <Dialog open={Boolean(selected)} title="Tạo tranh chấp" onClose={() => setSelected(null)}>
+      <Dialog
+        open={Boolean(selected)}
+        title="Tạo tranh chấp"
+        onClose={() => setSelected(null)}
+      >
         <div className="grid gap-4">
           <p className="font-black text-black">{selected?.item.productTitle}</p>
-          <select value={reason} onChange={(event) => setReason(event.target.value as DisputeReason)} className="border-2 border-black bg-white px-3 py-3 font-bold shadow-brutal-sm outline-none focus:ring-4 focus:ring-acid">
+          <select
+            value={reason}
+            onChange={(event) => setReason(event.target.value as DisputeReason)}
+            className="border-2 border-black bg-white px-3 py-3 font-bold shadow-brutal-sm outline-none focus:ring-4 focus:ring-acid"
+          >
             {disputeReasons.map((item) => (
-              <option key={item.value} value={item.value}>{item.label}</option>
+              <option key={item.value} value={item.value}>
+                {item.label}
+              </option>
             ))}
           </select>
-          <textarea value={description} onChange={(event) => setDescription(event.target.value)} rows={4} className="border-2 border-black bg-white p-3 font-bold shadow-brutal-sm outline-none focus:ring-4 focus:ring-acid" placeholder="Mô tả vấn đề bạn gặp phải" />
-          <Button type="button" variant="pink" disabled={submitting || description.trim().length < 10} onClick={submitDispute}>
+          <textarea
+            value={description}
+            onChange={(event) => setDescription(event.target.value)}
+            rows={4}
+            className="border-2 border-black bg-white p-3 font-bold shadow-brutal-sm outline-none focus:ring-4 focus:ring-acid"
+            placeholder="Mô tả vấn đề bạn gặp phải"
+          />
+          <Button
+            type="button"
+            variant="pink"
+            disabled={submitting || description.trim().length < 10}
+            onClick={submitDispute}
+          >
             {submitting ? "Đang gửi..." : "Gửi tranh chấp"}
           </Button>
         </div>

@@ -1,5 +1,6 @@
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, HttpStatus, Logger } from '@nestjs/common';
 import type { Request, Response } from 'express';
+import { translateErrorMessage } from '../i18n/error-message.util';
 
 @Catch()
 export class HttpExceptionFilter implements ExceptionFilter {
@@ -11,18 +12,19 @@ export class HttpExceptionFilter implements ExceptionFilter {
     const request = ctx.getRequest<Request>();
     const status = exception instanceof HttpException ? exception.getStatus() : HttpStatus.INTERNAL_SERVER_ERROR;
     const body = exception instanceof HttpException ? exception.getResponse() : null;
-    const message =
+    const rawMessage =
       typeof body === 'object' && body && 'message' in body
         ? (body as { message: string | string[] }).message
         : exception instanceof Error
           ? exception.message
           : 'Internal server error';
+    const message = translateErrorMessage(rawMessage, status);
     const errorLog = {
       requestId: request.header('x-request-id'),
       status,
       method: request.method,
       path: request.url,
-      message,
+      message: rawMessage,
       stack:
         process.env.NODE_ENV !== 'production' && exception instanceof Error
           ? exception.stack

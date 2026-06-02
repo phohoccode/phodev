@@ -31,6 +31,40 @@ async function upload(endpoint: string, file: File) {
   return response.json();
 }
 
+function productFormData(
+  payload: Partial<SellerProductPayload>,
+  assets: { sourceFile?: File | null; imageFiles?: File[] } = {},
+) {
+  const formData = new FormData();
+  Object.entries(payload).forEach(([key, value]) => {
+    if (value === undefined || value === null) return;
+    formData.append(key, Array.isArray(value) ? JSON.stringify(value) : String(value));
+  });
+  if (assets.sourceFile) formData.append("sourceFile", assets.sourceFile);
+  assets.imageFiles?.forEach((file) => formData.append("demoImages", file));
+  return formData;
+}
+
+async function submitProductForm<T>(
+  endpoint: string,
+  method: "POST" | "PATCH",
+  payload: Partial<SellerProductPayload>,
+  assets: { sourceFile?: File | null; imageFiles?: File[] } = {},
+) {
+  const response = await fetch(`${API_BASE_URL}${endpoint}`, {
+    method,
+    credentials: "include",
+    body: productFormData(payload, assets),
+  });
+
+  if (!response.ok) {
+    const data = await response.json().catch(() => null);
+    throw new Error(data?.message ?? "Không thể lưu sản phẩm");
+  }
+
+  return response.json() as Promise<T>;
+}
+
 export const sellerApi = {
   getProfile() {
     return apiRequest<SellerProfile | null>("/seller/profile");
@@ -38,25 +72,30 @@ export const sellerApi = {
   upsertProfile(payload: {
     shopName: string;
     bio?: string;
-    avatarUrl?: string;
   }) {
     return apiRequest<SellerProfile>("/seller/profile", {
       method: "PATCH",
       body: JSON.stringify(payload),
     });
   },
-  becomeSeller(payload: {
-    shopName: string;
-    bio?: string;
-    avatarUrl?: string;
-  }) {
-    return apiRequest<{ profile: SellerProfile; message: string }>(
-      "/seller/become",
-      {
-        method: "POST",
-        body: JSON.stringify(payload),
-      },
-    );
+  async becomeSeller(payload: { shopName: string; bio?: string; avatar?: File | null }) {
+    const formData = new FormData();
+    formData.append("shopName", payload.shopName);
+    if (payload.bio) formData.append("bio", payload.bio);
+    if (payload.avatar) formData.append("avatar", payload.avatar);
+
+    const response = await fetch(`${API_BASE_URL}/seller/become`, {
+      method: "POST",
+      credentials: "include",
+      body: formData,
+    });
+
+    if (!response.ok) {
+      const data = await response.json().catch(() => null);
+      throw new Error(data?.message ?? "Không thể tạo hồ sơ người bán");
+    }
+
+    return response.json() as Promise<{ profile: SellerProfile; message: string }>;
   },
   getProducts() {
     return apiRequest<SellerProduct[]>("/seller/products");
@@ -64,17 +103,11 @@ export const sellerApi = {
   getProduct(id: string) {
     return apiRequest<SellerProduct>(`/seller/products/${id}`);
   },
-  createProduct(payload: SellerProductPayload) {
-    return apiRequest<SellerProduct>("/seller/products", {
-      method: "POST",
-      body: JSON.stringify(payload),
-    });
+  createProduct(payload: SellerProductPayload, assets?: { sourceFile?: File | null; imageFiles?: File[] }) {
+    return submitProductForm<SellerProduct>("/seller/products", "POST", payload, assets);
   },
-  updateProduct(id: string, payload: Partial<SellerProductPayload>) {
-    return apiRequest<SellerProduct>(`/seller/products/${id}`, {
-      method: "PATCH",
-      body: JSON.stringify(payload),
-    });
+  updateProduct(id: string, payload: Partial<SellerProductPayload>, assets?: { sourceFile?: File | null; imageFiles?: File[] }) {
+    return submitProductForm<SellerProduct>(`/seller/products/${id}`, "PATCH", payload, assets);
   },
   submitProduct(id: string) {
     return apiRequest<SellerProduct>(`/seller/products/${id}/submit`, {
@@ -96,8 +129,32 @@ export const sellerApi = {
       method: "DELETE",
     });
   },
-  uploadImage(productId: string, file: File) {
-    return upload(`/seller/products/${productId}/images`, file);
+  uploadImages(productId: string, files: File[]) {
+    const formData = new FormData();
+    files.forEach((file) => formData.append("demoImages", file));
+
+    return fetch(`${API_BASE_URL}/seller/products/${productId}/images`, {
+      method: "POST",
+      credentials: "include",
+      body: formData,
+    }).then(async (response) => {
+      if (!response.ok) {
+        const data = await response.json().catch(() => null);
+        throw new Error(data?.message ?? "Upload failed");
+      }
+      return response.json();
+    });
+  },
+  deleteImage(productId: string, imageId: string) {
+    return apiRequest<{ message: string }>(`/seller/products/${productId}/images/${imageId}`, {
+      method: "DELETE",
+    });
+  },
+  reorderImages(productId: string, imageIds: string[]) {
+    return apiRequest<SellerProduct["images"]>(`/seller/products/${productId}/images/reorder`, {
+      method: "PATCH",
+      body: JSON.stringify({ imageIds }),
+    });
   },
   uploadProfileAvatar(file: File) {
     return upload("/seller/profile/avatar", file) as Promise<SellerProfile>;

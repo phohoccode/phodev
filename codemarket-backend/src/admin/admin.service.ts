@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from "@nestjs/common";
+import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
 import {
   OrderStatus,
   ProductStatus,
@@ -136,6 +136,14 @@ export class AdminService {
   }
 
   async approveProduct(actorId: string, id: string) {
+    const activeFile = await this.prisma.productFile.findFirst({
+      where: { productId: id, isActive: true, deletedAt: null },
+      select: { id: true },
+    });
+    if (!activeFile) {
+      throw new BadRequestException("Sản phẩm cần có file ZIP nguồn trước khi duyệt.");
+    }
+
     const product = await this.prisma.product.update({
       where: { id },
       data: {
@@ -185,7 +193,7 @@ export class AdminService {
       data: { deletedAt: new Date() },
     });
     await this.audit(actorId, "admin.product.delete", "product", id);
-    return { message: "Product deleted" };
+    return { message: "Đã xóa sản phẩm" };
   }
 
   async categories(query: AdminQueryDto) {
@@ -251,7 +259,7 @@ export class AdminService {
       data: { deletedAt: new Date(), isActive: false },
     });
     await this.audit(actorId, "admin.category.delete", "category", id);
-    return { message: "Category deleted" };
+    return { message: "Đã xóa danh mục" };
   }
 
   async orders(query: OrderQueryDto) {
@@ -346,7 +354,7 @@ export class AdminService {
     });
     await this.recalculateProductRating(review.productId);
     await this.audit(actorId, "admin.review.delete", "review", id);
-    return { message: "Review deleted" };
+    return { message: "Đã xóa đánh giá" };
   }
 
   async reports() {

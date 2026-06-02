@@ -619,6 +619,8 @@ model SellerTransaction {
   type         SellerTransactionType
   status       SellerTransactionStatus @default(pending)
   availableAt  DateTime?               @map("available_at")
+  releasedAt   DateTime?               @map("released_at")
+  releasedByAdminId String?             @map("released_by_admin_id")
   metadata     Json?
 
   seller    SellerProfile @relation(fields: [sellerId], references: [id])

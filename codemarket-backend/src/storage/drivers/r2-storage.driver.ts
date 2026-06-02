@@ -1,22 +1,22 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
+import { BadRequestException, Injectable } from "@nestjs/common";
+import { ConfigService } from "@nestjs/config";
 import {
   DeleteObjectCommand,
   GetObjectCommand,
   PutObjectCommand,
   S3Client,
-} from '@aws-sdk/client-s3';
-import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
-import { randomUUID } from 'crypto';
-import * as path from 'path';
-import type { Readable } from 'stream';
+} from "@aws-sdk/client-s3";
+import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
+import { randomUUID } from "crypto";
+import * as path from "path";
+import type { Readable } from "stream";
 import type {
   PrivateFileStream,
   StorageDriver,
   StorageObject,
   StorageUploadFile,
   UploadOptions,
-} from '../storage.interface';
+} from "../storage.interface";
 
 @Injectable()
 export class R2StorageDriver implements StorageDriver {
@@ -33,23 +33,34 @@ export class R2StorageDriver implements StorageDriver {
   }
 
   async deleteObject(bucket: string, key: string) {
-    await this.getClient().send(new DeleteObjectCommand({ Bucket: bucket, Key: key }));
+    await this.getClient().send(
+      new DeleteObjectCommand({ Bucket: bucket, Key: key }),
+    );
   }
 
   getPublicImageUrl(key: string) {
-    const publicBase = this.configService.get<string>('R2_PUBLIC_IMAGES_URL')?.replace(/\/$/, '');
+    const publicBase = this.configService
+      .get<string>("R2_PUBLIC_IMAGES_URL")
+      ?.replace(/\/$/, "");
     if (!publicBase) {
-      throw new BadRequestException('R2_PUBLIC_IMAGES_URL is required for public images');
+      throw new BadRequestException(
+        "R2_PUBLIC_IMAGES_URL is required for public images",
+      );
     }
     return `${publicBase}/${key}`;
   }
 
   async getSignedDownloadUrl(key: string, expiresIn?: number) {
-    const command = new GetObjectCommand({ Bucket: this.filesBucket(), Key: key });
+    const command = new GetObjectCommand({
+      Bucket: this.filesBucket(),
+      Key: key,
+    });
     return getSignedUrl(this.getClient(), command, {
       expiresIn:
         expiresIn ??
-        Number(this.configService.get<string>('R2_SIGNED_URL_EXPIRES_IN') ?? 300),
+        Number(
+          this.configService.get<string>("R2_SIGNED_URL_EXPIRES_IN") ?? 300,
+        ),
     });
   }
 
@@ -59,7 +70,7 @@ export class R2StorageDriver implements StorageDriver {
     );
 
     if (!result.Body) {
-      throw new BadRequestException('Cannot read source file from storage');
+      throw new BadRequestException("Cannot read source file from storage");
     }
 
     return {
@@ -67,6 +78,15 @@ export class R2StorageDriver implements StorageDriver {
       contentLength: result.ContentLength,
       contentType: result.ContentType,
     };
+  }
+
+  formatBytes(bytes: number, decimals = 2): string {
+    if (bytes === 0) return "0 Bytes";
+    const k = 1024;
+    const sizes = ["Bytes", "KB", "MB", "GB", "TB"];
+    const i = Math.floor(Math.log(bytes) / Math.log(k));
+    const value = bytes / Math.pow(k, i);
+    return `${parseFloat(value.toFixed(decimals))} ${sizes[i]}`;
   }
 
   private async upload(
@@ -77,16 +97,25 @@ export class R2StorageDriver implements StorageDriver {
   ): Promise<StorageObject> {
     const ext = path.extname(file.originalname).toLowerCase();
     if (!options.allowedExts.includes(ext)) {
-      throw new BadRequestException(`Only ${options.allowedExts.join(', ')} files are allowed`);
+      throw new BadRequestException(
+        `Dinh dang file khong hop le. Chi ho tro ${options.allowedExts.join(", ")}`,
+      );
     }
-    if (options.allowedMimeTypes?.length && !options.allowedMimeTypes.includes(file.mimetype)) {
-      throw new BadRequestException('File MIME type is not allowed');
+    if (
+      options.allowedMimeTypes?.length &&
+      !options.allowedMimeTypes.includes(file.mimetype)
+    ) {
+      throw new BadRequestException(
+        "Loại file không được phép tải lên. Vui lòng chọn file khác.",
+      );
     }
     if (file.size > options.maxSizeBytes) {
-      throw new BadRequestException(`File too large. Max ${options.maxSizeBytes} bytes`);
+      throw new BadRequestException(
+        `Kích thước file vượt quá giới hạn ${this.formatBytes(options.maxSizeBytes)}`,
+      );
     }
 
-    const safePrefix = options.keyPrefix.replace(/^\/+|\/+$/g, '');
+    const safePrefix = options.keyPrefix.replace(/^\/+|\/+$/g, "");
     const key = `${safePrefix}/${randomUUID()}${ext}`;
 
     await this.getClient().send(
@@ -94,20 +123,20 @@ export class R2StorageDriver implements StorageDriver {
         Bucket: bucket,
         Key: key,
         Body: file.buffer,
-        ContentType: file.mimetype || 'application/octet-stream',
+        ContentType: file.mimetype || "application/octet-stream",
         Metadata: {
-          originalName: Buffer.from(file.originalname).toString('base64'),
+          originalName: Buffer.from(file.originalname).toString("base64"),
         },
       }),
     );
 
     return {
-      driver: 'r2',
+      driver: "r2",
       bucket,
       key,
       url: isPublicImage ? this.getPublicImageUrl(key) : undefined,
       originalName: file.originalname,
-      mimeType: file.mimetype || 'application/octet-stream',
+      mimeType: file.mimetype || "application/octet-stream",
       size: file.size,
       ext,
     };
@@ -115,19 +144,19 @@ export class R2StorageDriver implements StorageDriver {
 
   private endpoint() {
     return (
-      this.configService.get<string>('R2_ENDPOINT') ||
-      `https://${this.required('R2_ACCOUNT_ID')}.r2.cloudflarestorage.com`
+      this.configService.get<string>("R2_ENDPOINT") ||
+      `https://${this.required("R2_ACCOUNT_ID")}.r2.cloudflarestorage.com`
     );
   }
 
   private getClient() {
     if (!this.client) {
       this.client = new S3Client({
-        region: 'auto',
+        region: "auto",
         endpoint: this.endpoint(),
         credentials: {
-          accessKeyId: this.required('R2_ACCESS_KEY_ID'),
-          secretAccessKey: this.required('R2_SECRET_ACCESS_KEY'),
+          accessKeyId: this.required("R2_ACCESS_KEY_ID"),
+          secretAccessKey: this.required("R2_SECRET_ACCESS_KEY"),
         },
       });
     }
@@ -135,11 +164,15 @@ export class R2StorageDriver implements StorageDriver {
   }
 
   private imagesBucket() {
-    return this.configService.get<string>('R2_IMAGES_BUCKET') ?? 'codemarket-images';
+    return (
+      this.configService.get<string>("R2_IMAGES_BUCKET") ?? "codemarket-images"
+    );
   }
 
   private filesBucket() {
-    return this.configService.get<string>('R2_FILES_BUCKET') ?? 'codemarket-files';
+    return (
+      this.configService.get<string>("R2_FILES_BUCKET") ?? "codemarket-files"
+    );
   }
 
   private required(key: string) {

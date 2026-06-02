@@ -32,7 +32,22 @@ export class ProductsService {
     }
 
     if (query.technology && query.technology !== 'all') {
-      where.technologies = { path: '$', string_contains: query.technology };
+      const technology = this.normalizeTechnology(query.technology);
+      const candidates = await this.prisma.product.findMany({
+        where,
+        include: this.productInclude(),
+        orderBy: this.orderBy(query.sort),
+      });
+      const matched = candidates.filter((product) =>
+        this.productMatchesTechnology(product.technologies, technology),
+      );
+
+      return this.paginate(
+        matched.slice(skip, skip + limit).map((item) => this.serializeProduct(item)),
+        matched.length,
+        page,
+        limit,
+      );
     }
 
     const orderBy = this.orderBy(query.sort);
@@ -99,12 +114,20 @@ export class ProductsService {
   }
 
   private serializeProduct(product: any) {
-    const image = product.images?.[0]?.url ?? '/placeholder-product.png';
+    const images = (product.images ?? []).map((image: any) => ({
+      id: image.id,
+      url: image.url,
+      key: image.storageKey ?? image.path,
+      alt: image.altText,
+      sortOrder: image.sortOrder,
+    }));
+    const image = images[0]?.url ?? '/placeholder-product.png';
     return {
       ...product,
       price: Number(product.price),
       averageRating: Number(product.averageRating),
       image,
+      images,
       previewImage: image,
       previewTone: 'blue',
       technologies: Array.isArray(product.technologies) ? product.technologies : [],
@@ -122,5 +145,33 @@ export class ProductsService {
         avatarUrl: review.user.avatarUrl,
       },
     };
+  }
+
+  private productMatchesTechnology(technologies: unknown, selected: string) {
+    if (!selected) return true;
+    if (!Array.isArray(technologies)) return false;
+
+    return technologies.some((technology) => {
+      if (typeof technology === 'string') {
+        return this.normalizeTechnology(technology) === selected;
+      }
+      if (technology && typeof technology === 'object') {
+        const value = technology as { slug?: unknown; name?: unknown };
+        return [value.slug, value.name]
+          .filter((item): item is string => typeof item === 'string')
+          .some((item) => this.normalizeTechnology(item) === selected);
+      }
+      return false;
+    });
+  }
+
+  private normalizeTechnology(value: string) {
+    return value
+      .toLowerCase()
+      .trim()
+      .replace(/\./g, '')
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .replace(/-js$/, 'js');
   }
 }

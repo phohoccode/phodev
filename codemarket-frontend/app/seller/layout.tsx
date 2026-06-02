@@ -4,6 +4,7 @@ import {
   Boxes,
   CreditCard,
   Home,
+  Landmark,
   ReceiptText,
   MessageSquareWarning,
   Store,
@@ -21,7 +22,7 @@ const navItems = [
   { href: "/seller/revenue", label: VI.NAV.REVENUE, icon: BarChart3 },
   { href: "/seller/wallet", label: "Ví seller", icon: Wallet },
   { href: "/seller/payouts", label: "Rút tiền", icon: CreditCard },
-  { href: "/seller/payout-method", label: "Ngân hàng", icon: CreditCard },
+  { href: "/seller/payout-method", label: "Ngân hàng", icon: Landmark },
   { href: "/seller/profile", label: VI.NAV.PROFILE, icon: UserRound },
 ];
 
@@ -39,7 +40,7 @@ export default function SellerLayout({
               <Store className="h-5 w-5" />
             </span>
             <div>
-              <p className="text-lg font-black uppercase text-black">
+              <p className="text-base font-black uppercase text-black">
                 Trang người bán
               </p>
               <p className="text-xs font-bold uppercase text-muted">

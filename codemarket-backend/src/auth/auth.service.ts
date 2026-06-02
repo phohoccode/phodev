@@ -84,7 +84,7 @@ export class AuthService {
       },
     });
 
-    return { message: 'Logged out successfully' };
+    return { message: 'Đăng xuất thành công' };
   }
 
   async refresh(refreshToken: string) {
@@ -141,7 +141,7 @@ export class AuthService {
       data: { revokedAt: new Date() },
     });
 
-    return { message: 'Password changed successfully' };
+    return { message: 'Đổi mật khẩu thành công' };
   }
 
   async forgotPassword(dto: ForgotPasswordDto) {
@@ -206,7 +206,7 @@ export class AuthService {
       }),
     ]);
 
-    return { message: 'Password reset successfully' };
+    return { message: 'Đặt lại mật khẩu thành công' };
   }
 
   async verifyEmail(dto: VerifyEmailDto) {

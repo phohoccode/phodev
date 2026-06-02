@@ -49,6 +49,8 @@ export function formatStatus(value?: string | null) {
     hidden: 'Đã ẩn',
     draft: 'Bản nháp',
     pending: 'Chờ duyệt',
+    available: 'Đã khả dụng',
+    held: 'Bị giữ',
     approved: 'Đã duyệt',
     rejected: 'Từ chối',
     paid: 'Đã thanh toán',

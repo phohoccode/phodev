@@ -13,6 +13,7 @@ type FileUploadFieldProps = {
   error?: string;
   disabled?: boolean;
   isUploading?: boolean;
+  className?: string;
 };
 
 const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
@@ -51,6 +52,7 @@ export function FileUploadField({
   error,
   disabled,
   isUploading,
+  className,
 }: FileUploadFieldProps) {
   const inputId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
@@ -81,7 +83,7 @@ export function FileUploadField({
   }
 
   return (
-    <div className="grid h-full gap-2">
+    <div className={cn("grid h-full gap-2", className)}>
       <label htmlFor={inputId} className="neo-label">
         {label}
       </label>

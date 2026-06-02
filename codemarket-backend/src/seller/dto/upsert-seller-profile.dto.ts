@@ -2,7 +2,6 @@ import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
 import {
   IsOptional,
   IsString,
-  IsUrl,
   MaxLength,
   MinLength,
 } from "class-validator";
@@ -20,7 +19,4 @@ export class UpsertSellerProfileDto {
   @MaxLength(1000)
   bio?: string;
 
-  @ApiPropertyOptional({ example: "https://example.com/avatar.png" })
-  @IsOptional()
-  avatarUrl?: string;
 }

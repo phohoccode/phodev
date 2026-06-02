@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { Banknote, Package, ReceiptText, Store, Users } from 'lucide-react';
 import { AdminStatCard } from '@/components/admin/admin-stat-card';
 import { Toast } from '@/components/ui/toast';
 import { adminApi } from '@/lib/admin';
@@ -22,11 +23,11 @@ export default function AdminOverviewPage() {
         <h1 className="mt-2 text-4xl font-black uppercase text-black">Tổng quan</h1>
       </div>
       <div className="grid gap-4 md:grid-cols-5">
-        <AdminStatCard label="Người dùng" value={report?.users ?? 0} tone="yellow" />
-        <AdminStatCard label="Người bán" value={report?.sellers ?? 0} tone="blue" />
-        <AdminStatCard label="Sản phẩm" value={report?.products ?? 0} tone="pink" />
-        <AdminStatCard label="Đơn hàng" value={report?.orders ?? 0} tone="green" />
-        <AdminStatCard label="Doanh thu" value={formatCurrency(report?.totalRevenue ?? 0)} tone="yellow" />
+        <AdminStatCard label="Người dùng" value={report?.users ?? 0} tone="yellow" icon={Users} />
+        <AdminStatCard label="Người bán" value={report?.sellers ?? 0} tone="blue" icon={Store} />
+        <AdminStatCard label="Sản phẩm" value={report?.products ?? 0} tone="pink" icon={Package} />
+        <AdminStatCard label="Đơn hàng" value={report?.orders ?? 0} tone="green" icon={ReceiptText} />
+        <AdminStatCard label="Doanh thu" value={formatCurrency(report?.totalRevenue ?? 0)} tone="yellow" icon={Banknote} />
       </div>
       <div className="mt-6 neo-card bg-white p-5">
         <h2 className="border-b-2 border-black pb-3 text-2xl font-black uppercase text-black">Sản phẩm bán chạy</h2>

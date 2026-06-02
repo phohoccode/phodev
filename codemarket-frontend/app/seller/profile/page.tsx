@@ -58,7 +58,7 @@ export default function SellerProfilePage() {
     setSaving(true);
 
     try {
-      const saved = await sellerApi.upsertProfile({ shopName, bio, avatarUrl });
+      const saved = await sellerApi.upsertProfile({ shopName, bio });
       setProfile(saved);
       setAvatarUrl(saved.avatarUrl ?? "");
       showToast("success", VI.SELLER.PRODUCT_UPDATED);
@@ -147,7 +147,7 @@ export default function SellerProfilePage() {
           </label>
         </div>
 
-        <div className="grid gap-4 md:grid-cols-2">
+        <div className="grid gap-4">
           <label className="grid gap-2">
             <span className="neo-label">Tên shop</span>
             <Input
@@ -167,9 +167,7 @@ export default function SellerProfilePage() {
             className="min-h-32 border-2 border-black bg-white p-3 text-sm font-semibold outline-none shadow-brutal-sm focus:bg-acid"
           />
         </label>
-        <p className="mt-4 border-2 border-black bg-paper p-3 text-sm font-black shadow-brutal-sm">
-          Trạng thái: {profile ? formatStatus(profile.status) : "chưa tạo"}
-        </p>
+
         <Button
           type="submit"
           variant="yellow"

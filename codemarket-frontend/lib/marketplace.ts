@@ -61,13 +61,13 @@ export const disputeApi = {
     });
   },
   mine(params: { q?: string; status?: DisputeStatus; page?: number } = {}) {
-    return apiRequest<DisputePage>(`/disputes/mine${qs(params)}`);
+    return apiRequest<DisputePage>(`/me/disputes${qs(params)}`);
   },
   seller(params: { q?: string; status?: DisputeStatus; page?: number } = {}) {
-    return apiRequest<DisputePage>(`/disputes/seller${qs(params)}`);
+    return apiRequest<DisputePage>(`/seller/disputes${qs(params)}`);
   },
   admin(params: { q?: string; status?: DisputeStatus; page?: number } = {}) {
-    return apiRequest<DisputePage>(`/disputes/admin${qs(params)}`);
+    return apiRequest<DisputePage>(`/admin/disputes${qs(params)}`);
   },
   detail(id: string) {
     return apiRequest<Dispute>(`/disputes/${id}`);
@@ -79,7 +79,7 @@ export const disputeApi = {
     });
   },
   adminUpdate(id: string, payload: { status: DisputeStatus; adminNote?: string; resolution?: string }) {
-    return apiRequest<Dispute>(`/disputes/admin/${id}`, {
+    return apiRequest<Dispute>(`/admin/disputes/${id}/status`, {
       method: 'PATCH',
       body: JSON.stringify(payload),
     });

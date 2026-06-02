@@ -1,10 +1,10 @@
 import Link from "next/link";
 import {
-  BarChart3,
   Boxes,
   CreditCard,
+  Flag,
   FolderTree,
-  Home,
+  HandCoins,
   MessageSquare,
   MessageSquareWarning,
   ReceiptText,
@@ -15,7 +15,7 @@ import { AuthGate } from "@/components/auth/auth-gate";
 import { VI } from "@/lib/i18n/vi";
 
 const navItems = [
-  { href: "/admin", label: VI.SELLER.OVERVIEW, icon: Home },
+  { href: "/admin", label: VI.SELLER.OVERVIEW, icon: Shield },
   { href: "/admin/users", label: VI.ADMIN.MANAGE_USERS, icon: Users },
   { href: "/admin/products", label: VI.ADMIN.MANAGE_PRODUCTS, icon: Boxes },
   {
@@ -29,8 +29,9 @@ const navItems = [
     label: VI.ADMIN.MANAGE_REVIEWS,
     icon: MessageSquare,
   },
-  { href: "/admin/reports", label: "Báo cáo Sản Phẩm", icon: BarChart3 },
+  { href: "/admin/reports", label: "Báo cáo Sản Phẩm", icon: Flag },
   { href: "/admin/disputes", label: "Tranh chấp", icon: MessageSquareWarning },
+  { href: "/admin/seller-transactions", label: "Duyệt tiền", icon: HandCoins },
   { href: "/admin/payouts", label: "Payout", icon: CreditCard },
 ];
 
@@ -48,7 +49,7 @@ export default function AdminLayout({
               <Shield className="h-5 w-5" />
             </span>
             <div>
-              <p className="text-lg font-black uppercase text-black">
+              <p className="text-base font-black uppercase text-black">
                 {VI.ADMIN.ADMIN_DASHBOARD}
               </p>
               <p className="text-xs font-bold uppercase text-muted">

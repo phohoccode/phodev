@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { createTransport } from 'nodemailer';
 
@@ -10,6 +10,8 @@ type MailPayload = {
 
 @Injectable()
 export class MailService {
+  private readonly logger = new Logger(MailService.name);
+
   constructor(private readonly configService: ConfigService) {}
 
   async sendPasswordResetEmail(email: string, link: string) {
@@ -36,8 +38,7 @@ export class MailService {
 
     if (!hasSmtp) {
       if (this.configService.get<string>('NODE_ENV') !== 'production') {
-        console.log(`[mail:dev] ${payload.subject} -> ${payload.to}`);
-        console.log(payload.text);
+        this.logger.debug(`[mail:dev] ${payload.subject} -> ${payload.to}`);
       }
       return;
     }

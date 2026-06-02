@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { Banknote, Package, Plus, ReceiptText, ShoppingBag } from "lucide-react";
 import { buttonClassName } from "@/components/ui/button";
 import { Toast } from "@/components/ui/toast";
 import { SellerStatCard } from "@/components/seller/seller-stat-card";
@@ -59,21 +60,25 @@ export default function SellerOverviewPage() {
           label={VI.NAV.PRODUCTS}
           value={products.length}
           tone="yellow"
+          icon={Package}
         />
         <SellerStatCard
           label={VI.SELLER.SALES}
           value={revenue?.totalSales ?? 0}
           tone="blue"
+          icon={ShoppingBag}
         />
         <SellerStatCard
           label={VI.SELLER.TOTAL_REVENUE}
           value={formatCurrency(revenue?.totalRevenue ?? 0)}
           tone="pink"
+          icon={Banknote}
         />
         <SellerStatCard
           label={VI.SELLER.ORDER_PENDING}
           value={revenue?.orderItemCount ?? 0}
           tone="green"
+          icon={ReceiptText}
         />
       </div>
 
@@ -110,8 +115,9 @@ export default function SellerOverviewPage() {
           </p>
           <Link
             href="/seller/products/create"
-            className={buttonClassName("pink", "mt-5")}
+            className={buttonClassName("pink", "mt-5 inline-flex items-center gap-2")}
           >
+            <Plus aria-hidden="true" className="h-5 w-5" />
             {VI.SELLER.CREATE_PRODUCT}
           </Link>
         </div>

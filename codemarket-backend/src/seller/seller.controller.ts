@@ -7,10 +7,13 @@ import {
   Patch,
   Post,
   UploadedFile,
+  UploadedFiles,
   UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
+import { FilesInterceptor } from '@nestjs/platform-express';
+import { FileFieldsInterceptor } from '@nestjs/platform-express';
 import {
   ApiBearerAuth,
   ApiBody,
@@ -61,9 +64,26 @@ export class SellerController {
 
   @Post('become')
   @Roles(RoleName.user, RoleName.seller, RoleName.admin)
+  @UseInterceptors(FileInterceptor('avatar'))
+  @ApiConsumes('multipart/form-data')
+  @ApiBody({
+    schema: {
+      type: 'object',
+      required: ['shopName'],
+      properties: {
+        shopName: { type: 'string', example: 'DevKit Studio' },
+        bio: { type: 'string', example: 'Source code and dashboard templates.' },
+        avatar: { type: 'string', format: 'binary' },
+      },
+    },
+  })
   @ApiOperation({ summary: 'Create seller profile and promote current user to seller' })
-  becomeSeller(@CurrentUser() user: AuthenticatedUser, @Body() dto: UpsertSellerProfileDto) {
-    return this.sellerService.becomeSeller(user.id, user.role, dto);
+  becomeSeller(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() dto: UpsertSellerProfileDto,
+    @UploadedFile() avatar?: any,
+  ) {
+    return this.sellerService.becomeSeller(user.id, user.role, dto, avatar);
   }
 
   @Get('products')
@@ -73,9 +93,21 @@ export class SellerController {
   }
 
   @Post('products')
+  @UseInterceptors(FileFieldsInterceptor([
+    { name: 'sourceFile', maxCount: 1 },
+    { name: 'demoImages', maxCount: 11 },
+  ]))
+  @ApiConsumes('multipart/form-data')
   @ApiOperation({ summary: 'Create seller product' })
-  createProduct(@CurrentUser() user: AuthenticatedUser, @Body() dto: CreateSellerProductDto) {
-    return this.sellerService.createProduct(user.id, user.role, dto);
+  createProduct(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() dto: CreateSellerProductDto,
+    @UploadedFiles() files?: { sourceFile?: any[]; demoImages?: any[] },
+  ) {
+    return this.sellerService.createProduct(user.id, user.role, dto, {
+      sourceFile: files?.sourceFile?.[0],
+      demoImages: files?.demoImages ?? [],
+    });
   }
 
   @Get('products/:id')
@@ -85,13 +117,22 @@ export class SellerController {
   }
 
   @Patch('products/:id')
+  @UseInterceptors(FileFieldsInterceptor([
+    { name: 'sourceFile', maxCount: 1 },
+    { name: 'demoImages', maxCount: 11 },
+  ]))
+  @ApiConsumes('multipart/form-data')
   @ApiOperation({ summary: 'Update seller product' })
   updateProduct(
     @CurrentUser() user: AuthenticatedUser,
     @Param('id') productId: string,
     @Body() dto: UpdateSellerProductDto,
+    @UploadedFiles() files?: { sourceFile?: any[]; demoImages?: any[] },
   ) {
-    return this.sellerService.updateProduct(user.id, user.role, productId, dto);
+    return this.sellerService.updateProduct(user.id, user.role, productId, dto, {
+      sourceFile: files?.sourceFile?.[0],
+      demoImages: files?.demoImages ?? [],
+    });
   }
 
   @Patch('products/:id/submit')
@@ -119,16 +160,36 @@ export class SellerController {
   }
 
   @Post('products/:id/images')
-  @UseInterceptors(FileInterceptor('file'))
+  @UseInterceptors(FilesInterceptor('demoImages', 10))
   @ApiConsumes('multipart/form-data')
-  @ApiBody({ schema: { type: 'object', properties: { file: { type: 'string', format: 'binary' } } } })
-  @ApiOperation({ summary: 'Upload product preview image' })
-  uploadImage(
+  @ApiBody({ schema: { type: 'object', properties: { demoImages: { type: 'array', items: { type: 'string', format: 'binary' } } } } })
+  @ApiOperation({ summary: 'Upload product demo images' })
+  uploadImages(
     @CurrentUser() user: AuthenticatedUser,
     @Param('id') productId: string,
-    @UploadedFile() file: any,
+    @UploadedFiles() files: any[],
   ) {
-    return this.sellerService.uploadImage(user.id, user.role, productId, file);
+    return this.sellerService.uploadImages(user.id, user.role, productId, files);
+  }
+
+  @Delete('products/:productId/images/:imageId')
+  @ApiOperation({ summary: 'Delete product demo image' })
+  deleteImage(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('productId') productId: string,
+    @Param('imageId') imageId: string,
+  ) {
+    return this.sellerService.deleteImage(user.id, user.role, productId, imageId);
+  }
+
+  @Patch('products/:productId/images/reorder')
+  @ApiOperation({ summary: 'Reorder product demo images' })
+  reorderImages(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('productId') productId: string,
+    @Body() body: { imageIds: string[] },
+  ) {
+    return this.sellerService.reorderImages(user.id, user.role, productId, body.imageIds ?? []);
   }
 
   @Post('products/:id/files')

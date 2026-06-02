@@ -17,6 +17,7 @@ import { RejectPayoutDto } from "./dto/reject-payout.dto";
 import { UpdatePayoutMethodDto } from "./dto/update-payout-method.dto";
 import { WalletQueryDto } from "./dto/wallet-query.dto";
 import { findBankByName } from "./banks";
+import { ALLOWED_PAYOUT_AMOUNTS, MIN_PAYOUT_AMOUNT } from "./payout.constants";
 
 @Injectable()
 export class WalletService {
@@ -143,21 +144,28 @@ export class WalletService {
 
   async updatePayoutMethod(userId: string, dto: UpdatePayoutMethodDto) {
     const seller = await this.requireSeller(userId);
+    if (!dto.bankName?.trim() || !dto.bankAccountNumber?.trim() || !dto.bankAccountName?.trim()) {
+      throw new BadRequestException("Thông tin ngân hàng chưa hợp lệ. Vui lòng kiểm tra lại.");
+    }
+    if (!/^\d+$/.test(dto.bankAccountNumber.trim())) {
+      throw new BadRequestException("Số tài khoản chỉ được chứa chữ số.");
+    }
     const bank = findBankByName(dto.bankName);
     if (!bank) {
-      throw new BadRequestException("Unsupported bank");
+      throw new BadRequestException("Thông tin ngân hàng chưa hợp lệ. Vui lòng kiểm tra lại.");
     }
     const data = {
       bankName: bank.name,
       bankBin: bank.bin,
-      bankAccountNumber: dto.bankAccountNumber,
-      bankAccountName: dto.bankAccountName,
+      bankAccountNumber: dto.bankAccountNumber.trim(),
+      bankAccountName: dto.bankAccountName.trim().toUpperCase(),
     };
-    return this.prisma.sellerPayoutMethod.upsert({
+    const payoutMethod = await this.prisma.sellerPayoutMethod.upsert({
       where: { sellerId: seller.id },
       update: data,
       create: { sellerId: seller.id, ...data },
     });
+    return { ...payoutMethod, message: "Lưu thông tin ngân hàng thành công." };
   }
 
   async listSellerPayouts(userId: string, query: WalletQueryDto) {
@@ -169,26 +177,28 @@ export class WalletService {
     const seller = await this.requireSeller(userId);
     const wallet = await this.ensureWallet(seller.id);
     const amount = Number(dto.amount);
-    const reserved = await this.reservedPayoutAmount(seller.id);
-    const effectiveAvailable = Number(wallet.availableBalance) - reserved;
-    if (amount > effectiveAvailable) {
-      throw new BadRequestException("Insufficient available balance");
+    if (!ALLOWED_PAYOUT_AMOUNTS.includes(amount as any)) {
+      throw new BadRequestException("Vui lòng chọn một mức rút tiền hợp lệ.");
+    }
+    if (Number(wallet.availableBalance) < MIN_PAYOUT_AMOUNT) {
+      throw new BadRequestException("Số dư khả dụng tối thiểu để rút tiền là 50.000đ.");
     }
 
     const method = await this.prisma.sellerPayoutMethod.findUnique({
       where: { sellerId: seller.id },
     });
-    const selectedBank = dto.bankName ? findBankByName(dto.bankName) : null;
-    if (dto.bankName && !selectedBank) {
-      throw new BadRequestException("Unsupported bank");
+    if (
+      !method?.bankName ||
+      !method.bankAccountNumber ||
+      !method.bankAccountName
+    ) {
+      throw new BadRequestException("Bạn cần cập nhật thông tin ngân hàng trước khi rút tiền.");
     }
-    const bankName = selectedBank?.name ?? method?.bankName;
-    const bankBin = selectedBank?.bin ?? method?.bankBin;
-    const bankAccountNumber =
-      dto.bankAccountNumber ?? method?.bankAccountNumber;
-    const bankAccountName = dto.bankAccountName ?? method?.bankAccountName;
-    if (!bankName || !bankAccountNumber || !bankAccountName) {
-      throw new BadRequestException("Payout method is required");
+
+    const reserved = await this.reservedPayoutAmount(seller.id);
+    const effectiveAvailable = Number(wallet.availableBalance) - reserved;
+    if (amount > effectiveAvailable) {
+      throw new BadRequestException("Số dư khả dụng không đủ để tạo yêu cầu rút tiền.");
     }
 
     const payout = await this.prisma.payoutRequest.create({
@@ -196,10 +206,10 @@ export class WalletService {
         sellerId: seller.id,
         walletId: wallet.id,
         amount,
-        bankName,
-        bankBin,
-        bankAccountNumber,
-        bankAccountName,
+        bankName: method.bankName,
+        bankBin: method.bankBin,
+        bankAccountNumber: method.bankAccountNumber,
+        bankAccountName: method.bankAccountName,
         idempotencyKey: `seller-${seller.id}-${Date.now()}`,
       },
     });
@@ -314,31 +324,46 @@ export class WalletService {
   }
 
   async releaseTransaction(actorId: string, transactionId: string) {
-    const txItem = await this.prisma.sellerTransaction.findUnique({
-      where: { id: transactionId },
-      include: { wallet: true },
-    });
-    if (!txItem) throw new NotFoundException("Transaction not found");
-    if (
-      txItem.status !== SellerTransactionStatus.pending &&
-      txItem.status !== SellerTransactionStatus.held
-    ) {
-      throw new BadRequestException("Transaction cannot be released");
-    }
-    const openDispute = txItem.orderItemId
-      ? await this.prisma.dispute.findFirst({
-          where: {
-            orderItemId: txItem.orderItemId,
-            status: { in: [DisputeStatus.open, DisputeStatus.in_review] },
-          },
-          select: { id: true },
-        })
-      : null;
-    if (openDispute) {
-      throw new BadRequestException("Transaction has an open dispute");
-    }
-    const netAmount = Number(txItem.netAmount);
     const released = await this.prisma.$transaction(async (tx) => {
+      const txItem = await tx.sellerTransaction.findUnique({
+        where: { id: transactionId },
+        include: { wallet: true },
+      });
+      if (!txItem) throw new NotFoundException("Transaction not found");
+      if (
+        txItem.type !== SellerTransactionType.sale ||
+        (txItem.status !== SellerTransactionStatus.pending &&
+          txItem.status !== SellerTransactionStatus.held)
+      ) {
+        throw new BadRequestException("Transaction cannot be released");
+      }
+      const openDispute = txItem.orderItemId
+        ? await tx.dispute.findFirst({
+            where: {
+              orderItemId: txItem.orderItemId,
+              status: { in: [DisputeStatus.open, DisputeStatus.in_review] },
+            },
+            select: { id: true },
+          })
+        : null;
+      if (openDispute) {
+        throw new BadRequestException("Transaction has an open dispute");
+      }
+      const netAmount = txItem.netAmount;
+      const netAmountNumber = Number(txItem.netAmount);
+      if (
+        txItem.status === SellerTransactionStatus.pending &&
+        Number(txItem.wallet.pendingBalance) < netAmountNumber
+      ) {
+        throw new BadRequestException("Insufficient pending balance");
+      }
+      if (
+        txItem.status === SellerTransactionStatus.held &&
+        Number(txItem.wallet.heldBalance) < netAmountNumber
+      ) {
+        throw new BadRequestException("Insufficient held balance");
+      }
+
       await tx.sellerWallet.update({
         where: { id: txItem.walletId },
         data: {
@@ -355,7 +380,12 @@ export class WalletService {
       });
       return tx.sellerTransaction.update({
         where: { id: txItem.id },
-        data: { status: SellerTransactionStatus.available },
+        data: {
+          status: SellerTransactionStatus.available,
+          releasedAt: new Date(),
+          releasedByAdminId: actorId,
+        },
+        include: this.transactionInclude(),
       });
     });
     await this.audit(
@@ -365,6 +395,61 @@ export class WalletService {
       transactionId,
     );
     return this.serializeTransaction(released);
+  }
+
+  async holdTransaction(actorId: string, transactionId: string) {
+    const held = await this.prisma.$transaction(async (tx) => {
+      const txItem = await tx.sellerTransaction.findUnique({
+        where: { id: transactionId },
+        include: { wallet: true },
+      });
+      if (!txItem) throw new NotFoundException("Transaction not found");
+      if (txItem.type !== SellerTransactionType.sale || txItem.status !== SellerTransactionStatus.pending) {
+        throw new BadRequestException("Only pending sale transactions can be held");
+      }
+      const netAmount = txItem.netAmount;
+      if (Number(txItem.wallet.pendingBalance) < Number(txItem.netAmount)) {
+        throw new BadRequestException("Insufficient pending balance");
+      }
+      await tx.sellerWallet.update({
+        where: { id: txItem.walletId },
+        data: {
+          pendingBalance: { decrement: netAmount },
+          heldBalance: { increment: netAmount },
+        },
+      });
+      return tx.sellerTransaction.update({
+        where: { id: txItem.id },
+        data: { status: SellerTransactionStatus.held },
+        include: this.transactionInclude(),
+      });
+    });
+    await this.audit(
+      actorId,
+      "admin.wallet_transaction.hold",
+      "seller_transaction",
+      transactionId,
+    );
+    return this.serializeTransaction(held);
+  }
+
+  async listPendingSellerTransactions(query: WalletQueryDto) {
+    const { page, limit, skip } = this.page(query);
+    const where = {
+      type: SellerTransactionType.sale,
+      status: SellerTransactionStatus.pending,
+    };
+    const [items, total] = await Promise.all([
+      this.prisma.sellerTransaction.findMany({
+        where,
+        include: this.transactionInclude(),
+        orderBy: { createdAt: "desc" },
+        skip,
+        take: limit,
+      }),
+      this.prisma.sellerTransaction.count({ where }),
+    ]);
+    return this.paginate(items.map((item) => this.serializeTransaction(item)), total, page, limit);
   }
 
   private async listPayouts(
@@ -483,6 +568,42 @@ export class WalletService {
       grossAmount: Number(item.grossAmount),
       platformFee: Number(item.platformFee),
       netAmount: Number(item.netAmount),
+      wallet: item.wallet ? this.serializeWallet(item.wallet) : undefined,
+      order: item.order ? { ...item.order, total: Number(item.order.total) } : item.order,
+      orderItem: item.orderItem
+        ? {
+            ...item.orderItem,
+            unitPrice: Number(item.orderItem.unitPrice),
+            totalPrice: Number(item.orderItem.totalPrice),
+          }
+        : item.orderItem,
+    };
+  }
+
+  private transactionInclude() {
+    return {
+      seller: { select: { id: true, shopName: true, slug: true } },
+      product: { select: { id: true, title: true, slug: true } },
+      order: {
+        select: {
+          id: true,
+          orderNumber: true,
+          total: true,
+          paidAt: true,
+          user: { select: { id: true, email: true, fullName: true } },
+        },
+      },
+      orderItem: {
+        select: {
+          id: true,
+          productTitle: true,
+          quantity: true,
+          unitPrice: true,
+          totalPrice: true,
+        },
+      },
+      payment: { select: { id: true, status: true, paidAt: true } },
+      wallet: true,
     };
   }
 

@@ -34,6 +34,7 @@ export class AuthController {
   ) {}
 
   @Post('register')
+  @Throttle({ default: { ttl: 60000, limit: 10 } })
   @ApiOperation({ summary: 'Register user account' })
   @ApiCreatedResponse({ type: MessageResponseDto })
   register(@Body() dto: RegisterDto) {
@@ -58,7 +59,7 @@ export class AuthController {
   @ApiOkResponse({ type: MessageResponseDto })
   async logout(@Body() dto: Partial<RefreshTokenDto>, @Req() request: Request, @Res({ passthrough: true }) response: Response) {
     const refreshToken = dto.refreshToken ?? this.readCookie(request, 'refresh_token');
-    const result = refreshToken ? await this.authService.logout(refreshToken) : { message: 'Logged out successfully' };
+    const result = refreshToken ? await this.authService.logout(refreshToken) : { message: 'Đăng xuất thành công' };
     this.clearAuthCookies(response);
     return result;
   }
@@ -95,6 +96,7 @@ export class AuthController {
   }
 
   @Post('forgot-password')
+  @Throttle({ default: { ttl: 60000, limit: 5 } })
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Send password reset instructions' })
   @ApiOkResponse({ type: MessageResponseDto })
@@ -103,6 +105,7 @@ export class AuthController {
   }
 
   @Post('reset-password')
+  @Throttle({ default: { ttl: 60000, limit: 5 } })
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Reset password using reset token' })
   @ApiOkResponse({ type: MessageResponseDto })
@@ -119,6 +122,7 @@ export class AuthController {
   }
 
   @Post('resend-verification-email')
+  @Throttle({ default: { ttl: 60000, limit: 5 } })
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: 'Resend verification email' })
   @ApiOkResponse({ type: MessageResponseDto })

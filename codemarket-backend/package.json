@@ -12,7 +12,8 @@
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate dev",
     "prisma:studio": "prisma studio",
-    "prisma:seed": "prisma db seed"
+    "prisma:seed": "prisma db seed",
+    "cleanup:invalid-products": "ts-node prisma/cleanup-invalid-products.ts"
   },
   "prisma": {
     "seed": "ts-node prisma/seed.ts"

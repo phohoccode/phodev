@@ -76,7 +76,6 @@ function CheckoutContent() {
     pollCount.current = 0;
     const timer = window.setInterval(() => {
       pollCount.current += 1;
-      console.log(`Checking payment status... (attempt ${pollCount.current})`);
       void checkStatus(false);
       if (pollCount.current >= 24) window.clearInterval(timer);
     }, 5000);

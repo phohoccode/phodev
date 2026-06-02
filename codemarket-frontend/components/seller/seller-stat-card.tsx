@@ -1,9 +1,11 @@
 import { formatCompactCurrency } from '@/lib/utils';
+import type { LucideIcon } from 'lucide-react';
 
 interface SellerStatCardProps {
   label: string;
   value: string | number;
   tone?: 'yellow' | 'blue' | 'pink' | 'green';
+  icon?: LucideIcon;
 }
 
 const tones = {
@@ -13,7 +15,7 @@ const tones = {
   green: 'bg-grass',
 };
 
-export function SellerStatCard({ label, value, tone = 'yellow' }: SellerStatCardProps) {
+export function SellerStatCard({ label, value, tone = 'yellow', icon: Icon }: SellerStatCardProps) {
   const rawValue = String(value);
   const numericCurrency = rawValue.match(/[₫đ]/i)
     ? Number(rawValue.replace(/[^\d-]/g, ''))
@@ -24,7 +26,14 @@ export function SellerStatCard({ label, value, tone = 'yellow' }: SellerStatCard
 
   return (
     <div className="min-w-0 border-2 border-black bg-surface p-4 shadow-brutal">
-      <span className={`mb-3 block h-2 w-16 border-2 border-black ${tones[tone]}`} />
+      <div className="mb-3 flex items-center justify-between gap-3">
+        <span className={`block h-2 w-16 border-2 border-black ${tones[tone]}`} />
+        {Icon ? (
+          <span className={`grid h-10 w-10 shrink-0 place-items-center border-2 border-black ${tones[tone]} shadow-brutal-sm`}>
+            <Icon aria-hidden="true" className="h-5 w-5" />
+          </span>
+        ) : null}
+      </div>
       <p className="truncate text-xs font-black uppercase text-black" title={label}>
         {label}
       </p>

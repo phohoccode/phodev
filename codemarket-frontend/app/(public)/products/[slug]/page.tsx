@@ -6,7 +6,7 @@ import { ArrowLeft, ExternalLink, ShieldCheck } from "lucide-react";
 import { ProductDetailActions } from "@/components/product/product-detail-actions";
 import { ProductReportButton } from "@/components/product/product-report-button";
 import { PriceTag } from "@/components/product/price-tag";
-import { ProductPreview } from "@/components/product/product-preview";
+import { ProductImageGallery } from "@/components/product/product-image-gallery";
 import { RatingStars } from "@/components/product/rating-stars";
 import { ReviewPanel } from "@/components/product/review-panel";
 import { Badge } from "@/components/ui/badge";
@@ -107,7 +107,7 @@ export default async function ProductDetailPage({
       <section className="mt-6 grid min-w-0 gap-8 lg:grid-cols-[minmax(0,1fr)_420px]">
         <div className="min-w-0">
           <div className="neo-card bg-white p-4">
-            <ProductPreview product={product} />
+            <ProductImageGallery images={product.images} title={product.title} />
           </div>
 
           <div className="neo-panel mt-6 p-6">

@@ -177,83 +177,99 @@ export default function AdminProductsPage() {
                   <td className="p-3">
                     <StatusBadge value={p.status} />
                   </td>
-                  <td className="flex flex-wrap gap-2 p-3">
-                    {(p.status === "pending" || p.status === "rejected") && (
-                      <Button
-                        type="button"
-                        variant="yellow"
-                        className="h-10"
-                        disabled={actionId === p.id}
-                        onClick={() =>
-                          setPendingAction({
-                            id: p.id,
-                            title: "Duyệt sản phẩm",
-                            description: `Xác nhận duyệt sản phẩm "${p.title}"?`,
-                            confirmText: "Duyệt",
-                            fn: () => adminApi.approveProduct(p.id),
-                            ok: "Đã duyệt",
-                          })
-                        }
-                      >
-                        Duyệt
-                      </Button>
-                    )}
-                    {(p.status === "pending" || p.status === "approved") && (
-                      <Button
-                        type="button"
-                        variant="secondary"
-                        className="h-10"
-                        disabled={actionId === p.id}
-                        onClick={() =>
-                          setPendingAction({
-                            id: p.id,
-                            title: "Từ chối sản phẩm",
-                            description: `Sản phẩm "${p.title}" sẽ bị từ chối.`,
-                            confirmText: "Từ chối",
-                            variant: "danger",
-                            fn: () =>
-                              adminApi.rejectProduct(
-                                p.id,
-                                "Bị từ chối bởi quản trị viên",
-                              ),
-                            ok: "Đã từ chối",
-                          })
-                        }
-                      >
-                        Từ chối
-                      </Button>
-                    )}
+                  <td className="p-3">
+                    <div className="flex flex-wrap gap-2 ">
+                      {p.status === "pending" && (
+                        <>
+                          <Button
+                            type="button"
+                            variant="yellow"
+                            className="h-10"
+                            disabled={actionId === p.id}
+                            onClick={() =>
+                              setPendingAction({
+                                id: p.id,
+                                title: "Duyệt sản phẩm",
+                                description: `Xác nhận duyệt sản phẩm "${p.title}"?`,
+                                confirmText: "Duyệt",
+                                fn: () => adminApi.approveProduct(p.id),
+                                ok: "Đã duyệt",
+                              })
+                            }
+                          >
+                            Duyệt
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="secondary"
+                            className="h-10"
+                            disabled={actionId === p.id}
+                            onClick={() =>
+                              setPendingAction({
+                                id: p.id,
+                                title: "Từ chối sản phẩm",
+                                description: `Sản phẩm "${p.title}" sẽ bị từ chối.`,
+                                confirmText: "Từ chối",
+                                variant: "danger",
+                                fn: () =>
+                                  adminApi.rejectProduct(
+                                    p.id,
+                                    "Bị từ chối bởi quản trị viên",
+                                  ),
+                                ok: "Đã từ chối",
+                              })
+                            }
+                          >
+                            Từ chối
+                          </Button>
+                        </>
+                      )}
 
-                    <Button
-                      type="button"
-                      variant={p.status === "hidden" ? "primary" : "pink"}
-                      className="h-10"
-                      disabled={actionId === p.id}
-                      onClick={() =>
-                        handleToggleProductVisibility(p.id, p.title, p.status)
-                      }
-                    >
-                      {p.status === "hidden" ? "Hiện" : "Ẩn"}
-                    </Button>
-                    <Button
-                      type="button"
-                      variant="pink"
-                      className="h-10"
-                      disabled={actionId === p.id}
-                      onClick={() =>
-                        setPendingAction({
-                          id: p.id,
-                          title: "Xóa sản phẩm",
-                          description: `Xóa sản phẩm "${p.title}"?`,
-                          confirmText: "Xóa",
-                          variant: "danger",
-                          fn: () => adminApi.deleteProduct(p.id),
-                          ok: "Đã xóa",
-                        })
-                      }
-                    >
-                      Xóa
-                    </Button>
+                      {p.status !== "draft" ? (
+                        <>
+                          <Button
+                            type="button"
+                            variant={
+                              p.status === "hidden" ? "primary" : "secondary"
+                            }
+                            className="h-10"
+                            disabled={actionId === p.id}
+                            onClick={() =>
+                              handleToggleProductVisibility(
+                                p.id,
+                                p.title,
+                                p.status,
+                              )
+                            }
+                          >
+                            {p.status === "hidden" ? "Hiện" : "Ẩn"}
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="pink"
+                            className="h-10"
+                            disabled={actionId === p.id}
+                            onClick={() =>
+                              setPendingAction({
+                                id: p.id,
+                                title: "Xóa sản phẩm",
+                                description: `Xóa sản phẩm "${p.title}"?`,
+                                confirmText: "Xóa",
+                                variant: "danger",
+                                fn: () => adminApi.deleteProduct(p.id),
+                                ok: "Đã xóa",
+                              })
+                            }
+                          >
+                            Xóa
+                          </Button>
+                        </>
+                      ) : (
+                        <span className="text-sm text-muted-foreground">
+                          Chưa gửi duyệt
+                        </span>
+                      )}
+                    </div>
                   </td>
                 </tr>
               ))}

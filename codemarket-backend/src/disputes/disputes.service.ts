@@ -15,15 +15,15 @@ export class DisputesService {
       where: { id: dto.orderId, userId: buyerId, status: OrderStatus.paid, deletedAt: null },
       include: { items: { where: { id: dto.orderItemId } } },
     });
-    if (!order) throw new BadRequestException('Only paid orders can be disputed');
+    if (!order) throw new BadRequestException('Chỉ đơn hàng đã thanh toán mới có thể tạo tranh chấp.');
     const item = order.items[0];
-    if (!item) throw new NotFoundException('Order item not found');
+    if (!item) throw new NotFoundException('Không tìm thấy sản phẩm trong đơn hàng.');
 
     const existing = await this.prisma.dispute.findUnique({
       where: { orderItemId_buyerId: { orderItemId: item.id, buyerId } },
       select: { id: true },
     });
-    if (existing) throw new ConflictException('Dispute already exists for this item');
+    if (existing) throw new ConflictException('Bạn đã tạo tranh chấp cho sản phẩm này.');
 
     const dispute = await this.prisma.dispute.create({
       data: {
@@ -83,15 +83,24 @@ export class DisputesService {
       where: { id },
       include: this.include(true),
     });
-    if (!dispute) throw new NotFoundException('Dispute not found');
+    if (!dispute) throw new NotFoundException('Không tìm thấy tranh chấp.');
     await this.assertCanView(userId, role, dispute);
     return this.serialize(dispute);
   }
 
   async addComment(userId: string, role: RoleName, id: string, dto: CreateDisputeCommentDto) {
     const dispute = await this.prisma.dispute.findUnique({ where: { id }, include: this.include() });
-    if (!dispute) throw new NotFoundException('Dispute not found');
+    if (!dispute) throw new NotFoundException('Không tìm thấy tranh chấp.');
     await this.assertCanView(userId, role, dispute);
+    if (!dto.message.trim()) {
+      throw new BadRequestException('Nội dung phản hồi không được để trống.');
+    }
+    if (
+      dispute.status === DisputeStatus.resolved ||
+      dispute.status === DisputeStatus.rejected
+    ) {
+      throw new BadRequestException('Tranh chấp đã đóng, không thể gửi phản hồi mới.');
+    }
 
     const comment = await this.prisma.disputeComment.create({
       data: {
@@ -158,13 +167,17 @@ export class DisputesService {
       const seller = await this.requireSeller(userId);
       if (seller.id === dispute.sellerId) return;
     }
-    throw new ForbiddenException('You cannot access this dispute');
+    throw new ForbiddenException('Bạn không có quyền xem tranh chấp này.');
   }
 
   private async authorRole(userId: string, role: RoleName, dispute: any) {
     if (role === RoleName.admin) return DisputeAuthorRole.admin;
     if (dispute.buyerId === userId) return DisputeAuthorRole.buyer;
-    return DisputeAuthorRole.seller;
+    if (role === RoleName.seller) {
+      const seller = await this.requireSeller(userId);
+      if (seller.id === dispute.sellerId) return DisputeAuthorRole.seller;
+    }
+    throw new ForbiddenException('Bạn không có quyền phản hồi tranh chấp này.');
   }
 
   private async requireSeller(userId: string) {
@@ -184,6 +197,15 @@ export class DisputesService {
       orderItem: dispute.orderItem
         ? { ...dispute.orderItem, totalPrice: Number(dispute.orderItem.totalPrice) }
         : null,
+      comments: dispute.comments?.map((comment: any) => ({
+        ...comment,
+        senderRole: comment.authorRole,
+        senderName:
+          comment.author?.fullName ??
+          comment.author?.username ??
+          comment.author?.email?.split('@')[0] ??
+          null,
+      })),
     };
   }
 }

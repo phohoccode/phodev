@@ -7,11 +7,22 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { OrderStatus, ProductStatus, RoleName, SellerStatus } from '@prisma/client';
+import {
+  DEFAULT_MAX_PRODUCT_PRICE,
+  DEFAULT_MIN_PRODUCT_PRICE,
+  formatVnd,
+} from '../common/config/product-price.config';
 import { PrismaService } from '../prisma/prisma.service';
 import { StorageService } from '../storage/storage.service';
+import type { StorageObject } from '../storage/storage.interface';
 import { CreateSellerProductDto } from './dto/create-seller-product.dto';
 import { UpdateSellerProductDto } from './dto/update-seller-product.dto';
 import { UpsertSellerProfileDto } from './dto/upsert-seller-profile.dto';
+
+type ProductAssetFiles = {
+  sourceFile?: any;
+  demoImages?: any[];
+};
 
 @Injectable()
 export class SellerService {
@@ -36,20 +47,18 @@ export class SellerService {
         shopName: dto.shopName,
         slug,
         bio: dto.bio,
-        avatarUrl: dto.avatarUrl,
       },
       create: {
         userId,
         shopName: dto.shopName,
         slug,
         bio: dto.bio,
-        avatarUrl: dto.avatarUrl,
         status: SellerStatus.pending,
       },
     });
   }
 
-  async becomeSeller(userId: string, role: RoleName, dto: UpsertSellerProfileDto) {
+  async becomeSeller(userId: string, role: RoleName, dto: UpsertSellerProfileDto, avatar?: any) {
     const sellerRole = await this.prisma.role.findUnique({
       where: { name: RoleName.seller },
       select: { id: true },
@@ -59,7 +68,11 @@ export class SellerService {
       throw new NotFoundException('Seller role not found');
     }
 
-    const profile = await this.upsertProfile(userId, dto);
+    let profile = await this.upsertProfile(userId, dto);
+
+    if (avatar) {
+      profile = await this.uploadSellerAvatar(profile.id, avatar);
+    }
 
     if (role === RoleName.user) {
       await this.prisma.user.update({
@@ -70,22 +83,26 @@ export class SellerService {
 
     return {
       profile,
-      message: 'Seller profile created. Refresh auth session to continue.',
+      message: 'Đã tạo hồ sơ người bán. Vui lòng làm mới phiên đăng nhập để tiếp tục.',
     };
   }
 
   async uploadProfileAvatar(userId: string, role: RoleName, file: any) {
     const seller = await this.requireSellerProfile(userId, role);
     if (!file) throw new BadRequestException('Avatar is required');
+    return this.uploadSellerAvatar(seller.id, file);
+  }
+
+  private async uploadSellerAvatar(sellerId: string, file: any) {
     const stored = await this.storageService.uploadPublicImage(file, {
-      keyPrefix: `sellers/avatars/${seller.id}`,
+      keyPrefix: `sellers/${sellerId}/avatar`,
       allowedExts: ['.jpg', '.jpeg', '.png', '.webp'],
       allowedMimeTypes: ['image/jpeg', 'image/png', 'image/webp'],
       maxSizeBytes: this.maxUploadBytes('MAX_IMAGE_SIZE_MB', 2),
     });
 
     return this.prisma.sellerProfile.update({
-      where: { id: seller.id },
+      where: { id: sellerId },
       data: {
         avatarUrl: stored.url,
         avatarBucket: stored.bucket,
@@ -113,8 +130,10 @@ export class SellerService {
     return products.map((product) => this.serializeProduct(product));
   }
 
-  async createProduct(userId: string, role: RoleName, dto: CreateSellerProductDto) {
+  async createProduct(userId: string, role: RoleName, dto: CreateSellerProductDto, files: ProductAssetFiles = {}) {
     const seller = await this.requireSellerProfile(userId, role);
+    this.validateProductPrice(dto.price);
+    this.validateProductAssets(files, { requireSourceFile: true, existingImageCount: 0 });
 
     const category = await this.prisma.category.findFirst({
       where: { id: dto.categoryId, deletedAt: null, isActive: true },
@@ -126,28 +145,78 @@ export class SellerService {
     }
 
     const slug = await this.makeUniqueProductSlug(dto.title);
+    const uploadedObjects: Array<{ bucket: string; key: string }> = [];
 
-    const product = await this.prisma.product.create({
-      data: {
-        sellerId: seller.id,
-        categoryId: dto.categoryId,
-        title: dto.title,
-        slug,
-        shortDescription: dto.shortDescription,
-        description: dto.description,
-        price: dto.price,
-        demoUrl: dto.demoUrl,
-        technologies: dto.technologies ?? [],
-        status: ProductStatus.draft,
-      },
-      include: {
-        category: { select: { id: true, name: true, slug: true } },
-        images: true,
-        files: true,
-      },
-    });
+    try {
+      const uploadedImages = await this.uploadProductImages(files.demoImages ?? [], `products/${slug}/images`, uploadedObjects);
+      const uploadedSource = await this.uploadProductSourceFile(files.sourceFile, `products/${slug}/files`, uploadedObjects);
 
-    return this.serializeProduct(product);
+      const product = await this.prisma.$transaction(async (tx) => {
+        const created = await tx.product.create({
+          data: {
+            sellerId: seller.id,
+            categoryId: dto.categoryId,
+            title: dto.title,
+            slug,
+            shortDescription: dto.shortDescription,
+            description: dto.description,
+            price: dto.price,
+            demoUrl: dto.demoUrl,
+            technologies: this.normalizeTechnologies(dto.technologies),
+            status: ProductStatus.draft,
+          },
+        });
+
+        await tx.productFile.create({
+          data: {
+            productId: created.id,
+            originalName: uploadedSource.originalName,
+            fileName: uploadedSource.key.split('/').pop() ?? uploadedSource.key,
+            fileExt: uploadedSource.ext,
+            mimeType: uploadedSource.mimeType,
+            size: uploadedSource.size,
+            path: uploadedSource.key,
+            storageDriver: uploadedSource.driver,
+            bucket: uploadedSource.bucket,
+            storageKey: uploadedSource.key,
+            isActive: true,
+          },
+        });
+
+        if (uploadedImages.length) {
+          await tx.productImage.createMany({
+            data: uploadedImages.map((stored, index) => ({
+              productId: created.id,
+              url: stored.url ?? this.storageService.getPublicImageUrl(stored.key),
+              path: stored.key,
+              storageDriver: stored.driver,
+              bucket: stored.bucket,
+              storageKey: stored.key,
+              originalName: stored.originalName,
+              mimeType: stored.mimeType,
+              size: stored.size,
+              altText: stored.originalName,
+              sortOrder: index,
+              isThumbnail: index === 0,
+            })),
+          });
+        }
+
+        return tx.product.findUniqueOrThrow({
+          where: { id: created.id },
+          include: {
+            category: { select: { id: true, name: true, slug: true } },
+            images: true,
+            files: true,
+          },
+        });
+      });
+
+      return this.serializeProduct(product);
+    } catch (error) {
+      await this.cleanupUploadedObjects(uploadedObjects);
+      throw error;
+    }
   }
 
   async getProduct(userId: string, role: RoleName, productId: string) {
@@ -155,8 +224,16 @@ export class SellerService {
     return this.serializeProduct(product);
   }
 
-  async updateProduct(userId: string, role: RoleName, productId: string, dto: UpdateSellerProductDto) {
+  async updateProduct(userId: string, role: RoleName, productId: string, dto: UpdateSellerProductDto, files: ProductAssetFiles = {}) {
     const existingProduct = await this.findOwnedProduct(userId, role, productId);
+
+    if (dto.price !== undefined) {
+      this.validateProductPrice(dto.price);
+    }
+    this.validateProductAssets(files, {
+      requireSourceFile: false,
+      existingImageCount: existingProduct.images?.length ?? 0,
+    });
 
     if (dto.categoryId) {
       const category = await this.prisma.category.findFirst({
@@ -165,30 +242,90 @@ export class SellerService {
       if (!category) throw new NotFoundException('Category not found');
     }
 
-    const product = await this.prisma.product.update({
-      where: { id: productId },
-      data: {
-        categoryId: dto.categoryId,
-        title: dto.title,
-        shortDescription: dto.shortDescription,
-        description: dto.description,
-        price: dto.price,
-        demoUrl: dto.demoUrl,
-        technologies: dto.technologies,
-        status: existingProduct.status,
-      },
-      include: {
-        category: { select: { id: true, name: true, slug: true } },
-        images: true,
-        files: true,
-      },
-    });
+    const uploadedObjects: Array<{ bucket: string; key: string }> = [];
 
-    return this.serializeProduct(product);
+    try {
+      const uploadedImages = await this.uploadProductImages(files.demoImages ?? [], `products/${productId}/images`, uploadedObjects);
+      const uploadedSource = files.sourceFile
+        ? await this.uploadProductSourceFile(files.sourceFile, `products/${productId}/files`, uploadedObjects)
+        : null;
+
+      const product = await this.prisma.$transaction(async (tx) => {
+        if (uploadedSource) {
+          await tx.productFile.updateMany({
+            where: { productId, deletedAt: null },
+            data: { isActive: false },
+          });
+          await tx.productFile.create({
+            data: {
+              productId,
+              originalName: uploadedSource.originalName,
+              fileName: uploadedSource.key.split('/').pop() ?? uploadedSource.key,
+              fileExt: uploadedSource.ext,
+              mimeType: uploadedSource.mimeType,
+              size: uploadedSource.size,
+              path: uploadedSource.key,
+              storageDriver: uploadedSource.driver,
+              bucket: uploadedSource.bucket,
+              storageKey: uploadedSource.key,
+              isActive: true,
+            },
+          });
+        }
+
+        if (uploadedImages.length) {
+          const currentCount = existingProduct.images?.length ?? 0;
+          await tx.productImage.createMany({
+            data: uploadedImages.map((stored, index) => ({
+              productId,
+              url: stored.url ?? this.storageService.getPublicImageUrl(stored.key),
+              path: stored.key,
+              storageDriver: stored.driver,
+              bucket: stored.bucket,
+              storageKey: stored.key,
+              originalName: stored.originalName,
+              mimeType: stored.mimeType,
+              size: stored.size,
+              altText: stored.originalName,
+              sortOrder: currentCount + index,
+              isThumbnail: currentCount === 0 && index === 0,
+            })),
+          });
+        }
+
+        return tx.product.update({
+          where: { id: productId },
+          data: {
+            categoryId: dto.categoryId,
+            title: dto.title,
+            shortDescription: dto.shortDescription,
+            description: dto.description,
+            price: dto.price,
+            demoUrl: dto.demoUrl,
+            technologies:
+              dto.technologies === undefined
+                ? undefined
+                : this.normalizeTechnologies(dto.technologies),
+            status: existingProduct.status,
+          },
+          include: {
+            category: { select: { id: true, name: true, slug: true } },
+            images: true,
+            files: true,
+          },
+        });
+      });
+
+      return this.serializeProduct(product);
+    } catch (error) {
+      await this.cleanupUploadedObjects(uploadedObjects);
+      throw error;
+    }
   }
 
   async submitProduct(userId: string, role: RoleName, productId: string) {
     await this.findOwnedProduct(userId, role, productId);
+    await this.assertProductHasActiveSourceFile(productId);
 
     const product = await this.prisma.product.update({
       where: { id: productId },
@@ -231,50 +368,103 @@ export class SellerService {
       data: { deletedAt: new Date() },
     });
 
-    return { message: 'Product deleted' };
+    return { message: 'Đã xóa sản phẩm' };
   }
 
-  async uploadImage(userId: string, role: RoleName, productId: string, file: any) {
+  async uploadImages(userId: string, role: RoleName, productId: string, files: any[]) {
     await this.findOwnedProduct(userId, role, productId);
-    if (!file) throw new BadRequestException('Image is required');
-    const stored = await this.storageService.uploadPublicImage(file, {
-      keyPrefix: `products/images/${productId}`,
-      allowedExts: ['.jpg', '.jpeg', '.png', '.webp'],
-      allowedMimeTypes: ['image/jpeg', 'image/png', 'image/webp'],
-      maxSizeBytes: this.maxUploadBytes('MAX_IMAGE_SIZE_MB', 2),
+    if (!files?.length) throw new BadRequestException('Vui lòng chọn ít nhất một ảnh demo');
+
+    const currentCount = await this.prisma.productImage.count({ where: { productId } });
+    if (currentCount + files.length > 11) {
+      throw new BadRequestException('Tối đa 10 ảnh demo và 1 ảnh thumbnail cho mỗi sản phẩm');
+    }
+
+    const created: any[] = [];
+    for (const [index, file] of files.entries()) {
+      const stored = await this.storageService.uploadPublicImage(file, {
+        keyPrefix: `products/${productId}/images`,
+        allowedExts: ['.jpg', '.jpeg', '.png', '.webp'],
+        allowedMimeTypes: ['image/jpeg', 'image/png', 'image/webp'],
+        maxSizeBytes: this.maxUploadBytes('MAX_IMAGE_SIZE_MB', 2),
+      });
+
+      const image = await this.prisma.productImage.create({
+        data: {
+          productId,
+          url: stored.url ?? this.storageService.getPublicImageUrl(stored.key),
+          path: stored.key,
+          storageDriver: stored.driver,
+          bucket: stored.bucket,
+          storageKey: stored.key,
+          originalName: stored.originalName,
+          mimeType: stored.mimeType,
+          size: stored.size,
+          altText: file.originalname,
+          sortOrder: currentCount + index,
+          isThumbnail: currentCount === 0 && index === 0,
+        },
+      });
+      created.push(image);
+    }
+
+    return created;
+  }
+
+  async deleteImage(userId: string, role: RoleName, productId: string, imageId: string) {
+    await this.findOwnedProduct(userId, role, productId);
+    const image = await this.prisma.productImage.findFirst({
+      where: { id: imageId, productId },
     });
 
-    const image = await this.prisma.productImage.create({
-      data: {
-        productId,
-        url: stored.url ?? this.storageService.getPublicImageUrl(stored.key),
-        path: stored.key,
-        storageDriver: stored.driver,
-        bucket: stored.bucket,
-        storageKey: stored.key,
-        originalName: stored.originalName,
-        mimeType: stored.mimeType,
-        size: stored.size,
-        altText: file.originalname,
-        isThumbnail: true,
-      },
-    });
+    if (!image) throw new NotFoundException('Image not found');
 
-    return image;
+    await this.prisma.productImage.delete({ where: { id: image.id } });
+    if (image.bucket && image.storageKey) {
+      await this.storageService.deleteObject(image.bucket, image.storageKey).catch(() => undefined);
+    }
+
+    return { message: 'Đã xóa ảnh demo' };
+  }
+
+  async reorderImages(userId: string, role: RoleName, productId: string, imageIds: string[]) {
+    await this.findOwnedProduct(userId, role, productId);
+    if (!Array.isArray(imageIds) || !imageIds.length) {
+      throw new BadRequestException('Danh sách ảnh không hợp lệ');
+    }
+
+    const images = await this.prisma.productImage.findMany({
+      where: { productId, id: { in: imageIds } },
+      select: { id: true },
+    });
+    if (images.length !== imageIds.length) {
+      throw new BadRequestException('Danh sách ảnh chứa ảnh không thuộc sản phẩm');
+    }
+
+    await this.prisma.$transaction(
+      imageIds.map((id, index) =>
+        this.prisma.productImage.update({
+          where: { id },
+          data: { sortOrder: index, isThumbnail: index === 0 },
+        }),
+      ),
+    );
+
+    return this.prisma.productImage.findMany({
+      where: { productId },
+      orderBy: [{ sortOrder: 'asc' }, { createdAt: 'asc' }],
+    });
   }
 
   async uploadSourceFile(userId: string, role: RoleName, productId: string, file: any) {
     await this.findOwnedProduct(userId, role, productId);
-    if (!file) throw new BadRequestException('Source file is required');
+    if (!file) throw new BadRequestException('Vui lòng chọn tệp nguồn');
     const stored = await this.storageService.uploadPrivateFile(file, {
       keyPrefix: `products/files/${productId}`,
-      allowedExts: ['.zip', '.rar'],
+      allowedExts: ['.zip'],
       allowedMimeTypes: [
         'application/zip',
         'application/x-zip-compressed',
-        'application/vnd.rar',
-        'application/x-rar-compressed',
-        'application/octet-stream',
       ],
       maxSizeBytes: this.maxUploadBytes('MAX_SOURCE_FILE_SIZE_MB', 50),
     });
@@ -444,6 +634,16 @@ export class SellerService {
     return product;
   }
 
+  private async assertProductHasActiveSourceFile(productId: string) {
+    const file = await this.prisma.productFile.findFirst({
+      where: { productId, isActive: true, deletedAt: null },
+      select: { id: true },
+    });
+    if (!file) {
+      throw new BadRequestException('Sản phẩm cần có file ZIP nguồn trước khi gửi duyệt.');
+    }
+  }
+
   private serializeProduct(product: any) {
     return {
       ...product,
@@ -489,5 +689,125 @@ export class SellerService {
   private maxUploadBytes(envKey: string, fallbackMb: number) {
     const mb = Number(this.configService.get<string>(envKey) ?? fallbackMb);
     return mb * 1024 * 1024;
+  }
+
+  private validateProductPrice(price: unknown) {
+    const value = Number(price);
+    const minPrice = this.productPriceLimit('MIN_PRODUCT_PRICE', DEFAULT_MIN_PRODUCT_PRICE);
+    const maxPrice = this.productPriceLimit('MAX_PRODUCT_PRICE', DEFAULT_MAX_PRODUCT_PRICE);
+
+    if (!Number.isFinite(value) || value < minPrice || value > maxPrice) {
+      throw new BadRequestException(
+        `Giá sản phẩm phải từ ${formatVnd(minPrice)} đến ${formatVnd(maxPrice)}.`,
+      );
+    }
+  }
+
+  private productPriceLimit(envKey: string, fallback: number) {
+    const value = Number(this.configService.get<string>(envKey) ?? fallback);
+    return Number.isFinite(value) && value > 0 ? value : fallback;
+  }
+
+  private validateProductAssets(
+    files: ProductAssetFiles,
+    options: { requireSourceFile: boolean; existingImageCount: number },
+  ) {
+    const sourceFile = files.sourceFile;
+    const demoImages = files.demoImages ?? [];
+    const maxSourceMb = Number(this.configService.get<string>('MAX_SOURCE_FILE_SIZE_MB') ?? 50);
+    const maxImageMb = Number(this.configService.get<string>('MAX_IMAGE_SIZE_MB') ?? 2);
+    const maxSourceBytes = this.maxUploadBytes('MAX_SOURCE_FILE_SIZE_MB', 50);
+    const maxImageBytes = this.maxUploadBytes('MAX_IMAGE_SIZE_MB', 2);
+
+    if (options.requireSourceFile && !sourceFile) {
+      throw new BadRequestException('Vui lòng chọn file ZIP nguồn sản phẩm trước khi lưu.');
+    }
+
+    if (sourceFile) {
+      const sourceName = String(sourceFile.originalname ?? '').toLowerCase();
+      if (!sourceName.endsWith('.zip')) {
+        throw new BadRequestException('Vui lòng chọn file ZIP hợp lệ cho mã nguồn sản phẩm.');
+      }
+      if (!['application/zip', 'application/x-zip-compressed'].includes(sourceFile.mimetype)) {
+        throw new BadRequestException('Vui lòng chọn file ZIP hợp lệ cho mã nguồn sản phẩm.');
+      }
+      if (sourceFile.size > maxSourceBytes) {
+        throw new BadRequestException(
+          `Tệp sản phẩm vượt quá dung lượng cho phép. Vui lòng chọn file ZIP không quá ${maxSourceMb} MB.`,
+        );
+      }
+    }
+
+    if (options.existingImageCount + demoImages.length > 11) {
+      throw new BadRequestException('Tối đa 10 ảnh demo và 1 ảnh thumbnail cho mỗi sản phẩm.');
+    }
+
+    for (const image of demoImages) {
+      if (!['image/jpeg', 'image/png', 'image/webp'].includes(image.mimetype)) {
+        throw new BadRequestException('Ảnh demo chỉ hỗ trợ JPG, PNG hoặc WEBP.');
+      }
+      if (image.size > maxImageBytes) {
+        throw new BadRequestException(`Ảnh demo vượt quá dung lượng cho phép ${maxImageMb} MB.`);
+      }
+    }
+  }
+
+  private async uploadProductImages(
+    files: any[],
+    keyPrefix: string,
+    uploadedObjects: Array<{ bucket: string; key: string }>,
+  ) {
+    const uploaded: StorageObject[] = [];
+    for (const file of files) {
+      const stored = await this.storageService.uploadPublicImage(file, {
+        keyPrefix,
+        allowedExts: ['.jpg', '.jpeg', '.png', '.webp'],
+        allowedMimeTypes: ['image/jpeg', 'image/png', 'image/webp'],
+        maxSizeBytes: this.maxUploadBytes('MAX_IMAGE_SIZE_MB', 2),
+      });
+      uploadedObjects.push({ bucket: stored.bucket, key: stored.key });
+      uploaded.push(stored);
+    }
+    return uploaded;
+  }
+
+  private async uploadProductSourceFile(
+    file: any,
+    keyPrefix: string,
+    uploadedObjects: Array<{ bucket: string; key: string }>,
+  ) {
+    if (!file) throw new BadRequestException('Vui lòng chọn file ZIP nguồn sản phẩm trước khi lưu.');
+    const stored = await this.storageService.uploadPrivateFile(file, {
+      keyPrefix,
+      allowedExts: ['.zip'],
+      allowedMimeTypes: ['application/zip', 'application/x-zip-compressed'],
+      maxSizeBytes: this.maxUploadBytes('MAX_SOURCE_FILE_SIZE_MB', 50),
+    });
+    uploadedObjects.push({ bucket: stored.bucket, key: stored.key });
+    return stored;
+  }
+
+  private async cleanupUploadedObjects(objects: Array<{ bucket: string; key: string }>) {
+    await Promise.all(
+      objects.map((object) =>
+        this.storageService.deleteObject(object.bucket, object.key).catch(() => undefined),
+      ),
+    );
+  }
+
+  private normalizeTechnologies(value: unknown) {
+    if (Array.isArray(value)) return value;
+    if (typeof value === 'string') {
+      try {
+        const parsed = JSON.parse(value);
+        if (Array.isArray(parsed)) return parsed;
+      } catch {
+        return value
+          .split(',')
+          .map((item) => item.trim())
+          .filter(Boolean);
+      }
+    }
+    return [];
   }
 }
