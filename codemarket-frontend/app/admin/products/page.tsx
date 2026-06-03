@@ -93,7 +93,7 @@ export default function AdminProductsPage() {
   return (
     <div>
       <div className="neo-panel mb-6 bg-paper p-6">
-        <h1 className="text-4xl font-black uppercase text-black">Sản phẩm</h1>
+        <h1 className="neo-page-title">Sản phẩm</h1>
         <div className="mt-4 grid gap-3 sm:grid-cols-[1fr_auto]">
           <Input
             value={q}
@@ -178,7 +178,7 @@ export default function AdminProductsPage() {
                     <StatusBadge value={p.status} />
                   </td>
                   <td className="p-3">
-                    <div className="flex flex-wrap gap-2 ">
+                    <div className="flex gap-2 flex-wrap">
                       {p.status === "pending" && (
                         <>
                           <Button

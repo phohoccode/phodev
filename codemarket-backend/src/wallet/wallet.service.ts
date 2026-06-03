@@ -17,7 +17,11 @@ import { RejectPayoutDto } from "./dto/reject-payout.dto";
 import { UpdatePayoutMethodDto } from "./dto/update-payout-method.dto";
 import { WalletQueryDto } from "./dto/wallet-query.dto";
 import { findBankByName } from "./banks";
-import { ALLOWED_PAYOUT_AMOUNTS, MIN_PAYOUT_AMOUNT } from "./payout.constants";
+import {
+  ALLOWED_PAYOUT_AMOUNTS,
+  DEFAULT_DAILY_PAYOUT_LIMIT,
+  MIN_PAYOUT_AMOUNT,
+} from "./payout.constants";
 
 @Injectable()
 export class WalletService {
@@ -50,7 +54,8 @@ export class WalletService {
 
       const wallet = await this.ensureWallet(item.sellerId, tx);
       const grossAmount = Number(item.totalPrice);
-      const platformFee = this.platformFee(grossAmount);
+      const platformFeeRate = this.platformFeeRate();
+      const platformFee = this.platformFee(grossAmount, platformFeeRate);
       const netAmount = grossAmount - platformFee;
       const hasOpenDispute = await tx.dispute.findFirst({
         where: {
@@ -63,7 +68,7 @@ export class WalletService {
         ? SellerTransactionStatus.held
         : SellerTransactionStatus.pending;
 
-      await tx.sellerTransaction.create({
+      const sellerTransaction = await tx.sellerTransaction.create({
         data: {
           sellerId: item.sellerId,
           walletId: wallet.id,
@@ -73,6 +78,7 @@ export class WalletService {
           paymentId,
           grossAmount,
           platformFee,
+          platformFeeRate,
           netAmount,
           type: SellerTransactionType.sale,
           status,
@@ -81,6 +87,7 @@ export class WalletService {
           ),
           metadata: metadata as any,
         },
+        select: { id: true },
       });
 
       await tx.sellerWallet.update({
@@ -92,6 +99,25 @@ export class WalletService {
             : { pendingBalance: { increment: netAmount } }),
         },
       });
+
+      if (sellerTransaction && platformFee > 0) {
+        await tx.auditLog.create({
+          data: {
+            action: "platform.commission.applied",
+            entityType: "seller_transaction",
+            entityId: sellerTransaction.id,
+            metadata: {
+              orderId,
+              orderItemId: item.id,
+              sellerId: item.sellerId,
+              grossAmount,
+              platformFee,
+              platformFeeRate,
+              netAmount,
+            },
+          },
+        });
+      }
     }
   }
 
@@ -173,6 +199,12 @@ export class WalletService {
     return this.listPayouts({ sellerId: seller.id }, query);
   }
 
+  async getPayoutLimits(userId: string) {
+    const seller = await this.requireSeller(userId);
+    const wallet = await this.ensureWallet(seller.id);
+    return this.payoutLimits(seller.id, Number(wallet.availableBalance));
+  }
+
   async createPayoutRequest(userId: string, dto: CreatePayoutRequestDto) {
     const seller = await this.requireSeller(userId);
     const wallet = await this.ensureWallet(seller.id);
@@ -199,6 +231,16 @@ export class WalletService {
     const effectiveAvailable = Number(wallet.availableBalance) - reserved;
     if (amount > effectiveAvailable) {
       throw new BadRequestException("Số dư khả dụng không đủ để tạo yêu cầu rút tiền.");
+    }
+
+    const limits = await this.payoutLimits(seller.id, Number(wallet.availableBalance));
+    if (limits.remainingToday <= 0) {
+      throw new BadRequestException("Bạn đã đạt giới hạn rút tiền trong ngày. Vui lòng thử lại vào ngày mai.");
+    }
+    if (amount > limits.remainingToday) {
+      throw new BadRequestException(
+        `Bạn đã vượt giới hạn rút tiền trong ngày. Hôm nay bạn còn có thể rút tối đa ${this.formatVnd(limits.remainingToday)}.`,
+      );
     }
 
     const payout = await this.prisma.payoutRequest.create({
@@ -237,6 +279,15 @@ export class WalletService {
   }
 
   async approvePayout(actorId: string, id: string) {
+    const current = await this.prisma.payoutRequest.findUnique({
+      where: { id },
+      select: { status: true },
+    });
+    if (!current) throw new NotFoundException("Payout request not found");
+    if (current.status !== PayoutRequestStatus.pending) {
+      throw new BadRequestException("Chỉ có thể duyệt yêu cầu rút tiền đang chờ xử lý.");
+    }
+
     const payout = await this.prisma.payoutRequest.update({
       where: { id },
       data: {
@@ -251,6 +302,18 @@ export class WalletService {
   }
 
   async rejectPayout(actorId: string, id: string, dto: RejectPayoutDto) {
+    const current = await this.prisma.payoutRequest.findUnique({
+      where: { id },
+      select: { status: true },
+    });
+    if (!current) throw new NotFoundException("Payout request not found");
+    if (
+      current.status !== PayoutRequestStatus.pending &&
+      current.status !== PayoutRequestStatus.approved
+    ) {
+      throw new BadRequestException("Không thể từ chối yêu cầu rút tiền ở trạng thái hiện tại.");
+    }
+
     const payout = await this.prisma.payoutRequest.update({
       where: { id },
       data: {
@@ -281,6 +344,22 @@ export class WalletService {
     }
 
     const paid = await this.prisma.$transaction(async (tx) => {
+      const guardedUpdate = await tx.payoutRequest.updateMany({
+        where: { id, status: PayoutRequestStatus.approved },
+        data: {
+          status: PayoutRequestStatus.paid,
+          paidAt: new Date(),
+          processedById: actorId,
+          payoutProvider: dto.payoutProvider ?? "manual",
+          payoutReference: dto.payoutReference,
+          adminNote: dto.adminNote,
+          providerStatus: "paid",
+        },
+      });
+      if (guardedUpdate.count === 0) {
+        throw new BadRequestException("Yêu cầu rút tiền đã được xử lý hoặc không còn hợp lệ.");
+      }
+
       await tx.sellerWallet.update({
         where: { id: payout.walletId },
         data: {
@@ -294,6 +373,7 @@ export class WalletService {
           walletId: payout.walletId,
           grossAmount: payout.amount,
           platformFee: 0,
+          platformFeeRate: 0,
           netAmount: payout.amount,
           type: SellerTransactionType.payout,
           status: SellerTransactionStatus.paid,
@@ -303,17 +383,8 @@ export class WalletService {
           },
         },
       });
-      return tx.payoutRequest.update({
+      return tx.payoutRequest.findUniqueOrThrow({
         where: { id },
-        data: {
-          status: PayoutRequestStatus.paid,
-          paidAt: new Date(),
-          processedById: actorId,
-          payoutProvider: dto.payoutProvider ?? "manual",
-          payoutReference: dto.payoutReference,
-          adminNote: dto.adminNote,
-          providerStatus: "paid",
-        },
         include: this.payoutInclude(),
       });
     });
@@ -509,6 +580,70 @@ export class WalletService {
     return Number(aggregate._sum.amount ?? 0);
   }
 
+  private async requestedPayoutAmountToday(sellerId: string) {
+    const { start, end } = this.vietnamDayRange();
+    const aggregate = await this.prisma.payoutRequest.aggregate({
+      where: {
+        sellerId,
+        status: {
+          in: [
+            PayoutRequestStatus.pending,
+            PayoutRequestStatus.approved,
+            PayoutRequestStatus.paid,
+          ],
+        },
+        requestedAt: {
+          gte: start,
+          lte: end,
+        },
+      },
+      _sum: { amount: true },
+    });
+    return Number(aggregate._sum.amount ?? 0);
+  }
+
+  private async payoutLimits(sellerId: string, availableBalance: number) {
+    const dailyLimit = this.dailyPayoutLimit();
+    const requestedToday = await this.requestedPayoutAmountToday(sellerId);
+    return {
+      dailyLimit,
+      requestedToday,
+      remainingToday: Math.max(0, dailyLimit - requestedToday),
+      minPayoutAmount: MIN_PAYOUT_AMOUNT,
+      availableBalance,
+    };
+  }
+
+  private dailyPayoutLimit() {
+    const value = Number(process.env.SELLER_DAILY_PAYOUT_LIMIT);
+    return Number.isFinite(value) && value > 0
+      ? Math.floor(value)
+      : DEFAULT_DAILY_PAYOUT_LIMIT;
+  }
+
+  private vietnamDayRange(now = new Date()) {
+    const offsetMs = 7 * 60 * 60 * 1000;
+    const vietnamNow = new Date(now.getTime() + offsetMs);
+    const startUtcMs =
+      Date.UTC(
+        vietnamNow.getUTCFullYear(),
+        vietnamNow.getUTCMonth(),
+        vietnamNow.getUTCDate(),
+      ) - offsetMs;
+    return {
+      start: new Date(startUtcMs),
+      end: new Date(startUtcMs + 24 * 60 * 60 * 1000 - 1),
+    };
+  }
+
+  private formatVnd(amount: number) {
+    return new Intl.NumberFormat("vi-VN", {
+      style: "currency",
+      currency: "VND",
+      maximumFractionDigits: 0,
+    }).format(amount);
+  }
+
   private payoutInclude() {
     return {
       seller: { select: { id: true, shopName: true, slug: true } },
@@ -517,10 +652,16 @@ export class WalletService {
     };
   }
 
-  private platformFee(amount: number) {
-    const rate = Number(process.env.PLATFORM_FEE_RATE ?? 0);
+  private platformFee(amount: number, rate = this.platformFeeRate()) {
     const fee = rate <= 1 ? amount * rate : (amount * rate) / 100;
     return Math.round(fee);
+  }
+
+  private platformFeeRate() {
+    const value = Number(
+      process.env.PLATFORM_COMMISSION_RATE ?? process.env.PLATFORM_FEE_RATE,
+    );
+    return Number.isFinite(value) && value >= 0 ? value : 10;
   }
 
   private holdDays() {
@@ -567,6 +708,7 @@ export class WalletService {
       ...item,
       grossAmount: Number(item.grossAmount),
       platformFee: Number(item.platformFee),
+      platformFeeRate: Number(item.platformFeeRate ?? 0),
       netAmount: Number(item.netAmount),
       wallet: item.wallet ? this.serializeWallet(item.wallet) : undefined,
       order: item.order ? { ...item.order, total: Number(item.order.total) } : item.order,

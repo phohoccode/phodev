@@ -93,7 +93,7 @@ export default function AdminProductReportDetailPage() {
         <p className="text-sm font-black uppercase text-muted">
           Báo cáo sản phẩm
         </p>
-        <h1 className="mt-2 break-words text-4xl font-black uppercase text-black">
+        <h1 className="mt-2 neo-page-title">
           {report.product.title}
         </h1>
       </div>

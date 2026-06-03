@@ -43,7 +43,7 @@ export default function SellerRevenuePage() {
         <p className="text-sm font-black uppercase text-black">
           {VI.SELLER.SELLER_DASHBOARD}
         </p>
-        <h1 className="mt-2 text-4xl font-black uppercase text-black">
+        <h1 className="mt-2 neo-page-title">
           {VI.NAV.REVENUE}
         </h1>
       </div>
@@ -76,7 +76,7 @@ export default function SellerRevenuePage() {
       </div>
 
       <div className="mt-6 neo-card bg-white p-5">
-        <h2 className="border-b-2 border-black pb-3 text-2xl font-black uppercase text-black">
+        <h2 className="border-b-2 border-black pb-3 neo-card-title">
           Biểu đồ hàng tháng
         </h2>
         <div className="mt-5 grid gap-3">
@@ -108,7 +108,7 @@ export default function SellerRevenuePage() {
       </div>
 
       <div className="mt-6 neo-card bg-white p-5">
-        <h2 className="border-b-2 border-black pb-3 text-2xl font-black uppercase text-black">
+        <h2 className="border-b-2 border-black pb-3 neo-card-title">
           {VI.SELLER.TOP_SELLERS}
         </h2>
         <div className="mt-4 grid gap-3">

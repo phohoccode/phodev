@@ -33,7 +33,7 @@ function CheckoutSuccessContent() {
   return (
     <div className="mx-auto max-w-3xl px-4 py-10">
       <div className="neo-card bg-white p-8 text-center">
-        <h1 className="text-3xl font-black uppercase text-black">Kết quả thanh toán</h1>
+        <h1 className="neo-section-title">Kết quả thanh toán</h1>
         <p className="mt-3 font-semibold text-muted">{message}</p>
         <div className="mt-6 flex flex-col justify-center gap-3 sm:flex-row">
           {status?.status === "paid" ? (

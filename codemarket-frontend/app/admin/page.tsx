@@ -20,7 +20,7 @@ export default function AdminOverviewPage() {
     <div>
       <div className="neo-panel mb-6 bg-paper p-6">
         <p className="text-sm font-black uppercase text-black">Bảng quản trị</p>
-        <h1 className="mt-2 text-4xl font-black uppercase text-black">Tổng quan</h1>
+        <h1 className="mt-2 neo-page-title">Tổng quan</h1>
       </div>
       <div className="grid gap-4 md:grid-cols-5">
         <AdminStatCard label="Người dùng" value={report?.users ?? 0} tone="yellow" icon={Users} />
@@ -30,7 +30,7 @@ export default function AdminOverviewPage() {
         <AdminStatCard label="Doanh thu" value={formatCurrency(report?.totalRevenue ?? 0)} tone="yellow" icon={Banknote} />
       </div>
       <div className="mt-6 neo-card bg-white p-5">
-        <h2 className="border-b-2 border-black pb-3 text-2xl font-black uppercase text-black">Sản phẩm bán chạy</h2>
+        <h2 className="border-b-2 border-black pb-3 neo-card-title">Sản phẩm bán chạy</h2>
         <div className="mt-4 grid gap-3">
           {(report?.topProducts ?? []).map((product) => (
             <div key={product.id} className="border-2 border-black bg-paper p-3 shadow-brutal-sm">

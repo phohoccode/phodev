@@ -5,6 +5,8 @@ import {
   Flag,
   FolderTree,
   HandCoins,
+  ListChecks,
+  Megaphone,
   MessageSquare,
   MessageSquareWarning,
   ReceiptText,
@@ -33,6 +35,8 @@ const navItems = [
   { href: "/admin/disputes", label: "Tranh chấp", icon: MessageSquareWarning },
   { href: "/admin/seller-transactions", label: "Duyệt tiền", icon: HandCoins },
   { href: "/admin/payouts", label: "Payout", icon: CreditCard },
+  { href: "/admin/announcements", label: "Thông báo", icon: Megaphone },
+  { href: "/admin/audit-logs", label: "Nhật ký hệ thống", icon: ListChecks },
 ];
 
 export default function AdminLayout({

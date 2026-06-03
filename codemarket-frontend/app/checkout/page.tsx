@@ -15,6 +15,15 @@ import type {
   PayosPaymentResponse,
 } from "@/types/order";
 import QRCode from "react-qr-code";
+import { StatusBadge } from "@/components/admin/status-badge";
+
+const labelStatusMap: Record<string, string> = {
+  pending: "Chờ thanh toán",
+  paid: "Đã thanh toán",
+  failed: "Thất bại",
+  cancelled: "Đã hủy",
+  refunded: "Đã hoàn tiền",
+};
 
 function CheckoutContent() {
   const router = useRouter();
@@ -144,7 +153,7 @@ function CheckoutContent() {
     <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
       <div className="neo-panel mb-6 bg-acid p-6">
         <p className="text-sm font-black uppercase text-black">Thanh toán</p>
-        <h1 className="mt-2 text-4xl font-black uppercase text-black">
+        <h1 className="mt-2 neo-page-title">
           Thanh toán qua payOS
         </h1>
       </div>
@@ -156,7 +165,7 @@ function CheckoutContent() {
       {status?.status === "paid" ? (
         <div className="neo-card bg-white p-8 text-center">
           <CheckCircle2 className="mx-auto h-16 w-16 fill-grass text-black" />
-          <h2 className="mt-4 text-3xl font-black uppercase text-black">
+          <h2 className="mt-4 neo-section-title">
             Đã thanh toán
           </h2>
           <p className="mt-2 font-semibold text-muted">
@@ -181,7 +190,7 @@ function CheckoutContent() {
 
       {!loading && !payment && (!cart || cart.items.length === 0) ? (
         <div className="neo-card bg-white p-8 text-center">
-          <h2 className="text-2xl font-black uppercase text-black">
+          <h2 className="neo-card-title">
             Không có gì để thanh toán
           </h2>
           <Link href="/products" className={buttonClassName("yellow", "mt-5")}>
@@ -193,7 +202,7 @@ function CheckoutContent() {
       {!loading && !payment && cart && cart.items.length > 0 ? (
         <div className="grid min-w-0 gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
           <section className="neo-card bg-white p-5">
-            <h2 className="border-b-2 border-black pb-3 text-2xl font-black uppercase text-black">
+            <h2 className="border-b-2 border-black pb-3 neo-card-title">
               Tóm tắt đơn hàng
             </h2>
             <div className="mt-4 grid gap-3">
@@ -254,7 +263,7 @@ function CheckoutContent() {
       {payment && status?.status !== "paid" ? (
         <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
           <section className="neo-card bg-white p-6">
-            <h2 className="text-2xl font-black uppercase text-black">
+            <h2 className="neo-card-title">
               Quét QR hoặc mở link payOS
             </h2>
             <p className="mt-2 font-semibold text-muted">
@@ -314,9 +323,13 @@ function CheckoutContent() {
               </div>
               <div className="flex justify-between gap-3">
                 <span>Trạng thái</span>
-                <span className="text-right uppercase">
-                  {status?.status ?? payment.status}
-                </span>
+                <StatusBadge
+                  value={status?.status ?? payment.status}
+                  label={
+                    labelStatusMap[status?.status ?? payment.status] ||
+                    "Không xác định"
+                  }
+                />
               </div>
             </div>
           </aside>
@@ -330,7 +343,13 @@ function CheckoutContent() {
 
 export default function CheckoutPage() {
   return (
-    <Suspense fallback={<div className="mx-auto max-w-7xl px-4 py-8 font-black uppercase">Đang tải...</div>}>
+    <Suspense
+      fallback={
+        <div className="mx-auto max-w-7xl px-4 py-8 font-black uppercase">
+          Đang tải...
+        </div>
+      }
+    >
       <CheckoutContent />
     </Suspense>
   );

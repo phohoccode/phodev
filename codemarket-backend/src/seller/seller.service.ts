@@ -461,10 +461,13 @@ export class SellerService {
     if (!file) throw new BadRequestException('Vui lòng chọn tệp nguồn');
     const stored = await this.storageService.uploadPrivateFile(file, {
       keyPrefix: `products/files/${productId}`,
-      allowedExts: ['.zip'],
+      allowedExts: ['.zip', '.rar'],
       allowedMimeTypes: [
         'application/zip',
         'application/x-zip-compressed',
+        'application/vnd.rar',
+        'application/x-rar-compressed',
+        'application/octet-stream',
       ],
       maxSizeBytes: this.maxUploadBytes('MAX_SOURCE_FILE_SIZE_MB', 50),
     });
@@ -725,11 +728,19 @@ export class SellerService {
 
     if (sourceFile) {
       const sourceName = String(sourceFile.originalname ?? '').toLowerCase();
-      if (!sourceName.endsWith('.zip')) {
-        throw new BadRequestException('Vui lòng chọn file ZIP hợp lệ cho mã nguồn sản phẩm.');
+      if (!sourceName.endsWith('.zip') && !sourceName.endsWith('.rar')) {
+        throw new BadRequestException('Vui lòng chọn file .zip hoặc .rar hợp lệ cho mã nguồn sản phẩm.');
       }
-      if (!['application/zip', 'application/x-zip-compressed'].includes(sourceFile.mimetype)) {
-        throw new BadRequestException('Vui lòng chọn file ZIP hợp lệ cho mã nguồn sản phẩm.');
+      if (
+        ![
+          'application/zip',
+          'application/x-zip-compressed',
+          'application/vnd.rar',
+          'application/x-rar-compressed',
+          'application/octet-stream',
+        ].includes(sourceFile.mimetype)
+      ) {
+        throw new BadRequestException('Vui lòng chọn file .zip hoặc .rar hợp lệ cho mã nguồn sản phẩm.');
       }
       if (sourceFile.size > maxSourceBytes) {
         throw new BadRequestException(
@@ -779,8 +790,14 @@ export class SellerService {
     if (!file) throw new BadRequestException('Vui lòng chọn file ZIP nguồn sản phẩm trước khi lưu.');
     const stored = await this.storageService.uploadPrivateFile(file, {
       keyPrefix,
-      allowedExts: ['.zip'],
-      allowedMimeTypes: ['application/zip', 'application/x-zip-compressed'],
+      allowedExts: ['.zip', '.rar'],
+      allowedMimeTypes: [
+        'application/zip',
+        'application/x-zip-compressed',
+        'application/vnd.rar',
+        'application/x-rar-compressed',
+        'application/octet-stream',
+      ],
       maxSizeBytes: this.maxUploadBytes('MAX_SOURCE_FILE_SIZE_MB', 50),
     });
     uploadedObjects.push({ bucket: stored.bucket, key: stored.key });

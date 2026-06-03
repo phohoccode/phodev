@@ -134,7 +134,7 @@ export default function AdminCategoriesPage() {
   return (
     <div>
       <div className="neo-panel mb-6 bg-paper p-6">
-        <h1 className="text-4xl font-black uppercase text-black">Danh mục</h1>
+        <h1 className="neo-page-title">Danh mục</h1>
       </div>
 
       <form onSubmit={submit} className="neo-card mb-6 grid gap-3 bg-white p-4 md:grid-cols-[1fr_1fr_auto]">

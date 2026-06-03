@@ -50,12 +50,42 @@ export interface AdminReport {
 
 export interface AuditLog {
   id: string;
+  actorId?: string | null;
+  actorEmail?: string | null;
+  actorRole?: UserRole | string | null;
   action: string;
   entityType: string;
   entityId?: string | null;
   metadata?: unknown;
+  ipAddress?: string | null;
+  userAgent?: string | null;
   createdAt: string;
-  actor?: { id: string; email: string; fullName?: string | null } | null;
+  actor?: {
+    id: string;
+    email: string;
+    fullName?: string | null;
+    role?: UserRole | string | null;
+  } | null;
+}
+
+export type AnnouncementType = 'INFO' | 'WARNING' | 'SUCCESS' | 'ERROR';
+
+export interface Announcement {
+  id: string;
+  title: string;
+  content: string;
+  type: AnnouncementType;
+  isActive: boolean;
+  startsAt?: string | null;
+  endsAt?: string | null;
+  createdById?: string | null;
+  createdAt: string;
+  updatedAt: string;
+  createdBy?: {
+    id: string;
+    email: string;
+    fullName?: string | null;
+  } | null;
 }
 
 export type AdminCategory = Category & {

@@ -36,7 +36,7 @@ export default function AdminPayoutsPage() {
   return (
     <div>
       <div className="neo-panel mb-6 bg-paper p-6">
-        <h1 className="text-4xl font-black uppercase text-black">Payout người bán</h1>
+        <h1 className="neo-page-title">Payout người bán</h1>
       </div>
       {loading ? <div className="neo-card bg-white p-6 font-black uppercase">Đang tải payout...</div> : null}
       <div className="grid gap-4">

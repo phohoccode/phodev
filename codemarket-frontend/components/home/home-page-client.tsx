@@ -10,10 +10,11 @@ import { Badge } from "@/components/ui/badge";
 import { buttonClassName } from "@/components/ui/button";
 import { HeroSearch } from "@/components/product/hero-search";
 import { ProductCard } from "@/components/product/product-card";
-import { ProductPreview } from "@/components/product/product-preview";
 import { defaultProductFilters, productsApi } from "@/lib/products";
 import { VI } from "@/lib/i18n/vi";
 import type { Category, Product } from "@/types/product";
+import { cn } from "@/lib/utils";
+import Image from "next/image";
 
 export function HomePageClient() {
   const [categories, setCategories] = useState<Category[]>([]);
@@ -106,13 +107,22 @@ export function HomePageClient() {
         </div>
 
         <div className="neo-card bg-paper p-4">
-          {featured ? (
-            <ProductPreview product={featured} />
-          ) : (
-            <div className="grid h-44 place-items-center border-2 border-black bg-white font-black uppercase">
-              {VI.EMPTY_STATES.NO_PRODUCTS}
-            </div>
-          )}
+          <div
+            className={cn(
+              "relative h-44 overflow-hidden border-2 border-black bg-white",
+            )}
+          >
+            <Image
+              src="/gifs/phohoccode.gif"
+              alt="phohoccode"
+              fill
+              sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
+              className="object-cover"
+            />
+            <span className="absolute bottom-3 right-3 border-2 border-black bg-black px-2 py-1 text-xs font-black uppercase text-white">
+              PHOHOCCODE
+            </span>
+          </div>
           <div className="mt-4 grid grid-cols-3 gap-2">
             {[
               { label: "Sản phẩm số", value: total },
@@ -231,7 +241,7 @@ function ProductSection({
   return (
     <section className={compact ? "" : "mt-12"}>
       <div className="mb-5 flex items-center justify-between gap-4 border-b-2 border-black pb-3">
-        <h2 className="text-3xl font-black uppercase text-black">{title}</h2>
+        <h2 className="neo-section-title">{title}</h2>
         {!compact ? <Star className="h-8 w-8 fill-acid text-black" /> : null}
       </div>
       {products.length ? (

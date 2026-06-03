@@ -95,7 +95,7 @@ export default function BecomeSellerPage() {
         <p className="text-sm font-black uppercase text-black">
           Trung tâm người bán
         </p>
-        <h1 className="mt-2 text-4xl font-black uppercase text-black">
+        <h1 className="mt-2 neo-page-title">
           Trở thành người bán
         </h1>
       </div>

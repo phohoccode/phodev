@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { Plus_Jakarta_Sans } from "next/font/google";
+import { AnnouncementPopup } from "@/components/announcement/announcement-popup";
 import { AuthProvider } from "@/components/auth/auth-provider";
 import { Footer } from "@/components/layout/footer";
 import { Header } from "@/components/layout/header";
@@ -78,6 +79,7 @@ export default function RootLayout({
       <body>
         <TopLoaderProvider />
         <AuthProvider>
+          <AnnouncementPopup />
           <Header />
           <main>{children}</main>
           <Footer />

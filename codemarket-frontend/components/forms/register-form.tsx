@@ -61,7 +61,7 @@ export function RegisterForm() {
             <UserPlus className="h-6 w-6" />
           </span>
           <div>
-            <h1 className="text-3xl font-black uppercase text-black">Đăng ký</h1>
+            <h1 className="neo-section-title">Đăng ký</h1>
             <p className="text-sm font-semibold text-muted">Mua và tải xuống sản phẩm số.</p>
           </div>
         </div>

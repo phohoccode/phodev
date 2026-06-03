@@ -1,23 +1,30 @@
-import type { Category, PaginatedProducts, Product, ProductFilters, ProductReview } from '@/types/product';
-import { apiRequest } from './api';
+import type {
+  Category,
+  PaginatedProducts,
+  Product,
+  ProductFilters,
+  ProductReview,
+} from "@/types/product";
+import { apiRequest } from "./api";
 
 export const defaultProductFilters: ProductFilters = {
-  keyword: '',
-  category: 'all',
-  technology: 'all',
-  minPrice: '',
-  maxPrice: '',
-  rating: '',
-  sort: 'latest',
+  keyword: "",
+  category: "all",
+  technology: "all",
+  minPrice: "",
+  maxPrice: "",
+  rating: "",
+  sort: "latest",
 };
 
 function qs(params: Record<string, string | number | undefined>) {
   const search = new URLSearchParams();
   Object.entries(params).forEach(([key, value]) => {
-    if (value !== undefined && value !== '' && value !== 'all') search.set(key, String(value));
+    if (value !== undefined && value !== "" && value !== "all")
+      search.set(key, String(value));
   });
   const value = search.toString();
-  return value ? `?${value}` : '';
+  return value ? `?${value}` : "";
 }
 
 export const productsApi = {
@@ -38,7 +45,7 @@ export const productsApi = {
     );
   },
   categories(signal?: AbortSignal) {
-    return apiRequest<Category[]>('/products/categories', { signal });
+    return apiRequest<Category[]>("/products/categories", { signal });
   },
   detail(slug: string) {
     return apiRequest<Product>(`/products/${slug}`);
@@ -47,11 +54,18 @@ export const productsApi = {
     return apiRequest<ProductReview[]>(`/products/${productId}/reviews`);
   },
   eligibility(productId: string) {
-    return apiRequest<{ canReview: boolean; hasPurchased: boolean; hasReviewed: boolean }>(`/products/${productId}/reviews/eligibility`);
+    return apiRequest<{
+      canReview: boolean;
+      hasPurchased: boolean;
+      hasReviewed: boolean;
+    }>(`/products/${productId}/reviews/eligibility`);
   },
-  createReview(productId: string, payload: { rating: number; content?: string }) {
+  createReview(
+    productId: string,
+    payload: { rating: number; content?: string },
+  ) {
     return apiRequest<ProductReview>(`/products/${productId}/reviews`, {
-      method: 'POST',
+      method: "POST",
       body: JSON.stringify(payload),
     });
   },

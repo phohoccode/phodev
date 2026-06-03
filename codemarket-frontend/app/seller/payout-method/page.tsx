@@ -113,7 +113,7 @@ export default function SellerPayoutMethodPage() {
     <div>
       <div className="neo-panel mb-6 bg-paper p-6">
         <p className="text-sm font-black uppercase text-black">Rút tiền</p>
-        <h1 className="mt-2 text-4xl font-black uppercase text-black">
+        <h1 className="mt-2 neo-page-title">
           Thông tin ngân hàng
         </h1>
       </div>

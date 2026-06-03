@@ -65,7 +65,7 @@ export default async function SellerPublicPage({
               <p className="text-sm font-black uppercase text-muted">
                 Gian hàng
               </p>
-              <h1 className="break-words mt-2 text-3xl font-black uppercase text-black sm:text-4xl">
+              <h1 className="break-words mt-2 neo-section-title sm:text-4xl">
                 {seller.shopName}
               </h1>
               {seller.bio ? (

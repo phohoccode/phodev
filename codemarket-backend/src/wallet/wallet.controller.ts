@@ -52,6 +52,13 @@ export class WalletController {
   }
 
   @Roles(RoleName.seller, RoleName.admin)
+  @Get('seller/payouts/limits')
+  @ApiOperation({ summary: 'Get current seller payout limits' })
+  getSellerPayoutLimits(@CurrentUser('id') userId: string) {
+    return this.walletService.getPayoutLimits(userId);
+  }
+
+  @Roles(RoleName.seller, RoleName.admin)
   @Post('seller/payouts')
   createSellerPayout(@CurrentUser('id') userId: string, @Body() dto: CreatePayoutRequestDto) {
     return this.walletService.createPayoutRequest(userId, dto);

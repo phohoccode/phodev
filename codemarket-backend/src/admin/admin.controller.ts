@@ -17,6 +17,7 @@ import { JwtAuthGuard } from "../common/guards/jwt-auth.guard";
 import { RolesGuard } from "../common/guards/roles.guard";
 import { AdminService } from "./admin.service";
 import { AdminQueryDto } from "./dto/admin-query.dto";
+import { AuditLogQueryDto } from "./dto/audit-log-query.dto";
 import { CreateCategoryDto, UpdateCategoryDto } from "./dto/category.dto";
 import { OrderQueryDto } from "./dto/order-query.dto";
 import { RejectProductDto } from "./dto/reject-product.dto";
@@ -147,7 +148,15 @@ export class AdminController {
   @Get("reports") reports() {
     return this.adminService.reports();
   }
-  @Get("audit-logs") auditLogs(@Query() query: AdminQueryDto) {
+  @Get("audit-logs")
+  @ApiOperation({ summary: "Danh sách nhật ký hệ thống" })
+  auditLogs(@Query() query: AuditLogQueryDto) {
     return this.adminService.auditLogs(query);
+  }
+
+  @Get("audit-logs/:id")
+  @ApiOperation({ summary: "Chi tiết nhật ký hệ thống" })
+  auditLog(@Param("id") id: string) {
+    return this.adminService.auditLog(id);
   }
 }

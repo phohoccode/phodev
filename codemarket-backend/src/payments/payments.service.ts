@@ -90,6 +90,11 @@ export class PaymentsService {
           ),
         );
 
+        await this.walletService.recordPayosSale(tx, payment.id, order.id, {
+          source: "mock_payment",
+          transactionId: payment.transactionId,
+        });
+
         await tx.cartItem.deleteMany({
           where: { cart: { userId: order.userId } },
         });

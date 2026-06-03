@@ -54,7 +54,7 @@ export default function DashboardPage() {
         <p className="text-sm font-black uppercase text-black">
           {VI.NAV.DASHBOARD}
         </p>
-        <h1 className="mt-2 text-4xl font-black uppercase text-black">
+        <h1 className="mt-2 neo-page-title">
           {VI.DASHBOARD.MY_ACCOUNT}
         </h1>
       </div>
@@ -72,7 +72,7 @@ export default function DashboardPage() {
               >
                 <Icon className="h-5 w-5 text-black" />
               </span>
-              <h2 className="mt-4 text-2xl font-black uppercase text-black">
+              <h2 className="mt-4 neo-card-title">
                 {card.label}
               </h2>
               <p className="mt-2 text-sm font-semibold leading-6 text-muted">

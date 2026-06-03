@@ -28,7 +28,7 @@ export function PolicyPage({ title, updatedAt, intro, sections }: PolicyPageProp
         <p className="text-sm font-black uppercase text-muted">
           Cập nhật: {updatedAt}
         </p>
-        <h1 className="mt-2 break-words text-3xl font-black uppercase text-black sm:text-4xl">
+        <h1 className="mt-2 break-words neo-section-title sm:text-4xl">
           {title}
         </h1>
         <p className="mt-4 break-words text-sm font-semibold leading-7 text-muted sm:text-base">

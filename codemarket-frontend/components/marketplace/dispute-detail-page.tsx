@@ -129,7 +129,7 @@ export function DisputeDetailPage({ admin = false }: { admin?: boolean }) {
             label={disputeReasonLabels[dispute.reason]}
           />
         </div>
-        <h1 className="mt-3 break-words text-4xl font-black uppercase text-black">
+        <h1 className="mt-3 neo-page-title">
           {dispute.product.title}
         </h1>
         <p className="mt-2 break-all text-sm font-semibold text-muted">
@@ -148,7 +148,7 @@ export function DisputeDetailPage({ admin = false }: { admin?: boolean }) {
       </section>
 
       <section className="mt-6 neo-card bg-white p-5">
-        <h2 className="border-b-2 border-black pb-3 text-2xl font-black uppercase">
+        <h2 className="border-b-2 border-black pb-3 neo-section-title">
           Trao đổi
         </h2>
         <div className="mt-4 grid gap-3">
@@ -191,7 +191,7 @@ export function DisputeDetailPage({ admin = false }: { admin?: boolean }) {
 
       {admin ? (
         <section className="mt-6 neo-card bg-white p-5">
-          <h2 className="border-b-2 border-black pb-3 text-2xl font-black uppercase">
+          <h2 className="border-b-2 border-black pb-3 neo-section-title">
             Xử lý admin
           </h2>
           <label className="mt-4 grid gap-2">

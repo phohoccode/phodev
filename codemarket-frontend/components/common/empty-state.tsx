@@ -16,7 +16,7 @@ export function EmptyState({
         <div className="mx-auto grid h-14 w-14 place-items-center border-2 border-black bg-paper shadow-brutal">
           <SearchX className="h-8 w-8 text-black" />
         </div>
-        <h3 className="mt-5 text-2xl font-black uppercase text-black">
+        <h3 className="mt-5 neo-card-title">
           {title}
         </h3>
         <p className="mx-auto mt-2 max-w-md text-sm font-semibold leading-6 text-muted">

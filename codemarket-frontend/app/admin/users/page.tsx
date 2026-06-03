@@ -68,7 +68,7 @@ export default function AdminUsersPage() {
   return (
     <div>
       <div className="neo-panel mb-6 bg-acid p-6">
-        <h1 className="text-4xl font-black uppercase text-black">Người dùng</h1>
+        <h1 className="neo-page-title">Người dùng</h1>
         <div className="mt-4 grid gap-3 sm:grid-cols-[1fr_auto]">
           <Input
             value={q}

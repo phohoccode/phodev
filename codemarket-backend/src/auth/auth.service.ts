@@ -2,23 +2,26 @@ import {
   BadRequestException,
   Injectable,
   UnauthorizedException,
-} from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
-import { JwtService } from '@nestjs/jwt';
-import { RoleName, UserStatus } from '@prisma/client';
-import * as bcrypt from 'bcrypt';
-import { createHash, randomBytes } from 'crypto';
-import { PrismaService } from '../prisma/prisma.service';
-import { UsersService } from '../users/users.service';
-import { ChangePasswordDto } from './dto/change-password.dto';
-import { ForgotPasswordDto } from './dto/forgot-password.dto';
-import { LoginDto } from './dto/login.dto';
-import { RegisterDto } from './dto/register.dto';
-import { ResendVerificationEmailDto } from './dto/resend-verification-email.dto';
-import { ResetPasswordDto } from './dto/reset-password.dto';
-import { VerifyEmailDto } from './dto/verify-email.dto';
-import { JwtPayload } from './interfaces/jwt-payload.interface';
-import { MailService } from './mail.service';
+} from "@nestjs/common";
+import { ConfigService } from "@nestjs/config";
+import { JwtService } from "@nestjs/jwt";
+import { RoleName, UserStatus } from "@prisma/client";
+import * as bcrypt from "bcrypt";
+import { createHash, randomBytes } from "crypto";
+import { PrismaService } from "../prisma/prisma.service";
+import { UsersService } from "../users/users.service";
+import { ChangePasswordDto } from "./dto/change-password.dto";
+import { ForgotPasswordDto } from "./dto/forgot-password.dto";
+import { LoginDto } from "./dto/login.dto";
+import { RegisterDto } from "./dto/register.dto";
+import { ResendVerificationEmailDto } from "./dto/resend-verification-email.dto";
+import { ResetPasswordDto } from "./dto/reset-password.dto";
+import { VerifyEmailDto } from "./dto/verify-email.dto";
+import { JwtPayload } from "./interfaces/jwt-payload.interface";
+import { MailService } from "./mail.service";
+
+export const ACCOUNT_BLOCKED_MESSAGE =
+  "Tài khoản của bạn đã bị khóa. Vui lòng liên hệ quản trị viên.";
 
 @Injectable()
 export class AuthService {
@@ -44,7 +47,7 @@ export class AuthService {
 
     return {
       message:
-        'Đăng ký thành công. Vui lòng kiểm tra email để xác thực tài khoản.',
+        "Đăng ký thành công. Vui lòng kiểm tra email để xác thực tài khoản.",
       user,
     };
   }
@@ -52,19 +55,24 @@ export class AuthService {
   async login(dto: LoginDto) {
     const user = await this.usersService.findByEmailWithPassword(dto.email);
 
+    this.assertActiveUser(user);
+
     if (!user || user.status !== UserStatus.active || !user.passwordHash) {
-      throw new UnauthorizedException('Email hoặc mật khẩu không đúng');
+      throw new UnauthorizedException("Email hoặc mật khẩu không đúng");
     }
 
-    const passwordMatched = await bcrypt.compare(dto.password, user.passwordHash);
+    const passwordMatched = await bcrypt.compare(
+      dto.password,
+      user.passwordHash,
+    );
 
     if (!passwordMatched) {
-      throw new UnauthorizedException('Email hoặc mật khẩu không đúng');
+      throw new UnauthorizedException("Email hoặc mật khẩu không đúng");
     }
 
     if (!user.emailVerified) {
       throw new UnauthorizedException(
-        'Tài khoản chưa xác thực email. Vui lòng kiểm tra hộp thư.',
+        "Tài khoản chưa xác thực email. Vui lòng kiểm tra hộp thư.",
       );
     }
 
@@ -84,7 +92,7 @@ export class AuthService {
       },
     });
 
-    return { message: 'Đăng xuất thành công' };
+    return { message: "Đăng xuất thành công" };
   }
 
   async refresh(refreshToken: string) {
@@ -101,10 +109,11 @@ export class AuthService {
     });
 
     if (!storedToken) {
-      throw new UnauthorizedException('Invalid refresh token');
+      throw new UnauthorizedException("Invalid refresh token");
     }
 
     const user = await this.usersService.findById(payload.sub);
+    this.assertActiveUser(user);
 
     await this.prisma.refreshToken.update({
       where: { id: storedToken.id },
@@ -122,7 +131,7 @@ export class AuthService {
     const user = await this.usersService.findByIdWithPassword(userId);
 
     if (!user || !user.passwordHash) {
-      throw new UnauthorizedException('User not found');
+      throw new UnauthorizedException("User not found");
     }
 
     const passwordMatched = await bcrypt.compare(
@@ -131,7 +140,7 @@ export class AuthService {
     );
 
     if (!passwordMatched) {
-      throw new BadRequestException('Current password is incorrect');
+      throw new BadRequestException("Current password is incorrect");
     }
 
     const passwordHash = await bcrypt.hash(dto.newPassword, 12);
@@ -141,21 +150,21 @@ export class AuthService {
       data: { revokedAt: new Date() },
     });
 
-    return { message: 'Đổi mật khẩu thành công' };
+    return { message: "Đổi mật khẩu thành công" };
   }
 
   async forgotPassword(dto: ForgotPasswordDto) {
     const user = await this.usersService.findByEmailWithPassword(dto.email);
     const message =
-      'Nếu email tồn tại, hệ thống đã gửi hướng dẫn đặt lại mật khẩu.';
+      "Nếu email tồn tại, hệ thống đã gửi hướng dẫn đặt lại mật khẩu.";
 
     if (!user) {
       return { message };
     }
 
-    const resetToken = randomBytes(32).toString('hex');
+    const resetToken = randomBytes(32).toString("hex");
     const expiresIn =
-      this.configService.get<string>('PASSWORD_RESET_EXPIRES_IN') ?? '15m';
+      this.configService.get<string>("PASSWORD_RESET_EXPIRES_IN") ?? "15m";
 
     await this.prisma.passwordResetToken.create({
       data: {
@@ -166,14 +175,19 @@ export class AuthService {
     });
 
     const resetLink = `${this.frontendUrl()}/reset-password?token=${resetToken}`;
-    await this.mailService.sendPasswordResetEmail(user.email, resetLink);
+    await this.mailService.sendPasswordResetEmail({
+      to: user.email,
+      name: user.fullName ?? user.username ?? user.email,
+      resetUrl: resetLink,
+      expiresInLabel: this.humanDuration(expiresIn),
+    });
 
     return { message };
   }
 
   async resetPassword(dto: ResetPasswordDto) {
     if (dto.newPassword !== dto.confirmPassword) {
-      throw new BadRequestException('Mật khẩu xác nhận không khớp');
+      throw new BadRequestException("Mật khẩu xác nhận không khớp");
     }
 
     const tokenHash = this.hashToken(dto.token);
@@ -186,7 +200,9 @@ export class AuthService {
     });
 
     if (!storedToken) {
-      throw new BadRequestException('Token đặt lại mật khẩu không hợp lệ hoặc đã hết hạn');
+      throw new BadRequestException(
+        "Token đặt lại mật khẩu không hợp lệ hoặc đã hết hạn",
+      );
     }
 
     const passwordHash = await bcrypt.hash(dto.newPassword, 12);
@@ -206,7 +222,7 @@ export class AuthService {
       }),
     ]);
 
-    return { message: 'Đặt lại mật khẩu thành công' };
+    return { message: "Đặt lại mật khẩu thành công" };
   }
 
   async verifyEmail(dto: VerifyEmailDto) {
@@ -220,7 +236,9 @@ export class AuthService {
     });
 
     if (!storedToken) {
-      throw new BadRequestException('Token xác thực email không hợp lệ hoặc đã hết hạn');
+      throw new BadRequestException(
+        "Token xác thực email không hợp lệ hoặc đã hết hạn",
+      );
     }
 
     await this.prisma.$transaction([
@@ -235,13 +253,13 @@ export class AuthService {
     ]);
 
     return {
-      message: 'Xác thực email thành công. Bạn có thể đăng nhập.',
+      message: "Xác thực email thành công. Bạn có thể đăng nhập.",
     };
   }
 
   async resendVerificationEmail(dto: ResendVerificationEmailDto) {
     const message =
-      'Nếu tài khoản cần xác thực, hệ thống đã gửi lại email xác thực.';
+      "Nếu tài khoản cần xác thực, hệ thống đã gửi lại email xác thực.";
     const user = await this.usersService.findByEmailWithPassword(dto.email);
 
     if (!user || user.emailVerified) {
@@ -253,19 +271,19 @@ export class AuthService {
   }
 
   getGoogleAuthUrl() {
-    const clientId = this.configService.get<string>('GOOGLE_CLIENT_ID');
-    const callbackUrl = this.configService.get<string>('GOOGLE_CALLBACK_URL');
+    const clientId = this.configService.get<string>("GOOGLE_CLIENT_ID");
+    const callbackUrl = this.configService.get<string>("GOOGLE_CALLBACK_URL");
 
     if (!clientId || !callbackUrl) {
-      throw new BadRequestException('Google login chưa được cấu hình');
+      throw new BadRequestException("Google login chưa được cấu hình");
     }
 
     const params = new URLSearchParams({
       client_id: clientId,
       redirect_uri: callbackUrl,
-      response_type: 'code',
-      scope: 'openid email profile',
-      prompt: 'select_account',
+      response_type: "code",
+      scope: "openid email profile",
+      prompt: "select_account",
     });
 
     return `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`;
@@ -275,23 +293,28 @@ export class AuthService {
     const profile = await this.fetchGoogleProfile(code);
 
     if (!profile.email) {
-      throw new UnauthorizedException('Google không trả về email hợp lệ');
+      throw new UnauthorizedException("Google không trả về email hợp lệ");
     }
 
     if (!profile.verified_email) {
-      throw new UnauthorizedException('Email Google chưa được xác thực');
+      throw new UnauthorizedException("Email Google chưa được xác thực");
     }
 
     const existingUser = await this.usersService.findByEmailWithPassword(
       profile.email,
     );
 
+    this.assertActiveUser(existingUser);
+
     const user = existingUser
       ? await this.prisma.user.update({
           where: { id: existingUser.id },
           data: {
             googleId: existingUser.googleId ?? profile.id,
-            provider: existingUser.provider === 'credentials' ? 'credentials' : 'google',
+            provider:
+              existingUser.provider === "credentials"
+                ? "credentials"
+                : "google",
             avatarUrl: existingUser.avatarUrl ?? profile.picture,
             fullName: existingUser.fullName ?? profile.name,
             emailVerified: true,
@@ -304,7 +327,7 @@ export class AuthService {
           fullName: profile.name,
           avatarUrl: profile.picture,
           passwordHash: null,
-          provider: 'google',
+          provider: "google",
           googleId: profile.id,
           emailVerified: true,
           emailVerifiedAt: new Date(),
@@ -317,8 +340,11 @@ export class AuthService {
   private async issueTokens(user: {
     id: string;
     email: string;
+    status?: UserStatus;
     role: { name: RoleName };
   }) {
+    this.assertActiveUser(user);
+
     const payload: JwtPayload = {
       sub: user.id,
       email: user.email,
@@ -326,17 +352,19 @@ export class AuthService {
     };
 
     const accessToken = await this.jwtService.signAsync(payload, {
-      secret: this.configService.get<string>('JWT_ACCESS_SECRET') ?? 'change-me-access',
+      secret:
+        this.configService.get<string>("JWT_ACCESS_SECRET") ??
+        "change-me-access",
       expiresIn:
-        this.configService.get<string>('JWT_ACCESS_EXPIRES_IN') ?? '15m',
+        this.configService.get<string>("JWT_ACCESS_EXPIRES_IN") ?? "15m",
     });
 
     const refreshExpiresIn =
-      this.configService.get<string>('JWT_REFRESH_EXPIRES_IN') ?? '7d';
+      this.configService.get<string>("JWT_REFRESH_EXPIRES_IN") ?? "7d";
     const refreshToken = await this.jwtService.signAsync(payload, {
       secret:
-        this.configService.get<string>('JWT_REFRESH_SECRET') ??
-        'change-me-refresh',
+        this.configService.get<string>("JWT_REFRESH_SECRET") ??
+        "change-me-refresh",
       expiresIn: refreshExpiresIn,
     });
 
@@ -359,16 +387,22 @@ export class AuthService {
     try {
       return await this.jwtService.verifyAsync<JwtPayload>(refreshToken, {
         secret:
-          this.configService.get<string>('JWT_REFRESH_SECRET') ??
-          'change-me-refresh',
+          this.configService.get<string>("JWT_REFRESH_SECRET") ??
+          "change-me-refresh",
       });
     } catch {
-      throw new UnauthorizedException('Invalid refresh token');
+      throw new UnauthorizedException("Invalid refresh token");
     }
   }
 
   private hashToken(token: string): string {
-    return createHash('sha256').update(token).digest('hex');
+    return createHash("sha256").update(token).digest("hex");
+  }
+
+  private assertActiveUser(user?: { status?: UserStatus | null } | null) {
+    if (user?.status === UserStatus.blocked) {
+      throw new UnauthorizedException(ACCOUNT_BLOCKED_MESSAGE);
+    }
   }
 
   private async createAndSendVerificationToken(userId: string, email: string) {
@@ -377,9 +411,9 @@ export class AuthService {
       data: { usedAt: new Date() },
     });
 
-    const token = randomBytes(32).toString('hex');
+    const token = randomBytes(32).toString("hex");
     const expiresIn =
-      this.configService.get<string>('EMAIL_VERIFICATION_EXPIRES_IN') ?? '24h';
+      this.configService.get<string>("EMAIL_VERIFICATION_EXPIRES_IN") ?? "24h";
 
     await this.prisma.emailVerificationToken.create({
       data: {
@@ -389,14 +423,39 @@ export class AuthService {
       },
     });
 
-    await this.mailService.sendVerificationEmail(
-      email,
-      `${this.frontendUrl()}/verify-email?token=${token}`,
-    );
+    const user = await this.prisma.user.findUnique({
+      where: { id: userId },
+      select: { fullName: true, username: true },
+    });
+
+    await this.mailService.sendVerificationEmail({
+      to: email,
+      name: user?.fullName ?? user?.username ?? email,
+      verifyUrl: `${this.frontendUrl()}/verify-email?token=${token}`,
+      expiresInLabel: this.humanDuration(expiresIn),
+    });
   }
 
   private frontendUrl() {
-    return this.configService.get<string>('FRONTEND_URL') ?? 'http://localhost:3000';
+    const configured = this.configService.get<string>("FRONTEND_URL")?.trim();
+    if (configured) return configured.replace(/\/+$/, "");
+    return this.configService.get<string>("NODE_ENV") === "production"
+      ? "https://phodev.store"
+      : "http://localhost:3000";
+  }
+
+  private humanDuration(value: string) {
+    const match = /^(\d+)([smhd])?$/.exec(value);
+    if (!match) return "một thời gian ngắn";
+    const amount = Number(match[1]);
+    const unit = match[2] ?? "s";
+    const labels: Record<string, string> = {
+      s: "giây",
+      m: "phút",
+      h: "giờ",
+      d: "ngày",
+    };
+    return `${amount} ${labels[unit]}`;
   }
 
   private async fetchGoogleProfile(code: string): Promise<{
@@ -406,43 +465,43 @@ export class AuthService {
     name?: string;
     picture?: string;
   }> {
-    const clientId = this.configService.get<string>('GOOGLE_CLIENT_ID');
-    const clientSecret = this.configService.get<string>('GOOGLE_CLIENT_SECRET');
-    const callbackUrl = this.configService.get<string>('GOOGLE_CALLBACK_URL');
+    const clientId = this.configService.get<string>("GOOGLE_CLIENT_ID");
+    const clientSecret = this.configService.get<string>("GOOGLE_CLIENT_SECRET");
+    const callbackUrl = this.configService.get<string>("GOOGLE_CALLBACK_URL");
 
     if (!clientId || !clientSecret || !callbackUrl) {
-      throw new BadRequestException('Google login chưa được cấu hình');
+      throw new BadRequestException("Google login chưa được cấu hình");
     }
 
-    const tokenResponse = await fetch('https://oauth2.googleapis.com/token', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    const tokenResponse = await fetch("https://oauth2.googleapis.com/token", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
       body: new URLSearchParams({
         code,
         client_id: clientId,
         client_secret: clientSecret,
         redirect_uri: callbackUrl,
-        grant_type: 'authorization_code',
+        grant_type: "authorization_code",
       }),
     });
 
     if (!tokenResponse.ok) {
-      throw new UnauthorizedException('Không thể xác thực Google');
+      throw new UnauthorizedException("Không thể xác thực Google");
     }
 
     const tokenData = (await tokenResponse.json()) as { access_token?: string };
 
     if (!tokenData.access_token) {
-      throw new UnauthorizedException('Google không trả về access token');
+      throw new UnauthorizedException("Google không trả về access token");
     }
 
     const profileResponse = await fetch(
-      'https://www.googleapis.com/oauth2/v2/userinfo',
+      "https://www.googleapis.com/oauth2/v2/userinfo",
       { headers: { Authorization: `Bearer ${tokenData.access_token}` } },
     );
 
     if (!profileResponse.ok) {
-      throw new UnauthorizedException('Không thể lấy thông tin Google');
+      throw new UnauthorizedException("Không thể lấy thông tin Google");
     }
 
     return profileResponse.json() as Promise<{
@@ -462,7 +521,7 @@ export class AuthService {
     }
 
     const amount = Number(match[1]);
-    const unit = match[2] ?? 's';
+    const unit = match[2] ?? "s";
     const multipliers: Record<string, number> = {
       s: 1000,
       m: 60 * 1000,

@@ -61,7 +61,7 @@ function ResetPasswordContent() {
         onSubmit={handleSubmit}
         className="mx-auto w-full max-w-md neo-card bg-white p-6"
       >
-        <h1 className="text-3xl font-black uppercase text-black">
+        <h1 className="neo-section-title">
           Đặt lại mật khẩu
         </h1>
         <div className="mt-5 grid gap-4">

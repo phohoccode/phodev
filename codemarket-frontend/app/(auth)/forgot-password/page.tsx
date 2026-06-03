@@ -44,7 +44,7 @@ export default function ForgotPasswordPage() {
         onSubmit={handleSubmit}
         className="mx-auto w-full max-w-md neo-card bg-white p-6"
       >
-        <h1 className="text-3xl font-black uppercase text-black">
+        <h1 className="neo-section-title">
           Quên mật khẩu
         </h1>
         <p className="mt-3 text-sm font-semibold leading-6 text-muted">

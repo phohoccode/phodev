@@ -33,7 +33,7 @@ export default function SellerOrderDetailPage() {
     <div>
       <div className="neo-panel mb-6 bg-paper p-6">
         <p className="text-sm font-black uppercase text-black">Đơn hàng người bán</p>
-        <h1 className="mt-2 text-4xl font-black uppercase text-black">Chi tiết đơn hàng</h1>
+        <h1 className="mt-2 neo-page-title">Chi tiết đơn hàng</h1>
       </div>
 
       {loading ? <div className="neo-card bg-white p-6 font-black uppercase">Đang tải đơn hàng...</div> : null}
@@ -46,7 +46,7 @@ export default function SellerOrderDetailPage() {
         <article className="neo-card bg-white p-5">
           <div className="flex flex-col justify-between gap-4 border-b-2 border-black pb-4 sm:flex-row sm:items-center">
             <div>
-              <p className="text-2xl font-black uppercase text-black">{order.orderNumber}</p>
+              <p className="neo-card-title">{order.orderNumber}</p>
               <p className="text-sm font-semibold text-muted">
                 {order.user?.email ?? 'Người mua'} - {new Date(order.createdAt).toLocaleString('vi-VN')}
               </p>

@@ -86,7 +86,7 @@ export default function CartPage() {
         <p className="text-sm font-black uppercase text-black">
           {VI.CART.CART}
         </p>
-        <h3 className="mt-2 text-2xl font-black uppercase text-black">
+        <h3 className="mt-2 neo-card-title">
           Kiểm tra lại sản phẩm đã chọn trước khi tiến hành thanh toán.
         </h3>
       </div>
@@ -97,7 +97,7 @@ export default function CartPage() {
 
       {!loading && (!cart || cart.items.length === 0) ? (
         <div className="neo-card bg-white p-8 text-center">
-          <h2 className="text-2xl font-black uppercase text-black">
+          <h2 className="neo-card-title">
             {VI.EMPTY_STATES.CART_EMPTY}
           </h2>
           <p className="mt-2 text-sm font-semibold text-muted">
@@ -174,7 +174,7 @@ export default function CartPage() {
           </section>
 
           <aside className="neo-card h-fit bg-white p-5">
-            <h2 className="border-b-2 border-black pb-3 text-2xl font-black uppercase text-black">
+            <h2 className="border-b-2 border-black pb-3 neo-card-title">
               Chi tiết đơn hàng
             </h2>
             <div className="mt-4 flex justify-between text-sm font-black uppercase">

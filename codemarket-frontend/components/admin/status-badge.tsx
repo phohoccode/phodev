@@ -6,6 +6,7 @@ import {
   EyeOff,
   LoaderCircle,
   XCircle,
+  type LucideIcon,
 } from "lucide-react";
 
 interface StatusBadgeProps {
@@ -13,65 +14,55 @@ interface StatusBadgeProps {
   label?: string;
 }
 
-export function StatusBadge({ value, label }: StatusBadgeProps) {
-  const bg =
-    value === "approved" ||
-    value === "paid" ||
-    value === "active" ||
-    value === "visible" ||
-    value === "resolved" ||
-    value === "available" ||
-    value === "released"
-      ? "bg-grass"
-      : value === "pending" ||
-          value === "draft" ||
-          value === "open" ||
-          value === "reviewing" ||
-          value === "in_review" ||
-          value === "held" ||
-          value === "hold"
-        ? "bg-acid"
-        : value === "blocked" ||
-            value === "rejected" ||
-            value === "cancelled" ||
-            value === "failed"
-          ? "bg-punch"
-          : "bg-paper";
+type StatusConfig = {
+  bg: string;
+  icon: LucideIcon;
+};
 
-  const badgeLabel = label || formatStatus(value);
+const STATUS_CONFIG: Record<string, StatusConfig> = {
+  approved: { bg: "bg-grass", icon: CheckCircle },
+  paid: { bg: "bg-grass", icon: CheckCircle },
+  active: { bg: "bg-grass", icon: CheckCircle },
+  visible: { bg: "bg-grass", icon: CheckCircle },
+  resolved: { bg: "bg-grass", icon: CheckCircle },
+  available: { bg: "bg-grass", icon: CheckCircle },
+  released: { bg: "bg-grass", icon: CheckCircle },
+
+  pending: { bg: "bg-acid", icon: Clock },
+  draft: { bg: "bg-acid", icon: Clock },
+  open: { bg: "bg-acid", icon: Clock },
+
+  reviewing: { bg: "bg-acid", icon: LoaderCircle },
+  in_review: { bg: "bg-acid", icon: LoaderCircle },
+
+  held: { bg: "bg-acid", icon: AlertTriangle },
+  hold: { bg: "bg-acid", icon: AlertTriangle },
+
+  hidden: { bg: "bg-paper", icon: EyeOff },
+  inactive: { bg: "bg-paper", icon: EyeOff },
+
+  blocked: { bg: "bg-punch", icon: XCircle },
+  rejected: { bg: "bg-punch", icon: XCircle },
+  cancelled: { bg: "bg-punch", icon: XCircle },
+  failed: { bg: "bg-punch", icon: XCircle },
+};
+
+export function StatusBadge({ value, label }: StatusBadgeProps) {
   const normalizedValue = value.toLowerCase();
-  const Icon =
-    normalizedValue === "approved" ||
-    normalizedValue === "paid" ||
-    normalizedValue === "active" ||
-    normalizedValue === "visible" ||
-    normalizedValue === "resolved" ||
-    normalizedValue === "available" ||
-    normalizedValue === "released"
-      ? CheckCircle
-      : normalizedValue === "pending" ||
-          normalizedValue === "draft" ||
-          normalizedValue === "open"
-        ? Clock
-        : normalizedValue === "reviewing" || normalizedValue === "in_review"
-          ? LoaderCircle
-          : normalizedValue === "hidden" || normalizedValue === "inactive"
-            ? EyeOff
-            : normalizedValue === "held" || normalizedValue === "hold"
-              ? AlertTriangle
-              : normalizedValue === "blocked" ||
-                  normalizedValue === "rejected" ||
-                  normalizedValue === "cancelled" ||
-                  normalizedValue === "failed"
-                ? XCircle
-                : null;
+  const config = STATUS_CONFIG[normalizedValue];
+
+  const bg = config?.bg ?? "bg-paper";
+  const Icon = config?.icon;
+  const badgeLabel = label || formatStatus(value);
 
   return (
     <span
-      className={`inline-flex max-w-full whitespace-nowrap min-w-0 items-center gap-1.5 border-2 border-black ${bg} px-2 py-1 text-xs font-black uppercase leading-tight shadow-brutal-sm`}
-      title={label}
+      className={`inline-flex max-w-full min-w-0 items-center gap-1.5 whitespace-nowrap border-2 border-black ${bg} px-2 py-1 text-xs font-black uppercase leading-tight shadow-brutal-sm`}
+      title={badgeLabel}
     >
-      {Icon ? <Icon aria-hidden="true" className="h-3.5 w-3.5 shrink-0" /> : null}
+      {Icon ? (
+        <Icon aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />
+      ) : null}
       {badgeLabel}
     </span>
   );

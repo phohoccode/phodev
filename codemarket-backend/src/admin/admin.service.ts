@@ -4,9 +4,11 @@ import {
   ProductStatus,
   ReviewStatus,
   RoleName,
+  UserStatus,
 } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
 import { AdminQueryDto } from "./dto/admin-query.dto";
+import { AuditLogQueryDto } from "./dto/audit-log-query.dto";
 import { CreateCategoryDto, UpdateCategoryDto } from "./dto/category.dto";
 import { OrderQueryDto } from "./dto/order-query.dto";
 import { RejectProductDto } from "./dto/reject-product.dto";
@@ -80,10 +82,32 @@ export class AdminService {
     id: string,
     dto: UpdateUserStatusDto,
   ) {
+    if (actorId === id && dto.status === UserStatus.blocked) {
+      throw new BadRequestException("Bạn không thể tự khóa tài khoản của mình.");
+    }
+
     const user = await this.prisma.user.update({
       where: { id },
       data: { status: dto.status },
+      select: {
+        id: true,
+        email: true,
+        username: true,
+        fullName: true,
+        status: true,
+        createdAt: true,
+        role: { select: { id: true, name: true } },
+        sellerProfile: { select: { id: true, shopName: true, status: true } },
+      },
     });
+
+    if (dto.status === UserStatus.blocked) {
+      await this.prisma.refreshToken.updateMany({
+        where: { userId: id, revokedAt: null },
+        data: { revokedAt: new Date() },
+      });
+    }
+
     await this.audit(actorId, "admin.user.status", "user", id, dto);
     return user;
   }
@@ -397,20 +421,52 @@ export class AdminService {
     };
   }
 
-  async auditLogs(query: AdminQueryDto) {
+  async auditLogs(query: AuditLogQueryDto) {
     const { page, limit, skip } = this.page(query);
+    const where = this.auditLogWhere(query);
     const [items, total] = await Promise.all([
       this.prisma.auditLog.findMany({
+        where,
         include: {
-          actor: { select: { id: true, email: true, fullName: true } },
+          actor: {
+            select: {
+              id: true,
+              email: true,
+              fullName: true,
+              role: { select: { name: true } },
+            },
+          },
         },
         orderBy: { createdAt: "desc" },
         skip,
         take: limit,
       }),
-      this.prisma.auditLog.count(),
+      this.prisma.auditLog.count({ where }),
     ]);
-    return this.paginate(items, total, page, limit);
+    return this.paginate(
+      items.map((item) => this.serializeAuditLog(item)),
+      total,
+      page,
+      limit,
+    );
+  }
+
+  async auditLog(id: string) {
+    const item = await this.prisma.auditLog.findUnique({
+      where: { id },
+      include: {
+        actor: {
+          select: {
+            id: true,
+            email: true,
+            fullName: true,
+            role: { select: { name: true } },
+          },
+        },
+      },
+    });
+    if (!item) throw new NotFoundException("Không tìm thấy nhật ký hệ thống");
+    return this.serializeAuditLog(item);
   }
 
   private async audit(
@@ -435,6 +491,72 @@ export class AdminService {
     const page = query.page ?? 1;
     const limit = query.limit ?? 20;
     return { page, limit, skip: (page - 1) * limit };
+  }
+
+  private auditLogWhere(query: AuditLogQueryDto) {
+    const createdAt =
+      query.fromDate || query.toDate
+        ? {
+            ...(query.fromDate ? { gte: new Date(query.fromDate) } : {}),
+            ...(query.toDate ? { lte: this.endOfDay(query.toDate) } : {}),
+          }
+        : undefined;
+
+    return {
+      ...(query.action ? { action: query.action } : {}),
+      ...(query.entityType ? { entityType: query.entityType } : {}),
+      ...(query.actorId ? { actorId: query.actorId } : {}),
+      ...(createdAt ? { createdAt } : {}),
+      ...(query.q
+        ? {
+            OR: [
+              { action: { contains: query.q } },
+              { entityType: { contains: query.q } },
+              { entityId: { contains: query.q } },
+              {
+                actor: {
+                  is: {
+                    OR: [
+                      { email: { contains: query.q } },
+                      { fullName: { contains: query.q } },
+                    ],
+                  },
+                },
+              },
+            ],
+          }
+        : {}),
+    };
+  }
+
+  private endOfDay(value: string) {
+    const date = new Date(value);
+    date.setHours(23, 59, 59, 999);
+    return date;
+  }
+
+  private serializeAuditLog(log: any) {
+    return {
+      id: log.id,
+      actorId: log.actorId,
+      actorEmail: log.actor?.email ?? null,
+      actorRole: log.actor?.role?.name ?? null,
+      action: log.action,
+      entityType: log.entityType,
+      entityId: log.entityId,
+      metadata: log.metadata,
+      ipAddress: log.ipAddress,
+      userAgent: log.userAgent,
+      createdAt: log.createdAt,
+      actor: log.actor
+        ? {
+            id: log.actor.id,
+            email: log.actor.email,
+            fullName: log.actor.fullName,
+            role: log.actor.role?.name ?? null,
+          }
+        : null,
+    };
   }
 
   private paginate(

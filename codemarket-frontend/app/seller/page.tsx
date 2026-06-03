@@ -2,7 +2,13 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Banknote, Package, Plus, ReceiptText, ShoppingBag } from "lucide-react";
+import {
+  Banknote,
+  Package,
+  Plus,
+  ReceiptText,
+  ShoppingBag,
+} from "lucide-react";
 import { buttonClassName } from "@/components/ui/button";
 import { Toast } from "@/components/ui/toast";
 import { SellerStatCard } from "@/components/seller/seller-stat-card";
@@ -43,8 +49,10 @@ export default function SellerOverviewPage() {
   return (
     <div>
       <div className="neo-panel mb-6 bg-acid p-6">
-        <p className="text-sm font-black uppercase text-black">Gian hàng của tôi</p>
-        <h1 className="mt-2 text-4xl font-black uppercase text-black">
+        <p className="text-sm font-black uppercase text-black">
+          Gian hàng của tôi
+        </p>
+        <h1 className="mt-2 neo-page-title">
           {VI.SELLER.OVERVIEW}
         </h1>
       </div>
@@ -84,7 +92,7 @@ export default function SellerOverviewPage() {
 
       <div className="mt-6 grid gap-6 lg:grid-cols-2">
         <div className="neo-card bg-white p-5">
-          <h2 className="border-b-2 border-black pb-3 text-2xl font-black uppercase text-black">
+          <h2 className="border-b-2 border-black pb-3 neo-card-title">
             {VI.SELLER.TOP_PRODUCTS}
           </h2>
           <div className="mt-4 grid gap-3">
@@ -107,7 +115,7 @@ export default function SellerOverviewPage() {
           </div>
         </div>
         <div className="neo-card bg-white p-5">
-          <h2 className="border-b-2 border-black pb-3 text-2xl font-black uppercase text-black">
+          <h2 className="border-b-2 border-black pb-3 neo-card-title">
             {VI.SELLER.NEXT_ACTION}
           </h2>
           <p className="mt-4 text-sm font-semibold leading-6 text-muted">
@@ -115,10 +123,13 @@ export default function SellerOverviewPage() {
           </p>
           <Link
             href="/seller/products/create"
-            className={buttonClassName("pink", "mt-5 inline-flex items-center gap-2")}
+            className={buttonClassName(
+              "pink",
+              "mt-5 inline-flex items-center gap-2",
+            )}
           >
             <Plus aria-hidden="true" className="h-5 w-5" />
-            {VI.SELLER.CREATE_PRODUCT}
+            Đăng sản phẩm mới
           </Link>
         </div>
       </div>

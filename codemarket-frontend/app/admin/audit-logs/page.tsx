@@ -1,0 +1,456 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { Eye, ListChecks, Search, X } from "lucide-react";
+import { AdminPagination, pageMeta } from "@/components/admin/admin-pagination";
+import { StatusBadge } from "@/components/admin/status-badge";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Toast } from "@/components/ui/toast";
+import { adminApi } from "@/lib/admin";
+import type { AuditLog } from "@/types/admin";
+
+const actionLabels: Record<string, string> = {
+  PRODUCT_APPROVED: "Duyệt sản phẩm",
+  PRODUCT_REJECTED: "Từ chối sản phẩm",
+  PAYOUT_APPROVED: "Duyệt rút tiền",
+  SELLER_REVENUE_RELEASED: "Duyệt tiền người bán",
+  USER_BANNED: "Khóa người dùng",
+  "admin.product.approve": "Duyệt sản phẩm",
+  "admin.product.reject": "Từ chối sản phẩm",
+  "admin.product.hide": "Ẩn sản phẩm",
+  "admin.product.show": "Hiện sản phẩm",
+  "admin.product.delete": "Xóa sản phẩm",
+  "admin.category.create": "Tạo danh mục",
+  "admin.category.update": "Cập nhật danh mục",
+  "admin.category.delete": "Xóa danh mục",
+  "admin.user.status": "Cập nhật trạng thái người dùng",
+  "admin.user.role": "Cập nhật vai trò người dùng",
+  "admin.review.hide": "Ẩn đánh giá",
+  "admin.review.show": "Hiện đánh giá",
+  "admin.review.delete": "Xóa đánh giá",
+  "admin.payout.approve": "Duyệt rút tiền",
+  "admin.payout.paid": "Đánh dấu đã trả tiền",
+  "admin.payout.reject": "Từ chối rút tiền",
+  "admin.dispute.resolved": "Giải quyết tranh chấp",
+  "admin.dispute.rejected": "Từ chối tranh chấp",
+  "admin.dispute.cancelled": "Hủy tranh chấp",
+  "admin.dispute.in_review": "Tạo tranh chấp",
+  "admin.wallet_transaction.release": "Duyệt giao dịch người bán",
+  "admin.wallet_transaction.hold": "Giữ giao dịch người bán",
+  "platform.commission.applied": "Áp dụng phí nền tảng",
+  "seller.payout.create": "Tạo yêu cầu rút tiền",
+  "admin.announcement.update": "Cập nhật thông báo",
+  "admin.announcement.create": "Tạo thông báo",
+  "admin.announcement.delete": "Xóa thông báo",
+  "admin.announcement.toggle": "Bật/tắt thông báo",
+};
+
+const entityLabels: Record<string, string> = {
+  product: "Sản phẩm",
+  user: "Người dùng",
+  category: "Danh mục",
+  review: "Đánh giá",
+  report: "Báo cáo",
+  dispute: "Tranh chấp",
+  payout: "Rút tiền",
+  seller_transaction: "Giao dịch seller",
+  payout_request: "Yêu cầu rút tiền",
+};
+
+type Filters = {
+  q: string;
+  action: string;
+  entityType: string;
+  actorId: string;
+  fromDate: string;
+  toDate: string;
+};
+
+const initialFilters: Filters = {
+  q: "",
+  action: "",
+  entityType: "",
+  actorId: "",
+  fromDate: "",
+  toDate: "",
+};
+
+function formatDateTime(value: string) {
+  return new Intl.DateTimeFormat("vi-VN", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  }).format(new Date(value));
+}
+
+function formatAction(value: string) {
+  return actionLabels[value] ?? value;
+}
+
+function formatEntity(value: string) {
+  return entityLabels[value] ?? value;
+}
+
+function formatMetadata(value: unknown) {
+  if (value === null || value === undefined) return "{}";
+  if (typeof value === "string") {
+    try {
+      return JSON.stringify(JSON.parse(value), null, 2);
+    } catch {
+      return value;
+    }
+  }
+  return JSON.stringify(value, null, 2);
+}
+
+export default function AdminAuditLogsPage() {
+  const [items, setItems] = useState<AuditLog[]>([]);
+  const [filters, setFilters] = useState<Filters>(initialFilters);
+  const [appliedFilters, setAppliedFilters] = useState<Filters>(initialFilters);
+  const [meta, setMeta] = useState({ page: 1, totalPages: 1, total: 0 });
+  const [loading, setLoading] = useState(true);
+  const [message, setMessage] = useState("");
+  const [selectedLog, setSelectedLog] = useState<AuditLog | null>(null);
+  const [detailLoading, setDetailLoading] = useState(false);
+
+  async function load(nextPage = meta.page, nextFilters = appliedFilters) {
+    try {
+      setLoading(true);
+      const result = await adminApi.auditLogs({
+        ...nextFilters,
+        page: nextPage,
+        limit: 20,
+      });
+      setItems(result.items);
+      setMeta(pageMeta(result));
+    } catch (error) {
+      setMessage(
+        error instanceof Error
+          ? error.message
+          : "Không thể tải nhật ký hệ thống.",
+      );
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => {
+    void load(1, initialFilters);
+  }, []);
+
+  function updateFilter(key: keyof Filters, value: string) {
+    setFilters((current) => ({ ...current, [key]: value }));
+  }
+
+  function submitFilters(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setAppliedFilters(filters);
+    void load(1, filters);
+  }
+
+  function clearFilters() {
+    setFilters(initialFilters);
+    setAppliedFilters(initialFilters);
+    void load(1, initialFilters);
+  }
+
+  async function openDetail(id: string) {
+    try {
+      setDetailLoading(true);
+      setSelectedLog(await adminApi.auditLogDetail(id));
+    } catch (error) {
+      setMessage(
+        error instanceof Error
+          ? error.message
+          : "Không thể tải chi tiết nhật ký.",
+      );
+    } finally {
+      setDetailLoading(false);
+    }
+  }
+
+  return (
+    <div>
+      <div className="neo-panel mb-6 bg-paper p-6">
+        <div className="flex items-center gap-3">
+          <span className="grid h-11 w-11 place-items-center border-2 border-black bg-acid shadow-brutal-sm">
+            <ListChecks aria-hidden="true" className="h-5 w-5" />
+          </span>
+          <div>
+            <p className="text-sm font-black uppercase text-black">Quản trị</p>
+            <h1 className="mt-1 neo-page-title">
+              Nhật ký hệ thống
+            </h1>
+          </div>
+        </div>
+        <p className="mt-3 max-w-3xl text-sm font-bold leading-6 text-muted">
+          Theo dõi các hành động quan trọng trong hệ thống.
+        </p>
+      </div>
+
+      <form onSubmit={submitFilters} className="neo-card mb-6 bg-white p-4">
+        <div className="grid gap-3 lg:grid-cols-3 grid-cols-1">
+          <Input
+            value={filters.q}
+            onChange={(event) => updateFilter("q", event.target.value)}
+            placeholder="Tìm kiếm theo email người thực hiện, ID đối tượng, IP..."
+          />
+          <Input
+            value={filters.action}
+            onChange={(event) => updateFilter("action", event.target.value)}
+            placeholder="Hành động"
+          />
+          <Input
+            value={filters.entityType}
+            onChange={(event) => updateFilter("entityType", event.target.value)}
+            placeholder="Loại đối tượng"
+          />
+          <Input
+            value={filters.actorId}
+            onChange={(event) => updateFilter("actorId", event.target.value)}
+            placeholder="Actor ID"
+          />
+          <Input
+            type="date"
+            value={filters.fromDate}
+            onChange={(event) => updateFilter("fromDate", event.target.value)}
+            aria-label="Ngày bắt đầu"
+          />
+          <Input
+            type="date"
+            value={filters.toDate}
+            onChange={(event) => updateFilter("toDate", event.target.value)}
+            aria-label="Ngày kết thúc"
+          />
+        </div>
+        <div className="mt-4 flex flex-wrap gap-3">
+          <Button type="submit" variant="yellow" className="inline-flex gap-2">
+            <Search aria-hidden="true" className="h-5 w-5" />
+            Tìm kiếm
+          </Button>
+          <Button type="button" variant="secondary" onClick={clearFilters}>
+            Xóa lọc
+          </Button>
+        </div>
+      </form>
+
+      <section className="neo-card bg-white p-4">
+        <div className="overflow-x-auto">
+          <table className="w-full min-w-[1100px] table-fixed text-left">
+            <colgroup>
+              <col className="w-[170px]" />
+              <col className="w-[230px]" />
+              <col className="w-[120px]" />
+              <col className="w-[220px]" />
+              <col className="w-[220px]" />
+              <col className="w-[150px]" />
+              <col className="w-[140px]" />
+            </colgroup>
+            <thead>
+              <tr className="border-b-2 border-black">
+                <th className="p-3 font-black uppercase">Thời gian</th>
+                <th className="p-3 font-black uppercase">Người thực hiện</th>
+                <th className="p-3 font-black uppercase">Vai trò</th>
+                <th className="p-3 font-black uppercase">Hành động</th>
+                <th className="p-3 font-black uppercase">Đối tượng</th>
+                <th className="p-3 font-black uppercase">IP</th>
+                <th className="p-3 text-right font-black uppercase">
+                  Chi tiết
+                </th>
+              </tr>
+            </thead>
+            <tbody>
+              {loading ? (
+                <tr>
+                  <td
+                    colSpan={7}
+                    className="p-6 text-center font-black uppercase text-muted"
+                  >
+                    Đang tải nhật ký hệ thống...
+                  </td>
+                </tr>
+              ) : null}
+              {!loading &&
+                items.map((item) => (
+                  <tr
+                    key={item.id}
+                    className="border-b-2 border-black last:border-b-0"
+                  >
+                    <td className="p-3 font-bold">
+                      {formatDateTime(item.createdAt)}
+                    </td>
+                    <td className="min-w-0 p-3">
+                      <p
+                        className="truncate font-black"
+                        title={item.actorEmail ?? item.actor?.email ?? "-"}
+                      >
+                        {item.actorEmail ?? item.actor?.email ?? "-"}
+                      </p>
+                      <p className="truncate text-xs font-semibold text-muted">
+                        {item.actorId ?? "-"}
+                      </p>
+                    </td>
+                    <td className="p-3">
+                      {item.actorRole ? (
+                        <StatusBadge value={String(item.actorRole)} />
+                      ) : (
+                        <span className="font-bold text-muted">-</span>
+                      )}
+                    </td>
+                    <td className="min-w-0 p-3">
+                      <span
+                        className="block truncate font-bold"
+                        title={item.action}
+                      >
+                        {formatAction(item.action)}
+                      </span>
+                    </td>
+                    <td className="min-w-0 p-3">
+                      <p className="truncate font-bold" title={item.entityType}>
+                        {formatEntity(item.entityType)}
+                      </p>
+                      <p
+                        className="truncate text-xs font-semibold text-muted"
+                        title={item.entityId ?? ""}
+                      >
+                        {item.entityId ?? "-"}
+                      </p>
+                    </td>
+                    <td
+                      className="truncate p-3 font-semibold"
+                      title={item.ipAddress ?? ""}
+                    >
+                      {item.ipAddress ?? "-"}
+                    </td>
+                    <td className="p-3 text-right">
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        className="h-10"
+                        disabled={detailLoading}
+                        onClick={() => void openDetail(item.id)}
+                      >
+                        <Eye aria-hidden="true" className="h-4 w-4" />
+                        Xem
+                      </Button>
+                    </td>
+                  </tr>
+                ))}
+            </tbody>
+          </table>
+        </div>
+
+        {!items.length && !loading ? (
+          <div className="grid place-items-center p-8 text-center">
+            <ListChecks aria-hidden="true" className="mb-3 h-10 w-10" />
+            <p className="font-black uppercase text-muted">
+              Chưa có nhật ký hệ thống.
+            </p>
+          </div>
+        ) : null}
+
+        <AdminPagination {...meta} onPageChange={(page) => load(page)} />
+      </section>
+
+      {selectedLog ? (
+        <div className="fixed inset-0 z-50 grid place-items-center bg-black/45 p-4">
+          <div className="max-h-[90vh] w-full max-w-4xl overflow-hidden border-2 border-black bg-white shadow-brutal-lg">
+            <div className="flex items-center justify-between gap-4 border-b-2 border-black bg-paper p-4">
+              <h2 className="text-xl font-black uppercase text-black">
+                Chi tiết nhật ký
+              </h2>
+              <button
+                type="button"
+                onClick={() => setSelectedLog(null)}
+                className="grid h-10 w-10 place-items-center border-2 border-black bg-white shadow-brutal-sm transition hover:-translate-x-0.5 hover:-translate-y-0.5 hover:bg-punch"
+                aria-label="Đóng"
+              >
+                <X aria-hidden="true" className="h-5 w-5" />
+              </button>
+            </div>
+            <div className="max-h-[calc(90vh-76px)] overflow-y-auto p-5">
+              <div className="grid gap-3 md:grid-cols-2">
+                <Detail label="ID log" value={selectedLog.id} />
+                <Detail
+                  label="Người thực hiện"
+                  value={
+                    selectedLog.actorEmail ?? selectedLog.actor?.email ?? "-"
+                  }
+                />
+                <Detail
+                  label="Quyền hạn"
+                  value={String(
+                    selectedLog.actorRole ?? selectedLog.actor?.role ?? "-",
+                  )}
+                />
+                <Detail
+                  label="Hành động"
+                  value={formatAction(selectedLog.action)}
+                  title={selectedLog.action}
+                />
+                <Detail
+                  label="Loại đối tượng"
+                  value={formatEntity(selectedLog.entityType)}
+                  title={selectedLog.entityType}
+                />
+                <Detail
+                  label="ID đối tượng"
+                  value={selectedLog.entityId ?? "-"}
+                />
+                <Detail
+                  label="Địa chỉ IP"
+                  value={selectedLog.ipAddress ?? "-"}
+                />
+                <Detail
+                  label="Thời gian"
+                  value={formatDateTime(selectedLog.createdAt)}
+                />
+              </div>
+              <div className="mt-4">
+                <Detail
+                  label="User agent"
+                  value={selectedLog.userAgent ?? "-"}
+                />
+              </div>
+              <div className="mt-4">
+                <p className="text-xs font-black uppercase text-muted">
+                  Metadata
+                </p>
+                <pre className="mt-2 max-h-[360px] overflow-auto whitespace-pre-wrap break-words border-2 border-black bg-paper p-4 text-xs font-bold leading-6 shadow-brutal-sm">
+                  {formatMetadata(selectedLog.metadata)}
+                </pre>
+              </div>
+            </div>
+          </div>
+        </div>
+      ) : null}
+
+      <Toast message={message} type="error" />
+    </div>
+  );
+}
+
+function Detail({
+  label,
+  value,
+  title,
+}: {
+  label: string;
+  value: string;
+  title?: string;
+}) {
+  return (
+    <div className="min-w-0 border-2 border-black bg-white p-3 shadow-brutal-sm">
+      <p className="text-xs font-black uppercase text-muted">{label}</p>
+      <p
+        className="mt-1 break-words font-bold text-black"
+        title={title ?? value}
+      >
+        {value}
+      </p>
+    </div>
+  );
+}

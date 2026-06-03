@@ -1,23 +1,29 @@
-'use client';
+"use client";
 
-import { useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
-import { ShoppingCart, Trash2, Zap } from 'lucide-react';
-import { useAuth } from '@/components/auth/auth-provider';
-import { Button } from '@/components/ui/button';
-import { Dialog } from '@/components/ui/dialog';
-import { Toast } from '@/components/ui/toast';
-import { CART_CHANGED_EVENT, emitCartChanged, findCartItem, getCachedCart, getSharedCart } from '@/lib/cart-state';
-import { cartApi } from '@/lib/commerce';
-import { VI } from '@/lib/i18n/vi';
-import type { Cart, CartItem } from '@/types/order';
+import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { ShoppingCart, Trash2, Zap } from "lucide-react";
+import { useAuth } from "@/components/auth/auth-provider";
+import { Button } from "@/components/ui/button";
+import { Dialog } from "@/components/ui/dialog";
+import { Toast } from "@/components/ui/toast";
+import {
+  CART_CHANGED_EVENT,
+  emitCartChanged,
+  findCartItem,
+  getCachedCart,
+  getSharedCart,
+} from "@/lib/cart-state";
+import { cartApi } from "@/lib/commerce";
+import { VI } from "@/lib/i18n/vi";
+import type { Cart, CartItem } from "@/types/order";
 
 export function ProductDetailActions({ productId }: { productId: string }) {
   const router = useRouter();
   const { user, loading: authLoading } = useAuth();
   const [dialogOpen, setDialogOpen] = useState(false);
-  const [toast, setToast] = useState('');
-  const [toastType, setToastType] = useState<'success' | 'error'>('success');
+  const [toast, setToast] = useState("");
+  const [toastType, setToastType] = useState<"success" | "error">("success");
   const [loading, setLoading] = useState(false);
   const [cartItem, setCartItem] = useState<CartItem | null>(null);
   const userId = user?.id;
@@ -61,66 +67,96 @@ export function ProductDetailActions({ productId }: { productId: string }) {
 
   async function addToCart(redirectToCheckout = false) {
     if (!userId) {
-      router.push('/login');
+      router.push("/login");
       return;
     }
 
     setLoading(true);
-    setToast('');
+    setToast("");
 
     try {
-      const cart = cartItem ? (getCachedCart() ?? await getSharedCart(cartApi.getCart)) : await cartApi.addItem(productId);
+      const cart = cartItem
+        ? (getCachedCart() ?? (await getSharedCart(cartApi.getCart)))
+        : await cartApi.addItem(productId);
       setCartItem(findCartItem(cart, productId));
       emitCartChanged(cart);
-      setToastType('success');
+      setToastType("success");
       setToast(cartItem ? VI.CART.ALREADY_IN_CART : VI.CART.ADDED_TO_CART);
       if (redirectToCheckout) {
-        router.push('/checkout');
+        router.push("/checkout");
       }
     } catch (error) {
-      setToastType('error');
-      setToast(error instanceof Error ? error.message : VI.MESSAGES.CANNOT_ADD_TO_CART);
+      setToastType("error");
+      setToast(
+        error instanceof Error ? error.message : VI.MESSAGES.CANNOT_ADD_TO_CART,
+      );
       setDialogOpen(true);
     } finally {
       setLoading(false);
-      window.setTimeout(() => setToast(''), 2600);
+      window.setTimeout(() => setToast(""), 2600);
     }
   }
 
   async function removeFromCart() {
     if (!cartItem) return;
     setLoading(true);
-    setToast('');
+    setToast("");
 
     try {
       const cart = await cartApi.removeItem(cartItem.id);
       setCartItem(null);
       emitCartChanged(cart);
-      setToastType('success');
+      setToastType("success");
       setToast(VI.CART.REMOVED_FROM_CART);
     } catch (error) {
-      setToastType('error');
-      setToast(error instanceof Error ? error.message : VI.MESSAGES.CANNOT_UPDATE_CART);
+      setToastType("error");
+      setToast(
+        error instanceof Error ? error.message : VI.MESSAGES.CANNOT_UPDATE_CART,
+      );
       setDialogOpen(true);
     } finally {
       setLoading(false);
-      window.setTimeout(() => setToast(''), 2600);
+      window.setTimeout(() => setToast(""), 2600);
     }
   }
 
   return (
     <>
       <div className="grid gap-3">
-        <Button type="button" variant="yellow" className="w-full" onClick={() => (cartItem ? removeFromCart() : addToCart())} disabled={loading}>
-          {cartItem ? <Trash2 className="h-4 w-4" /> : <ShoppingCart className="h-4 w-4" />}
-          {loading ? VI.COMMON.UPDATING : cartItem ? VI.CART.REMOVE_FROM_CART : VI.CART.ADD_TO_CART}
+        <Button
+          type="button"
+          variant="yellow"
+          className="w-full"
+          onClick={() => (cartItem ? removeFromCart() : addToCart())}
+          disabled={loading}
+        >
+          {cartItem ? (
+            <Trash2 className="h-4 w-4" />
+          ) : (
+            <ShoppingCart className="h-4 w-4" />
+          )}
+          {loading
+            ? VI.COMMON.UPDATING
+            : cartItem
+              ? VI.CART.REMOVE_FROM_CART
+              : VI.CART.ADD_TO_CART}
         </Button>
-        <Button type="button" variant="pink" className="w-full" onClick={() => addToCart(true)} disabled={loading}>
+        <Button
+          type="button"
+          variant="pink"
+          className="w-full"
+          onClick={() => addToCart(true)}
+          disabled={loading}
+        >
           <Zap className="h-4 w-4" />
           {VI.CART.BUY_NOW}
         </Button>
       </div>
-      <Dialog open={dialogOpen} title="Thanh toán thử nghiệm" onClose={() => setDialogOpen(false)}>
+      <Dialog
+        open={dialogOpen}
+        title="Thanh toán thử nghiệm"
+        onClose={() => setDialogOpen(false)}
+      >
         <p className="text-sm font-semibold leading-6 text-muted">
           {VI.CART.CHECKOUT_NOTICE}
         </p>

@@ -126,6 +126,13 @@ enum PayoutRequestStatus {
   cancelled
 }
 
+enum AnnouncementType {
+  INFO
+  WARNING
+  SUCCESS
+  ERROR
+}
+
 model Role {
   id          String   @id @default(cuid())
   name        RoleName @unique
@@ -170,6 +177,7 @@ model User {
   passwordResetTokens PasswordResetToken[]
   emailVerificationTokens EmailVerificationToken[]
   auditLogs           AuditLog[]
+  createdAnnouncements Announcement[]
 
   createdAt DateTime  @default(now()) @map("created_at")
   updatedAt DateTime  @updatedAt @map("updated_at")
@@ -615,6 +623,7 @@ model SellerTransaction {
   paymentId    String?                 @map("payment_id")
   grossAmount  Decimal                 @map("gross_amount") @db.Decimal(12, 2)
   platformFee  Decimal                 @default(0) @map("platform_fee") @db.Decimal(12, 2)
+  platformFeeRate Decimal              @default(0) @map("platform_fee_rate") @db.Decimal(5, 2)
   netAmount    Decimal                 @map("net_amount") @db.Decimal(12, 2)
   type         SellerTransactionType
   status       SellerTransactionStatus @default(pending)
@@ -707,6 +716,28 @@ model AuditLog {
 
   @@index([actorId])
   @@map("audit_logs")
+}
+
+model Announcement {
+  id          String           @id @default(cuid())
+  title       String           @db.VarChar(120)
+  content     String           @db.Text
+  type        AnnouncementType @default(INFO)
+  isActive    Boolean          @default(true) @map("is_active")
+  startsAt    DateTime?        @map("starts_at")
+  endsAt      DateTime?        @map("ends_at")
+  createdById String?          @map("created_by_id")
+
+  createdBy User? @relation(fields: [createdById], references: [id], onDelete: SetNull)
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@index([createdById])
+  @@index([isActive])
+  @@index([startsAt])
+  @@index([endsAt])
+  @@map("announcements")
 }
 
 model RefreshToken {

@@ -4,6 +4,7 @@ import type {
   SellerProduct,
   SellerProductPayload,
   SellerProfile,
+  SellerPayoutLimits,
   SellerRevenue,
   SellerTransaction,
   SellerWallet,
@@ -199,6 +200,9 @@ export const sellerApi = {
     return apiRequest<PageResult<PayoutRequest>>(
       `/seller/payouts${qs(params)}`,
     );
+  },
+  getPayoutLimits() {
+    return apiRequest<SellerPayoutLimits>("/seller/payouts/limits");
   },
   createPayout(payload: {
     amount: number;

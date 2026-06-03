@@ -41,7 +41,7 @@ export default function SellerWalletPage() {
     <div>
       <div className="neo-panel mb-6 bg-paper p-6">
         <p className="text-sm font-black uppercase text-black">Ví người bán</p>
-        <h1 className="mt-2 text-4xl font-black uppercase text-black">
+        <h1 className="mt-2 neo-page-title">
           Số dư và giao dịch
         </h1>
       </div>
@@ -86,17 +86,19 @@ export default function SellerWalletPage() {
       </div>
 
       <section className="mt-6 neo-card bg-white p-5">
-        <h2 className="border-b-2 border-black pb-3 text-2xl font-black uppercase">
+        <h2 className="border-b-2 border-black pb-3 neo-section-title">
           Lịch sử giao dịch
         </h2>
         <div className="mt-4 overflow-x-auto">
-          <table className="w-full min-w-[760px] border-collapse text-left">
+          <table className="w-full min-w-[980px] border-collapse text-left">
             <thead>
               <tr className="border-b-2 border-black">
                 <th className="p-3 font-black uppercase">Loại</th>
                 <th className="p-3 font-black uppercase">Sản phẩm</th>
                 <th className="p-3 font-black uppercase">Trạng thái</th>
-                <th className="p-3 text-right font-black uppercase">Net</th>
+                <th className="p-3 text-right font-black uppercase">Giá bán</th>
+                <th className="p-3 text-right font-black uppercase">Phí</th>
+                <th className="p-3 text-right font-black uppercase">Thực nhận</th>
                 <th className="p-3 font-black uppercase">Ngày</th>
               </tr>
             </thead>
@@ -114,6 +116,12 @@ export default function SellerWalletPage() {
                   </td>
                   <td className="p-3">
                     <StatusBadge value={item.status} />
+                  </td>
+                  <td className="p-3 text-right font-black tabular-nums">
+                    {formatCurrency(item.grossAmount)}
+                  </td>
+                  <td className="p-3 text-right font-black tabular-nums" title={`Phí nền tảng ${item.platformFeeRate ?? 0}%`}>
+                    {formatCurrency(item.platformFee)}
                   </td>
                   <td className="p-3 text-right font-black tabular-nums">
                     {formatCurrency(item.netAmount)}

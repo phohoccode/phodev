@@ -1,7 +1,7 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
-import { ProductStatus } from '@prisma/client';
-import { PrismaService } from '../prisma/prisma.service';
-import { SellerProductsQueryDto } from './dto/seller-products-query.dto';
+import { Injectable, NotFoundException } from "@nestjs/common";
+import { ProductStatus } from "@prisma/client";
+import { PrismaService } from "../prisma/prisma.service";
+import { SellerProductsQueryDto } from "./dto/seller-products-query.dto";
 
 @Injectable()
 export class SellersService {
@@ -22,12 +22,18 @@ export class SellersService {
       },
     });
 
-    if (!seller) throw new NotFoundException('Seller not found');
+    if (!seller) throw new NotFoundException("Seller not found");
 
     const totalProducts = seller.products.length;
-    const totalSales = seller.products.reduce((sum, item) => sum + item.salesCount, 0);
+    const totalSales = seller.products.reduce(
+      (sum, item) => sum + item.salesCount,
+      0,
+    );
     const averageRating = totalProducts
-      ? seller.products.reduce((sum, item) => sum + Number(item.averageRating), 0) / totalProducts
+      ? seller.products.reduce(
+          (sum, item) => sum + Number(item.averageRating),
+          0,
+        ) / totalProducts
       : 0;
 
     return {
@@ -50,7 +56,7 @@ export class SellersService {
       select: { id: true },
     });
 
-    if (!seller) throw new NotFoundException('Seller not found');
+    if (!seller) throw new NotFoundException("Seller not found");
 
     const page = query.page ?? 1;
     const limit = query.limit ?? 12;
@@ -74,8 +80,10 @@ export class SellersService {
         where,
         include: {
           category: { select: { id: true, name: true, slug: true } },
-          seller: { select: { id: true, shopName: true, slug: true, avatarUrl: true } },
-          images: { orderBy: [{ isThumbnail: 'desc' }, { sortOrder: 'asc' }] },
+          seller: {
+            select: { id: true, shopName: true, slug: true, avatarUrl: true },
+          },
+          images: { orderBy: [{ isThumbnail: "desc" }, { sortOrder: "asc" }] },
         },
         orderBy: this.orderBy(query.sortBy, query.sortOrder),
         skip: (page - 1) * limit,
@@ -96,26 +104,32 @@ export class SellersService {
     };
   }
 
-  private orderBy(sort = 'latest', order?: 'asc' | 'desc'): any {
-    if (sort === 'price_asc') return { price: 'asc' };
-    if (sort === 'price_desc') return { price: 'desc' };
-    if (sort === 'best_selling') return { salesCount: order ?? 'desc' };
-    if (sort === 'highest_rating') return { averageRating: order ?? 'desc' };
-    if (sort === 'most_reviewed') return { reviewCount: order ?? 'desc' };
-    return { createdAt: order ?? 'desc' };
+  private orderBy(sort = "latest", order?: "asc" | "desc"): any {
+    if (sort === "price_asc") return { price: "asc" };
+    if (sort === "price_desc") return { price: "desc" };
+    if (sort === "best_selling") return { salesCount: order ?? "desc" };
+    if (sort === "highest_rating") return { averageRating: order ?? "desc" };
+    if (sort === "most_reviewed") return { reviewCount: order ?? "desc" };
+    return { createdAt: order ?? "desc" };
   }
 
   private serializeProduct(product: any) {
-    const image = product.images?.[0]?.url ?? '/placeholder-product.png';
+    const image = product.images?.[0]?.url ?? "/placeholder-product.png";
     return {
       ...product,
       price: Number(product.price),
       averageRating: Number(product.averageRating),
       image,
       previewImage: image,
-      previewTone: 'blue',
-      technologies: Array.isArray(product.technologies) ? product.technologies : [],
-      seller: { ...product.seller, rating: Number(product.averageRating), productCount: 0 },
+      previewTone: "blue",
+      technologies: Array.isArray(product.technologies)
+        ? product.technologies
+        : [],
+      seller: {
+        ...product.seller,
+        rating: Number(product.averageRating),
+        productCount: 0,
+      },
     };
   }
 }

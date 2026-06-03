@@ -154,6 +154,7 @@ export class R2StorageDriver implements StorageDriver {
       this.client = new S3Client({
         region: "auto",
         endpoint: this.endpoint(),
+        forcePathStyle: true,
         credentials: {
           accessKeyId: this.required("R2_ACCESS_KEY_ID"),
           secretAccessKey: this.required("R2_SECRET_ACCESS_KEY"),

@@ -5,7 +5,7 @@ export default function CheckoutCancelPage() {
   return (
     <div className="mx-auto max-w-3xl px-4 py-10">
       <div className="neo-card bg-white p-8 text-center">
-        <h1 className="text-3xl font-black uppercase text-black">Thanh toán đã hủy</h1>
+        <h1 className="neo-section-title">Thanh toán đã hủy</h1>
         <p className="mt-3 font-semibold text-muted">
           Giao dịch payOS chưa được xác nhận. Bạn có thể quay lại giỏ hàng hoặc tạo lại thanh toán.
         </p>

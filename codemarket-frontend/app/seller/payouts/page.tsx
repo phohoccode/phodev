@@ -8,7 +8,11 @@ import { Button } from "@/components/ui/button";
 import { Toast } from "@/components/ui/toast";
 import { sellerApi } from "@/lib/seller";
 import { cn, formatCurrency } from "@/lib/utils";
-import type { PayoutRequest, SellerWallet } from "@/types/seller";
+import type {
+  PayoutRequest,
+  SellerPayoutLimits,
+  SellerWallet,
+} from "@/types/seller";
 
 const PAYOUT_AMOUNTS = [50_000, 100_000, 200_000, 500_000];
 const MIN_PAYOUT_AMOUNT = PAYOUT_AMOUNTS[0];
@@ -16,6 +20,7 @@ const MIN_PAYOUT_AMOUNT = PAYOUT_AMOUNTS[0];
 export default function SellerPayoutsPage() {
   const [wallet, setWallet] = useState<SellerWallet | null>(null);
   const [items, setItems] = useState<PayoutRequest[]>([]);
+  const [limits, setLimits] = useState<SellerPayoutLimits | null>(null);
   const [selectedAmount, setSelectedAmount] = useState<number | null>(null);
   const [hasPayoutMethod, setHasPayoutMethod] = useState(false);
   const [loading, setLoading] = useState(true);
@@ -26,13 +31,15 @@ export default function SellerPayoutsPage() {
   async function load() {
     try {
       setLoading(true);
-      const [nextWallet, payouts, payoutMethod] = await Promise.all([
+      const [nextWallet, payouts, payoutMethod, payoutLimits] = await Promise.all([
         sellerApi.getWallet(),
         sellerApi.getPayouts(),
         sellerApi.getPayoutMethod(),
+        sellerApi.getPayoutLimits(),
       ]);
       setWallet(nextWallet);
       setItems(payouts.items);
+      setLimits(payoutLimits);
       setHasPayoutMethod(
         Boolean(
           payoutMethod.configured &&
@@ -85,18 +92,22 @@ export default function SellerPayoutsPage() {
     void load();
   }, []);
 
-  const availableBalance = wallet?.availableBalance ?? 0;
+  const availableBalance = limits?.availableBalance ?? wallet?.availableBalance ?? 0;
   const reservedPayoutAmount = items
     .filter((item) => item.status === "pending" || item.status === "approved")
     .reduce((sum, item) => sum + item.amount, 0);
   const withdrawableBalance = Math.max(0, availableBalance - reservedPayoutAmount);
-  const eligibleByBalance = availableBalance >= MIN_PAYOUT_AMOUNT;
+  const minPayoutAmount = limits?.minPayoutAmount ?? MIN_PAYOUT_AMOUNT;
+  const remainingToday = limits?.remainingToday ?? Infinity;
+  const eligibleByBalance = availableBalance >= minPayoutAmount;
+  const eligibleByDailyLimit = remainingToday >= minPayoutAmount;
   const selectableAmounts = PAYOUT_AMOUNTS.filter(
-    (amount) => amount <= withdrawableBalance,
+    (amount) => amount <= withdrawableBalance && amount <= remainingToday,
   );
   const canCreatePayout =
     hasPayoutMethod &&
     eligibleByBalance &&
+    eligibleByDailyLimit &&
     Boolean(selectedAmount) &&
     selectableAmounts.includes(selectedAmount ?? 0) &&
     !submitting;
@@ -105,7 +116,7 @@ export default function SellerPayoutsPage() {
     <div>
       <div className="neo-panel mb-6 bg-paper p-6">
         <p className="text-sm font-black uppercase text-black">Rút tiền</p>
-        <h1 className="mt-2 text-4xl font-black uppercase text-black">
+        <h1 className="mt-2 neo-page-title">
           Yêu cầu rút tiền
         </h1>
       </div>
@@ -123,8 +134,36 @@ export default function SellerPayoutsPage() {
         <p className="mt-1 text-sm font-bold text-muted">
           Có thể tạo yêu cầu: {formatCurrency(withdrawableBalance)}
         </p>
+        {limits ? (
+          <div className="mt-4 grid gap-3 md:grid-cols-3">
+            <div className="border-2 border-black bg-paper p-3 shadow-brutal-sm">
+              <p className="text-xs font-black uppercase text-muted">
+                Giới hạn rút hôm nay
+              </p>
+              <p className="mt-1 font-black tabular-nums">
+                {formatCurrency(limits.dailyLimit)}
+              </p>
+            </div>
+            <div className="border-2 border-black bg-paper p-3 shadow-brutal-sm">
+              <p className="text-xs font-black uppercase text-muted">
+                Đã yêu cầu hôm nay
+              </p>
+              <p className="mt-1 font-black tabular-nums">
+                {formatCurrency(limits.requestedToday)}
+              </p>
+            </div>
+            <div className="border-2 border-black bg-acid p-3 shadow-brutal-sm">
+              <p className="text-xs font-black uppercase text-muted">
+                Còn có thể rút
+              </p>
+              <p className="mt-1 font-black tabular-nums">
+                {formatCurrency(limits.remainingToday)}
+              </p>
+            </div>
+          </div>
+        ) : null}
         <p className="mt-3 border-2 border-black bg-paper p-3 text-sm font-black shadow-brutal-sm">
-          {hasPayoutMethod && eligibleByBalance
+          {hasPayoutMethod && eligibleByBalance && eligibleByDailyLimit
             ? "Đã đủ điều kiện rút tiền."
             : "Chưa đủ điều kiện rút tiền."}
         </p>
@@ -144,9 +183,19 @@ export default function SellerPayoutsPage() {
           </div>
         ) : null}
 
-        {availableBalance < MIN_PAYOUT_AMOUNT ? (
+        {availableBalance < minPayoutAmount ? (
           <p className="mt-4 border-2 border-black bg-punch/30 p-4 font-black shadow-brutal-sm">
             Số dư khả dụng tối thiểu để rút tiền là 50.000đ.
+          </p>
+        ) : null}
+
+        {limits && limits.remainingToday < minPayoutAmount ? (
+          <p className="mt-4 border-2 border-black bg-punch/30 p-4 font-black shadow-brutal-sm">
+            Bạn đã đạt giới hạn rút tiền hôm nay.
+          </p>
+        ) : limits && limits.remainingToday < Math.max(...PAYOUT_AMOUNTS) ? (
+          <p className="mt-4 border-2 border-black bg-paper p-4 font-black shadow-brutal-sm">
+            Bạn chỉ còn có thể rút tối đa {formatCurrency(limits.remainingToday)} hôm nay.
           </p>
         ) : null}
 
@@ -155,7 +204,10 @@ export default function SellerPayoutsPage() {
             <p className="neo-label">Chọn số tiền muốn rút</p>
             <div className="mt-3 grid grid-cols-2 gap-3 md:grid-cols-4">
               {PAYOUT_AMOUNTS.map((amount) => {
-                const disabled = amount > withdrawableBalance || !hasPayoutMethod;
+                const disabled =
+                  amount > withdrawableBalance ||
+                  amount > remainingToday ||
+                  !hasPayoutMethod;
                 const selected = selectedAmount === amount;
                 return (
                   <button

@@ -154,9 +154,11 @@ export function SellerProductForm({ productId }: SellerProductFormProps) {
 
     if (!productId && !sourceFile) {
       setSaving(false);
-      setSourceUploadError("Vui lòng chọn file ZIP nguồn sản phẩm trước khi lưu.");
+      setSourceUploadError(
+        "Vui lòng chọn file .zip hoặc .rar nguồn sản phẩm trước khi lưu.",
+      );
       setToastType("error");
-      setMessage("Vui lòng chọn file ZIP nguồn sản phẩm trước khi lưu.");
+      setMessage("Vui lòng chọn file .zip hoặc .rar nguồn sản phẩm trước khi lưu.");
       return;
     }
 
@@ -182,7 +184,10 @@ export function SellerProductForm({ productId }: SellerProductFormProps) {
 
     try {
       const saved = productId
-        ? await sellerApi.updateProduct(productId, payload, { sourceFile, imageFiles })
+        ? await sellerApi.updateProduct(productId, payload, {
+            sourceFile,
+            imageFiles,
+          })
         : await sellerApi.createProduct(payload, { sourceFile, imageFiles });
 
       setToastType("success");
@@ -215,7 +220,9 @@ export function SellerProductForm({ productId }: SellerProductFormProps) {
       return;
     }
 
-    const tooLarge = selected.find((file) => file.size > MAX_IMAGE_SIZE_MB * 1024 * 1024);
+    const tooLarge = selected.find(
+      (file) => file.size > MAX_IMAGE_SIZE_MB * 1024 * 1024,
+    );
     if (tooLarge) {
       setImageUploadError(`Tối đa ${MAX_IMAGE_SIZE_MB}MB cho mỗi ảnh demo`);
       return;
@@ -237,15 +244,18 @@ export function SellerProductForm({ productId }: SellerProductFormProps) {
       setSourceFile(null);
       return;
     }
-    if (!file.name.toLowerCase().endsWith(".zip")) {
+    const fileName = file.name.toLowerCase();
+    if (!fileName.endsWith(".zip") && !fileName.endsWith(".rar")) {
       setSourceFile(null);
-      setSourceUploadError("Vui lòng chọn file ZIP hợp lệ cho mã nguồn sản phẩm.");
+      setSourceUploadError(
+        "Vui lòng chọn file .zip hoặc .rar hợp lệ cho mã nguồn sản phẩm.",
+      );
       return;
     }
     if (file.size > MAX_SOURCE_FILE_SIZE_MB * 1024 * 1024) {
       setSourceFile(null);
       setSourceUploadError(
-        `Tệp sản phẩm vượt quá dung lượng cho phép. Vui lòng chọn file ZIP không quá ${MAX_SOURCE_FILE_SIZE_MB} MB.`,
+        `Tệp sản phẩm vượt quá dung lượng cho phép. Vui lòng chọn file .zip hoặc .rar không quá ${MAX_SOURCE_FILE_SIZE_MB} MB.`,
       );
       return;
     }
@@ -336,7 +346,7 @@ export function SellerProductForm({ productId }: SellerProductFormProps) {
             ) : null}
           </label>
           <label className="grid gap-2">
-            <span className="neo-label">{VI.SELLER.PREVIEW_IMAGE}</span>
+            <span className="neo-label">Liên kết demo (nếu có)</span>
             <Input
               value={demoUrl}
               onChange={(event) => setDemoUrl(event.target.value)}
@@ -459,7 +469,7 @@ export function SellerProductForm({ productId }: SellerProductFormProps) {
           </div>
           <FileUploadField
             label="File nguồn sản phẩm"
-            accept=".zip"
+            accept=".zip,.rar"
             className="!h-auto"
             value={
               sourceFile ??
@@ -468,7 +478,7 @@ export function SellerProductForm({ productId }: SellerProductFormProps) {
               null
             }
             onChange={handleSourceFile}
-            helperText={`Chỉ hỗ trợ .zip, tối đa ${MAX_SOURCE_FILE_SIZE_MB}MB`}
+            helperText={`Chỉ hỗ trợ .zip hoặc .rar, tối đa ${MAX_SOURCE_FILE_SIZE_MB}MB`}
             error={sourceUploadError}
             disabled={saving}
             isUploading={uploadingSource}

@@ -71,7 +71,7 @@ export default function AdminPayoutDetailPage() {
     <div>
       <div className="neo-panel mb-6 bg-paper p-6">
         <div className="flex flex-wrap items-center gap-3"><StatusBadge value={payout.status} /></div>
-        <h1 className="mt-3 text-4xl font-black uppercase text-black">{formatCurrency(payout.amount)}</h1>
+        <h1 className="mt-3 neo-page-title">{formatCurrency(payout.amount)}</h1>
         <p className="mt-2 font-semibold text-muted">{payout.seller?.shopName}</p>
       </div>
 

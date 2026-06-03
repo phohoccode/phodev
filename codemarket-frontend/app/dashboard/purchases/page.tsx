@@ -87,7 +87,7 @@ export default function PurchasesPage() {
     <div className="mx-auto max-w-[90rem] px-4 py-8 sm:px-6 lg:px-8">
       <div className="neo-panel mb-6 bg-paper p-6">
         <p className="text-sm font-black uppercase text-black">Tài khoản</p>
-        <h1 className="mt-2 text-4xl font-black uppercase text-black">
+        <h1 className="mt-2 neo-page-title">
           Đơn mua
         </h1>
       </div>
@@ -98,7 +98,7 @@ export default function PurchasesPage() {
 
       {!loading && orders.length === 0 ? (
         <div className="neo-card bg-white p-8 text-center">
-          <h2 className="text-2xl font-black uppercase text-black">
+          <h2 className="neo-card-title">
             {VI.EMPTY_STATES.NO_ORDERS}
           </h2>
           <Link href="/products" className={buttonClassName("yellow", "mt-5")}>

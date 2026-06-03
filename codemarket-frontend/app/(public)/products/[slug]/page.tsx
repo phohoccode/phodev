@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { cache } from "react";
-import { ArrowLeft, ExternalLink, ShieldCheck } from "lucide-react";
+import { ArrowLeft, ExternalLink, ShieldCheck, Star } from "lucide-react";
 import { ProductDetailActions } from "@/components/product/product-detail-actions";
 import { ProductReportButton } from "@/components/product/product-report-button";
 import { PriceTag } from "@/components/product/price-tag";
@@ -15,6 +15,7 @@ import { defaultProductFilters, productsApi } from "@/lib/products";
 import { absoluteUrl, buildMetadata } from "@/lib/seo";
 import { VI } from "@/lib/i18n/vi";
 import type { Product } from "@/types/product";
+import { sellersApi } from "@/lib/sellers";
 
 type ProductDetailPageProps = {
   params: Promise<{ slug: string }>;
@@ -27,6 +28,14 @@ const getProduct = cache(async function getProduct(
 ): Promise<Product | null> {
   try {
     return await productsApi.detail(slug);
+  } catch {
+    return null;
+  }
+});
+
+const getSellerProfile = cache(async function getSellerProfile(slug: string) {
+  try {
+    return await sellersApi.profile(slug);
   } catch {
     return null;
   }
@@ -47,7 +56,6 @@ export async function generateMetadata({
     image: product?.image,
     keywords: product ? [product.category.name, ...product.technologies] : [],
   });
-
 }
 
 export default async function ProductDetailPage({
@@ -55,6 +63,9 @@ export default async function ProductDetailPage({
 }: ProductDetailPageProps) {
   const { slug } = await params;
   const product = await getProduct(slug);
+  const sellerProfile = product
+    ? await getSellerProfile(product.seller.slug)
+    : null;
 
   if (!product) notFound();
 
@@ -107,7 +118,10 @@ export default async function ProductDetailPage({
       <section className="mt-6 grid min-w-0 gap-8 lg:grid-cols-[minmax(0,1fr)_420px]">
         <div className="min-w-0">
           <div className="neo-card bg-white p-4">
-            <ProductImageGallery images={product.images} title={product.title} />
+            <ProductImageGallery
+              images={product.images}
+              title={product.title}
+            />
           </div>
 
           <div className="neo-panel mt-6 p-6">
@@ -118,16 +132,14 @@ export default async function ProductDetailPage({
                 </Badge>
               ))}
             </div>
-            <h1 className="mt-5 break-words text-3xl font-black uppercase leading-tight text-black sm:text-4xl">
-              {product.title}
-            </h1>
+            <h1 className="mt-5 neo-section-title">{product.title}</h1>
             <p className="mt-5 break-words text-base font-semibold leading-8 text-muted">
               {product.description}
             </p>
 
             <div className="mt-6 grid gap-4 sm:grid-cols-3">
               {[
-                [VI.PRODUCTS.SALES, product.salesCount],
+                ["Lượt bán", product.salesCount],
                 [VI.PRODUCTS.RATING, product.averageRating.toFixed(1)],
                 [VI.PRODUCTS.REVIEWS, product.reviewCount],
               ].map(([label, value], index) => (
@@ -189,12 +201,12 @@ export default async function ProductDetailPage({
 
           <div className="mt-6 border-2 border-black bg-acid p-4 shadow-brutal-sm">
             <div className="flex items-start gap-3">
-              <ShieldCheck className="mt-0.5 h-5 w-5 text-black" />
+              <ShieldCheck className="mt-0.5 h-5 w-5 flex-shrink-0 text-black" />
               <div className="min-w-0">
                 <p className="break-words font-black uppercase text-black">
                   {VI.PRODUCTS.PROTECTED_DOWNLOAD}
                 </p>
-                <p className="mt-1 break-words text-sm font-semibold leading-6 text-black">
+                <p className="mt-1 break-words text-sm font-semibold leading-6 text-left text-black">
                   {VI.PRODUCTS.PROTECTED_DOWNLOAD_DESC}
                 </p>
               </div>
@@ -207,14 +219,18 @@ export default async function ProductDetailPage({
             </p>
             <Link
               href={`/sellers/${product.seller.slug}`}
-              className="mt-1 break-words text-xl font-black text-black hover:underline"
+              className="mt-1 inline-flex items-center gap-1 break-words text-xl font-black text-black hover:underline"
               title={product.seller.shopName}
             >
               {product.seller.shopName}
+              <ExternalLink className="h-4 w-4" />
             </Link>
             <p className="mt-1 text-sm font-semibold text-muted">
-              {product.seller.productCount} {VI.NAV.PRODUCTS.toLowerCase()} -{" "}
-              {product.seller.rating.toFixed(1)}/5
+              <span> {sellerProfile?.totalProducts || 0} sản phẩm</span> -
+              <span className="inline-flex items-center gap-0.5 ml-0.5">
+                Đánh giá {sellerProfile?.averageRating?.toFixed(1)}/5
+                <Star className="h-3.5 w-3.5 fill-amber-500 text-black" />
+              </span>
             </p>
           </div>
         </aside>
@@ -222,7 +238,7 @@ export default async function ProductDetailPage({
 
       {relatedProducts.length > 0 ? (
         <section className="mt-12">
-          <h2 className="mb-5 text-3xl font-black uppercase text-black">
+          <h2 className="mb-5 neo-section-title">
             {VI.PRODUCTS.RELATED_PRODUCTS}
           </h2>
           <div className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">

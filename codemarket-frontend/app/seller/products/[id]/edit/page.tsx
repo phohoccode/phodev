@@ -16,7 +16,7 @@ export default async function EditSellerProductPage({
         <p className="text-sm font-black uppercase text-black">
           {VI.NAV.PRODUCTS}
         </p>
-        <h1 className="mt-2 text-4xl font-black uppercase text-black">
+        <h1 className="mt-2 neo-page-title">
           {VI.SELLER.EDIT_PRODUCT}
         </h1>
       </div>

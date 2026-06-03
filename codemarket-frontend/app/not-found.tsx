@@ -7,7 +7,7 @@ export default function NotFound() {
     <div className="mx-auto grid min-h-[calc(100vh-8rem)] max-w-[90rem] place-items-center px-4 py-10 text-center sm:px-6 lg:px-8">
       <div className="neo-panel max-w-lg bg-acid p-8">
         <p className="text-sm font-black uppercase text-black">404</p>
-        <h1 className="mt-2 text-4xl font-black uppercase text-black">
+        <h1 className="mt-2 neo-page-title">
           {VI.MESSAGES.PAGE_NOT_FOUND}
         </h1>
         <p className="mt-3 text-sm font-bold text-black">

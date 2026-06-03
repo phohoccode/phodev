@@ -31,7 +31,7 @@ export default function AdminOrdersPage() {
   return (
     <div>
       <div className="neo-panel mb-6 bg-acid p-6">
-        <h1 className="text-4xl font-black uppercase text-black">Đơn hàng</h1>
+        <h1 className="neo-page-title">Đơn hàng</h1>
         <div className="mt-4 flex gap-3">
           <select
             value={status}

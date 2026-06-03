@@ -38,7 +38,7 @@ export default function AdminProductReportsPage() {
   return (
     <div>
       <div className="neo-panel mb-6 bg-paper p-6">
-        <h1 className="text-4xl font-black uppercase text-black">Báo cáo sản phẩm</h1>
+        <h1 className="neo-page-title">Báo cáo sản phẩm</h1>
         <div className="mt-4 grid gap-3 md:grid-cols-[1fr_220px_auto]">
           <Input value={q} onChange={(event) => setQ(event.target.value)} placeholder="Tìm sản phẩm, người bán, user" />
           <select

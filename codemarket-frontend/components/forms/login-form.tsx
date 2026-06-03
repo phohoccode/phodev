@@ -21,6 +21,7 @@ export function LoginForm() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const googleFailed = searchParams.get("google") === "failed";
+  const blockedError = searchParams.get("error") === "account_blocked";
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -59,7 +60,7 @@ export function LoginForm() {
             <LogIn className="h-6 w-6" />
           </span>
           <div>
-            <h1 className="text-3xl font-black uppercase text-black">
+            <h1 className="neo-section-title">
               {VI.AUTH.LOGIN}
             </h1>
             <p className="text-sm font-semibold text-muted">
@@ -102,6 +103,12 @@ export function LoginForm() {
         {googleFailed ? (
           <p className="mt-4 border-2 border-black bg-punch p-3 text-sm font-black text-black shadow-brutal-sm">
             Đăng nhập bằng Google thất bại. Vui lòng thử lại.
+          </p>
+        ) : null}
+
+        {blockedError ? (
+          <p className="mt-4 border-2 border-black bg-punch p-3 text-sm font-black text-black shadow-brutal-sm">
+            Tài khoản của bạn đã bị khóa. Vui lòng liên hệ quản trị viên.
           </p>
         ) : null}
 

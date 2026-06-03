@@ -5,6 +5,8 @@ import type {
   AdminReport,
   AdminReview,
   AdminUser,
+  Announcement,
+  AnnouncementType,
   AuditLog,
   PageResult,
 } from "@/types/admin";
@@ -122,11 +124,70 @@ export const adminApi = {
   reports() {
     return apiRequest<AdminReport>("/admin/reports");
   },
-  auditLogs(params: { page?: number } = {}) {
+  auditLogs(
+    params: {
+      page?: number;
+      limit?: number;
+      q?: string;
+      action?: string;
+      entityType?: string;
+      actorId?: string;
+      fromDate?: string;
+      toDate?: string;
+    } = {},
+  ) {
     return apiRequest<PageResult<AuditLog>>(
       `/admin/audit-logs${qs(params)}`,
       {},
     );
+  },
+  auditLogDetail(id: string) {
+    return apiRequest<AuditLog>(`/admin/audit-logs/${id}`);
+  },
+  announcements() {
+    return apiRequest<{ items: Announcement[] }>("/admin/announcements");
+  },
+  announcement(id: string) {
+    return apiRequest<Announcement>(`/admin/announcements/${id}`);
+  },
+  createAnnouncement(payload: {
+    title: string;
+    content: string;
+    type: AnnouncementType;
+    isActive?: boolean;
+    startsAt?: string | null;
+    endsAt?: string | null;
+  }) {
+    return apiRequest<Announcement>("/admin/announcements", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  },
+  updateAnnouncement(
+    id: string,
+    payload: Partial<{
+      title: string;
+      content: string;
+      type: AnnouncementType;
+      isActive: boolean;
+      startsAt: string | null;
+      endsAt: string | null;
+    }>,
+  ) {
+    return apiRequest<Announcement>(`/admin/announcements/${id}`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    });
+  },
+  toggleAnnouncement(id: string) {
+    return apiRequest<Announcement>(`/admin/announcements/${id}/toggle`, {
+      method: "PATCH",
+    });
+  },
+  deleteAnnouncement(id: string) {
+    return apiRequest<{ message: string }>(`/admin/announcements/${id}`, {
+      method: "DELETE",
+    });
   },
   payouts(params: { page?: number; status?: string } = {}) {
     return apiRequest<PageResult<PayoutRequest>>(`/admin/payouts${qs(params)}`);

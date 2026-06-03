@@ -111,7 +111,7 @@ export default function SellerProfilePage() {
         <p className="text-sm font-black uppercase text-black">
           {VI.SELLER.SELLER_PROFILE}
         </p>
-        <h1 className="mt-2 text-4xl font-black uppercase text-black">
+        <h1 className="mt-2 neo-page-title">
           {VI.NAV.PROFILE}
         </h1>
       </div>

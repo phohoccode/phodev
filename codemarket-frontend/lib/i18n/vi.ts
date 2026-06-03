@@ -120,7 +120,8 @@ export const VI = {
     DESCRIPTION: "Mô tả",
     FEATURES: "Tính năng",
     PROTECTED_DOWNLOAD: "Tải xuống được bảo vệ",
-    PROTECTED_DOWNLOAD_DESC: "Các tệp nguồn được truyền qua API backend sau khi kiểm tra đơn hàng đã thanh toán.",
+    PROTECTED_DOWNLOAD_DESC:
+      "Các tệp mã nguồn được cung cấp cho người mua sau khi hệ thống xác nhận đơn hàng đã được thanh toán thành công.",
     LIVE_PRODUCTS_FROM_API: "Sản phẩm trực tiếp từ API backend.",
     SPECIFICATIONS: "Thông số kỹ thuật",
     SELLER: "Người bán",
@@ -430,11 +431,11 @@ export const VI = {
   },
 
   // Footer
-    FOOTER: {
-        ABOUT: "Về CodeMarket",
-        TERMS: "Điều khoản dịch vụ",
-        PRIVACY: "Chính sách bảo mật",
-        CONTACT: "Liên hệ",
-        BACKEND_SCRIPTS: "Script backend",
-    },
+  FOOTER: {
+    ABOUT: "Về CodeMarket",
+    TERMS: "Điều khoản dịch vụ",
+    PRIVACY: "Chính sách bảo mật",
+    CONTACT: "Liên hệ",
+    BACKEND_SCRIPTS: "Script backend",
+  },
 } as const;

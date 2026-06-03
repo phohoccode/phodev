@@ -37,7 +37,7 @@ function VerifyEmailContent() {
   return (
     <div className="mx-auto grid min-h-[calc(100vh-8rem)] max-w-[90rem] items-center px-4 py-10 sm:px-6 lg:px-8">
       <div className="mx-auto w-full max-w-md neo-card bg-white p-6">
-        <h1 className="text-3xl font-black uppercase text-black">
+        <h1 className="neo-section-title">
           Xác thực email
         </h1>
         <p

@@ -48,7 +48,7 @@ export function ReviewPanel({ productId, initialReviews }: ReviewPanelProps) {
 
   return (
     <div className="neo-panel mt-6 p-6">
-      <h2 className="text-2xl font-black uppercase text-black">Đánh giá</h2>
+      <h2 className="neo-card-title">Đánh giá</h2>
 
       {eligibility.canReview ? (
         <form onSubmit={submit} className="mt-4 grid gap-3 border-2 border-black bg-white p-4 shadow-brutal-sm">

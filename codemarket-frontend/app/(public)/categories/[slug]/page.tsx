@@ -32,7 +32,7 @@ export default async function CategoryPage({ params }: CategoryPageProps) {
         <p className="text-sm font-black uppercase text-black">
           {VI.PRODUCTS.CATEGORY}
         </p>
-        <h1 className="mt-2 text-4xl font-black uppercase leading-none text-black">
+        <h1 className="mt-2 neo-page-title">
           {title}
         </h1>
         <p className="mt-3 max-w-2xl text-sm font-bold leading-6 text-black">

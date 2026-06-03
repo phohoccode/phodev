@@ -17,7 +17,7 @@ import {
   Store,
   UserRound,
 } from "lucide-react";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { useAuth } from "@/components/auth/auth-provider";
 import { buttonClassName } from "@/components/ui/button";
@@ -43,6 +43,13 @@ const exploreLinks = [
   { href: "/become-seller", label: "Trở thành người bán" },
 ];
 
+const hideHeaderOnPaths = [
+  "/login",
+  "/register",
+  "/forgot-password",
+  "/reset-password",
+];
+
 export function Header() {
   const router = useRouter();
   const { user, loading, logout } = useAuth();
@@ -52,6 +59,7 @@ export function Header() {
   const [cartCount, setCartCount] = useState(0);
   const exploreRef = useRef<HTMLDivElement>(null);
   const accountRef = useRef<HTMLDivElement>(null);
+  const pathname = usePathname();
 
   useEffect(() => {
     function closeOnOutsideClick(event: MouseEvent) {
@@ -132,7 +140,7 @@ export function Header() {
           <span className="hidden xs:inline sm:inline">{APP_NAME}</span>
         </Link>
 
-        <nav className="hidden items-center gap-2 md:flex">
+        <nav className="hidden items-center gap-2 lg:flex">
           {mainNav.map((item) => (
             <HeaderLink key={item.href} href={item.href}>
               {item.label}
@@ -288,31 +296,33 @@ export function Header() {
         </div>
       </div>
 
-      <div className="border-t-2 border-black bg-white px-4 py-2 md:hidden">
-        <div className="mx-auto flex max-w-[90rem] items-center gap-2 overflow-x-auto">
-          {mainNav.map((item) => (
+      {!hideHeaderOnPaths.includes(pathname) && (
+        <div className="border-t-2 border-black bg-white px-4 py-2 lg:hidden">
+          <div className="mx-auto flex max-w-[90rem] items-center gap-2 overflow-x-auto">
+            {mainNav.map((item) => (
+              <Link
+                key={item.href}
+                href={item.href}
+                className="min-w-fit border-2 border-black bg-paper px-3 py-1.5 text-xs font-black uppercase shadow-brutal-sm"
+              >
+                {item.label}
+              </Link>
+            ))}
             <Link
-              key={item.href}
-              href={item.href}
+              href="/categories/nextjs"
               className="min-w-fit border-2 border-black bg-paper px-3 py-1.5 text-xs font-black uppercase shadow-brutal-sm"
             >
-              {item.label}
+              Next.js
             </Link>
-          ))}
-          <Link
-            href="/categories/nextjs"
-            className="min-w-fit border-2 border-black bg-paper px-3 py-1.5 text-xs font-black uppercase shadow-brutal-sm"
-          >
-            Next.js
-          </Link>
-          <Link
-            href="/categories/ui-templates"
-            className="min-w-fit border-2 border-black bg-acid px-3 py-1.5 text-xs font-black uppercase shadow-brutal-sm"
-          >
-            UI Kits
-          </Link>
+            <Link
+              href="/categories/ui-templates"
+              className="min-w-fit border-2 border-black bg-acid px-3 py-1.5 text-xs font-black uppercase shadow-brutal-sm"
+            >
+              UI Kits
+            </Link>
+          </div>
         </div>
-      </div>
+      )}
     </header>
   );
 }

@@ -51,7 +51,7 @@ export function ProductReportButton({ productId }: { productId: string }) {
   }
 
   return (
-    <>
+    <div className="relative z-[9999]">
       <Button type="button" variant="secondary" className="mt-3 w-full" onClick={() => setOpen(true)}>
         <Flag className="h-4 w-4" />
         Báo cáo sản phẩm
@@ -88,6 +88,6 @@ export function ProductReportButton({ productId }: { productId: string }) {
         </div>
       </Dialog>
       <Toast message={message} type={toastType} />
-    </>
+    </div>
   );
 }

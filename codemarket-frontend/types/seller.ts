@@ -107,6 +107,7 @@ export interface SellerTransaction {
   paymentId?: string | null;
   grossAmount: number;
   platformFee: number;
+  platformFeeRate: number;
   netAmount: number;
   type: SellerTransactionType;
   status: SellerTransactionStatus;
@@ -163,4 +164,12 @@ export interface PayoutRequest {
   seller?: { id: string; shopName: string; slug: string };
   wallet?: SellerWallet;
   processedBy?: { id: string; email: string; fullName?: string | null } | null;
+}
+
+export interface SellerPayoutLimits {
+  dailyLimit: number;
+  requestedToday: number;
+  remainingToday: number;
+  minPayoutAmount: number;
+  availableBalance: number;
 }

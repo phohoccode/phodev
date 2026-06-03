@@ -125,6 +125,26 @@ label {
     @apply text-xs font-black uppercase tracking-wide text-black;
   }
 
+  .neo-page-title {
+    @apply break-words text-2xl font-black uppercase leading-tight tracking-normal text-black sm:text-3xl lg:text-4xl;
+  }
+
+  .neo-section-title {
+    @apply break-words text-2xl font-black uppercase leading-tight tracking-normal text-black sm:text-3xl lg:text-4xl;
+  }
+
+  .neo-card-title {
+    @apply break-words text-xl font-black uppercase leading-tight tracking-normal text-black sm:text-2xl;
+  }
+
+  .neo-page-eyebrow {
+    @apply text-sm font-black uppercase leading-tight tracking-normal text-black sm:text-base;
+  }
+
+  .neo-page-description {
+    @apply max-w-2xl text-base font-semibold leading-7 text-muted sm:text-lg;
+  }
+
   .neo-section {
     @apply border-2 border-black bg-paper shadow-brutal;
   }

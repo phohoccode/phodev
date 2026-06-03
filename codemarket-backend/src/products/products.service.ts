@@ -1,7 +1,7 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
-import { ProductStatus, ReviewStatus } from '@prisma/client';
-import { PrismaService } from '../prisma/prisma.service';
-import { ProductQueryDto } from './dto/product-query.dto';
+import { Injectable, NotFoundException } from "@nestjs/common";
+import { ProductStatus, ReviewStatus } from "@prisma/client";
+import { PrismaService } from "../prisma/prisma.service";
+import { ProductQueryDto } from "./dto/product-query.dto";
 
 @Injectable()
 export class ProductsService {
@@ -11,15 +11,25 @@ export class ProductsService {
     const page = query.page ?? 1;
     const limit = query.limit ?? 12;
     const skip = (page - 1) * limit;
-    const status = role === 'admin' || role === 'seller' ? query.status : undefined;
+    const status =
+      role === "admin" || role === "seller" ? query.status : undefined;
     const where: any = {
       deletedAt: null,
       status: status ?? ProductStatus.approved,
-      ...(query.category && query.category !== 'all' ? { category: { slug: query.category } } : {}),
-      ...(query.minPrice !== undefined || query.maxPrice !== undefined
-        ? { price: { ...(query.minPrice !== undefined ? { gte: query.minPrice } : {}), ...(query.maxPrice !== undefined ? { lte: query.maxPrice } : {}) } }
+      ...(query.category && query.category !== "all"
+        ? { category: { slug: query.category } }
         : {}),
-      ...(query.rating !== undefined ? { averageRating: { gte: query.rating } } : {}),
+      ...(query.minPrice !== undefined || query.maxPrice !== undefined
+        ? {
+            price: {
+              ...(query.minPrice !== undefined ? { gte: query.minPrice } : {}),
+              ...(query.maxPrice !== undefined ? { lte: query.maxPrice } : {}),
+            },
+          }
+        : {}),
+      ...(query.rating !== undefined
+        ? { averageRating: { gte: query.rating } }
+        : {}),
     };
 
     if (query.q) {
@@ -31,7 +41,7 @@ export class ProductsService {
       ];
     }
 
-    if (query.technology && query.technology !== 'all') {
+    if (query.technology && query.technology !== "all") {
       const technology = this.normalizeTechnology(query.technology);
       const candidates = await this.prisma.product.findMany({
         where,
@@ -43,7 +53,9 @@ export class ProductsService {
       );
 
       return this.paginate(
-        matched.slice(skip, skip + limit).map((item) => this.serializeProduct(item)),
+        matched
+          .slice(skip, skip + limit)
+          .map((item) => this.serializeProduct(item)),
         matched.length,
         page,
         limit,
@@ -62,7 +74,12 @@ export class ProductsService {
       this.prisma.product.count({ where }),
     ]);
 
-    return this.paginate(items.map((item) => this.serializeProduct(item)), total, page, limit);
+    return this.paginate(
+      items.map((item) => this.serializeProduct(item)),
+      total,
+      page,
+      limit,
+    );
   }
 
   async findBySlug(slug: string) {
@@ -72,12 +89,21 @@ export class ProductsService {
         ...this.productInclude(),
         reviews: {
           where: { status: ReviewStatus.visible, deletedAt: null },
-          include: { user: { select: { id: true, fullName: true, username: true, avatarUrl: true } } },
-          orderBy: { createdAt: 'desc' },
+          include: {
+            user: {
+              select: {
+                id: true,
+                fullName: true,
+                username: true,
+                avatarUrl: true,
+              },
+            },
+          },
+          orderBy: { createdAt: "desc" },
         },
       },
     });
-    if (!product) throw new NotFoundException('Product not found');
+    if (!product) throw new NotFoundException("Product not found");
     return {
       ...this.serializeProduct(product),
       reviews: product.reviews.map((review) => this.serializeReview(review)),
@@ -87,30 +113,50 @@ export class ProductsService {
   async categories() {
     return this.prisma.category.findMany({
       where: { deletedAt: null, isActive: true },
-      orderBy: [{ sortOrder: 'asc' }, { name: 'asc' }],
+      orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
     });
   }
 
   private productInclude() {
     return {
       category: { select: { id: true, name: true, slug: true } },
-      seller: { select: { id: true, shopName: true, slug: true, avatarUrl: true } },
-      images: { orderBy: [{ isThumbnail: 'desc' as const }, { sortOrder: 'asc' as const }] },
+      seller: {
+        select: { id: true, shopName: true, slug: true, avatarUrl: true },
+      },
+      images: {
+        orderBy: [
+          { isThumbnail: "desc" as const },
+          { sortOrder: "asc" as const },
+        ],
+      },
     };
   }
 
-  private orderBy(sort = 'latest'): any {
-    if (sort === 'price_asc') return { price: 'asc' };
-    if (sort === 'price_desc') return { price: 'desc' };
-    if (sort === 'best_selling') return { salesCount: 'desc' };
-    if (sort === 'highest_rating') return { averageRating: 'desc' };
-    if (sort === 'most_reviewed') return { reviewCount: 'desc' };
-    return { createdAt: 'desc' };
+  private orderBy(sort = "latest"): any {
+    if (sort === "price_asc") return { price: "asc" };
+    if (sort === "price_desc") return { price: "desc" };
+    if (sort === "best_selling") return { salesCount: "desc" };
+    if (sort === "highest_rating") return { averageRating: "desc" };
+    if (sort === "most_reviewed") return { reviewCount: "desc" };
+    return { createdAt: "desc" };
   }
 
-  private paginate(items: unknown[], total: number, page: number, limit: number) {
+  private paginate(
+    items: unknown[],
+    total: number,
+    page: number,
+    limit: number,
+  ) {
     const totalPages = Math.max(1, Math.ceil(total / limit));
-    return { items, total, page, limit, totalPages, hasNext: page < totalPages, hasPrev: page > 1 };
+    return {
+      items,
+      total,
+      page,
+      limit,
+      totalPages,
+      hasNext: page < totalPages,
+      hasPrev: page > 1,
+    };
   }
 
   private serializeProduct(product: any) {
@@ -121,7 +167,7 @@ export class ProductsService {
       alt: image.altText,
       sortOrder: image.sortOrder,
     }));
-    const image = images[0]?.url ?? '/placeholder-product.png';
+    const image = images[0]?.url ?? "/placeholder-product.png";
     return {
       ...product,
       price: Number(product.price),
@@ -129,9 +175,15 @@ export class ProductsService {
       image,
       images,
       previewImage: image,
-      previewTone: 'blue',
-      technologies: Array.isArray(product.technologies) ? product.technologies : [],
-      seller: { ...product.seller, rating: Number(product.averageRating), productCount: 0 },
+      previewTone: "blue",
+      technologies: Array.isArray(product.technologies)
+        ? product.technologies
+        : [],
+      seller: {
+        ...product.seller,
+        rating: Number(product.averageRating),
+        productCount: 0,
+      },
     };
   }
 
@@ -152,13 +204,13 @@ export class ProductsService {
     if (!Array.isArray(technologies)) return false;
 
     return technologies.some((technology) => {
-      if (typeof technology === 'string') {
+      if (typeof technology === "string") {
         return this.normalizeTechnology(technology) === selected;
       }
-      if (technology && typeof technology === 'object') {
+      if (technology && typeof technology === "object") {
         const value = technology as { slug?: unknown; name?: unknown };
         return [value.slug, value.name]
-          .filter((item): item is string => typeof item === 'string')
+          .filter((item): item is string => typeof item === "string")
           .some((item) => this.normalizeTechnology(item) === selected);
       }
       return false;
@@ -169,9 +221,9 @@ export class ProductsService {
     return value
       .toLowerCase()
       .trim()
-      .replace(/\./g, '')
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-+|-+$/g, '')
-      .replace(/-js$/, 'js');
+      .replace(/\./g, "")
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-+|-+$/g, "")
+      .replace(/-js$/, "js");
   }
 }

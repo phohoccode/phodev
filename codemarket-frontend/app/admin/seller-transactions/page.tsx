@@ -78,7 +78,7 @@ export default function AdminSellerTransactionsPage() {
     <div>
       <div className="neo-panel mb-6 bg-paper p-6">
         <p className="text-sm font-black uppercase text-black">Ví người bán</p>
-        <h1 className="mt-2 break-words text-4xl font-black uppercase text-black">
+        <h1 className="mt-2 neo-page-title">
           Giao dịch chờ duyệt
         </h1>
         <p className="mt-3 max-w-3xl text-sm font-bold leading-6 text-muted">
@@ -93,7 +93,7 @@ export default function AdminSellerTransactionsPage() {
         ) : null}
 
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[1100px] border-collapse text-left">
+          <table className="w-full min-w-[1180px] border-collapse text-left">
             <thead>
               <tr className="border-b-2 border-black">
                 <th className="p-3 whitespace-nowrap font-black">
@@ -107,6 +107,9 @@ export default function AdminSellerTransactionsPage() {
                 </th>
                 <th className="p-3 whitespace-nowrap text-right font-black">
                   Phí
+                </th>
+                <th className="p-3 whitespace-nowrap text-right font-black">
+                  Tỷ lệ
                 </th>
                 <th className="p-3 whitespace-nowrap text-right font-black">
                   Net
@@ -159,6 +162,9 @@ export default function AdminSellerTransactionsPage() {
                   </td>
                   <td className="p-3 text-right font-black tabular-nums">
                     {formatCurrency(item.platformFee)}
+                  </td>
+                  <td className="p-3 text-right font-black tabular-nums">
+                    {item.platformFeeRate ?? 0}%
                   </td>
                   <td className="p-3 text-right font-black tabular-nums">
                     {formatCurrency(item.netAmount)}

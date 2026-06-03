@@ -24,9 +24,9 @@ export function Footer() {
             {VI.NAV.PRODUCTS}
           </h3>
           <div className="mt-4 grid gap-2 text-sm font-semibold text-muted">
-            <Link href="/products">{VI.NAV.PRODUCTS}</Link>
-            <Link href="/categories/nextjs">{VI.NAV.NEXTJS}</Link>
-            <Link href="/categories/backend-scripts">
+            <Link className="hover:underline" href="/products">{VI.NAV.PRODUCTS}</Link>
+            <Link className="hover:underline" href="/categories/nextjs">{VI.NAV.NEXTJS}</Link>
+            <Link className="hover:underline" href="/categories/backend-scripts">
               {VI.FOOTER.BACKEND_SCRIPTS}
             </Link>
           </div>
@@ -36,9 +36,9 @@ export function Footer() {
             {VI.NAV.MY_ACCOUNT}
           </h3>
           <div className="mt-4 grid gap-2 text-sm font-semibold text-muted">
-            <Link href="/login">{VI.AUTH.LOGIN}</Link>
-            <Link href="/register">{VI.AUTH.REGISTER}</Link>
-            <Link href="/seller">{VI.NAV.SELLER_CENTER}</Link>
+            <Link className="hover:underline" href="/login">{VI.AUTH.LOGIN}</Link>
+            <Link className="hover:underline" href="/register">{VI.AUTH.REGISTER}</Link>
+            <Link className="hover:underline" href="/seller">{VI.NAV.SELLER_CENTER}</Link>
           </div>
         </div>
         <div>
@@ -46,10 +46,10 @@ export function Footer() {
             Chính sách
           </h3>
           <div className="mt-4 grid gap-2 text-sm font-semibold text-muted">
-            <Link href="/terms">Điều khoản sử dụng</Link>
-            <Link href="/privacy">Quyền riêng tư</Link>
-            <Link href="/refund-policy">Hoàn tiền</Link>
-            <Link href="/seller-policy">Người bán</Link>
+            <Link className="hover:underline" href="/terms">Điều khoản sử dụng</Link>
+            <Link className="hover:underline" href="/privacy">Quyền riêng tư</Link>
+            <Link className="hover:underline" href="/refund-policy">Hoàn tiền</Link>
+            <Link className="hover:underline" href="/seller-policy">Người bán</Link>
           </div>
         </div>
       </div>
