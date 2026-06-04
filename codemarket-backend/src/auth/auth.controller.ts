@@ -32,6 +32,12 @@ import { ResendVerificationEmailDto } from "./dto/resend-verification-email.dto"
 import { ResetPasswordDto } from "./dto/reset-password.dto";
 import { VerifyEmailDto } from "./dto/verify-email.dto";
 import { ACCOUNT_BLOCKED_MESSAGE, AuthService } from "./auth.service";
+import {
+  ACCESS_TOKEN_COOKIE,
+  REFRESH_TOKEN_COOKIE,
+  clearAuthCookie,
+  setAuthCookie,
+} from "./auth-cookie.helper";
 
 @ApiTags("Auth")
 @Controller("auth")
@@ -209,40 +215,25 @@ export class AuthController {
     accessToken: string,
     refreshToken: string,
   ) {
-    const secure = this.configService.get<string>("NODE_ENV") === "production";
-    response.cookie("access_token", accessToken, {
-      httpOnly: true,
-      sameSite: "lax",
-      secure,
-      path: "/",
-      maxAge: this.cookieMaxAge("JWT_ACCESS_EXPIRES_IN", 15 * 60 * 1000),
-    });
-    response.cookie("refresh_token", refreshToken, {
-      httpOnly: true,
-      sameSite: "lax",
-      secure,
-      path: "/",
-      maxAge: this.cookieMaxAge(
-        "JWT_REFRESH_EXPIRES_IN",
-        7 * 24 * 60 * 60 * 1000,
-      ),
-    });
+    setAuthCookie(
+      response,
+      this.configService,
+      ACCESS_TOKEN_COOKIE,
+      accessToken,
+      this.cookieMaxAge("JWT_ACCESS_EXPIRES_IN", 15 * 60 * 1000),
+    );
+    setAuthCookie(
+      response,
+      this.configService,
+      REFRESH_TOKEN_COOKIE,
+      refreshToken,
+      this.cookieMaxAge("JWT_REFRESH_EXPIRES_IN", 7 * 24 * 60 * 60 * 1000),
+    );
   }
 
   private clearAuthCookies(response: Response) {
-    const secure = this.configService.get<string>("NODE_ENV") === "production";
-    response.clearCookie("access_token", {
-      httpOnly: true,
-      sameSite: "lax",
-      secure,
-      path: "/",
-    });
-    response.clearCookie("refresh_token", {
-      httpOnly: true,
-      sameSite: "lax",
-      secure,
-      path: "/",
-    });
+    clearAuthCookie(response, this.configService, ACCESS_TOKEN_COOKIE);
+    clearAuthCookie(response, this.configService, REFRESH_TOKEN_COOKIE);
   }
 
   private readCookie(request: Request, name: string) {

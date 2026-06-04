@@ -1,14 +1,25 @@
-import type { NextRequest } from 'next/server';
-import { NextResponse } from 'next/server';
-import type { UserRole } from './types/user';
+import type { NextRequest } from "next/server";
+import { NextResponse } from "next/server";
+import type { UserRole } from "./types/user";
 
 function readRole(token?: string): UserRole | null {
   if (!token) return null;
   try {
-    const rawPayload = token.split('.')[1]?.replace(/-/g, '+').replace(/_/g, '/');
-    const payload = rawPayload ? rawPayload.padEnd(rawPayload.length + ((4 - (rawPayload.length % 4)) % 4), '=') : undefined;
+    const rawPayload = token
+      .split(".")[1]
+      ?.replace(/-/g, "+")
+      .replace(/_/g, "/");
+    const payload = rawPayload
+      ? rawPayload.padEnd(
+          rawPayload.length + ((4 - (rawPayload.length % 4)) % 4),
+          "=",
+        )
+      : undefined;
     if (!payload) return null;
-    const decoded = JSON.parse(atob(payload)) as { role?: UserRole; exp?: number };
+    const decoded = JSON.parse(atob(payload)) as {
+      role?: UserRole;
+      exp?: number;
+    };
     if (decoded.exp && decoded.exp * 1000 < Date.now()) return null;
     return decoded.role ?? null;
   } catch {
@@ -18,58 +29,68 @@ function readRole(token?: string): UserRole | null {
 
 export function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
-  const token = request.cookies.get('access_token')?.value;
-  const hasRefreshToken = Boolean(request.cookies.get('refresh_token')?.value);
+  const token = request.cookies.get("access_token")?.value;
+  const hasRefreshToken = Boolean(request.cookies.get("refresh_token")?.value);
   const role = readRole(token);
 
-  if (pathname.startsWith('/dashboard') && !role) {
+  if (pathname.startsWith("/dashboard") && !role) {
     if (hasRefreshToken) return withNoIndex(NextResponse.next(), pathname);
     return redirectLogin(request);
   }
 
-  if (pathname.startsWith('/seller') && role !== 'seller' && role !== 'admin') {
-    if (!role && hasRefreshToken) return withNoIndex(NextResponse.next(), pathname);
-    return role ? NextResponse.redirect(new URL('/dashboard', request.url)) : redirectLogin(request);
+  if (pathname.startsWith("/seller") && role !== "seller" && role !== "admin") {
+    if (!role && hasRefreshToken)
+      return withNoIndex(NextResponse.next(), pathname);
+    return role
+      ? NextResponse.redirect(new URL("/dashboard", request.url))
+      : redirectLogin(request);
   }
 
-  if (pathname.startsWith('/admin') && role !== 'admin') {
-    if (!role && hasRefreshToken) return withNoIndex(NextResponse.next(), pathname);
-    return role ? NextResponse.redirect(new URL('/dashboard', request.url)) : redirectLogin(request);
+  if (pathname.startsWith("/admin") && role !== "admin") {
+    if (!role && hasRefreshToken)
+      return withNoIndex(NextResponse.next(), pathname);
+    return role
+      ? NextResponse.redirect(new URL("/dashboard", request.url))
+      : redirectLogin(request);
   }
 
   return withNoIndex(NextResponse.next(), pathname);
 }
 
 function redirectLogin(request: NextRequest) {
-  const url = new URL('/login', request.url);
-  url.searchParams.set('next', request.nextUrl.pathname);
+  const url = new URL("/login", request.url);
+  url.searchParams.set("next", request.nextUrl.pathname);
   return NextResponse.redirect(url);
 }
 
 const NO_INDEX_PATHS = [
-  '/admin',
-  '/auth',
-  '/cart',
-  '/checkout',
-  '/dashboard',
-  '/forgot-password',
-  '/login',
-  '/register',
-  '/resend-verification-email',
-  '/reset-password',
-  '/seller',
-  '/verify-email',
+  "/admin",
+  "/auth",
+  "/cart",
+  "/checkout",
+  "/dashboard",
+  "/forgot-password",
+  "/login",
+  "/register",
+  "/resend-verification-email",
+  "/reset-password",
+  "/seller",
+  "/verify-email",
 ];
 
 function withNoIndex(response: NextResponse, pathname: string) {
-  if (NO_INDEX_PATHS.some((path) => pathname === path || pathname.startsWith(`${path}/`))) {
-    response.headers.set('X-Robots-Tag', 'noindex, nofollow');
+  if (
+    NO_INDEX_PATHS.some(
+      (path) => pathname === path || pathname.startsWith(`${path}/`),
+    )
+  ) {
+    response.headers.set("X-Robots-Tag", "noindex, nofollow");
   }
   return response;
 }
 
 export const config = {
   matcher: [
-    '/((?!_next/static|_next/image|images|favicon.ico|robots.txt|sitemap.xml).*)',
+    "/((?!_next/static|_next/image|images|favicon.ico|robots.txt|sitemap.xml).*)",
   ],
 };

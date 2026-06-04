@@ -11,21 +11,22 @@ import { HttpExceptionFilter } from "./common/filters/http-exception.filter";
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
   const configService = app.get(ConfigService);
-  const nodeEnv = configService.get<string>("NODE_ENV") ?? "development";
-  const configuredOrigins =
-    configService
-      .get<string>("CORS_ORIGIN")
-      ?.split(",")
-      .map((origin) => origin.trim())
-      .filter(Boolean) ??
-    configService
-      .get<string>("FRONTEND_URL")
-      ?.split(",")
-      .map((origin) => origin.trim())
-      .filter(Boolean) ??
-    [];
+  const defaultCorsOrigins = [
+    "http://localhost:3000",
+    "https://phodev.onrender.com",
+  ];
+  const configuredOrigins = [
+    ...(configService.get<string>("CORS_ORIGIN")?.split(",") ?? []),
+    ...(configService.get<string>("FRONTEND_URL")?.split(",") ?? []),
+  ]
+    .map((origin) => origin.trim().replace(/\/+$/, ""))
+    .filter(Boolean);
+  const corsOrigins = Array.from(
+    new Set([...defaultCorsOrigins, ...configuredOrigins]),
+  );
 
   app.setGlobalPrefix("api");
+  app.set("trust proxy", 1);
   app.disable("x-powered-by");
   app.use(helmet());
   app.use(
@@ -45,12 +46,7 @@ async function bootstrap() {
   );
 
   app.enableCors({
-    origin:
-      configuredOrigins.length > 0
-        ? configuredOrigins
-        : nodeEnv === "production"
-          ? false
-          : true,
+    origin: corsOrigins,
     credentials: true,
   });
 
