@@ -25,12 +25,13 @@ export class PayosService {
     description: string;
     items: Array<{ name: string; quantity: number; price: number }>;
   }) {
+    const frontendUrl = this.frontendUrl();
     const returnUrl =
       this.configService.get<string>('PAYOS_RETURN_URL') ??
-      'http://localhost:3000/checkout/success';
+      `${frontendUrl}/checkout/success`;
     const cancelUrl =
       this.configService.get<string>('PAYOS_CANCEL_URL') ??
-      'http://localhost:3000/checkout/cancel';
+      `${frontendUrl}/checkout/cancel`;
 
     return this.client().paymentRequests.create({
       orderCode: data.orderCode,
@@ -51,5 +52,13 @@ export class PayosService {
     const parsed = new URL(url);
     parsed.searchParams.set('orderId', orderId);
     return parsed.toString();
+  }
+
+  private frontendUrl() {
+    const configured = this.configService.get<string>('FRONTEND_URL')?.trim();
+    if (configured) return configured.replace(/\/+$/, '');
+    return this.configService.get<string>('NODE_ENV') === 'production'
+      ? 'https://phodev.xyz'
+      : 'http://localhost:3000';
   }
 }

@@ -3,26 +3,51 @@ import { ConfigService } from "@nestjs/config";
 import { NestFactory } from "@nestjs/core";
 import { NestExpressApplication } from "@nestjs/platform-express";
 import { DocumentBuilder, SwaggerModule } from "@nestjs/swagger";
+import type { Request, Response, NextFunction } from "express";
 import { json, urlencoded } from "express";
 import helmet from "helmet";
 import { AppModule } from "./app.module";
 import { HttpExceptionFilter } from "./common/filters/http-exception.filter";
 
+const DEFAULT_ALLOWED_ORIGINS = [
+  "http://localhost:3000",
+  "http://127.0.0.1:3000",
+  "https://phodev.xyz",
+  "https://www.phodev.xyz",
+];
+
+function parseOriginList(value?: string) {
+  return (value ?? "")
+    .split(",")
+    .map((origin) => origin.trim().replace(/\/+$/, ""))
+    .filter(Boolean);
+}
+
+function parseCookies(request: Request, _response: Response, next: NextFunction) {
+  const cookieHeader = request.headers.cookie;
+  (request as Request & { cookies?: Record<string, string> }).cookies = {};
+  if (cookieHeader) {
+    (request as Request & { cookies: Record<string, string> }).cookies =
+      Object.fromEntries(
+        cookieHeader.split(";").map((cookie) => {
+          const [key, ...value] = cookie.trim().split("=");
+          return [key, decodeURIComponent(value.join("="))];
+        }),
+      );
+  }
+  next();
+}
+
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule);
   const configService = app.get(ConfigService);
-  const defaultCorsOrigins = [
-    "http://localhost:3000",
-    "https://phodev.onrender.com",
-  ];
   const configuredOrigins = [
-    ...(configService.get<string>("CORS_ORIGIN")?.split(",") ?? []),
-    ...(configService.get<string>("FRONTEND_URL")?.split(",") ?? []),
-  ]
-    .map((origin) => origin.trim().replace(/\/+$/, ""))
-    .filter(Boolean);
-  const corsOrigins = Array.from(
-    new Set([...defaultCorsOrigins, ...configuredOrigins]),
+    ...parseOriginList(configService.get<string>("ALLOWED_ORIGINS")),
+    ...parseOriginList(configService.get<string>("CORS_ORIGIN")),
+    ...parseOriginList(configService.get<string>("FRONTEND_URL")),
+  ];
+  const allowedOrigins = Array.from(
+    new Set([...DEFAULT_ALLOWED_ORIGINS, ...configuredOrigins]),
   );
 
   app.setGlobalPrefix("api");
@@ -38,6 +63,10 @@ async function bootstrap() {
       limit: configService.get<string>("JSON_BODY_LIMIT") ?? "1mb",
     }),
   );
+  app.use(parseCookies);
+  app.use("/auth/google", (request: Request, response: Response) => {
+    response.redirect(307, `/api${request.originalUrl}`);
+  });
   app.useStaticAssets(
     configService.get<string>("UPLOAD_IMAGE_DIR") ?? "uploads/images",
     {
@@ -46,7 +75,13 @@ async function bootstrap() {
   );
 
   app.enableCors({
-    origin: corsOrigins,
+    origin(origin, callback) {
+      if (!origin || allowedOrigins.includes(origin.replace(/\/+$/, ""))) {
+        callback(null, true);
+        return;
+      }
+      callback(new Error(`CORS origin is not allowed: ${origin}`));
+    },
     credentials: true,
   });
 

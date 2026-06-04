@@ -440,7 +440,7 @@ export class AuthService {
     const configured = this.configService.get<string>("FRONTEND_URL")?.trim();
     if (configured) return configured.replace(/\/+$/, "");
     return this.configService.get<string>("NODE_ENV") === "production"
-      ? "https://phodev.store"
+      ? "https://phodev.xyz"
       : "http://localhost:3000";
   }
 

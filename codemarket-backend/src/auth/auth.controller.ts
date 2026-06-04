@@ -237,6 +237,10 @@ export class AuthController {
   }
 
   private readCookie(request: Request, name: string) {
+    const parsedCookie = (request as Request & { cookies?: Record<string, string> })
+      .cookies?.[name];
+    if (parsedCookie) return parsedCookie;
+
     const cookieHeader = request.headers.cookie;
     if (!cookieHeader) return undefined;
     const cookies = Object.fromEntries(
@@ -264,8 +268,10 @@ export class AuthController {
   }
 
   private frontendUrl() {
-    return (
-      this.configService.get<string>("FRONTEND_URL") ?? "http://localhost:3000"
-    );
+    const configured = this.configService.get<string>("FRONTEND_URL")?.trim();
+    if (configured) return configured.replace(/\/+$/, "");
+    return this.configService.get<string>("NODE_ENV") === "production"
+      ? "https://phodev.xyz"
+      : "http://localhost:3000";
   }
 }

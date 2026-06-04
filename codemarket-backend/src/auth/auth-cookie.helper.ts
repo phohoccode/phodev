@@ -9,17 +9,24 @@ function isProduction(configService: ConfigService) {
   return configService.get<string>("NODE_ENV") === "production";
 }
 
+function cookieDomain(configService: ConfigService) {
+  if (!isProduction(configService)) return undefined;
+  return configService.get<string>("COOKIE_DOMAIN")?.trim() || ".phodev.xyz";
+}
+
 export function authCookieOptions(
   configService: ConfigService,
   maxAge?: number,
 ): CookieOptions {
   const production = isProduction(configService);
+  const domain = cookieDomain(configService);
   return {
     httpOnly: true,
     secure: production,
-    sameSite: production ? "none" : "lax",
+    sameSite: "lax",
     path: "/",
     ...(maxAge ? { maxAge } : {}),
+    ...(domain ? { domain } : {}),
   };
 }
 
