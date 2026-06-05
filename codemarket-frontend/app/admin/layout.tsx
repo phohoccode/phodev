@@ -1,4 +1,5 @@
 import Link from "next/link";
+import type { Metadata } from "next";
 import {
   Boxes,
   CreditCard,
@@ -15,6 +16,9 @@ import {
 } from "lucide-react";
 import { AuthGate } from "@/components/auth/auth-gate";
 import { VI } from "@/lib/i18n/vi";
+import { noIndexMetadata } from "@/lib/seo";
+
+export const metadata: Metadata = noIndexMetadata("Quản trị");
 
 const navItems = [
   { href: "/admin", label: VI.SELLER.OVERVIEW, icon: Shield },

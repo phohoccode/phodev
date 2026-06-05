@@ -12,7 +12,7 @@ import { ReviewPanel } from "@/components/product/review-panel";
 import { Badge } from "@/components/ui/badge";
 import { buttonClassName } from "@/components/ui/button";
 import { defaultProductFilters, productsApi } from "@/lib/products";
-import { absoluteUrl, buildMetadata } from "@/lib/seo";
+import { absoluteUrl, buildMetadata, noIndexMetadata } from "@/lib/seo";
 import { VI } from "@/lib/i18n/vi";
 import type { Product } from "@/types/product";
 import { sellersApi } from "@/lib/sellers";
@@ -47,17 +47,21 @@ export async function generateMetadata({
   const { slug } = await params;
   const product = await getProduct(slug);
 
+  if (!product) {
+    return noIndexMetadata("Không tìm thấy sản phẩm");
+  }
+
   return buildMetadata({
-    title: product?.title ?? "Sản phẩm",
+    title: product.title,
     description:
-      product?.shortDescription ??
-      "Chi tiết sản phẩm số, mã nguồn hoặc template trên CodeMarket.",
+      product.shortDescription ??
+      product.description?.slice(0, 160) ??
+      "Chi tiết sản phẩm số, mã nguồn hoặc template trên PHODEV.STORE.",
     path: `/products/${slug}`,
-    image: product?.image,
-    keywords: product ? [product.category.name, ...product.technologies] : [],
+    image: product.image,
+    keywords: [product.category.name, product.seller.shopName, ...product.technologies],
   });
 }
-
 export default async function ProductDetailPage({
   params,
 }: ProductDetailPageProps) {

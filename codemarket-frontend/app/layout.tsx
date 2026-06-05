@@ -5,7 +5,7 @@ import { AuthProvider } from "@/components/auth/auth-provider";
 import { Footer } from "@/components/layout/footer";
 import { Header } from "@/components/layout/header";
 import { TopLoaderProvider } from "@/components/providers/top-loader-provider";
-import { DEFAULT_OG_IMAGE, SITE_NAME, SITE_URL } from "@/lib/constants";
+import { DEFAULT_OG_IMAGE, SITE_DESCRIPTION, SITE_NAME, SITE_URL } from "@/lib/constants";
 import { absoluteUrl } from "@/lib/seo";
 import "./globals.css";
 
@@ -16,22 +16,26 @@ const plusJakartaSans = Plus_Jakarta_Sans({
   display: "swap",
 });
 
-const defaultDescription =
-  "Chợ mua bán mã nguồn, template frontend, dự án Next.js và sản phẩm số cho lập trình viên.";
+const defaultDescription = SITE_DESCRIPTION;
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: {
-    default: SITE_NAME,
+    default: `${SITE_NAME} - Marketplace mã nguồn cho lập trình viên`,
     template: `%s | ${SITE_NAME}`,
   },
   description: defaultDescription,
   keywords: [
     "source code",
+    "mua bán source code",
+    "template website",
+    "UI kits",
     "template",
     "plugin",
     "marketplace",
     "Next.js",
+    "React",
+    "PHODEV.STORE",
     "CodeMarket",
   ],
   authors: [{ name: SITE_NAME }],
@@ -48,7 +52,7 @@ export const metadata: Metadata = {
     siteName: SITE_NAME,
     title: SITE_NAME,
     description: defaultDescription,
-    url: SITE_URL,
+    url: "/",
     images: [
       {
         url: absoluteUrl(DEFAULT_OG_IMAGE),

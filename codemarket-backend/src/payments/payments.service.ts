@@ -236,7 +236,11 @@ export class PaymentsService {
     };
   }
 
-  async handlePayosWebhook(body: unknown) {
+  async handlePayosWebhook(body: any) {
+    if (!body?.data || Object.keys(body.data).length === 0) {
+      return { success: true };
+    }
+
     const data = await this.payosService.verifyWebhook(body);
 
     const orderCode = String(data.orderCode);
@@ -249,7 +253,7 @@ export class PaymentsService {
     });
 
     if (!payment) {
-      throw new NotFoundException("Payment not found");
+      return { success: true, message: "Payment not found, ignoring webhook" };
     }
 
     const amountMatched = Math.round(Number(payment.amount)) === data.amount;

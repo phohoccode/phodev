@@ -223,6 +223,7 @@ export const sellerApi = {
   },
   updatePayoutMethod(payload: {
     bankName: string;
+    bankBin?: string;
     bankAccountNumber: string;
     bankAccountName: string;
   }) {

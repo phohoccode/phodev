@@ -2,11 +2,14 @@ import { VI } from "./i18n/vi";
 
 export const APP_NAME = process.env.NEXT_PUBLIC_APP_NAME ?? "CodeMarket";
 export const SITE_NAME =
-  process.env.NEXT_PUBLIC_SITE_NAME ?? process.env.NEXT_PUBLIC_APP_NAME ?? "CodeMarket";
+  process.env.NEXT_PUBLIC_SITE_NAME ?? process.env.NEXT_PUBLIC_APP_NAME ?? "PHODEV.STORE";
+export const SITE_DESCRIPTION =
+  process.env.NEXT_PUBLIC_SITE_DESCRIPTION ??
+  "Marketplace mua bán source code, template, UI kits và sản phẩm số dành cho lập trình viên.";
 export const SITE_URL =
   process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/$/, "") ?? "http://localhost:3000";
 export const DEFAULT_OG_IMAGE =
-  process.env.NEXT_PUBLIC_DEFAULT_OG_IMAGE ?? "/images/android-chrome-512x512.png";
+  process.env.NEXT_PUBLIC_DEFAULT_OG_IMAGE ?? "/images/logo.jpg";
 export const API_BASE_URL =
   process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001/api";
 export const API_ORIGIN = API_BASE_URL.replace(/\/api\/?$/, "").replace(/\/$/, "");

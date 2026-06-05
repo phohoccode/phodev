@@ -101,11 +101,11 @@ export default function BecomeSellerPage() {
       </div>
 
       <form onSubmit={handleSubmit} className="neo-card bg-white p-5 md:p-6">
-        <div className="grid gap-6">
-          <div className="grid gap-3">
+        <div className="grid min-w-0 gap-6">
+          <div className="grid min-w-0 gap-3">
             <span className="neo-label">Ảnh đại diện shop</span>
 
-            <div className="flex flex-col items-center gap-4 border-2 border-black bg-paper p-5 shadow-brutal-sm sm:flex-row sm:items-center">
+            <div className="flex min-w-0 flex-col items-center gap-4 overflow-hidden border-2 border-black bg-paper lg:p-5 p-4 shadow-brutal-sm sm:flex-row sm:items-center">
               <div className="grid h-28 w-28 shrink-0 place-items-center overflow-hidden border-2 border-black bg-acid text-4xl font-black uppercase shadow-brutal-sm">
                 {avatarPreview ? (
                   <img
@@ -120,7 +120,7 @@ export default function BecomeSellerPage() {
 
               <div className="w-full min-w-0 text-center sm:text-left">
                 <p
-                  className="truncate text-base font-black"
+                  className="block w-full max-w-full truncate text-base font-black"
                   title={avatar?.name}
                 >
                   {avatar ? avatar.name : "Chưa chọn ảnh đại diện"}
@@ -130,7 +130,7 @@ export default function BecomeSellerPage() {
                   Hỗ trợ PNG, JPG hoặc WEBP. Dung lượng tối đa 2MB.
                 </p>
 
-                <div className="mt-4 flex flex-wrap justify-center gap-2 sm:justify-start">
+                <div className="mt-4 flex justify-center gap-2 sm:justify-start">
                   <label className="inline-flex h-11 cursor-pointer items-center justify-center gap-2 border-2 border-black bg-acid px-4 text-sm font-black uppercase shadow-brutal-sm transition hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-brutal">
                     <Upload className="h-4 w-4" />
                     Chọn ảnh

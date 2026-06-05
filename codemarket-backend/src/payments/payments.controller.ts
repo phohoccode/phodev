@@ -1,4 +1,12 @@
-import { Body, Controller, Get, Param, Post, UseGuards } from "@nestjs/common";
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Param,
+  Post,
+  UseGuards,
+} from "@nestjs/common";
 import {
   ApiBearerAuth,
   ApiOkResponse,
@@ -10,7 +18,6 @@ import { JwtAuthGuard } from "../common/guards/jwt-auth.guard";
 import { AuthenticatedUser } from "../auth/interfaces/jwt-payload.interface";
 import { CreatePayosPaymentDto } from "./dto/create-payos-payment.dto";
 import { MockPaymentDto } from "./dto/mock-payment.dto";
-import { PayosWebhookDto } from "./dto/payos-webhook.dto";
 import { PaymentsService } from "./payments.service";
 
 @ApiTags("Payments")
@@ -42,10 +49,8 @@ export class PaymentsController {
 
   @Post("payments/payos/webhook")
   @ApiOperation({ summary: "payOS payment webhook" })
-  handlePayosWebhook(
-    @Body() dto: any,
-    // PayosWebhookDto
-  ) {
+  @HttpCode(200)
+  handlePayosWebhook(@Body() dto: any) {
     return this.paymentsService.handlePayosWebhook(dto);
   }
 

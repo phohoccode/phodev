@@ -1,53 +1,133 @@
 "use client";
 
-import { AlertTriangle } from "lucide-react";
+import { AlertTriangle, Building2, Check, Loader2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Toast } from "@/components/ui/toast";
-import { BANKS } from "@/lib/banks";
+import {
+  type BankOption,
+  fallbackBanks,
+  fetchVietQrBanks,
+  findBankBySavedValue,
+} from "@/lib/banks";
 import { sellerApi } from "@/lib/seller";
 
+type PayoutMethodForm = {
+  bankName: string;
+  bankBin: string;
+  bankAccountNumber: string;
+  bankAccountName: string;
+};
+
+function bankLabel(bank: BankOption) {
+  return `${bank.shortName || bank.name} - ${bank.name} - ${bank.bin}`;
+}
+
+function legacyBankOption(bankName: string, bankBin?: string | null): BankOption | null {
+  if (!bankName.trim()) return null;
+  return {
+    id: -1,
+    name: bankName.trim(),
+    code: "",
+    bin: bankBin?.trim() || "N/A",
+    shortName: bankName.trim(),
+  };
+}
+
 export default function SellerPayoutMethodPage() {
-  const [form, setForm] = useState({
+  const [form, setForm] = useState<PayoutMethodForm>({
     bankName: "",
+    bankBin: "",
     bankAccountNumber: "",
     bankAccountName: "",
   });
+  const [banks, setBanks] = useState<BankOption[]>([]);
   const [bankSearch, setBankSearch] = useState("");
+  const [bankListOpen, setBankListOpen] = useState(false);
+  const [bankLoading, setBankLoading] = useState(true);
+  const [bankLoadError, setBankLoadError] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
   const [toastType, setToastType] = useState<"success" | "error">("success");
 
+  const selectedBank = useMemo(
+    () => findBankBySavedValue(banks, { bankName: form.bankName, bankBin: form.bankBin }),
+    [banks, form.bankBin, form.bankName],
+  );
+
   const filteredBanks = useMemo(() => {
     const keyword = bankSearch.trim().toLowerCase();
-    const banks = keyword
-      ? BANKS.filter((bank) => bank.name.toLowerCase().includes(keyword))
-      : BANKS;
-    if (!form.bankName || banks.some((bank) => bank.name === form.bankName)) {
-      return banks;
+    const source = keyword
+      ? banks.filter((bank) =>
+          [bank.shortName, bank.name, bank.code, bank.bin].some((value) =>
+            value.toLowerCase().includes(keyword),
+          ),
+        )
+      : banks;
+
+    if (!selectedBank || source.some((bank) => bank.bin === selectedBank.bin)) {
+      return source;
     }
-    const selectedBank = BANKS.find((bank) => bank.name === form.bankName);
-    return selectedBank ? [selectedBank, ...banks] : banks;
-  }, [bankSearch, form.bankName]);
+
+    return [selectedBank, ...source];
+  }, [bankSearch, banks, selectedBank]);
 
   useEffect(() => {
+    let active = true;
+
     async function load() {
       try {
-        const data = await sellerApi.getPayoutMethod();
-        const method = data.payoutMethod;
-        if (method) {
-          const bank =
-            BANKS.find((item) => item.bin === method.bankBin) ??
-            BANKS.find((item) => item.name === method.bankName);
+        const [banksResult, methodResult] = await Promise.allSettled([
+          fetchVietQrBanks(),
+          sellerApi.getPayoutMethod(),
+        ]);
+
+        if (!active) return;
+
+        let bankOptions = fallbackBanks;
+        if (banksResult.status === "fulfilled" && banksResult.value.length > 0) {
+          bankOptions = banksResult.value;
+          setBankLoadError("");
+        } else {
+          setBankLoadError("Không thể tải danh sách ngân hàng. Đang dùng danh sách dự phòng.");
+        }
+
+        if (methodResult.status === "fulfilled" && methodResult.value.payoutMethod) {
+          const method = methodResult.value.payoutMethod;
+          const matchedBank = findBankBySavedValue(bankOptions, {
+            bankName: method.bankName,
+            bankBin: method.bankBin,
+          });
+          const legacyBank = matchedBank
+            ? null
+            : legacyBankOption(method.bankName, method.bankBin);
+
+          if (legacyBank) {
+            bankOptions = [legacyBank, ...bankOptions];
+          }
+
           setForm({
-            bankName: bank?.name ?? method.bankName,
+            bankName: (matchedBank ?? legacyBank)?.shortName ?? method.bankName,
+            bankBin: (matchedBank ?? legacyBank)?.bin ?? method.bankBin ?? "",
             bankAccountNumber: method.bankAccountNumber,
             bankAccountName: method.bankAccountName,
           });
+        } else if (methodResult.status === "rejected") {
+          setToastType("error");
+          setMessage(
+            methodResult.reason instanceof Error
+              ? methodResult.reason.message
+              : "Không thể tải thông tin ngân hàng.",
+          );
         }
+
+        setBanks(bankOptions);
       } catch (error) {
+        if (!active) return;
+        setBanks(fallbackBanks);
+        setBankLoadError("Không thể tải danh sách ngân hàng. Đang dùng danh sách dự phòng.");
         setToastType("error");
         setMessage(
           error instanceof Error
@@ -55,14 +135,32 @@ export default function SellerPayoutMethodPage() {
             : "Không thể tải thông tin ngân hàng.",
         );
       } finally {
-        setLoading(false);
+        if (active) {
+          setBankLoading(false);
+          setLoading(false);
+        }
       }
     }
+
     void load();
+
+    return () => {
+      active = false;
+    };
   }, []);
 
+  function selectBank(bank: BankOption) {
+    setForm((current) => ({
+      ...current,
+      bankName: bank.shortName || bank.name,
+      bankBin: bank.bin,
+    }));
+    setBankSearch("");
+    setBankListOpen(false);
+  }
+
   function validate() {
-    if (!form.bankName) return "Vui lòng chọn ngân hàng.";
+    if (!form.bankName || !form.bankBin) return "Vui lòng chọn ngân hàng.";
     if (!form.bankAccountNumber.trim()) return "Vui lòng nhập số tài khoản.";
     if (!/^\d+$/.test(form.bankAccountNumber.trim())) {
       return "Số tài khoản chỉ được chứa chữ số.";
@@ -83,12 +181,15 @@ export default function SellerPayoutMethodPage() {
     try {
       setSaving(true);
       await sellerApi.updatePayoutMethod({
-        bankName: form.bankName,
+        bankName: selectedBank?.shortName || selectedBank?.name || form.bankName,
+        bankBin: selectedBank?.bin || form.bankBin,
         bankAccountNumber: form.bankAccountNumber.trim(),
         bankAccountName: form.bankAccountName.trim().toUpperCase(),
       });
       setForm((current) => ({
         ...current,
+        bankName: selectedBank?.shortName || selectedBank?.name || current.bankName,
+        bankBin: selectedBank?.bin || current.bankBin,
         bankAccountNumber: current.bankAccountNumber.trim(),
         bankAccountName: current.bankAccountName.trim().toUpperCase(),
       }));
@@ -113,9 +214,7 @@ export default function SellerPayoutMethodPage() {
     <div>
       <div className="neo-panel mb-6 bg-paper p-6">
         <p className="text-sm font-black uppercase text-black">Rút tiền</p>
-        <h1 className="mt-2 neo-page-title">
-          Thông tin ngân hàng
-        </h1>
+        <h1 className="mt-2 neo-page-title">Thông tin ngân hàng</h1>
       </div>
 
       <section className="neo-card mb-6 bg-acid p-5">
@@ -151,7 +250,7 @@ export default function SellerPayoutMethodPage() {
 
       {loading ? (
         <div className="neo-card bg-white p-6 font-black uppercase">
-          Đang tải...
+          Đang tải thông tin ngân hàng...
         </div>
       ) : null}
 
@@ -163,31 +262,104 @@ export default function SellerPayoutMethodPage() {
           >
             Ngân hàng
           </label>
-          <Input
-            id="bank-search"
-            value={bankSearch}
-            onChange={(event) => setBankSearch(event.target.value)}
-            placeholder="Tìm ngân hàng"
-          />
-          <select
-            value={form.bankName}
-            onChange={(event) =>
-              setForm((current) => ({
-                ...current,
-                bankName: event.target.value,
-              }))
-            }
-            required
-            className="border-2 border-black bg-white px-3 py-3 font-bold shadow-brutal-sm outline-none focus:ring-4 focus:ring-acid"
-            aria-label="Chọn ngân hàng"
+
+          <button
+            type="button"
+            onClick={() => setBankListOpen((open) => !open)}
+            className="flex min-h-14 w-full items-center justify-between gap-3 border-2 border-black bg-white px-3 py-3 text-left font-bold shadow-brutal-sm outline-none transition hover:bg-paper focus:ring-4 focus:ring-acid"
+            aria-expanded={bankListOpen}
           >
-            <option value="">Chọn ngân hàng</option>
-            {filteredBanks.map((bank) => (
-              <option key={bank.bin} value={bank.name}>
-                {bank.name}
-              </option>
-            ))}
-          </select>
+            <span className="flex min-w-0 items-center gap-3">
+              {selectedBank?.logo ? (
+                <img
+                  src={selectedBank.logo}
+                  alt={selectedBank.shortName || selectedBank.name}
+                  className="h-8 w-8 shrink-0 object-contain"
+                />
+              ) : (
+                <span className="grid h-8 w-8 shrink-0 place-items-center border-2 border-black bg-acid">
+                  <Building2 className="h-4 w-4" />
+                </span>
+              )}
+              <span className="min-w-0">
+                <span className="block truncate text-sm font-black uppercase">
+                  {selectedBank ? selectedBank.shortName || selectedBank.name : "Chọn ngân hàng"}
+                </span>
+                <span className="block break-words text-xs text-muted">
+                  {selectedBank
+                    ? `${selectedBank.name} - ${selectedBank.bin}`
+                    : "Tìm theo tên, mã ngân hàng hoặc BIN"}
+                </span>
+              </span>
+            </span>
+            {bankLoading ? (
+              <Loader2 className="h-5 w-5 shrink-0 animate-spin" />
+            ) : (
+              <span className="shrink-0 text-lg font-black">▾</span>
+            )}
+          </button>
+
+          {bankListOpen ? (
+            <div className="border-2 border-black bg-white p-3 shadow-brutal">
+              <Input
+                id="bank-search"
+                value={bankSearch}
+                onChange={(event) => setBankSearch(event.target.value)}
+                placeholder="Tìm ngân hàng, ví dụ Vietcom hoặc 970436"
+                autoComplete="off"
+              />
+
+              {bankLoadError ? (
+                <p className="mt-2 text-sm font-bold text-punch">
+                  {bankLoadError}
+                </p>
+              ) : null}
+
+              <div className="mt-3 max-h-72 overflow-y-auto pr-1">
+                {filteredBanks.length > 0 ? (
+                  <div className="grid gap-2">
+                    {filteredBanks.map((bank) => {
+                      const isSelected = selectedBank?.bin === bank.bin;
+
+                      return (
+                        <button
+                          key={`${bank.bin}-${bank.id}`}
+                          type="button"
+                          onClick={() => selectBank(bank)}
+                          className="flex w-full items-center gap-3 border-2 border-black bg-paper p-3 text-left shadow-brutal-sm transition hover:-translate-x-0.5 hover:-translate-y-0.5 hover:bg-acid focus:ring-4 focus:ring-acid"
+                        >
+                          {bank.logo ? (
+                            <img
+                              src={bank.logo}
+                              alt={bank.shortName || bank.name}
+                              className="h-10 w-10 shrink-0 object-contain"
+                            />
+                          ) : (
+                            <span className="grid h-10 w-10 shrink-0 place-items-center border-2 border-black bg-white">
+                              <Building2 className="h-5 w-5" />
+                            </span>
+                          )}
+                          <span className="min-w-0 flex-1">
+                            <span className="block break-words text-sm font-black uppercase">
+                              {bank.shortName || bank.name}
+                            </span>
+                            <span className="block break-words text-xs font-semibold text-muted">
+                              {bankLabel(bank)}
+                            </span>
+                          </span>
+                          {isSelected ? <Check className="h-5 w-5 shrink-0" /> : null}
+                        </button>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <p className="border-2 border-black bg-paper p-3 text-sm font-bold">
+                    Không tìm thấy ngân hàng phù hợp.
+                  </p>
+                )}
+              </div>
+            </div>
+          ) : null}
         </div>
 
         <Input
@@ -217,7 +389,7 @@ export default function SellerPayoutMethodPage() {
               bankAccountName: current.bankAccountName.trim().toUpperCase(),
             }))
           }
-          placeholder="Tên chủ tài khoản"
+          placeholder="Tên chủ tài khoản (viết hoa, không dấu)"
           required
         />
         {validationError ? (
