@@ -25,6 +25,9 @@ export const MAX_SOURCE_FILE_SIZE_MB = Number(
 export const MAX_IMAGE_SIZE_MB = Number(
   process.env.NEXT_PUBLIC_MAX_IMAGE_SIZE_MB ?? 2,
 );
+export const MAX_PRODUCT_IMAGES = Number(
+  process.env.NEXT_PUBLIC_MAX_PRODUCT_IMAGES ?? 11,
+);
 
 export function mediaUrl(value?: string | null) {
   if (!value) return "";

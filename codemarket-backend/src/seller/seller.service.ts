@@ -376,8 +376,9 @@ export class SellerService {
     if (!files?.length) throw new BadRequestException('Vui lòng chọn ít nhất một ảnh demo');
 
     const currentCount = await this.prisma.productImage.count({ where: { productId } });
-    if (currentCount + files.length > 11) {
-      throw new BadRequestException('Tối đa 10 ảnh demo và 1 ảnh thumbnail cho mỗi sản phẩm');
+    const maxProductImages = this.maxProductImages();
+    if (currentCount + files.length > maxProductImages) {
+      throw new BadRequestException(`Tối đa ${maxProductImages} ảnh cho mỗi sản phẩm`);
     }
 
     const created: any[] = [];
@@ -691,6 +692,11 @@ export class SellerService {
     return mb * 1024 * 1024;
   }
 
+  private maxProductImages() {
+    const value = Number(this.configService.get<string>('MAX_PRODUCT_IMAGES') ?? 11);
+    return Number.isFinite(value) && value > 0 ? Math.floor(value) : 11;
+  }
+
   private validateProductPrice(price: unknown) {
     const value = Number(price);
     const minPrice = this.productPriceLimit('MIN_PRODUCT_PRICE', DEFAULT_MIN_PRODUCT_PRICE);
@@ -746,8 +752,9 @@ export class SellerService {
       }
     }
 
-    if (options.existingImageCount + demoImages.length > 11) {
-      throw new BadRequestException('Tối đa 10 ảnh demo và 1 ảnh thumbnail cho mỗi sản phẩm.');
+    const maxProductImages = this.maxProductImages();
+    if (options.existingImageCount + demoImages.length > maxProductImages) {
+      throw new BadRequestException(`Tối đa ${maxProductImages} ảnh cho mỗi sản phẩm.`);
     }
 
     for (const image of demoImages) {

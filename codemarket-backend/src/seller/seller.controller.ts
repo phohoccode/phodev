@@ -33,6 +33,8 @@ import { UpdateSellerProductDto } from "./dto/update-seller-product.dto";
 import { UpsertSellerProfileDto } from "./dto/upsert-seller-profile.dto";
 import { SellerService } from "./seller.service";
 
+const MAX_PRODUCT_IMAGES = Number(process.env.MAX_PRODUCT_IMAGES ?? 11);
+
 @ApiTags("Seller")
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard, RolesGuard)
@@ -112,7 +114,7 @@ export class SellerController {
   @UseInterceptors(
     FileFieldsInterceptor([
       { name: "sourceFile", maxCount: 1 },
-      { name: "demoImages", maxCount: 11 },
+      { name: "demoImages", maxCount: MAX_PRODUCT_IMAGES },
     ]),
   )
   @ApiConsumes("multipart/form-data")
@@ -141,7 +143,7 @@ export class SellerController {
   @UseInterceptors(
     FileFieldsInterceptor([
       { name: "sourceFile", maxCount: 1 },
-      { name: "demoImages", maxCount: 11 },
+      { name: "demoImages", maxCount: MAX_PRODUCT_IMAGES },
     ]),
   )
   @ApiConsumes("multipart/form-data")
@@ -203,7 +205,7 @@ export class SellerController {
   }
 
   @Post("products/:id/images")
-  @UseInterceptors(FilesInterceptor("demoImages", 10))
+  @UseInterceptors(FilesInterceptor("demoImages", MAX_PRODUCT_IMAGES))
   @ApiConsumes("multipart/form-data")
   @ApiBody({
     schema: {

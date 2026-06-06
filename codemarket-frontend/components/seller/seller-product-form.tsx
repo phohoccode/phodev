@@ -11,6 +11,7 @@ import { Toast } from "@/components/ui/toast";
 import { VI } from "@/lib/i18n/vi";
 import {
   MAX_IMAGE_SIZE_MB,
+  MAX_PRODUCT_IMAGES,
   MAX_PRODUCT_PRICE,
   MAX_SOURCE_FILE_SIZE_MB,
   MIN_PRODUCT_PRICE,
@@ -230,8 +231,8 @@ export function SellerProductForm({ productId }: SellerProductFormProps) {
 
     const total =
       (product?.images.length ?? 0) + imageFiles.length + selected.length;
-    if (total > 11) {
-      setImageUploadError("Tối đa 10 ảnh demo và 1 ảnh thumbnail");
+    if (total > MAX_PRODUCT_IMAGES) {
+      setImageUploadError(`Tối đa ${MAX_PRODUCT_IMAGES} ảnh cho mỗi sản phẩm`);
       return;
     }
 
