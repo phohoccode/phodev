@@ -13,6 +13,7 @@ import {
   ReceiptText,
   Search,
   Shield,
+  ShieldAlert,
   ShoppingCart,
   Store,
   UserRound,
@@ -259,7 +260,7 @@ export function Header() {
                     href="/dashboard/disputes"
                     onClick={() => setAccountOpen(false)}
                   >
-                    <MessageSquareWarning className="h-4 w-4" />
+                    <ShieldAlert className="h-4 w-4" />
                     Tranh chấp của tôi
                   </DropdownLink>
                   <DropdownLink

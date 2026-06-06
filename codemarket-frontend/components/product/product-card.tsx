@@ -2,6 +2,7 @@ import Link from 'next/link';
 import { Download } from 'lucide-react';
 import { Badge } from '@/components/ui/badge';
 import { buttonClassName } from '@/components/ui/button';
+import { ExpandableText } from '@/components/ui/expandable-text';
 import type { Product } from '@/types/product';
 import { AddToCartButton } from './add-to-cart-button';
 import { PriceTag } from './price-tag';
@@ -30,7 +31,13 @@ export function ProductCard({ product }: { product: Product }) {
           </h3>
         </Link>
 
-        <p className="mt-2 line-clamp-3 break-words text-sm font-semibold leading-6 text-muted">{product.shortDescription}</p>
+        <div className="mt-2">
+          <ExpandableText
+            text={product.shortDescription ?? product.description ?? ""}
+            maxLines={3}
+            className="text-sm font-semibold leading-6 text-muted"
+          />
+        </div>
 
         <div className="mt-4">
           <RatingStars rating={product.averageRating} reviewCount={product.reviewCount} compact />

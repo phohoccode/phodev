@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Minus, Plus, Trash2 } from "lucide-react";
+import { Minus, Plus, Receipt, ShoppingCart, Trash2 } from "lucide-react";
 import { Button, buttonClassName } from "@/components/ui/button";
 import { Toast } from "@/components/ui/toast";
 import { VI } from "@/lib/i18n/vi";
@@ -87,7 +87,7 @@ export default function CartPage() {
           {VI.CART.CART}
         </p>
         <h3 className="mt-2 neo-card-title">
-          Kiểm tra lại sản phẩm đã chọn trước khi tiến hành thanh toán.
+          Kiểm tra lại sản phẩm đã chọn trước khi tiến hành thanh toán
         </h3>
       </div>
 
@@ -97,11 +97,9 @@ export default function CartPage() {
 
       {!loading && (!cart || cart.items.length === 0) ? (
         <div className="neo-card bg-white p-8 text-center">
-          <h2 className="neo-card-title">
-            {VI.EMPTY_STATES.CART_EMPTY}
-          </h2>
+          <h2 className="neo-card-title">{VI.EMPTY_STATES.CART_EMPTY}</h2>
           <p className="mt-2 text-sm font-semibold text-muted">
-            Thêm mã nguồn hoặc template trước khi thanh toán.
+            Thêm mã nguồn hoặc template trước khi thanh toán
           </p>
           <Link href="/products" className={buttonClassName("yellow", "mt-5")}>
             Khám phá thêm sản phẩm
@@ -110,7 +108,7 @@ export default function CartPage() {
       ) : null}
 
       {!loading && cart && cart.items.length > 0 ? (
-        <div className="grid min-w-0 gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
+        <div className="grid min-w-0 gap-6 lg:grid-cols-[minmax(0,1fr)_360px] items-start">
           <section className="grid gap-4">
             {cart.items.map((item) => (
               <article key={item.id} className="neo-card bg-white p-4">
@@ -174,7 +172,8 @@ export default function CartPage() {
           </section>
 
           <aside className="neo-card h-fit bg-white p-5">
-            <h2 className="border-b-2 border-black pb-3 neo-card-title">
+            <h2 className="border-b-2 border-black pb-3 neo-card-title flex items-center gap-1">
+              <Receipt />
               Chi tiết đơn hàng
             </h2>
             <div className="mt-4 flex justify-between text-sm font-black uppercase">
@@ -194,7 +193,8 @@ export default function CartPage() {
               href="/checkout"
               className={buttonClassName("pink", "mt-5 w-full")}
             >
-              {VI.CHECKOUT.CHECKOUT}
+              <ShoppingCart size={18} />
+              Thanh toán ngay
             </Link>
           </aside>
         </div>

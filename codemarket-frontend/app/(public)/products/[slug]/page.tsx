@@ -11,6 +11,7 @@ import { RatingStars } from "@/components/product/rating-stars";
 import { ReviewPanel } from "@/components/product/review-panel";
 import { Badge } from "@/components/ui/badge";
 import { buttonClassName } from "@/components/ui/button";
+import { ExpandableText } from "@/components/ui/expandable-text";
 import { defaultProductFilters, productsApi } from "@/lib/products";
 import { absoluteUrl, buildMetadata, noIndexMetadata } from "@/lib/seo";
 import { VI } from "@/lib/i18n/vi";
@@ -59,7 +60,11 @@ export async function generateMetadata({
       "Chi tiết sản phẩm số, mã nguồn hoặc template trên PHODEV.STORE.",
     path: `/products/${slug}`,
     image: product.image,
-    keywords: [product.category.name, product.seller.shopName, ...product.technologies],
+    keywords: [
+      product.category.name,
+      product.seller.shopName,
+      ...product.technologies,
+    ],
   });
 }
 export default async function ProductDetailPage({
@@ -137,9 +142,13 @@ export default async function ProductDetailPage({
               ))}
             </div>
             <h1 className="mt-5 neo-section-title">{product.title}</h1>
-            <p className="mt-5 break-words text-base font-semibold leading-8 text-muted">
-              {product.description}
-            </p>
+            <div className="mt-5">
+              <ExpandableText
+                text={product.description}
+                maxLines={10}
+                className="text-base font-semibold leading-8 text-muted"
+              />
+            </div>
 
             <div className="mt-6 grid gap-4 sm:grid-cols-3">
               {[
@@ -258,9 +267,13 @@ export default async function ProductDetailPage({
                 >
                   {item.title}
                 </h3>
-                <p className="mt-2 line-clamp-3 break-words text-sm font-semibold text-muted">
-                  {item.shortDescription}
-                </p>
+                <div className="mt-2">
+                  <ExpandableText
+                    text={item.shortDescription ?? item.description ?? ""}
+                    maxLines={4}
+                    className="text-sm font-semibold leading-6 text-muted"
+                  />
+                </div>
                 <p className="mt-4 font-black text-black">
                   {item.averageRating.toFixed(1)} / 5
                 </p>

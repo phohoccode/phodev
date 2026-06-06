@@ -11,6 +11,7 @@ import {
   Store,
   UserRound,
   Wallet,
+  ShieldAlert,
 } from "lucide-react";
 import { AuthGate } from "@/components/auth/auth-gate";
 import { VI } from "@/lib/i18n/vi";
@@ -22,7 +23,7 @@ const navItems = [
   { href: "/seller", label: VI.SELLER.OVERVIEW, icon: Home },
   { href: "/seller/products", label: VI.NAV.PRODUCTS, icon: Boxes },
   { href: "/seller/orders", label: VI.NAV.ORDERS, icon: ReceiptText },
-  { href: "/seller/disputes", label: "Tranh chấp", icon: MessageSquareWarning },
+  { href: "/seller/disputes", label: "Tranh chấp", icon: ShieldAlert },
   { href: "/seller/revenue", label: VI.NAV.REVENUE, icon: BarChart3 },
   { href: "/seller/wallet", label: "Ví seller", icon: Wallet },
   { href: "/seller/payouts", label: "Rút tiền", icon: CreditCard },

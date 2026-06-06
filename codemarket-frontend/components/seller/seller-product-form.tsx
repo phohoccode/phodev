@@ -159,7 +159,9 @@ export function SellerProductForm({ productId }: SellerProductFormProps) {
         "Vui lòng chọn file .zip hoặc .rar nguồn sản phẩm trước khi lưu.",
       );
       setToastType("error");
-      setMessage("Vui lòng chọn file .zip hoặc .rar nguồn sản phẩm trước khi lưu.");
+      setMessage(
+        "Vui lòng chọn file .zip hoặc .rar nguồn sản phẩm trước khi lưu.",
+      );
       return;
     }
 
@@ -389,7 +391,7 @@ export function SellerProductForm({ productId }: SellerProductFormProps) {
               <label className="flex min-h-28 cursor-pointer flex-col items-center justify-center border-2 border-dashed border-black bg-white p-4 text-center font-black uppercase transition hover:bg-acid">
                 Chọn nhiều hình demo
                 <span className="mt-1 text-xs font-semibold normal-case text-muted">
-                  PNG, JPG hoặc WEBP, tối đa 2MB/hình
+                  PNG, JPG hoặc WEBP, tối đa {MAX_IMAGE_SIZE_MB}MB/hình
                 </span>
                 <input
                   type="file"
@@ -422,7 +424,7 @@ export function SellerProductForm({ productId }: SellerProductFormProps) {
                         type="button"
                         className="absolute right-1 top-1 grid h-8 w-8 place-items-center border-2 border-black bg-punch shadow-brutal-sm"
                         onClick={() => void deleteExistingImage(image.id)}
-                        aria-label="Xóa ?nh demo"
+                        aria-label="Xóa ảnh demo"
                       >
                         <X className="h-4 w-4" />
                       </button>
@@ -450,7 +452,7 @@ export function SellerProductForm({ productId }: SellerProductFormProps) {
                             ),
                           )
                         }
-                        aria-label="Xóa ?nh dã ch?n"
+                        aria-label="Xóa ảnh đã chọn"
                       >
                         <X className="h-4 w-4" />
                       </button>
