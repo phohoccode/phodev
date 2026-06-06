@@ -52,7 +52,7 @@ export default function SellerOrdersPage() {
             <article key={order.id} className="neo-card bg-white p-5">
               <div className="flex flex-col justify-between gap-4 border-b-2 border-black pb-4 sm:flex-row sm:items-center">
                 <div>
-                  <p className="text-xl font-black uppercase text-black">
+                  <p className="text-lg font-black uppercase text-black sm:text-xl">
                     {order.orderNumber}
                   </p>
                   <p className="text-sm font-semibold text-muted">

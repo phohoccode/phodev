@@ -4,8 +4,8 @@ import { VI } from "@/lib/i18n/vi";
 
 export default function NotFound() {
   return (
-    <div className="mx-auto grid min-h-[calc(100vh-8rem)] max-w-[90rem] place-items-center px-4 py-10 text-center sm:px-6 lg:px-8">
-      <div className="neo-panel max-w-lg bg-acid p-8">
+    <div className="mx-auto grid min-h-[calc(100vh-8rem)] max-w-[90rem] place-items-center px-3 py-6 text-center sm:px-6 sm:py-8 lg:px-8 lg:py-10">
+      <div className="neo-panel max-w-lg bg-acid p-6 sm:p-8">
         <p className="text-sm font-black uppercase text-black">404</p>
         <h1 className="mt-2 neo-page-title">
           {VI.MESSAGES.PAGE_NOT_FOUND}

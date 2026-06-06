@@ -62,7 +62,7 @@ export function InputDialog({
         aria-labelledby="input-dialog-title"
       >
         <div className="flex items-center justify-between gap-4 border-b-2 border-black pb-3">
-          <h2 id="input-dialog-title" className="text-xl font-black uppercase text-black">
+          <h2 id="input-dialog-title" className="text-lg font-black uppercase text-black sm:text-xl">
             {title}
           </h2>
           <button

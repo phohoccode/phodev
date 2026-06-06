@@ -38,12 +38,9 @@ export function middleware(request: NextRequest) {
     return redirectLogin(request);
   }
 
-  if (pathname.startsWith("/seller") && role !== "seller" && role !== "admin") {
-    if (!role && hasRefreshToken)
-      return withNoIndex(NextResponse.next(), pathname);
-    return role
-      ? NextResponse.redirect(new URL("/dashboard", request.url))
-      : redirectLogin(request);
+  if (pathname.startsWith("/seller") && !role) {
+    if (hasRefreshToken) return withNoIndex(NextResponse.next(), pathname);
+    return redirectLogin(request);
   }
 
   if (pathname.startsWith("/admin") && role !== "admin") {

@@ -83,11 +83,11 @@ export function HomePageClient() {
     : "0.0";
 
   return (
-    <div className="mx-auto max-w-[90rem] px-4 py-8 sm:px-6 lg:px-8">
+    <div className="mx-auto max-w-[90rem] px-3 py-4 sm:px-6 sm:py-6 lg:px-8 lg:py-8">
       <section className="grid gap-8 lg:grid-cols-[1fr_420px] lg:items-center">
         <div className="border-2 border-black bg-paper p-6 shadow-brutal-lg sm:p-8">
           <Badge className="bg-acid">Nơi mua bán mã nguồn</Badge>
-          <h1 className="mt-5 max-w-3xl text-xl font-black uppercase sm:leading-[0.95] text-black sm:text-4xl">
+          <h1 className="mt-5 max-w-3xl text-xl font-black uppercase leading-tight text-black sm:text-3xl lg:text-4xl lg:leading-[0.95]">
             Mua mã nguồn chất lượng. Ra mắt nhanh hơn.
           </h1>
           <p className="mt-5 max-w-2xl text-base font-bold leading-7 text-black">
@@ -137,7 +137,7 @@ export function HomePageClient() {
                     : "border-2 border-black bg-white p-3"
                 }
               >
-                <p className="text-xl font-black text-black">{item.value}</p>
+                <p className="text-lg font-black text-black sm:text-xl">{item.value}</p>
                 <p className="mt-1 text-xs font-bold uppercase text-muted">
                   {item.label}
                 </p>
@@ -166,7 +166,7 @@ export function HomePageClient() {
                 <p className="text-sm font-black uppercase text-black">
                   Danh mục nổi bật
                 </p>
-                <h2 className="sm:text-3xl text-lg font-black mt-1 uppercase text-black">
+                <h2 className="mt-1 text-lg font-black uppercase text-black sm:text-2xl lg:text-3xl">
                   Chọn loại dự án bạn muốn xây dựng
                 </h2>
               </div>
@@ -192,7 +192,7 @@ export function HomePageClient() {
                       >
                         <Icon className="h-6 w-6" />
                       </span>
-                      <h3 className="mt-4 text-xl font-black uppercase text-black">
+                      <h3 className="mt-4 text-lg font-black uppercase text-black sm:text-xl">
                         {category.name}
                       </h3>
                       <p className="mt-2 text-sm font-semibold leading-6 text-muted">

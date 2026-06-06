@@ -22,8 +22,11 @@ export default function BecomeSellerPage() {
 
   useEffect(() => {
     if (loading) return;
-    if (!user) router.replace("/login?next=/become-seller");
-    if (user?.role.name === "seller" || user?.role.name === "admin") {
+    if (!user) {
+      router.replace("/login?next=/become-seller");
+      return;
+    }
+    if (user.hasSellerProfile) {
       router.replace("/seller/profile");
     }
   }, [loading, router, user]);
@@ -66,7 +69,11 @@ export default function BecomeSellerPage() {
         method: "POST",
         body: JSON.stringify({}),
       });
-      await refreshUser();
+      const currentUser = await refreshUser();
+      if (!currentUser?.hasSellerProfile) {
+        setMessage("Hồ sơ người bán đã được tạo. Vui lòng tải lại trang nếu chưa được chuyển hướng.");
+        return;
+      }
       router.push("/seller/profile");
     } catch (error) {
       setMessage(
@@ -81,7 +88,7 @@ export default function BecomeSellerPage() {
 
   if (loading || !user) {
     return (
-      <div className="mx-auto max-w-3xl px-4 py-8 sm:px-6 lg:px-8">
+      <div className="mx-auto max-w-3xl px-3 py-4 sm:px-6 sm:py-6 lg:px-8 lg:py-8">
         <div className="neo-card bg-white p-6 font-black uppercase">
           Đang kiểm tra tài khoản...
         </div>
@@ -90,7 +97,7 @@ export default function BecomeSellerPage() {
   }
 
   return (
-    <div className="mx-auto max-w-3xl px-4 py-8 sm:px-6 lg:px-8">
+    <div className="mx-auto max-w-3xl px-3 py-4 sm:px-6 sm:py-6 lg:px-8 lg:py-8">
       <div className="neo-panel mb-6 bg-acid p-6">
         <p className="text-sm font-black uppercase text-black">
           Trung tâm người bán
@@ -106,7 +113,7 @@ export default function BecomeSellerPage() {
             <span className="neo-label">Ảnh đại diện shop</span>
 
             <div className="flex min-w-0 flex-col items-center gap-4 overflow-hidden border-2 border-black bg-paper lg:p-5 p-4 shadow-brutal-sm sm:flex-row sm:items-center">
-              <div className="grid h-28 w-28 shrink-0 place-items-center overflow-hidden border-2 border-black bg-acid text-4xl font-black uppercase shadow-brutal-sm">
+              <div className="grid h-24 w-24 shrink-0 place-items-center overflow-hidden border-2 border-black bg-acid text-3xl font-black uppercase shadow-brutal-sm sm:h-28 sm:w-28 sm:text-4xl">
                 {avatarPreview ? (
                   <img
                     src={avatarPreview}

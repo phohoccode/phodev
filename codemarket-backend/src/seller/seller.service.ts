@@ -606,10 +606,7 @@ export class SellerService {
     });
 
     if (!seller) {
-      if (role === RoleName.admin) {
-        throw new NotFoundException('Admin needs a seller profile for seller scoped APIs');
-      }
-      throw new NotFoundException('Seller profile not found');
+      throw new NotFoundException('Bạn chưa tạo hồ sơ người bán.');
     }
 
     return seller;

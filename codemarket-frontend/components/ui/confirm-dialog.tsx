@@ -45,7 +45,7 @@ export function ConfirmDialog({
       >
         <div className="flex items-start justify-between gap-4 border-b-2 border-black pb-3">
           <div className="min-w-0">
-            <h2 id="confirm-dialog-title" className="break-words text-xl font-black uppercase text-black">
+            <h2 id="confirm-dialog-title" className="break-words text-lg font-black uppercase text-black sm:text-xl">
               {title}
             </h2>
             <p className="mt-2 break-words text-sm font-semibold leading-6 text-muted">

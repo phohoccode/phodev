@@ -6,7 +6,7 @@ import { VI } from "@/lib/i18n/vi";
 export function Footer() {
   return (
     <footer className="mt-12 border-t-2 border-black bg-paper text-black">
-      <div className="mx-auto grid max-w-[90rem] gap-8 px-4 py-10 sm:px-6 md:grid-cols-2 lg:grid-cols-[1.5fr_1fr_1fr_1fr] lg:px-8">
+      <div className="mx-auto grid max-w-[90rem] gap-5 px-3 py-6 sm:gap-8 sm:px-6 sm:py-8 md:grid-cols-2 lg:grid-cols-[1.5fr_1fr_1fr_1fr] lg:px-8 lg:py-10">
         <div>
           <div className="flex items-center gap-2 text-lg font-black uppercase">
             <span className="grid h-10 w-10 place-items-center border-2 border-black bg-acid text-black shadow-brutal-sm">

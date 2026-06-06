@@ -84,7 +84,7 @@ export default function PurchasesPage() {
   }
 
   return (
-    <div className="mx-auto max-w-[90rem] px-4 py-8 sm:px-6 lg:px-8">
+    <div className="mx-auto max-w-[90rem] px-3 py-4 sm:px-6 sm:py-6 lg:px-8 lg:py-8">
       <div className="neo-panel mb-6 bg-paper p-6">
         <p className="text-sm font-black uppercase text-black">Tài khoản</p>
         <h1 className="mt-2 neo-page-title">
@@ -112,7 +112,7 @@ export default function PurchasesPage() {
           <article key={order.id} className="neo-card bg-white p-5">
             <div className="flex flex-col justify-between gap-4 border-b-2 border-black pb-4 sm:flex-row sm:items-center">
               <div>
-                <p className="text-xl font-black uppercase text-black">
+                <p className="text-lg font-black uppercase text-black sm:text-xl">
                   {order.orderNumber}
                 </p>
                 <p className="mt-1 text-sm font-semibold text-muted">

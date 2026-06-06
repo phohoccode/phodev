@@ -44,7 +44,7 @@ export default function AdminPayoutsPage() {
           <article key={item.id} className="neo-card bg-white p-5">
             <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
               <div className="min-w-0">
-                <p className="text-xl font-black text-black">{formatCurrency(item.amount)}</p>
+                <p className="text-lg font-black text-black sm:text-xl">{formatCurrency(item.amount)}</p>
                 <p className="truncate text-sm font-semibold text-muted">{item.seller?.shopName} - {item.bankName}</p>
               </div>
               <StatusBadge value={item.status} />

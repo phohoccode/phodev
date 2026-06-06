@@ -13,4 +13,6 @@ export interface User {
     id: string;
     name: UserRole;
   };
+  hasSellerProfile?: boolean;
+  sellerProfileId?: string | null;
 }

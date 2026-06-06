@@ -19,7 +19,7 @@ export function Dialog({ open, title, children, onClose }: DialogProps) {
     <div className="fixed inset-0 z-[99999] grid place-items-center bg-black/45 p-4">
       <div className="w-full max-w-md border-2 border-black bg-white p-5 shadow-brutal-lg">
         <div className="flex items-center justify-between gap-4 border-b-2 border-black pb-3">
-          <h2 className="text-xl font-black uppercase text-black">{title}</h2>
+          <h2 className="text-lg font-black uppercase text-black sm:text-xl">{title}</h2>
 
           <button
             type="button"

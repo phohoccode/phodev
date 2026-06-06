@@ -11,7 +11,7 @@ export function EmptyState({
   description = "Thử đổi từ khóa, danh mục, công nghệ hoặc khoảng giá.",
 }: EmptyStateProps) {
   return (
-    <div className="neo-panel grid min-h-72 place-items-center p-8 text-center">
+    <div className="neo-panel grid min-h-56 place-items-center p-5 text-center sm:min-h-72 sm:p-8">
       <div>
         <div className="mx-auto grid h-14 w-14 place-items-center border-2 border-black bg-paper shadow-brutal">
           <SearchX className="h-8 w-8 text-black" />

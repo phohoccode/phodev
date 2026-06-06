@@ -37,15 +37,15 @@ export default function MyReportDetailPage() {
   }, [id]);
 
   if (loading) {
-    return <div className="mx-auto max-w-[90rem] px-4 py-8"><div className="neo-card bg-white p-6 font-black uppercase">Đang tải báo cáo...</div></div>;
+    return <div className="mx-auto max-w-[90rem] px-3 py-4 sm:px-6 sm:py-6 lg:px-8 lg:py-8"><div className="neo-card bg-white p-6 font-black uppercase">Đang tải báo cáo...</div></div>;
   }
 
   if (!report) {
-    return <div className="mx-auto max-w-[90rem] px-4 py-8"><div className="neo-card bg-white p-6 font-black uppercase">Không tìm thấy báo cáo.</div></div>;
+    return <div className="mx-auto max-w-[90rem] px-3 py-4 sm:px-6 sm:py-6 lg:px-8 lg:py-8"><div className="neo-card bg-white p-6 font-black uppercase">Không tìm thấy báo cáo.</div></div>;
   }
 
   return (
-    <div className="mx-auto max-w-[90rem] px-4 py-8 sm:px-6 lg:px-8">
+    <div className="mx-auto max-w-[90rem] px-3 py-4 sm:px-6 sm:py-6 lg:px-8 lg:py-8">
       <div className="neo-panel mb-6 bg-paper p-6">
         <div className="flex flex-wrap items-center gap-3">
           <StatusBadge value={report.status} />

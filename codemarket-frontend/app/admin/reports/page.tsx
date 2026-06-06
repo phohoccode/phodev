@@ -64,7 +64,7 @@ export default function AdminProductReportsPage() {
           <article key={item.id} className="neo-card bg-white p-5">
             <div className="flex flex-col justify-between gap-3 sm:flex-row">
               <div className="min-w-0">
-                <p className="line-clamp-2 break-words text-xl font-black uppercase text-black" title={item.product.title}>
+                <p className="line-clamp-2 break-words text-lg font-black uppercase text-black sm:text-xl" title={item.product.title}>
                   {item.product.title}
                 </p>
                 <p className="mt-1 break-all text-sm font-semibold text-muted">

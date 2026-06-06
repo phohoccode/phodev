@@ -320,7 +320,10 @@ export class AuthService {
             emailVerified: true,
             emailVerifiedAt: existingUser.emailVerifiedAt ?? new Date(),
           },
-          include: { role: { select: { id: true, name: true } } },
+          include: {
+            role: { select: { id: true, name: true } },
+            sellerProfile: { select: { id: true } },
+          },
         })
       : await this.usersService.createUser({
           email: profile.email,
@@ -545,9 +548,15 @@ export class AuthService {
     emailVerifiedAt?: Date | null;
     status: UserStatus;
     role: { id: string; name: RoleName };
+    sellerProfile?: { id: string } | null;
+    hasSellerProfile?: boolean;
+    sellerProfileId?: string | null;
     createdAt: Date;
     updatedAt: Date;
   }) {
+    const sellerProfileId =
+      user.sellerProfileId ?? user.sellerProfile?.id ?? null;
+
     return {
       id: user.id,
       email: user.email,
@@ -561,6 +570,8 @@ export class AuthService {
       emailVerifiedAt: user.emailVerifiedAt,
       status: user.status,
       role: user.role,
+      hasSellerProfile: user.hasSellerProfile ?? Boolean(sellerProfileId),
+      sellerProfileId,
       createdAt: user.createdAt,
       updatedAt: user.updatedAt,
     };

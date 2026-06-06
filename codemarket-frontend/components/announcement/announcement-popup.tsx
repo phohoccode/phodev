@@ -120,7 +120,7 @@ export function AnnouncementPopup() {
               </p>
               <h2
                 id="announcement-title"
-                className="mt-1 break-words text-2xl font-black uppercase leading-tight text-black"
+                className="mt-1 break-words text-xl font-black uppercase leading-tight text-black sm:text-2xl"
               >
                 {activeAnnouncement.title}
               </h2>

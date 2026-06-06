@@ -35,6 +35,12 @@ export class UserResponseDto {
   role: UserRoleResponseDto;
 
   @ApiProperty()
+  hasSellerProfile: boolean;
+
+  @ApiPropertyOptional()
+  sellerProfileId?: string | null;
+
+  @ApiProperty()
   createdAt: Date;
 
   @ApiProperty()

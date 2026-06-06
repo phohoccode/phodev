@@ -106,7 +106,7 @@ export default async function ProductDetailPage({
   };
 
   return (
-    <div className="mx-auto max-w-[90rem] px-4 py-8 sm:px-6 lg:px-8">
+    <div className="mx-auto max-w-[90rem] px-3 py-4 sm:px-6 sm:py-6 lg:px-8 lg:py-8">
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(productJsonLd) }}
@@ -161,7 +161,7 @@ export default async function ProductDetailPage({
                   >
                     {label}
                   </p>
-                  <p className="mt-1 break-words text-2xl font-black leading-tight text-black tabular-nums">
+                  <p className="mt-1 break-words text-xl font-black leading-tight text-black tabular-nums sm:text-2xl">
                     {value}
                   </p>
                 </div>
@@ -223,7 +223,7 @@ export default async function ProductDetailPage({
             </p>
             <Link
               href={`/sellers/${product.seller.slug}`}
-              className="mt-1 inline-flex items-center gap-1 break-words text-xl font-black text-black hover:underline"
+              className="mt-1 inline-flex items-center gap-1 break-words text-lg font-black text-black hover:underline sm:text-xl"
               title={product.seller.shopName}
             >
               {product.seller.shopName}
@@ -253,7 +253,7 @@ export default async function ProductDetailPage({
                 className="neo-card-hover min-w-0 bg-white p-5"
               >
                 <h3
-                  className="line-clamp-2 break-words text-xl font-black uppercase text-black"
+                  className="line-clamp-2 break-words text-lg font-black uppercase text-black sm:text-xl"
                   title={item.title}
                 >
                   {item.title}

@@ -116,7 +116,7 @@ export function DisputeDetailPage({ admin = false }: { admin?: boolean }) {
 
   return (
     <div
-      className={admin ? "" : "mx-auto max-w-[90rem] px-4 py-8 sm:px-6 lg:px-8"}
+      className={admin ? "" : "mx-auto max-w-[90rem] px-3 py-4 sm:px-6 sm:py-6 lg:px-8 lg:py-8"}
     >
       <div className="neo-panel mb-6 bg-paper p-6">
         <div className="flex flex-wrap items-center gap-3">

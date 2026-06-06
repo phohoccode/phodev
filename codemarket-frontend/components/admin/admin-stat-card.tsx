@@ -38,7 +38,7 @@ export function AdminStatCard({ label, value, tone = 'yellow', icon: Icon }: Adm
         {label}
       </p>
       <p
-        className="mt-2 min-w-0 break-words text-xl font-black leading-tight tracking-tight text-black tabular-nums sm:text-2xl xl:text-3xl"
+        className="mt-2 min-w-0 break-words text-lg font-black leading-tight tracking-tight text-black tabular-nums sm:text-2xl xl:text-3xl"
         title={rawValue}
       >
         {displayValue}

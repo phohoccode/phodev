@@ -53,7 +53,7 @@ export default function DownloadsPage() {
   }
 
   return (
-    <div className="mx-auto max-w-[90rem] px-4 py-8 sm:px-6 lg:px-8">
+    <div className="mx-auto max-w-[90rem] px-3 py-4 sm:px-6 sm:py-6 lg:px-8 lg:py-8">
       <div className="neo-panel mb-6 bg-paper p-6">
         <p className="text-sm font-black uppercase text-black">Tài khoản</p>
         <h1 className="mt-2 neo-page-title">
@@ -85,7 +85,7 @@ export default function DownloadsPage() {
               <div>
                 <Link
                   href={`/products/${item.product.slug}`}
-                  className="text-xl font-black uppercase text-black"
+                  className="text-lg font-black uppercase text-black sm:text-xl"
                 >
                   {item.product.title}
                 </Link>

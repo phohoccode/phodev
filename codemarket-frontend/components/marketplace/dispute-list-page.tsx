@@ -66,7 +66,7 @@ export function DisputeListPage({ scope }: { scope: Scope }) {
     <div
       className={
         scope === "buyer"
-          ? "mx-auto max-w-[90rem] px-4 py-8 sm:px-6 lg:px-8"
+          ? "mx-auto max-w-[90rem] px-3 py-4 sm:px-6 sm:py-6 lg:px-8 lg:py-8"
           : ""
       }
     >
@@ -116,7 +116,7 @@ export function DisputeListPage({ scope }: { scope: Scope }) {
             <div className="flex flex-col justify-between gap-3 sm:flex-row">
               <div className="min-w-0">
                 <p
-                  className="line-clamp-2 break-words text-xl font-black uppercase text-black"
+                  className="line-clamp-2 break-words text-lg font-black uppercase text-black sm:text-xl"
                   title={item.product.title}
                 >
                   {item.product.title}

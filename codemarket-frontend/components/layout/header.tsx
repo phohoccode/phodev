@@ -262,15 +262,15 @@ export function Header() {
                     <MessageSquareWarning className="h-4 w-4" />
                     Tranh chấp của tôi
                   </DropdownLink>
-                  {user.role.name === "seller" || user.role.name === "admin" ? (
-                    <DropdownLink
-                      href="/seller"
-                      onClick={() => setAccountOpen(false)}
-                    >
-                      <Store className="h-4 w-4" />
-                      Trang người bán
-                    </DropdownLink>
-                  ) : null}
+                  <DropdownLink
+                    href={user.hasSellerProfile ? "/seller" : "/become-seller"}
+                    onClick={() => setAccountOpen(false)}
+                  >
+                    <Store className="h-4 w-4" />
+                    {user.hasSellerProfile
+                      ? "Trang người bán"
+                      : "Trở thành người bán"}
+                  </DropdownLink>
                   {user.role.name === "admin" ? (
                     <DropdownLink
                       href="/admin"

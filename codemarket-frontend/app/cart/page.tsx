@@ -81,7 +81,7 @@ export default function CartPage() {
   }, []);
 
   return (
-    <div className="mx-auto max-w-[90rem] px-4 py-8 sm:px-6 lg:px-8">
+    <div className="mx-auto max-w-[90rem] px-3 py-4 sm:px-6 sm:py-6 lg:px-8 lg:py-8">
       <div className="neo-panel mb-6 bg-paper p-6">
         <p className="text-sm font-black uppercase text-black">
           {VI.CART.CART}
@@ -118,7 +118,7 @@ export default function CartPage() {
                   <div className="min-w-0">
                     <Link
                       href={`/products/${item.product.slug}`}
-                      className="line-clamp-2 break-words text-xl font-black uppercase text-black"
+                      className="line-clamp-2 break-words text-lg font-black uppercase text-black sm:text-xl"
                       title={item.product.title}
                     >
                       {item.product.title}
@@ -181,7 +181,7 @@ export default function CartPage() {
               <span>Số lượng sản phẩm</span>
               <span>{cart.itemCount}</span>
             </div>
-            <div className="mt-3 flex min-w-0 justify-between gap-3 text-xl font-black">
+            <div className="mt-3 flex min-w-0 justify-between gap-3 text-lg font-black sm:text-xl">
               <span>{VI.CART.CART_TOTAL}</span>
               <span
                 className="min-w-0 break-words text-right tracking-tight tabular-nums"

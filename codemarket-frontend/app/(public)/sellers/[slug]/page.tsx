@@ -53,7 +53,7 @@ export default async function SellerPublicPage({
   if (!seller) notFound();
 
   return (
-    <main className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+    <main className="mx-auto max-w-7xl px-3 py-4 sm:px-6 sm:py-6 lg:px-8 lg:py-8">
       <section className="neo-panel bg-paper p-6">
         <div className="flex flex-col gap-5 md:flex-row md:items-center md:justify-between">
           <div className="flex min-w-0 items-start gap-4">
@@ -65,7 +65,7 @@ export default async function SellerPublicPage({
               <p className="text-sm font-black uppercase text-muted">
                 Gian hàng
               </p>
-              <h1 className="break-words mt-2 neo-section-title sm:text-4xl">
+              <h1 className="break-words mt-2 neo-section-title lg:text-4xl">
                 {seller.shopName}
               </h1>
               {seller.bio ? (
@@ -125,7 +125,7 @@ function Stat({ label, value }: { label: string; value: string | number }) {
       <p className="truncate text-xs font-black uppercase text-muted">
         {label}
       </p>
-      <p className="text-xl font-black text-black tabular-nums">{value}</p>
+      <p className="text-lg font-black text-black tabular-nums sm:text-xl">{value}</p>
     </div>
   );
 }

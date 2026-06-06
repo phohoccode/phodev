@@ -42,7 +42,7 @@ export default function MyReportsPage() {
   }, []);
 
   return (
-    <div className="mx-auto max-w-[90rem] px-4 py-8 sm:px-6 lg:px-8">
+    <div className="mx-auto max-w-[90rem] px-3 py-4 sm:px-6 sm:py-6 lg:px-8 lg:py-8">
       <div className="neo-panel mb-6 bg-paper p-6">
         <p className="text-sm font-black uppercase text-black">Tài khoản</p>
         <h1 className="mt-2 neo-page-title">Báo cáo của tôi</h1>
@@ -76,7 +76,7 @@ export default function MyReportsPage() {
           <article key={item.id} className="neo-card bg-white p-5">
             <div className="flex flex-col justify-between gap-3 sm:flex-row">
               <div className="min-w-0">
-                <p className="line-clamp-2 break-words text-xl font-black uppercase text-black" title={item.productName}>
+                <p className="line-clamp-2 break-words text-lg font-black uppercase text-black sm:text-xl" title={item.productName}>
                   {item.productName}
                 </p>
                 <p className="mt-1 text-sm font-semibold text-muted">

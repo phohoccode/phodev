@@ -73,7 +73,7 @@ export default function SellerOrderDetailPage() {
             <Link href="/seller/orders" className={buttonClassName('secondary', 'h-10')}>
               Quay lại
             </Link>
-            <p className="text-xl font-black text-black">Tổng của người bán: {formatCurrency(order.total)}</p>
+            <p className="text-lg font-black text-black sm:text-xl">Tổng của người bán: {formatCurrency(order.total)}</p>
           </div>
         </article>
       ) : null}

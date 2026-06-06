@@ -25,7 +25,7 @@ export function ProductCard({ product }: { product: Product }) {
         </div>
 
         <Link href={`/products/${product.slug}`} className="mt-3 min-w-0">
-          <h3 className="line-clamp-2 break-words text-xl font-black leading-tight text-black transition group-hover:text-brand-700">
+          <h3 className="line-clamp-2 break-words text-lg font-black leading-tight text-black transition group-hover:text-brand-700 sm:text-xl">
             {product.title}
           </h3>
         </Link>

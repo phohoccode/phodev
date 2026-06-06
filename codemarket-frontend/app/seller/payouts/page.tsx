@@ -128,7 +128,7 @@ export default function SellerPayoutsPage() {
         <p className="text-sm font-black uppercase text-muted">
           Số dư khả dụng
         </p>
-        <p className="mt-2 text-3xl font-black text-black tabular-nums">
+        <p className="mt-2 text-xl font-black text-black tabular-nums sm:text-2xl lg:text-3xl">
           {formatCurrency(availableBalance)}
         </p>
         <p className="mt-1 text-sm font-bold text-muted">

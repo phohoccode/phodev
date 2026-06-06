@@ -50,7 +50,7 @@ export default function AdminLayout({
 }) {
   return (
     <AuthGate allowedRoles={["admin"]}>
-      <div className="mx-auto grid max-w-[90rem] gap-6 px-4 py-8 sm:px-6 lg:grid-cols-[260px_1fr] lg:px-8">
+      <div className="mx-auto grid max-w-[90rem] gap-4 px-3 py-4 sm:gap-6 sm:px-6 sm:py-6 lg:grid-cols-[260px_1fr] lg:px-8 lg:py-8">
         <aside className="neo-card h-fit bg-white p-4 lg:sticky lg:top-24">
           <div className="flex items-center gap-3 border-b-2 border-black pb-4">
             <span className="grid h-11 w-11 place-items-center border-2 border-black bg-acid shadow-brutal-sm">

@@ -150,7 +150,7 @@ function CheckoutContent() {
   const currentPayment = payment?.payment ?? status?.payment ?? null;
 
   return (
-    <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8">
+    <div className="mx-auto max-w-7xl px-3 py-4 sm:px-6 sm:py-6 lg:px-8 lg:py-8">
       <div className="neo-panel mb-6 bg-acid p-6">
         <p className="text-sm font-black uppercase text-black">Thanh toán</p>
         <h1 className="mt-2 neo-page-title">
@@ -238,7 +238,7 @@ function CheckoutContent() {
             <p className="mt-2 border-2 border-black bg-paper p-3 text-sm font-black uppercase shadow-brutal-sm">
               payOS QR
             </p>
-            <div className="mt-5 flex min-w-0 justify-between gap-3 text-xl font-black">
+            <div className="mt-5 flex min-w-0 justify-between gap-3 text-lg font-black sm:text-xl">
               <span>Tổng cộng</span>
               <span
                 className="min-w-0 break-words text-right tracking-tight tabular-nums"
@@ -345,7 +345,7 @@ export default function CheckoutPage() {
   return (
     <Suspense
       fallback={
-        <div className="mx-auto max-w-7xl px-4 py-8 font-black uppercase">
+        <div className="mx-auto max-w-7xl px-3 py-4 font-black uppercase sm:px-6 sm:py-6 lg:px-8 lg:py-8">
           Đang tải...
         </div>
       }

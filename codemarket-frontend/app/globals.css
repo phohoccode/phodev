@@ -126,15 +126,15 @@ label {
   }
 
   .neo-page-title {
-    @apply break-words text-2xl font-black uppercase leading-tight tracking-normal text-black sm:text-3xl lg:text-4xl;
+    @apply break-words text-xl font-black uppercase leading-tight tracking-normal text-black sm:text-2xl md:text-3xl lg:text-4xl;
   }
 
   .neo-section-title {
-    @apply break-words text-2xl font-black uppercase leading-tight tracking-normal text-black sm:text-3xl lg:text-4xl;
+    @apply break-words text-xl font-black uppercase leading-tight tracking-normal text-black sm:text-2xl md:text-3xl lg:text-4xl;
   }
 
   .neo-card-title {
-    @apply break-words text-xl font-black uppercase leading-tight tracking-normal text-black sm:text-2xl;
+    @apply break-words text-lg font-black uppercase leading-tight tracking-normal text-black sm:text-xl lg:text-2xl;
   }
 
   .neo-page-eyebrow {
@@ -142,7 +142,7 @@ label {
   }
 
   .neo-page-description {
-    @apply max-w-2xl text-base font-semibold leading-7 text-muted sm:text-lg;
+    @apply max-w-2xl text-sm font-semibold leading-6 text-muted sm:text-base lg:text-lg lg:leading-7;
   }
 
   .neo-section {
@@ -154,7 +154,7 @@ label {
   }
 
   .neo-button {
-    @apply inline-flex h-12 items-center justify-center gap-2 border-2 border-black px-4 text-sm font-black uppercase tracking-wide shadow-brutal transition hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-brutal-lg active:translate-x-0.5 active:translate-y-0.5 active:shadow-brutal-sm disabled:cursor-not-allowed disabled:opacity-60;
+    @apply inline-flex h-12 items-center justify-center gap-2 border-2 border-black px-3 text-xs font-black uppercase tracking-wide shadow-brutal transition hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-brutal-lg active:translate-x-0.5 active:translate-y-0.5 active:shadow-brutal-sm disabled:cursor-not-allowed disabled:opacity-60 sm:px-4 sm:text-sm;
   }
 
   .neo-button-primary {
@@ -167,5 +167,70 @@ label {
 
   .neo-button-danger {
     @apply neo-button bg-punch text-black hover:bg-surface;
+  }
+}
+
+@layer utilities {
+  @media (max-width: 640px) {
+    .neo-card .text-xl,
+    .neo-panel .text-xl,
+    .neo-section .text-xl {
+      font-size: 1.125rem;
+      line-height: 1.35;
+    }
+
+    .neo-card .text-2xl,
+    .neo-panel .text-2xl,
+    .neo-section .text-2xl {
+      font-size: 1.25rem;
+      line-height: 1.25;
+    }
+
+    .neo-card .text-3xl,
+    .neo-panel .text-3xl,
+    .neo-section .text-3xl {
+      font-size: 1.5rem;
+      line-height: 1.2;
+    }
+
+    .neo-card .text-4xl,
+    .neo-panel .text-4xl,
+    .neo-section .text-4xl {
+      font-size: 1.75rem;
+      line-height: 1.15;
+    }
+
+    .neo-card .text-base,
+    .neo-panel .text-base,
+    .neo-section .text-base {
+      font-size: 0.9375rem;
+      line-height: 1.5;
+    }
+
+    .neo-card.p-6,
+    .neo-panel.p-6,
+    .neo-section.p-6 {
+      padding: 1rem;
+    }
+
+    .neo-card.p-8,
+    .neo-panel.p-8,
+    .neo-section.p-8 {
+      padding: 1.25rem;
+    }
+
+    .neo-card.py-6,
+    .neo-panel.py-6,
+    .neo-section.py-6 {
+      padding-top: 1rem;
+      padding-bottom: 1rem;
+    }
+
+    .neo-card.py-8,
+    .neo-panel.py-8,
+    .neo-section.py-8 {
+      padding-top: 1.25rem;
+      padding-bottom: 1.25rem;
+    }
   }
 }

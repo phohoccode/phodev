@@ -17,7 +17,7 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 
 export function buttonClassName(variant: ButtonVariant = 'primary', className?: string) {
   return cn(
-    'inline-flex h-12 max-w-full min-w-0 items-center justify-center gap-2 border-2 border-black px-4 text-center text-sm font-black uppercase leading-tight tracking-wide shadow-brutal transition hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-brutal-lg active:translate-x-0.5 active:translate-y-0.5 active:shadow-brutal-sm disabled:cursor-not-allowed disabled:opacity-60 sm:whitespace-nowrap',
+    'inline-flex h-12 max-w-full min-w-0 items-center justify-center gap-2 border-2 border-black px-3 text-center text-xs font-black uppercase leading-tight tracking-wide shadow-brutal transition hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-brutal-lg active:translate-x-0.5 active:translate-y-0.5 active:shadow-brutal-sm disabled:cursor-not-allowed disabled:opacity-60 sm:px-4 sm:text-sm sm:whitespace-nowrap',
     variants[variant],
     neo.focus,
     className,

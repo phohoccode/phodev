@@ -26,7 +26,7 @@ export function ProductImageGallery({ images = [], title }: ProductImageGalleryP
 
   return (
     <section>
-      <h2 className="mb-3 text-xl font-black uppercase text-black">
+      <h2 className="mb-3 text-lg font-black uppercase text-black sm:text-xl">
         Ảnh demo sản phẩm
       </h2>
       <div className="relative border-2 border-black bg-paper p-3 shadow-brutal-sm">

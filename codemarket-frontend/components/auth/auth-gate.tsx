@@ -8,9 +8,14 @@ import type { UserRole } from "@/types/user";
 interface AuthGateProps {
   children: React.ReactNode;
   allowedRoles?: UserRole[];
+  requireSellerProfile?: boolean;
 }
 
-export function AuthGate({ children, allowedRoles }: AuthGateProps) {
+export function AuthGate({
+  children,
+  allowedRoles,
+  requireSellerProfile = false,
+}: AuthGateProps) {
   const router = useRouter();
   const pathname = usePathname();
   const { user, loading } = useAuth();
@@ -27,12 +32,21 @@ export function AuthGate({ children, allowedRoles }: AuthGateProps) {
     }
     if (!allowed.includes(user.role.name)) {
       router.replace(user.role.name === "seller" ? "/seller" : "/dashboard");
+      return;
     }
-  }, [allowed, loading, pathname, router, user]);
+    if (requireSellerProfile && !user.hasSellerProfile) {
+      router.replace("/become-seller");
+    }
+  }, [allowed, loading, pathname, requireSellerProfile, router, user]);
 
-  if (loading || !user || !allowed.includes(user.role.name)) {
+  if (
+    loading ||
+    !user ||
+    !allowed.includes(user.role.name) ||
+    (requireSellerProfile && !user.hasSellerProfile)
+  ) {
     return (
-      <div className="mx-auto max-w-[90rem] px-4 py-8 sm:px-6 lg:px-8">
+      <div className="mx-auto max-w-[90rem] px-3 py-4 sm:px-6 sm:py-6 lg:px-8 lg:py-8">
         <div className="neo-card bg-white p-6 font-black uppercase">
           Đang kiểm tra quyền truy cập...
         </div>

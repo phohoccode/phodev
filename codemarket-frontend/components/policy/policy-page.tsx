@@ -15,7 +15,7 @@ type PolicyPageProps = {
 
 export function PolicyPage({ title, updatedAt, intro, sections }: PolicyPageProps) {
   return (
-    <main className="mx-auto max-w-4xl px-4 py-8 sm:px-6 lg:px-8">
+    <main className="mx-auto max-w-4xl px-3 py-4 sm:px-6 sm:py-6 lg:px-8 lg:py-8">
       <Link
         href="/"
         className="inline-flex items-center gap-2 font-black uppercase underline decoration-4 underline-offset-4"
@@ -28,7 +28,7 @@ export function PolicyPage({ title, updatedAt, intro, sections }: PolicyPageProp
         <p className="text-sm font-black uppercase text-muted">
           Cập nhật: {updatedAt}
         </p>
-        <h1 className="mt-2 break-words neo-section-title sm:text-4xl">
+        <h1 className="mt-2 break-words neo-section-title lg:text-4xl">
           {title}
         </h1>
         <p className="mt-4 break-words text-sm font-semibold leading-7 text-muted sm:text-base">
@@ -42,7 +42,7 @@ export function PolicyPage({ title, updatedAt, intro, sections }: PolicyPageProp
       <div className="mt-6 grid gap-4">
         {sections.map((section) => (
           <article key={section.title} className="neo-card bg-white p-5">
-            <h2 className="break-words text-xl font-black uppercase text-black">
+            <h2 className="break-words text-lg font-black uppercase text-black sm:text-xl">
               {section.title}
             </h2>
             <p className="mt-3 break-words text-sm font-semibold leading-7 text-muted">

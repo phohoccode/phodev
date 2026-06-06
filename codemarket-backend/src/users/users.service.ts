@@ -22,9 +22,25 @@ const userSelect = {
       name: true,
     },
   },
+  sellerProfile: {
+    select: {
+      id: true,
+    },
+  },
   createdAt: true,
   updatedAt: true,
 };
+
+function toUserResponse<T extends { sellerProfile?: { id: string } | null }>(
+  user: T,
+) {
+  const { sellerProfile, ...safeUser } = user;
+  return {
+    ...safeUser,
+    hasSellerProfile: Boolean(sellerProfile),
+    sellerProfileId: sellerProfile?.id ?? null,
+  };
+}
 
 @Injectable()
 export class UsersService {
@@ -76,7 +92,7 @@ export class UsersService {
       select: userSelect,
     });
 
-    return user;
+    return toUserResponse(user);
   }
 
   async findById(id: string) {
@@ -89,7 +105,7 @@ export class UsersService {
       throw new NotFoundException('User not found');
     }
 
-    return user;
+    return toUserResponse(user);
   }
 
   async findByEmailWithPassword(email: string) {
@@ -100,6 +116,11 @@ export class UsersService {
           select: {
             id: true,
             name: true,
+          },
+        },
+        sellerProfile: {
+          select: {
+            id: true,
           },
         },
       },
@@ -114,6 +135,11 @@ export class UsersService {
           select: {
             id: true,
             name: true,
+          },
+        },
+        sellerProfile: {
+          select: {
+            id: true,
           },
         },
       },
@@ -134,11 +160,13 @@ export class UsersService {
       }
     }
 
-    return this.prisma.user.update({
+    const user = await this.prisma.user.update({
       where: { id: userId },
       data: dto,
       select: userSelect,
     });
+
+    return toUserResponse(user);
   }
 
   async updatePassword(userId: string, passwordHash: string): Promise<void> {
