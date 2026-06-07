@@ -1,19 +1,19 @@
-import { clsx, type ClassValue } from 'clsx';
+import { clsx, type ClassValue } from "clsx";
 
 export function cn(...inputs: ClassValue[]) {
   return clsx(inputs);
 }
 
 export function formatCurrency(value: number) {
-  return new Intl.NumberFormat('vi-VN', {
-    style: 'currency',
-    currency: 'VND',
+  return new Intl.NumberFormat("vi-VN", {
+    style: "currency",
+    currency: "VND",
     maximumFractionDigits: 0,
   }).format(value);
 }
 
 function formatCompactUnit(value: number) {
-  return new Intl.NumberFormat('vi-VN', {
+  return new Intl.NumberFormat("vi-VN", {
     maximumFractionDigits: value >= 10 ? 0 : 2,
     minimumFractionDigits: 0,
   }).format(value);
@@ -21,7 +21,7 @@ function formatCompactUnit(value: number) {
 
 export function formatCompactCurrency(value: number) {
   const absolute = Math.abs(value);
-  const sign = value < 0 ? '-' : '';
+  const sign = value < 0 ? "-" : "";
 
   if (absolute >= 1_000_000_000) {
     return `${sign}${formatCompactUnit(absolute / 1_000_000_000)} tỷ đ`;
@@ -40,33 +40,42 @@ export function clamp(value: number, min: number, max: number) {
 
 export function formatStatus(value?: string | null) {
   const labels: Record<string, string> = {
-    user: 'Người dùng',
-    seller: 'Người bán',
-    admin: 'Quản trị',
-    active: 'Hoạt động',
-    blocked: 'Đã khóa',
-    visible: 'Hiển thị',
-    hidden: 'Đã ẩn',
-    draft: 'Bản nháp',
-    pending: 'Chờ duyệt',
-    available: 'Đã khả dụng',
-    held: 'Bị giữ',
-    approved: 'Đã duyệt',
-    rejected: 'Từ chối',
-    paid: 'Đã thanh toán',
-    cancelled: 'Đã hủy',
-    refunded: 'Đã hoàn tiền',
-    success: 'Thành công',
-    failed: 'Thất bại',
+    user: "Người dùng",
+    seller: "Người bán",
+    admin: "Quản trị",
+    active: "Hoạt động",
+    blocked: "Đã khóa",
+    visible: "Hiển thị",
+    hidden: "Đã ẩn",
+    draft: "Bản nháp",
+    pending: "Chờ duyệt",
+    available: "Đã khả dụng",
+    held: "Bị giữ",
+    approved: "Đã duyệt",
+    rejected: "Từ chối",
+    paid: "Đã thanh toán",
+    cancelled: "Đã hủy",
+    refunded: "Đã hoàn tiền",
+    success: "Thành công",
+    failed: "Thất bại",
+    reviewing: "Đang xem xét",
+    resolved: "Đã xử lý",
+    copyright: "Vi phạm bản quyền",
+    broken_file: "File lỗi/không đúng mô tả",
+    spam_or_scam: "Spam/lừa đảo",
+    inappropriate: "Nội dung không phù hợp",
+    other: "Lý do khác",
+    open: "Mở",
+    in_review: "Đang xem xét",
   };
 
-  return value ? labels[value] ?? value : '-';
+  return value ? (labels[value] ?? value) : "-";
 }
 
 export const neo = {
-  card: 'neo-card',
-  cardHover: 'neo-card neo-card-hover',
-  panel: 'neo-panel',
+  card: "neo-card",
+  cardHover: "neo-card neo-card-hover",
+  panel: "neo-panel",
   focus:
-    'focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-acid focus-visible:ring-offset-2 focus-visible:ring-offset-canvas',
+    "focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-acid focus-visible:ring-offset-2 focus-visible:ring-offset-canvas",
 };

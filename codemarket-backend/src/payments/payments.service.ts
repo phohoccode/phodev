@@ -2,6 +2,7 @@ import {
   BadRequestException,
   ForbiddenException,
   Injectable,
+  Logger,
   NotFoundException,
 } from "@nestjs/common";
 import {
@@ -11,6 +12,7 @@ import {
   RoleName,
 } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
+import { MailService } from "../auth/mail.service";
 import { WalletService } from "../wallet/wallet.service";
 import { CreatePayosPaymentDto } from "./dto/create-payos-payment.dto";
 import { MockPaymentDto } from "./dto/mock-payment.dto";
@@ -18,10 +20,13 @@ import { PayosService } from "./payos.service";
 
 @Injectable()
 export class PaymentsService {
+  private readonly logger = new Logger(PaymentsService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly payosService: PayosService,
     private readonly walletService: WalletService,
+    private readonly mailService: MailService,
   ) {}
 
   async payMock(userId: string, dto: MockPaymentDto) {
@@ -102,6 +107,10 @@ export class PaymentsService {
 
       return payment;
     });
+
+    if (shouldSucceed) {
+      await this.notifySellerSaleSuccess(order.id);
+    }
 
     return this.serializePayment(result);
   }
@@ -292,6 +301,8 @@ export class PaymentsService {
       return { success: true };
     }
 
+    let paidOrderId: string | null = null;
+
     await this.prisma.$transaction(async (tx) => {
       await tx.payment.update({
         where: { id: payment.id },
@@ -310,6 +321,7 @@ export class PaymentsService {
       });
 
       if (updatedOrder.count > 0) {
+        paidOrderId = payment.orderId;
         await Promise.all(
           payment.order.items.map((item) =>
             tx.product.update({
@@ -334,6 +346,10 @@ export class PaymentsService {
         });
       }
     });
+
+    if (paidOrderId) {
+      await this.notifySellerSaleSuccess(paidOrderId);
+    }
 
     return { success: true };
   }
@@ -373,5 +389,115 @@ export class PaymentsService {
 
   private generateOrderCode() {
     return Number(`${Date.now()}${Math.floor(Math.random() * 90 + 10)}`);
+  }
+
+  private async notifySellerSaleSuccess(orderId: string) {
+    const order = await this.prisma.order.findUnique({
+      where: { id: orderId },
+      include: {
+        items: {
+          include: {
+            seller: {
+              include: {
+                user: {
+                  select: {
+                    email: true,
+                    fullName: true,
+                    username: true,
+                  },
+                },
+              },
+            },
+          },
+        },
+        sellerTransactions: {
+          where: { type: "sale" },
+          select: {
+            id: true,
+            sellerId: true,
+            orderItemId: true,
+            grossAmount: true,
+            platformFee: true,
+            netAmount: true,
+          },
+        },
+      },
+    });
+
+    if (!order?.items.length) return;
+
+    const itemsBySeller = new Map<
+      string,
+      {
+        to: string;
+        sellerName: string;
+        items: Array<{
+          productName: string;
+          grossAmount: number;
+          platformFee: number;
+          netAmount: number;
+        }>;
+        transactionIds: string[];
+      }
+    >();
+
+    for (const item of order.items) {
+      const seller = item.seller;
+      const transaction = order.sellerTransactions.find(
+        (entry) => entry.orderItemId === item.id && entry.sellerId === item.sellerId,
+      );
+      const grossAmount = Number(transaction?.grossAmount ?? item.totalPrice);
+      const platformFee = Number(transaction?.platformFee ?? 0);
+      const netAmount = Number(transaction?.netAmount ?? grossAmount - platformFee);
+      const current =
+        itemsBySeller.get(item.sellerId) ??
+        {
+          to: seller.user.email,
+          sellerName:
+            seller.shopName || seller.user.fullName || seller.user.username || seller.user.email,
+          items: [],
+          transactionIds: [],
+        };
+
+      current.items.push({
+        productName: item.productTitle,
+        grossAmount,
+        platformFee,
+        netAmount,
+      });
+      if (transaction?.id) current.transactionIds.push(transaction.id);
+      itemsBySeller.set(item.sellerId, current);
+    }
+
+    for (const [sellerId, payload] of itemsBySeller.entries()) {
+      try {
+        await this.mailService.sendSellerSaleSuccessEmail({
+          to: payload.to,
+          sellerName: payload.sellerName,
+          orderCode: order.orderNumber,
+          items: payload.items,
+          transactionDate: order.paidAt ?? order.updatedAt,
+        });
+        await this.prisma.auditLog.create({
+          data: {
+            action: "seller.email.sale_success.sent",
+            entityType: "order",
+            entityId: order.id,
+            metadata: {
+              sellerId,
+              orderNumber: order.orderNumber,
+              itemCount: payload.items.length,
+              sellerTransactionIds: payload.transactionIds,
+            },
+          },
+        });
+      } catch (error) {
+        this.logger.warn(
+          `Không thể gửi email thông báo bán hàng cho seller ${sellerId}: ${
+            error instanceof Error ? error.message : "unknown error"
+          }`,
+        );
+      }
+    }
   }
 }

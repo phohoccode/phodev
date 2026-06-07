@@ -136,7 +136,7 @@ export function AnnouncementPopup() {
           </button>
         </div>
 
-        <p className="mt-5 whitespace-pre-wrap break-words text-sm font-semibold leading-7 text-black">
+        <p className="mt-5 whitespace-pre-wrap max-h-96 overflow-y-auto break-words text-sm font-semibold leading-7 text-black">
           {activeAnnouncement.content}
         </p>
 

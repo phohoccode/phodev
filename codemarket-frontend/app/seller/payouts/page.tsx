@@ -31,21 +31,22 @@ export default function SellerPayoutsPage() {
   async function load() {
     try {
       setLoading(true);
-      const [nextWallet, payouts, payoutMethod, payoutLimits] = await Promise.all([
-        sellerApi.getWallet(),
-        sellerApi.getPayouts(),
-        sellerApi.getPayoutMethod(),
-        sellerApi.getPayoutLimits(),
-      ]);
+      const [nextWallet, payouts, payoutMethod, payoutLimits] =
+        await Promise.all([
+          sellerApi.getWallet(),
+          sellerApi.getPayouts(),
+          sellerApi.getPayoutMethod(),
+          sellerApi.getPayoutLimits(),
+        ]);
       setWallet(nextWallet);
       setItems(payouts.items);
       setLimits(payoutLimits);
       setHasPayoutMethod(
         Boolean(
           payoutMethod.configured &&
-            payoutMethod.payoutMethod?.bankName &&
-            payoutMethod.payoutMethod.bankAccountNumber &&
-            payoutMethod.payoutMethod.bankAccountName,
+          payoutMethod.payoutMethod?.bankName &&
+          payoutMethod.payoutMethod.bankAccountNumber &&
+          payoutMethod.payoutMethod.bankAccountName,
         ),
       );
     } catch (error) {
@@ -92,11 +93,15 @@ export default function SellerPayoutsPage() {
     void load();
   }, []);
 
-  const availableBalance = limits?.availableBalance ?? wallet?.availableBalance ?? 0;
+  const availableBalance =
+    limits?.availableBalance ?? wallet?.availableBalance ?? 0;
   const reservedPayoutAmount = items
     .filter((item) => item.status === "pending" || item.status === "approved")
     .reduce((sum, item) => sum + item.amount, 0);
-  const withdrawableBalance = Math.max(0, availableBalance - reservedPayoutAmount);
+  const withdrawableBalance = Math.max(
+    0,
+    availableBalance - reservedPayoutAmount,
+  );
   const minPayoutAmount = limits?.minPayoutAmount ?? MIN_PAYOUT_AMOUNT;
   const remainingToday = limits?.remainingToday ?? Infinity;
   const eligibleByBalance = availableBalance >= minPayoutAmount;
@@ -116,9 +121,7 @@ export default function SellerPayoutsPage() {
     <div>
       <div className="neo-panel mb-6 bg-paper p-6">
         <p className="text-sm font-black uppercase text-black">Rút tiền</p>
-        <h1 className="mt-2 neo-page-title">
-          Yêu cầu rút tiền
-        </h1>
+        <h1 className="mt-2 neo-page-title">Yêu cầu rút tiền</h1>
       </div>
 
       <section className="neo-card mb-6 bg-white p-5">
@@ -171,7 +174,8 @@ export default function SellerPayoutsPage() {
         {!hasPayoutMethod ? (
           <div className="mt-4 border-2 border-black bg-punch/30 p-4 shadow-brutal-sm">
             <p className="font-black text-black">
-              Bạn cần cập nhật thông tin ngân hàng trước khi tạo yêu cầu rút tiền.
+              Bạn cần cập nhật thông tin ngân hàng trước khi tạo yêu cầu rút
+              tiền.
             </p>
             <Link
               href="/seller/payout-method"
@@ -195,7 +199,8 @@ export default function SellerPayoutsPage() {
           </p>
         ) : limits && limits.remainingToday < Math.max(...PAYOUT_AMOUNTS) ? (
           <p className="mt-4 border-2 border-black bg-paper p-4 font-black shadow-brutal-sm">
-            Bạn chỉ còn có thể rút tối đa {formatCurrency(limits.remainingToday)} hôm nay.
+            Bạn chỉ còn có thể rút tối đa{" "}
+            {formatCurrency(limits.remainingToday)} hôm nay.
           </p>
         ) : null}
 
@@ -223,14 +228,21 @@ export default function SellerPayoutsPage() {
                         : "hover:-translate-x-0.5 hover:-translate-y-0.5 hover:bg-acid hover:shadow-brutal",
                     )}
                   >
-                    <Banknote aria-hidden="true" className="mx-auto mb-2 h-5 w-5" />
+                    <Banknote
+                      aria-hidden="true"
+                      className="mx-auto mb-2 h-5 w-5"
+                    />
                     {formatCurrency(amount)}
                   </button>
                 );
               })}
             </div>
           </div>
-          <Button type="submit" disabled={!canCreatePayout} className="inline-flex items-center gap-2">
+          <Button
+            type="submit"
+            disabled={!canCreatePayout}
+            className="inline-flex items-center gap-2"
+          >
             <CreditCard aria-hidden="true" className="h-5 w-5" />
             {submitting ? "Đang gửi..." : "Tạo yêu cầu"}
           </Button>

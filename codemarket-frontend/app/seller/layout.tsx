@@ -25,7 +25,7 @@ const navItems = [
   { href: "/seller/orders", label: VI.NAV.ORDERS, icon: ReceiptText },
   { href: "/seller/disputes", label: "Tranh chấp", icon: ShieldAlert },
   { href: "/seller/revenue", label: VI.NAV.REVENUE, icon: BarChart3 },
-  { href: "/seller/wallet", label: "Ví seller", icon: Wallet },
+  { href: "/seller/wallet", label: "Ví người bán", icon: Wallet },
   { href: "/seller/payouts", label: "Rút tiền", icon: CreditCard },
   { href: "/seller/payout-method", label: "Ngân hàng", icon: Landmark },
   { href: "/seller/profile", label: VI.NAV.PROFILE, icon: UserRound },

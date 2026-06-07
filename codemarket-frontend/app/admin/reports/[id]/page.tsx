@@ -93,9 +93,7 @@ export default function AdminProductReportDetailPage() {
         <p className="text-sm font-black uppercase text-muted">
           Báo cáo sản phẩm
         </p>
-        <h1 className="mt-2 neo-page-title">
-          {report.product.title}
-        </h1>
+        <h1 className="mt-2 neo-page-title">{report.product.title}</h1>
       </div>
 
       <section className="neo-card bg-white p-5">
@@ -117,48 +115,57 @@ export default function AdminProductReportDetailPage() {
         <label className="mt-5 grid gap-2">
           <span className="text-sm font-black uppercase">Ghi chú admin</span>
           <textarea
+            disabled={
+              report.status === "rejected" || report.status === "resolved"
+            }
             value={adminNote}
             onChange={(event) => setAdminNote(event.target.value)}
             rows={4}
-            className="border-2 border-black bg-white p-3 font-bold shadow-brutal-sm outline-none focus:ring-4 focus:ring-acid"
+            className="border-2 border-black disabled:opacity-80 disabled:cursor-not-allowed bg-white p-3 font-bold shadow-brutal-sm outline-none focus:ring-4 focus:ring-acid"
           />
         </label>
         <div className="mt-5 flex flex-wrap gap-2">
-          <Button
-            type="button"
-            variant="secondary"
-            disabled={saving}
-            onClick={() => update("reviewing")}
-          >
-            Đang xem xét
-          </Button>
-          <Button
-            type="button"
-            variant="yellow"
-            disabled={saving}
-            onClick={() => update("resolved")}
-          >
-            Xử lý xong
-          </Button>
-          <Button
-            type="button"
-            variant="pink"
-            disabled={saving}
-            onClick={() => update("rejected")}
-          >
-            Từ chối
-          </Button>
-          <Button
-            type="button"
-            variant="pink"
-            disabled={saving || report.product.status === "hidden"}
-            onClick={() => {
-              if (report.product.status === "hidden") return;
-              setConfirmHide(true);
-            }}
-          >
-            Ẩn sản phẩm
-          </Button>
+          {report.status === "pending" && (
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={saving}
+              onClick={() => update("reviewing")}
+            >
+              Đang xem xét
+            </Button>
+          )}
+          {report.status === "reviewing" && (
+            <>
+              <Button
+                type="button"
+                variant="yellow"
+                disabled={saving}
+                onClick={() => update("resolved")}
+              >
+                Xử lý xong
+              </Button>
+              <Button
+                type="button"
+                variant="pink"
+                disabled={saving}
+                onClick={() => update("rejected")}
+              >
+                Từ chối
+              </Button>
+              <Button
+                type="button"
+                variant="pink"
+                disabled={saving || report.product.status === "hidden"}
+                onClick={() => {
+                  if (report.product.status === "hidden") return;
+                  setConfirmHide(true);
+                }}
+              >
+                Ẩn sản phẩm
+              </Button>
+            </>
+          )}
         </div>
       </section>
 

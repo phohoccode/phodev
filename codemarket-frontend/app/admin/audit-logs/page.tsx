@@ -44,6 +44,7 @@ const actionLabels: Record<string, string> = {
   "admin.announcement.create": "Tạo thông báo",
   "admin.announcement.delete": "Xóa thông báo",
   "admin.announcement.toggle": "Bật/tắt thông báo",
+  "ORDER_MANUAL_APPROVED": "Duyệt thủ công đơn hàng",
 };
 
 const entityLabels: Record<string, string> = {
@@ -54,8 +55,10 @@ const entityLabels: Record<string, string> = {
   report: "Báo cáo",
   dispute: "Tranh chấp",
   payout: "Rút tiền",
-  seller_transaction: "Giao dịch seller",
+  seller_transaction: "Giao dịch người bán",
   payout_request: "Yêu cầu rút tiền",
+  order: "Đơn hàng",
+  announcement: "Thông báo",
 };
 
 type Filters = {

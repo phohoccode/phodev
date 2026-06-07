@@ -27,11 +27,18 @@ export default function MyReportsPage() {
   async function load(page = 1) {
     try {
       setLoading(true);
-      const result = await productReportApi.mine({ status: status || undefined, page });
+      const result = await productReportApi.mine({
+        status: status || undefined,
+        page,
+      });
       setItems(result.items);
       setMeta(pageMeta(result));
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Không thể tải báo cáo của tôi.");
+      setMessage(
+        error instanceof Error
+          ? error.message
+          : "Không thể tải báo cáo của tôi.",
+      );
     } finally {
       setLoading(false);
     }
@@ -49,7 +56,9 @@ export default function MyReportsPage() {
         <div className="mt-4 flex flex-col gap-3 sm:flex-row">
           <select
             value={status}
-            onChange={(event) => setStatus(event.target.value as ProductReportStatus | "")}
+            onChange={(event) =>
+              setStatus(event.target.value as ProductReportStatus | "")
+            }
             className="border-2 border-black bg-white px-3 py-3 font-bold shadow-brutal-sm outline-none focus:ring-4 focus:ring-acid"
           >
             <option value="">Tất cả trạng thái</option>
@@ -58,38 +67,60 @@ export default function MyReportsPage() {
             <option value="resolved">Đã xử lý</option>
             <option value="rejected">Đã từ chối</option>
           </select>
-          <Button type="button" onClick={() => load(1)}>Lọc</Button>
+          <Button type="button" onClick={() => load(1)}>
+            Lọc
+          </Button>
         </div>
       </div>
 
-      {loading ? <div className="neo-card bg-white p-6 font-black uppercase">Đang tải báo cáo...</div> : null}
+      {loading ? (
+        <div className="neo-card bg-white p-6 font-black uppercase">
+          Đang tải báo cáo...
+        </div>
+      ) : null}
 
       {!loading && items.length === 0 ? (
         <div className="neo-card bg-white p-8 text-center">
           <h2 className="neo-card-title">Bạn chưa gửi báo cáo nào.</h2>
-          <Link href="/products" className={buttonClassName("yellow", "mt-5")}>Quay lại danh sách sản phẩm</Link>
+          <Link href="/products" className={buttonClassName("yellow", "mt-5")}>
+            Quay lại danh sách sản phẩm
+          </Link>
         </div>
       ) : null}
 
       <div className="grid gap-4">
         {items.map((item) => (
           <article key={item.id} className="neo-card bg-white p-5">
-            <div className="flex flex-col justify-between gap-3 sm:flex-row">
+            <div className="flex flex-col justify-between gap-3 sm:flex-row items-start">
               <div className="min-w-0">
-                <p className="line-clamp-2 break-words text-lg font-black uppercase text-black sm:text-xl" title={item.productName}>
+                <p
+                  className="line-clamp-2 break-words text-lg font-black uppercase text-black sm:text-xl"
+                  title={item.productName}
+                >
                   {item.productName}
                 </p>
                 <p className="mt-1 text-sm font-semibold text-muted">
-                  {reasonLabels[item.reason]} - {new Date(item.createdAt).toLocaleDateString("vi-VN")}
+                  {reasonLabels[item.reason]} -{" "}
+                  {new Date(item.createdAt).toLocaleDateString("vi-VN")}
                 </p>
-                <p className="mt-1 truncate text-sm font-semibold text-muted" title={item.sellerName ?? ""}>
+                <p
+                  className="mt-1 truncate text-sm font-semibold text-muted"
+                  title={item.sellerName ?? ""}
+                >
                   {item.sellerName ?? "Người bán"}
                 </p>
               </div>
               <StatusBadge value={item.status} />
             </div>
-            <p className="mt-3 line-clamp-2 break-words font-semibold text-black">{item.description || "Không có mô tả"}</p>
-            <Link href={`/dashboard/reports/${item.id}`} className={buttonClassName("yellow", "mt-4")}>Xem chi tiết</Link>
+            <p className="mt-3 line-clamp-2 break-words font-semibold text-black">
+              {item.description || "Không có mô tả"}
+            </p>
+            <Link
+              href={`/dashboard/reports/${item.id}`}
+              className={buttonClassName("yellow", "mt-4")}
+            >
+              Xem chi tiết
+            </Link>
           </article>
         ))}
       </div>

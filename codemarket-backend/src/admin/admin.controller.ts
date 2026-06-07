@@ -19,6 +19,7 @@ import { AdminService } from "./admin.service";
 import { AdminQueryDto } from "./dto/admin-query.dto";
 import { AuditLogQueryDto } from "./dto/audit-log-query.dto";
 import { CreateCategoryDto, UpdateCategoryDto } from "./dto/category.dto";
+import { ManualApproveOrderDto } from "./dto/manual-approve-order.dto";
 import { OrderQueryDto } from "./dto/order-query.dto";
 import { RejectProductDto } from "./dto/reject-product.dto";
 import { UpdateUserRoleDto } from "./dto/update-user-role.dto";
@@ -116,6 +117,15 @@ export class AdminController {
 
   @Get("orders") orders(@Query() query: OrderQueryDto) {
     return this.adminService.orders(query);
+  }
+  @Post("orders/:id/manual-approve")
+  @ApiOperation({ summary: "Duyệt thủ công đơn hàng đã thanh toán" })
+  manualApproveOrder(
+    @CurrentUser("id") actorId: string,
+    @Param("id") id: string,
+    @Body() dto: ManualApproveOrderDto,
+  ) {
+    return this.adminService.manualApproveOrder(actorId, id, dto);
   }
   @Get("orders/:id") order(@Param("id") id: string) {
     return this.adminService.order(id);

@@ -2,6 +2,7 @@ import {
   BadRequestException,
   ForbiddenException,
   Injectable,
+  Logger,
   NotFoundException,
 } from "@nestjs/common";
 import {
@@ -11,6 +12,7 @@ import {
   SellerTransactionType,
 } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
+import { MailService } from "../auth/mail.service";
 import { CreatePayoutRequestDto } from "./dto/create-payout-request.dto";
 import { MarkPayoutPaidDto } from "./dto/mark-payout-paid.dto";
 import { RejectPayoutDto } from "./dto/reject-payout.dto";
@@ -25,7 +27,12 @@ import {
 
 @Injectable()
 export class WalletService {
-  constructor(private readonly prisma: PrismaService) {}
+  private readonly logger = new Logger(WalletService.name);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly mailService: MailService,
+  ) {}
 
   async recordPayosSale(
     tx: any,
@@ -391,6 +398,7 @@ export class WalletService {
     await this.audit(actorId, "admin.payout.paid", "payout_request", id, {
       payoutReference: dto.payoutReference,
     });
+    await this.notifySellerPayoutPaid(id, actorId);
     return this.serializePayout(paid);
   }
 
@@ -773,5 +781,68 @@ export class WalletService {
         metadata: metadata as any,
       },
     });
+  }
+
+  private maskAccountNumber(value: string) {
+    const digits = value.replace(/\D/g, "");
+    if (digits.length <= 4) return `****${digits}`;
+    return `****${digits.slice(-4)}`;
+  }
+
+  private async notifySellerPayoutPaid(payoutId: string, actorId: string) {
+    const payout = await this.prisma.payoutRequest.findUnique({
+      where: { id: payoutId },
+      include: {
+        seller: {
+          include: {
+            user: {
+              select: {
+                email: true,
+                fullName: true,
+                username: true,
+              },
+            },
+          },
+        },
+      },
+    });
+
+    if (!payout || payout.status !== PayoutRequestStatus.paid || !payout.paidAt) {
+      return;
+    }
+
+    try {
+      await this.mailService.sendSellerPayoutPaidEmail({
+        to: payout.seller.user.email,
+        sellerName:
+          payout.seller.shopName ||
+          payout.seller.user.fullName ||
+          payout.seller.user.username ||
+          payout.seller.user.email,
+        payoutCode: payout.id,
+        amount: Number(payout.amount),
+        bankName: payout.bankName,
+        accountNumberMasked: this.maskAccountNumber(payout.bankAccountNumber),
+        accountHolder: payout.bankAccountName,
+        paidAt: payout.paidAt,
+      });
+      await this.audit(
+        actorId,
+        "seller.email.payout_paid.sent",
+        "payout_request",
+        payout.id,
+        {
+          sellerId: payout.sellerId,
+          amount: Number(payout.amount),
+          bankName: payout.bankName,
+        },
+      );
+    } catch (error) {
+      this.logger.warn(
+        `Không thể gửi email thông báo payout cho seller ${payout.sellerId}: ${
+          error instanceof Error ? error.message : "unknown error"
+        }`,
+      );
+    }
   }
 }

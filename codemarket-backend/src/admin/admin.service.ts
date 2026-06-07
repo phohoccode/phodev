@@ -1,15 +1,20 @@
 import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
 import {
   OrderStatus,
+  PaymentMethod,
+  PaymentStatus,
   ProductStatus,
   ReviewStatus,
   RoleName,
+  SellerTransactionType,
   UserStatus,
 } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
+import { WalletService } from "../wallet/wallet.service";
 import { AdminQueryDto } from "./dto/admin-query.dto";
 import { AuditLogQueryDto } from "./dto/audit-log-query.dto";
 import { CreateCategoryDto, UpdateCategoryDto } from "./dto/category.dto";
+import { ManualApproveOrderDto } from "./dto/manual-approve-order.dto";
 import { OrderQueryDto } from "./dto/order-query.dto";
 import { RejectProductDto } from "./dto/reject-product.dto";
 import { UpdateUserRoleDto } from "./dto/update-user-role.dto";
@@ -17,7 +22,10 @@ import { UpdateUserStatusDto } from "./dto/update-user-status.dto";
 
 @Injectable()
 export class AdminService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly walletService: WalletService,
+  ) {}
 
   async users(query: AdminQueryDto) {
     const { page, limit, skip } = this.page(query);
@@ -326,6 +334,153 @@ export class AdminService {
       },
     });
     if (!order) throw new NotFoundException("Order not found");
+    return this.orderSerialize(order);
+  }
+
+  async manualApproveOrder(
+    actorId: string,
+    id: string,
+    dto: ManualApproveOrderDto,
+  ) {
+    const existingOrder = await this.prisma.order.findUnique({
+      where: { id },
+      select: { id: true, status: true, deletedAt: true },
+    });
+    if (!existingOrder || existingOrder.deletedAt) {
+      throw new NotFoundException("Không tìm thấy đơn hàng.");
+    }
+    if (existingOrder.status === OrderStatus.paid) {
+      throw new BadRequestException("Đơn hàng này đã được thanh toán.");
+    }
+    if (existingOrder.status !== OrderStatus.pending) {
+      throw new BadRequestException(
+        "Chỉ có thể duyệt thủ công đơn hàng đang chờ thanh toán.",
+      );
+    }
+
+    const approvedAt = new Date();
+    const transactionId = `MANUAL-${Date.now()}`;
+    const note = dto.note?.trim() || undefined;
+
+    const order = await this.prisma.$transaction(async (tx) => {
+      const currentOrder = await tx.order.findUnique({
+        where: { id },
+        include: {
+          user: { select: { id: true, email: true, fullName: true } },
+          items: true,
+          payments: { orderBy: { createdAt: "desc" } },
+        },
+      });
+      if (!currentOrder || currentOrder.deletedAt) {
+        throw new NotFoundException("Không tìm thấy đơn hàng.");
+      }
+
+      const guardedUpdate = await tx.order.updateMany({
+        where: { id, status: OrderStatus.pending, deletedAt: null },
+        data: { status: OrderStatus.paid, paidAt: approvedAt },
+      });
+      if (guardedUpdate.count === 0) {
+        throw new BadRequestException(
+          "Đơn hàng đã được xử lý hoặc không còn ở trạng thái chờ thanh toán.",
+        );
+      }
+
+      const latestPayment = currentOrder.payments[0];
+      const payment = latestPayment
+        ? await tx.payment.update({
+            where: { id: latestPayment.id },
+            data: {
+              status: PaymentStatus.success,
+              paidAt: approvedAt,
+              transactionId: latestPayment.transactionId ?? transactionId,
+              provider: latestPayment.provider ?? "manual_admin",
+              failedReason: null,
+              providerData: {
+                manualApproved: true,
+                approvedByAdminId: actorId,
+                approvedAt: approvedAt.toISOString(),
+                note: note ?? null,
+                previousProviderData: latestPayment.providerData,
+              } as any,
+            },
+          })
+        : await tx.payment.create({
+            data: {
+              orderId: currentOrder.id,
+              userId: currentOrder.userId,
+              amount: currentOrder.total,
+              method: PaymentMethod.mock,
+              provider: "manual_admin",
+              status: PaymentStatus.success,
+              transactionId,
+              paidAt: approvedAt,
+              providerData: {
+                manualApproved: true,
+                approvedByAdminId: actorId,
+                approvedAt: approvedAt.toISOString(),
+                note: note ?? null,
+              } as any,
+            },
+          });
+
+      for (const item of currentOrder.items) {
+        const existingSaleTransaction = await tx.sellerTransaction.findUnique({
+          where: {
+            orderItemId_sellerId_type: {
+              orderItemId: item.id,
+              sellerId: item.sellerId,
+              type: SellerTransactionType.sale,
+            },
+          },
+          select: { id: true },
+        });
+        if (!existingSaleTransaction) {
+          await tx.product.update({
+            where: { id: item.productId },
+            data: { salesCount: { increment: item.quantity } },
+          });
+        }
+      }
+
+      await this.walletService.recordPayosSale(tx, payment.id, currentOrder.id, {
+        source: "admin_manual_approval",
+        transactionId: payment.transactionId,
+        approvedByAdminId: actorId,
+        note,
+      });
+
+      await tx.cartItem.deleteMany({
+        where: { cart: { userId: currentOrder.userId } },
+      });
+
+      await tx.auditLog.create({
+        data: {
+          actorId,
+          action: "ORDER_MANUAL_APPROVED",
+          entityType: "order",
+          entityId: currentOrder.id,
+          metadata: {
+            orderId: currentOrder.id,
+            orderCode: currentOrder.orderNumber,
+            amount: Number(currentOrder.total),
+            paymentId: payment.id,
+            note,
+          },
+        },
+      });
+
+      return tx.order.findUniqueOrThrow({
+        where: { id: currentOrder.id },
+        include: {
+          user: { select: { id: true, email: true, fullName: true } },
+          items: {
+            include: { seller: { select: { id: true, shopName: true } } },
+          },
+          payments: true,
+        },
+      });
+    });
+
     return this.orderSerialize(order);
   }
 

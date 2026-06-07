@@ -9,6 +9,15 @@ import {
   renderVerifyEmailTemplate,
   renderVerifyEmailText,
 } from '../mail/templates/verify-email.template';
+import {
+  type SellerSaleSuccessItem,
+  renderSellerSaleSuccessTemplate,
+  renderSellerSaleSuccessText,
+} from '../mail/templates/seller-sale-success.template';
+import {
+  renderSellerPayoutPaidTemplate,
+  renderSellerPayoutPaidText,
+} from '../mail/templates/seller-payout-paid.template';
 
 type MailPayload = {
   to: string;
@@ -29,6 +38,27 @@ type ResetPasswordEmailPayload = {
   name?: string | null;
   resetUrl: string;
   expiresInLabel?: string;
+};
+
+type SellerSaleSuccessEmailPayload = {
+  to: string;
+  sellerName: string;
+  orderCode: string;
+  items: SellerSaleSuccessItem[];
+  transactionDate: Date | string;
+  revenueUrl?: string;
+};
+
+type SellerPayoutPaidEmailPayload = {
+  to: string;
+  sellerName: string;
+  payoutCode: string;
+  amount: number;
+  bankName: string;
+  accountNumberMasked: string;
+  accountHolder: string;
+  paidAt: Date | string;
+  payoutUrl?: string;
 };
 
 @Injectable()
@@ -75,6 +105,60 @@ export class MailService {
     });
   }
 
+  async sendSellerSaleSuccessEmail(payload: SellerSaleSuccessEmailPayload) {
+    const revenueUrl = payload.revenueUrl ?? `${this.frontendUrl()}/seller/revenue`;
+    await this.send({
+      to: payload.to,
+      subject: `Bạn có đơn hàng mới trên ${this.appName()}`,
+      text: renderSellerSaleSuccessText({
+        sellerName: payload.sellerName,
+        orderCode: payload.orderCode,
+        items: payload.items,
+        transactionDate: payload.transactionDate,
+        revenueUrl,
+        appName: this.appName(),
+      }),
+      html: renderSellerSaleSuccessTemplate({
+        sellerName: payload.sellerName,
+        orderCode: payload.orderCode,
+        items: payload.items,
+        transactionDate: payload.transactionDate,
+        revenueUrl,
+        appName: this.appName(),
+      }),
+    });
+  }
+
+  async sendSellerPayoutPaidEmail(payload: SellerPayoutPaidEmailPayload) {
+    const payoutUrl = payload.payoutUrl ?? `${this.frontendUrl()}/seller/payouts`;
+    await this.send({
+      to: payload.to,
+      subject: "Yêu cầu rút tiền đã được chuyển khoản thành công",
+      text: renderSellerPayoutPaidText({
+        sellerName: payload.sellerName,
+        payoutCode: payload.payoutCode,
+        amount: payload.amount,
+        bankName: payload.bankName,
+        accountNumberMasked: payload.accountNumberMasked,
+        accountHolder: payload.accountHolder,
+        paidAt: payload.paidAt,
+        payoutUrl,
+        appName: this.appName(),
+      }),
+      html: renderSellerPayoutPaidTemplate({
+        sellerName: payload.sellerName,
+        payoutCode: payload.payoutCode,
+        amount: payload.amount,
+        bankName: payload.bankName,
+        accountNumberMasked: payload.accountNumberMasked,
+        accountHolder: payload.accountHolder,
+        paidAt: payload.paidAt,
+        payoutUrl,
+        appName: this.appName(),
+      }),
+    });
+  }
+
   private async send(payload: MailPayload) {
     const hasSmtp =
       this.configService.get<string>('SMTP_HOST') &&
@@ -112,5 +196,10 @@ export class MailService {
 
   private appName() {
     return this.configService.get<string>('APP_NAME') ?? 'PHODEV.STORE';
+  }
+
+  private frontendUrl() {
+    const configured = this.configService.get<string>('FRONTEND_URL')?.trim();
+    return (configured || 'http://localhost:3000').replace(/\/+$/, '');
   }
 }

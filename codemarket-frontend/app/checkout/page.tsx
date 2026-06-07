@@ -153,9 +153,7 @@ function CheckoutContent() {
     <div className="mx-auto max-w-7xl px-3 py-4 sm:px-6 sm:py-6 lg:px-8 lg:py-8">
       <div className="neo-panel mb-6 bg-acid p-6">
         <p className="text-sm font-black uppercase text-black">Thanh toán</p>
-        <h1 className="mt-2 neo-page-title">
-          Thanh toán qua payOS
-        </h1>
+        <h1 className="mt-2 neo-page-title">Thanh toán qua payOS</h1>
       </div>
 
       {loading ? (
@@ -165,9 +163,7 @@ function CheckoutContent() {
       {status?.status === "paid" ? (
         <div className="neo-card bg-white p-8 text-center">
           <CheckCircle2 className="mx-auto h-16 w-16 fill-grass text-black" />
-          <h2 className="mt-4 neo-section-title">
-            Đã thanh toán
-          </h2>
+          <h2 className="mt-4 neo-section-title">Đã thanh toán</h2>
           <p className="mt-2 font-semibold text-muted">
             Đơn hàng {status.orderNumber} đã được xác nhận thanh toán.
           </p>
@@ -190,9 +186,7 @@ function CheckoutContent() {
 
       {!loading && !payment && (!cart || cart.items.length === 0) ? (
         <div className="neo-card bg-white p-8 text-center">
-          <h2 className="neo-card-title">
-            Không có gì để thanh toán
-          </h2>
+          <h2 className="neo-card-title">Không có gì để thanh toán</h2>
           <Link href="/products" className={buttonClassName("yellow", "mt-5")}>
             Xem sản phẩm
           </Link>
@@ -263,12 +257,24 @@ function CheckoutContent() {
       {payment && status?.status !== "paid" ? (
         <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
           <section className="neo-card bg-white p-6">
-            <h2 className="neo-card-title">
-              Quét QR hoặc mở link payOS
-            </h2>
+            <h2 className="neo-card-title">Quét QR hoặc mở link payOS</h2>
             <p className="mt-2 font-semibold text-muted">
-              Đơn hàng {payment.orderNumber} đang chờ xác nhận. Hệ thống chỉ mở
-              tải file sau khi webhook payOS xác nhận thanh toán.
+              Đơn hàng #{payment.orderNumber} đang được xử lý thanh toán. Bạn sẽ
+              có thể tải file ngay sau khi hệ thống xác nhận thanh toán thành
+              công.
+            </p>
+            <p className="mt-2 font-semibold text-muted">
+              Nếu bạn đã thanh toán thành công nhưng trạng thái vẫn chưa cập
+              nhật, vui lòng đợi trong giây lát hoặc liên hệ qua Telegram
+              <Link
+                href="https://t.me/codemarket888"
+                className="inline-block mx-0.5 hover:underline text-[#ff7a70] font-semibold"
+                target="_blank"
+                rel="noreferrer"
+              >
+                @https://t.me/codemarket888
+              </Link>{" "}
+              để được hỗ trợ nhanh chóng.
             </p>
             {currentPayment?.qrCode ? (
               <div className="mt-5 inline-block sm:w-auto w-full border-2 border-black bg-white p-3 shadow-brutal">

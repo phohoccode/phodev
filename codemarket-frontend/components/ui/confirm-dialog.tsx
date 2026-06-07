@@ -48,7 +48,7 @@ export function ConfirmDialog({
             <h2 id="confirm-dialog-title" className="break-words text-lg font-black uppercase text-black sm:text-xl">
               {title}
             </h2>
-            <p className="mt-2 break-words text-sm font-semibold leading-6 text-muted">
+            <p className="mt-2 break-words text-justify text-sm font-semibold leading-6 text-muted">
               {description}
             </p>
           </div>

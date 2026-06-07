@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { AdminPagination, pageMeta } from "@/components/admin/admin-pagination";
 import { StatusBadge } from "@/components/admin/status-badge";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Toast } from "@/components/ui/toast";
 import { adminApi } from "@/lib/admin";
 import { formatCurrency } from "@/lib/utils";
@@ -14,20 +15,54 @@ export default function AdminOrdersPage() {
   const [status, setStatus] = useState("");
   const [meta, setMeta] = useState({ page: 1, totalPages: 1, total: 0 });
   const [message, setMessage] = useState("");
-  async function load(nextPage = meta.page) {
-    try {
-      const result = await adminApi.orders({ status, page: nextPage });
-      setItems(result.items);
-      setMeta(pageMeta(result));
-    } catch (error) {
-      setMessage(
-        error instanceof Error ? error.message : "Không thể tải đơn hàng",
-      );
-    }
-  }
+  const [messageType, setMessageType] = useState<"success" | "error">("error");
+  const [selectedOrder, setSelectedOrder] = useState<AdminOrder | null>(null);
+  const [approving, setApproving] = useState(false);
+
+  const load = useCallback(
+    async (nextPage = 1) => {
+      try {
+        const result = await adminApi.orders({ status, page: nextPage });
+        setItems(result.items);
+        setMeta(pageMeta(result));
+      } catch (error) {
+        setMessageType("error");
+        setMessage(
+          error instanceof Error ? error.message : "Không thể tải đơn hàng",
+        );
+      }
+    },
+    [status],
+  );
+
   useEffect(() => {
     void load(1);
-  }, []);
+  }, [load]);
+
+  async function approveSelectedOrder() {
+    if (!selectedOrder) return;
+    setApproving(true);
+    try {
+      await adminApi.manualApproveOrder(
+        selectedOrder.id,
+        "Đã kiểm tra giao dịch QR thành công.",
+      );
+      setMessageType("success");
+      setMessage("Đã duyệt thủ công đơn hàng thành công.");
+      setSelectedOrder(null);
+      await load(meta.page);
+    } catch (error) {
+      setMessageType("error");
+      setMessage(
+        error instanceof Error
+          ? error.message
+          : "Không thể duyệt thủ công đơn hàng",
+      );
+    } finally {
+      setApproving(false);
+    }
+  }
+
   return (
     <div>
       <div className="neo-panel mb-6 bg-acid p-6">
@@ -35,7 +70,7 @@ export default function AdminOrdersPage() {
         <div className="mt-4 flex gap-3">
           <select
             value={status}
-            onChange={(e) => setStatus(e.target.value)}
+            onChange={(event) => setStatus(event.target.value)}
             className="neo-select max-w-xs"
           >
             <option value="">Tất cả</option>
@@ -49,26 +84,84 @@ export default function AdminOrdersPage() {
           </Button>
         </div>
       </div>
+
       <div className="grid gap-4">
-        {items.map((o) => (
-          <article key={o.id} className="neo-card bg-white p-5">
-            <div className="flex justify-between gap-4 border-b-2 border-black pb-3">
-              <div>
-                <p className="font-black uppercase">{o.orderNumber}</p>
-                <p className="text-sm font-semibold text-muted">
-                  {o.user?.email}
+        {items.map((order) => (
+          <article key={order.id} className="neo-card bg-white p-5">
+            <div className="flex flex-col gap-4 border-b-2 border-black pb-3 sm:flex-row sm:items-start sm:justify-between">
+              <div className="min-w-0">
+                <p className="break-words font-black uppercase">
+                  {order.orderNumber}
+                </p>
+                <p className="break-all text-sm font-semibold text-muted">
+                  {order.user?.email}
                 </p>
               </div>
-              <StatusBadge value={o.status} />
+              <StatusBadge value={order.status} />
             </div>
+
             <p className="mt-4 font-black">
-              Tổng cộng: {formatCurrency(o.total)}
+              Tổng cộng: {formatCurrency(order.total)}
             </p>
+            <div className="mt-3 grid gap-2 text-sm font-bold text-muted sm:grid-cols-2">
+              <p>
+                Tạo lúc:{" "}
+                <span className="text-black">
+                  {formatDateTime(order.createdAt)}
+                </span>
+              </p>
+              <p>
+                Thanh toán:{" "}
+                <span className="text-black">
+                  {order.paidAt
+                    ? formatDateTime(order.paidAt)
+                    : "Chưa thanh toán"}
+                </span>
+              </p>
+            </div>
+
+            {order.status === "pending" && (
+              <div className="mt-4">
+                <Button
+                  type="button"
+                  variant="yellow"
+                  onClick={() => setSelectedOrder(order)}
+                >
+                  Duyệt thủ công
+                </Button>
+              </div>
+            )}
           </article>
         ))}
       </div>
+
       <AdminPagination {...meta} onPageChange={load} />
-      <Toast message={message} type="error" />
+      <ConfirmDialog
+        open={!!selectedOrder}
+        title="Duyệt thủ công đơn hàng"
+        description="Bạn chắc chắn muốn duyệt thủ công đơn hàng này? Chỉ thực hiện nếu bạn đã xác minh người mua đã chuyển khoản thành công qua QR hoặc cổng thanh toán."
+        confirmText="Xác nhận"
+        cancelText="Hủy"
+        loading={approving}
+        onConfirm={approveSelectedOrder}
+        onClose={() => {
+          if (!approving) setSelectedOrder(null);
+        }}
+      />
+      <Toast message={message} type={messageType} />
     </div>
   );
+}
+
+function formatDateTime(value: string) {
+  return new Intl.DateTimeFormat("vi-VN", {
+    day: "2-digit",
+    month: "2-digit",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+  })
+    .format(new Date(value))
+    .replace(",", "");
 }

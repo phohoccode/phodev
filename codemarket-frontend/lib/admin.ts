@@ -100,6 +100,12 @@ export const adminApi = {
   orders(params: { status?: string; page?: number } = {}) {
     return apiRequest<PageResult<AdminOrder>>(`/admin/orders${qs(params)}`, {});
   },
+  manualApproveOrder(id: string, note?: string) {
+    return apiRequest<AdminOrder>(`/admin/orders/${id}/manual-approve`, {
+      method: "POST",
+      body: JSON.stringify({ note }),
+    });
+  },
   reviews(params: { q?: string; page?: number } = {}) {
     return apiRequest<PageResult<AdminReview>>(
       `/admin/reviews${qs(params)}`,
