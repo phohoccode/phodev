@@ -21,6 +21,7 @@ import { SellerModule } from "./seller/seller.module";
 import { SellersModule } from "./sellers/sellers.module";
 import { UsersModule } from "./users/users.module";
 import { WalletModule } from "./wallet/wallet.module";
+import { AppController } from "./app.controller";
 
 @Module({
   imports: [
@@ -53,6 +54,7 @@ import { WalletModule } from "./wallet/wallet.module";
     AnnouncementsModule,
     WalletModule,
   ],
+  controllers: [AppController],
   providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],
 })
 export class AppModule implements NestModule {

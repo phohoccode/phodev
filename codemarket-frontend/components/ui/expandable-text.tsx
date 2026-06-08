@@ -76,7 +76,7 @@ export function ExpandableText({
           <button
             type="button"
             onClick={() => setExpanded((current) => !current)}
-            className="mt-3 inline-flex border-2 border-black bg-acid px-2 py-1.5 text-xs font-black uppercase text-black shadow-brutal-sm transition hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-brutal focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-acid focus-visible:ring-offset-2 focus-visible:ring-offset-canvas sm:text-sm"
+            className="mt-3 inline-flex border-2 border-black bg-acid px-2 py-1.5 items-center text-xs font-black uppercase text-black shadow-brutal-sm transition hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-brutal focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-acid focus-visible:ring-offset-2 focus-visible:ring-offset-canvas sm:text-sm"
           >
             {expanded ? "Thu gọn" : "Xem thêm"}
             {expanded ? <ChevronUp /> : <ChevronDown />}

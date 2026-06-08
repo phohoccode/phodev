@@ -8,7 +8,7 @@ const r2PublicImagesHost = r2PublicImagesUrl ? new URL(r2PublicImagesUrl) : null
 const nextConfig: NextConfig = {
   reactStrictMode: false,
   images: {
-    formats: ["image/avif", "image/webp"],
+    formats: ["image/webp"],
     remotePatterns: [
       {
         protocol: parsedApiUrl.protocol.replace(":", "") as "http" | "https",

@@ -348,7 +348,13 @@ export class PaymentsService {
     });
 
     if (paidOrderId) {
-      await this.notifySellerSaleSuccess(paidOrderId);
+      void this.notifySellerSaleSuccess(paidOrderId).catch((error) => {
+        this.logger.warn(
+          `Đã xảy ra lỗi khi gửi email thông báo bán hàng sau khi nhận webhook Payos cho đơn hàng ${paidOrderId}: ${
+            error instanceof Error ? error.message : "unknown error"
+          }`,
+        );
+      });
     }
 
     return { success: true };
@@ -444,20 +450,24 @@ export class PaymentsService {
     for (const item of order.items) {
       const seller = item.seller;
       const transaction = order.sellerTransactions.find(
-        (entry) => entry.orderItemId === item.id && entry.sellerId === item.sellerId,
+        (entry) =>
+          entry.orderItemId === item.id && entry.sellerId === item.sellerId,
       );
       const grossAmount = Number(transaction?.grossAmount ?? item.totalPrice);
       const platformFee = Number(transaction?.platformFee ?? 0);
-      const netAmount = Number(transaction?.netAmount ?? grossAmount - platformFee);
-      const current =
-        itemsBySeller.get(item.sellerId) ??
-        {
-          to: seller.user.email,
-          sellerName:
-            seller.shopName || seller.user.fullName || seller.user.username || seller.user.email,
-          items: [],
-          transactionIds: [],
-        };
+      const netAmount = Number(
+        transaction?.netAmount ?? grossAmount - platformFee,
+      );
+      const current = itemsBySeller.get(item.sellerId) ?? {
+        to: seller.user.email,
+        sellerName:
+          seller.shopName ||
+          seller.user.fullName ||
+          seller.user.username ||
+          seller.user.email,
+        items: [],
+        transactionIds: [],
+      };
 
       current.items.push({
         productName: item.productTitle,

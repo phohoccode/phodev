@@ -4,6 +4,7 @@ export type BaseEmailTemplateParams = {
   heading: string;
   intro: string;
   body: string;
+  bodyHtml?: string;
   ctaLabel: string;
   ctaUrl: string;
   note?: string;
@@ -28,6 +29,7 @@ export function renderBaseEmailTemplate(params: BaseEmailTemplateParams) {
   const safeHeading = escapeHtml(params.heading);
   const safeIntro = escapeHtml(params.intro);
   const safeBody = escapeHtml(params.body);
+  const bodyContent = params.bodyHtml ?? `<p style="margin:0 0 22px 0;font-family:${fontFamily};font-size:16px;line-height:1.6;color:#2b2b2b;">${safeBody}</p>`;
   const safeCtaLabel = escapeHtml(params.ctaLabel);
   const safeCtaUrl = escapeHtml(params.ctaUrl);
   const safeNote = params.note ? escapeHtml(params.note) : "";
@@ -57,7 +59,7 @@ export function renderBaseEmailTemplate(params: BaseEmailTemplateParams) {
               <td style="border:3px solid #111111;background:#ffffff;box-shadow:8px 8px 0 #111111;padding:28px;font-family:${fontFamily};">
                 <h1 style="margin:0 0 14px 0;font-family:${fontFamily};font-size:30px;line-height:1.08;font-weight:900;text-transform:uppercase;color:#111111;">${safeHeading}</h1>
                 <p style="margin:0 0 14px 0;font-family:${fontFamily};font-size:16px;line-height:1.6;font-weight:700;color:#111111;">${safeIntro}</p>
-                <p style="margin:0 0 22px 0;font-family:${fontFamily};font-size:16px;line-height:1.6;color:#2b2b2b;">${safeBody}</p>
+                ${bodyContent}
                 <table role="presentation" cellspacing="0" cellpadding="0" style="margin:0 0 22px 0;">
                   <tr>
                     <td style="border:3px solid #111111;background:#ffd84d;box-shadow:5px 5px 0 #111111;">

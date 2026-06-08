@@ -1,4 +1,9 @@
-import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
+import {
+  BadRequestException,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from "@nestjs/common";
 import {
   OrderStatus,
   PaymentMethod,
@@ -9,6 +14,7 @@ import {
   SellerTransactionType,
   UserStatus,
 } from "@prisma/client";
+import { MailService } from "../auth/mail.service";
 import { PrismaService } from "../prisma/prisma.service";
 import { WalletService } from "../wallet/wallet.service";
 import { AdminQueryDto } from "./dto/admin-query.dto";
@@ -22,9 +28,12 @@ import { UpdateUserStatusDto } from "./dto/update-user-status.dto";
 
 @Injectable()
 export class AdminService {
+  private readonly logger = new Logger(AdminService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly walletService: WalletService,
+    private readonly mailService: MailService,
   ) {}
 
   async users(query: AdminQueryDto) {
@@ -91,7 +100,9 @@ export class AdminService {
     dto: UpdateUserStatusDto,
   ) {
     if (actorId === id && dto.status === UserStatus.blocked) {
-      throw new BadRequestException("Bạn không thể tự khóa tài khoản của mình.");
+      throw new BadRequestException(
+        "Bạn không thể tự khóa tài khoản của mình.",
+      );
     }
 
     const user = await this.prisma.user.update({
@@ -173,7 +184,9 @@ export class AdminService {
       select: { id: true },
     });
     if (!activeFile) {
-      throw new BadRequestException("Sản phẩm cần có file ZIP nguồn trước khi duyệt.");
+      throw new BadRequestException(
+        "Sản phẩm cần có file ZIP nguồn trước khi duyệt.",
+      );
     }
 
     const product = await this.prisma.product.update({
@@ -442,12 +455,17 @@ export class AdminService {
         }
       }
 
-      await this.walletService.recordPayosSale(tx, payment.id, currentOrder.id, {
-        source: "admin_manual_approval",
-        transactionId: payment.transactionId,
-        approvedByAdminId: actorId,
-        note,
-      });
+      await this.walletService.recordPayosSale(
+        tx,
+        payment.id,
+        currentOrder.id,
+        {
+          source: "admin_manual_approval",
+          transactionId: payment.transactionId,
+          approvedByAdminId: actorId,
+          note,
+        },
+      );
 
       await tx.cartItem.deleteMany({
         where: { cart: { userId: currentOrder.userId } },
@@ -479,6 +497,15 @@ export class AdminService {
           payments: true,
         },
       });
+    });
+
+    // Fine-and-forget
+    void this.notifySellerSaleSuccess(order.id, actorId).catch((error) => {
+      this.logger.warn(
+        `Đã xảy ra lỗi khi gửi email thông báo bán hàng sau khi duyệt thủ công đơn hàng ${order.id}: ${
+          error instanceof Error ? error.message : "unknown error"
+        }`,
+      );
     });
 
     return this.orderSerialize(order);
@@ -640,6 +667,132 @@ export class AdminService {
         metadata: metadata as any,
       },
     });
+  }
+
+  private async notifySellerSaleSuccess(orderId: string, actorId: string) {
+    const existingEmailAudit = await this.prisma.auditLog.findFirst({
+      where: {
+        action: "seller.email.sale_success.sent",
+        entityType: "order",
+        entityId: orderId,
+      },
+      select: { id: true },
+    });
+    if (existingEmailAudit) return;
+
+    const order = await this.prisma.order.findUnique({
+      where: { id: orderId },
+      include: {
+        items: {
+          include: {
+            seller: {
+              include: {
+                user: {
+                  select: {
+                    email: true,
+                    fullName: true,
+                    username: true,
+                  },
+                },
+              },
+            },
+          },
+        },
+        sellerTransactions: {
+          where: { type: SellerTransactionType.sale },
+          select: {
+            id: true,
+            sellerId: true,
+            orderItemId: true,
+            grossAmount: true,
+            platformFee: true,
+            netAmount: true,
+          },
+        },
+      },
+    });
+
+    if (!order?.items.length) return;
+
+    const itemsBySeller = new Map<
+      string,
+      {
+        to: string;
+        sellerName: string;
+        items: Array<{
+          productName: string;
+          grossAmount: number;
+          platformFee: number;
+          netAmount: number;
+        }>;
+        transactionIds: string[];
+      }
+    >();
+
+    for (const item of order.items) {
+      const transaction = order.sellerTransactions.find(
+        (entry) =>
+          entry.orderItemId === item.id && entry.sellerId === item.sellerId,
+      );
+      const seller = item.seller;
+      const grossAmount = Number(transaction?.grossAmount ?? item.totalPrice);
+      const platformFee = Number(transaction?.platformFee ?? 0);
+      const netAmount = Number(
+        transaction?.netAmount ?? grossAmount - platformFee,
+      );
+      const current = itemsBySeller.get(item.sellerId) ?? {
+        to: seller.user.email,
+        sellerName:
+          seller.shopName ||
+          seller.user.fullName ||
+          seller.user.username ||
+          seller.user.email,
+        items: [],
+        transactionIds: [],
+      };
+
+      current.items.push({
+        productName: item.productTitle,
+        grossAmount,
+        platformFee,
+        netAmount,
+      });
+      if (transaction?.id) current.transactionIds.push(transaction.id);
+      itemsBySeller.set(item.sellerId, current);
+    }
+
+    for (const [sellerId, payload] of itemsBySeller.entries()) {
+      try {
+        await this.mailService.sendSellerSaleSuccessEmail({
+          to: payload.to,
+          sellerName: payload.sellerName,
+          orderCode: order.orderNumber,
+          items: payload.items,
+          transactionDate: order.paidAt ?? order.updatedAt,
+        });
+        await this.prisma.auditLog.create({
+          data: {
+            actorId,
+            action: "seller.email.sale_success.sent",
+            entityType: "order",
+            entityId: order.id,
+            metadata: {
+              sellerId,
+              orderNumber: order.orderNumber,
+              itemCount: payload.items.length,
+              sellerTransactionIds: payload.transactionIds,
+              source: "admin_manual_approval",
+            },
+          },
+        });
+      } catch (error) {
+        this.logger.warn(
+          `Khong the gui email thong bao ban hang cho seller ${sellerId}: ${
+            error instanceof Error ? error.message : "unknown error"
+          }`,
+        );
+      }
+    }
   }
 
   private page(query: AdminQueryDto) {
