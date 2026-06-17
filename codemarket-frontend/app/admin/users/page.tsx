@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { AdminLoadingState } from "@/components/admin/admin-loading-state";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Toast } from "@/components/ui/toast";
@@ -101,11 +102,8 @@ export default function AdminUsersPage() {
           <tbody>
             {loading ? (
               <tr>
-                <td
-                  colSpan={5}
-                  className="p-6 text-center font-black uppercase text-muted"
-                >
-                  Đang tải người dùng...
+                <td colSpan={5} className="p-4">
+                  <AdminLoadingState label="ĐANG TẢI NGƯỜI DÙNG..." />
                 </td>
               </tr>
             ) : null}

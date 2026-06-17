@@ -14,6 +14,7 @@ import {
   SellerTransactionType,
   UserStatus,
 } from "@prisma/client";
+import { PrismaClientKnownRequestError } from "@prisma/client/runtime/library";
 import { MailService } from "../auth/mail.service";
 import { PrismaService } from "../prisma/prisma.service";
 import { WalletService } from "../wallet/wallet.service";
@@ -375,7 +376,9 @@ export class AdminService {
     const transactionId = `MANUAL-${Date.now()}`;
     const note = dto.note?.trim() || undefined;
 
-    const order = await this.prisma.$transaction(async (tx) => {
+    let order: any;
+    try {
+      order = await this.prisma.$transaction(async (tx) => {
       const currentOrder = await tx.order.findUnique({
         where: { id },
         include: {
@@ -497,7 +500,28 @@ export class AdminService {
           payments: true,
         },
       });
-    });
+      });
+    } catch (error) {
+      this.logManualApproveError(id, error);
+
+      if (error instanceof PrismaClientKnownRequestError) {
+        if (error.code === "P2025") {
+          throw new NotFoundException("Không tìm thấy đơn hàng.");
+        }
+        if (error.code === "P2002") {
+          throw new BadRequestException(
+            "Đơn hàng đã được xử lý một phần trước đó. Vui lòng tải lại danh sách đơn hàng rồi thử lại.",
+          );
+        }
+        if (error.code === "P2003" || error.code === "P2014") {
+          throw new BadRequestException(
+            "Dữ liệu đơn hàng chưa đầy đủ nên chưa thể duyệt thủ công.",
+          );
+        }
+      }
+
+      throw error;
+    }
 
     // Fine-and-forget
     void this.notifySellerSaleSuccess(order.id, actorId).catch((error) => {
@@ -793,6 +817,26 @@ export class AdminService {
         );
       }
     }
+  }
+
+  private logManualApproveError(orderId: string, error: unknown) {
+    const detail =
+      error instanceof PrismaClientKnownRequestError
+        ? {
+            orderId,
+            errorCode: error.code,
+            errorMessage: error.message,
+            meta: error.meta,
+          }
+        : {
+            orderId,
+            errorCode: undefined,
+            errorMessage:
+              error instanceof Error ? error.message : "unknown error",
+            meta: undefined,
+          };
+
+    this.logger.error(`[manual-approve] failed ${JSON.stringify(detail)}`);
   }
 
   private page(query: AdminQueryDto) {

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { AdminLoadingState } from "@/components/admin/admin-loading-state";
 import { StatusBadge } from "@/components/admin/status-badge";
 import { Button } from "@/components/ui/button";
 import { Toast } from "@/components/ui/toast";
@@ -88,9 +89,7 @@ export default function AdminSellerTransactionsPage() {
       </div>
 
       <section className="neo-card bg-white p-5">
-        {loading ? (
-          <div className="p-4 font-black uppercase">Đang tải giao dịch...</div>
-        ) : null}
+        {loading ? <AdminLoadingState label="ĐANG TẢI GIAO DỊCH..." /> : null}
 
         <div className="overflow-x-auto">
           <table className="w-full min-w-[1180px] border-collapse text-left">

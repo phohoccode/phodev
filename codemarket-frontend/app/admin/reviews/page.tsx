@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { AdminLoadingState } from "@/components/admin/admin-loading-state";
 import { AdminPagination, pageMeta } from "@/components/admin/admin-pagination";
 import { StatusBadge } from "@/components/admin/status-badge";
 import { Button } from "@/components/ui/button";
@@ -103,11 +104,7 @@ export default function AdminReviewsPage() {
         </div>
       </div>
 
-      {loading ? (
-        <div className="neo-card bg-white p-6 font-black uppercase">
-          Đang tải đánh giá...
-        </div>
-      ) : null}
+      {loading ? <AdminLoadingState label="ĐANG TẢI ĐÁNH GIÁ..." /> : null}
 
       <div className="grid gap-4">
         {!loading &&

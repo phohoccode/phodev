@@ -16,7 +16,7 @@ export function HeroSearch() {
   }
 
   return (
-    <form onSubmit={handleSubmit} className="neo-card mt-8 grid gap-3 bg-white p-3 sm:grid-cols-[1fr_auto]">
+    <form onSubmit={handleSubmit} className="mt-8 grid gap-3 sm:grid-cols-[1fr_auto]">
       <label className="relative block">
         <Search className="pointer-events-none absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-black" />
         <Input

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { AdminLoadingState } from "@/components/admin/admin-loading-state";
 import Link from "next/link";
 import { AdminPagination, pageMeta } from "@/components/admin/admin-pagination";
 import { StatusBadge } from "@/components/admin/status-badge";
@@ -56,7 +57,7 @@ export default function AdminProductReportsPage() {
         </div>
       </div>
 
-      {loading ? <div className="neo-card bg-white p-6 font-black uppercase">Đang tải báo cáo...</div> : null}
+      {loading ? <AdminLoadingState label="ĐANG TẢI BÁO CÁO..." /> : null}
       {!loading && items.length === 0 ? <div className="neo-card bg-white p-6 font-black uppercase">Chưa có báo cáo sản phẩm.</div> : null}
 
       <div className="grid gap-4">

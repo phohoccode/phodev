@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { AdminLoadingState } from "@/components/admin/admin-loading-state";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { StatusBadge } from "@/components/admin/status-badge";
@@ -74,12 +75,7 @@ export default function AdminProductReportDetailPage() {
     void load();
   }, [id]);
 
-  if (loading)
-    return (
-      <div className="neo-card bg-white p-6 font-black uppercase">
-        Đang tải báo cáo...
-      </div>
-    );
+  if (loading) return <AdminLoadingState label="ĐANG TẢI BÁO CÁO..." />;
   if (!report)
     return (
       <div className="neo-card bg-white p-6 font-black uppercase">

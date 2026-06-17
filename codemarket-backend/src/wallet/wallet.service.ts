@@ -11,6 +11,7 @@ import {
   SellerTransactionStatus,
   SellerTransactionType,
 } from "@prisma/client";
+import { PrismaClientKnownRequestError } from "@prisma/client/runtime/library";
 import { PrismaService } from "../prisma/prisma.service";
 import { MailService } from "../auth/mail.service";
 import { CreatePayoutRequestDto } from "./dto/create-payout-request.dto";
@@ -75,27 +76,26 @@ export class WalletService {
         ? SellerTransactionStatus.held
         : SellerTransactionStatus.pending;
 
-      const sellerTransaction = await tx.sellerTransaction.create({
-        data: {
-          sellerId: item.sellerId,
-          walletId: wallet.id,
-          orderId,
-          orderItemId: item.id,
-          productId: item.productId,
-          paymentId,
-          grossAmount,
-          platformFee,
-          platformFeeRate,
-          netAmount,
-          type: SellerTransactionType.sale,
-          status,
-          availableAt: new Date(
-            Date.now() + this.holdDays() * 24 * 60 * 60 * 1000,
-          ),
-          metadata: metadata as any,
-        },
-        select: { id: true },
+      const sellerTransaction = await this.createSaleTransactionIfMissing(tx, {
+        sellerId: item.sellerId,
+        walletId: wallet.id,
+        orderId,
+        orderItemId: item.id,
+        productId: item.productId,
+        paymentId,
+        grossAmount,
+        platformFee,
+        platformFeeRate,
+        netAmount,
+        type: SellerTransactionType.sale,
+        status,
+        availableAt: new Date(
+          Date.now() + this.holdDays() * 24 * 60 * 60 * 1000,
+        ),
+        metadata: metadata as any,
       });
+
+      if (!sellerTransaction) continue;
 
       await tx.sellerWallet.update({
         where: { id: wallet.id },
@@ -564,6 +564,31 @@ export class WalletService {
       update: {},
       create: { sellerId },
     });
+  }
+
+  private async createSaleTransactionIfMissing(
+    tx: any,
+    data: Record<string, unknown>,
+  ) {
+    try {
+      return await tx.sellerTransaction.create({
+        data,
+        select: { id: true },
+      });
+    } catch (error) {
+      if (
+        error instanceof PrismaClientKnownRequestError &&
+        error.code === "P2002"
+      ) {
+        this.logger.warn(
+          `Bỏ qua giao dịch seller đã tồn tại cho orderItem ${String(
+            data.orderItemId,
+          )}`,
+        );
+        return null;
+      }
+      throw error;
+    }
   }
 
   private async requireSeller(userId: string) {

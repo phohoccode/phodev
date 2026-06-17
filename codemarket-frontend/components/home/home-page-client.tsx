@@ -87,12 +87,13 @@ export function HomePageClient() {
       <section className="grid gap-8 lg:grid-cols-[1fr_420px] lg:items-center">
         <div className="border-2 border-black bg-paper p-6 shadow-brutal-lg sm:p-8">
           <Badge className="bg-acid">Nơi mua bán mã nguồn</Badge>
-          <h1 className="mt-5 max-w-3xl text-xl font-black uppercase leading-tight text-black sm:text-3xl lg:text-4xl lg:leading-[0.95]">
-            Mua mã nguồn chất lượng. Ra mắt nhanh hơn.
+          <h1 className="mt-5 max-w-3xl text-xl font-black uppercase leading-tight text-black sm:text-3xl lg:text-4xl">
+            Khởi Động Dự Án Trong Vài Giờ, Không Phải Vài Tháng.
           </h1>
-          <p className="mt-5 max-w-2xl text-base font-bold leading-7 text-black">
-            CodeMarket bán mã nguồn, template, plugin, dashboard, script backend
-            và sản phẩm số cho lập trình viên.
+          <p className="mt-2 max-w-2xl text-base font-bold leading-7 text-black">
+            Khám phá kho mã nguồn, dashboard, SaaS, template, plugin và giải
+            pháp phần mềm được tuyển chọn dành cho lập trình viên, freelancer và
+            doanh nghiệp.
           </p>
           <HeroSearch />
           <div className="mt-6 flex flex-col gap-3 sm:flex-row">
@@ -137,7 +138,9 @@ export function HomePageClient() {
                     : "border-2 border-black bg-white p-3"
                 }
               >
-                <p className="text-lg font-black text-black sm:text-xl">{item.value}</p>
+                <p className="text-lg font-black text-black sm:text-xl">
+                  {item.value}
+                </p>
                 <p className="mt-1 text-xs font-bold uppercase text-muted">
                   {item.label}
                 </p>

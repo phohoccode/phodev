@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { AdminLoadingState } from "@/components/admin/admin-loading-state";
 import { AdminPagination, pageMeta } from "@/components/admin/admin-pagination";
 import { StatusBadge } from "@/components/admin/status-badge";
 import { Button } from "@/components/ui/button";
@@ -129,11 +130,8 @@ export default function AdminProductsPage() {
           <tbody>
             {loading ? (
               <tr>
-                <td
-                  colSpan={6}
-                  className="p-6 text-center font-black uppercase text-muted"
-                >
-                  Đang tải sản phẩm...
+                <td colSpan={6} className="p-4">
+                  <AdminLoadingState label="ĐANG TẢI SẢN PHẨM..." />
                 </td>
               </tr>
             ) : null}

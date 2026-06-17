@@ -2,14 +2,16 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import Image from "next/image";
 import { Minus, Plus, Receipt, ShoppingCart, Trash2 } from "lucide-react";
 import { Button, buttonClassName } from "@/components/ui/button";
 import { Toast } from "@/components/ui/toast";
 import { VI } from "@/lib/i18n/vi";
 import { emitCartChanged } from "@/lib/cart-state";
 import { cartApi } from "@/lib/commerce";
+import { mediaUrl } from "@/lib/constants";
 import { formatCurrency } from "@/lib/utils";
-import type { Cart } from "@/types/order";
+import type { Cart, CartItem } from "@/types/order";
 
 export default function CartPage() {
   const [cart, setCart] = useState<Cart | null>(null);
@@ -112,8 +114,22 @@ export default function CartPage() {
           <section className="grid gap-4">
             {cart.items.map((item) => (
               <article key={item.id} className="neo-card bg-white p-4">
-                <div className="grid min-w-0 gap-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
-                  <div className="min-w-0">
+                <div className="grid min-w-0 gap-4 sm:grid-cols-[120px_minmax(0,1fr)] lg:grid-cols-[120px_minmax(0,1fr)_auto] lg:items-end">
+                  <Link
+                    href={`/products/${item.product.slug}`}
+                    className="relative aspect-square w-full overflow-hidden border-2 border-black bg-surface shadow-brutal-sm sm:w-[120px]"
+                    aria-label={`Xem chi tiết ${item.product.title}`}
+                  >
+                    <Image
+                      src={cartItemImage(item)}
+                      alt={item.product.title}
+                      fill
+                      sizes="(max-width: 640px) 100vw, 120px"
+                      className="object-cover"
+                    />
+                  </Link>
+
+                  <div className="min-w-0 self-center">
                     <Link
                       href={`/products/${item.product.slug}`}
                       className="line-clamp-2 break-words text-lg font-black uppercase text-black sm:text-xl"
@@ -134,7 +150,8 @@ export default function CartPage() {
                       {formatCurrency(item.price)}
                     </p>
                   </div>
-                  <div className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
+
+                  <div className="flex flex-wrap items-center gap-2 sm:col-span-2 sm:flex-nowrap lg:col-span-1 justify-end">
                     <Button
                       type="button"
                       variant="secondary"
@@ -203,4 +220,8 @@ export default function CartPage() {
       <Toast message={message} type={toastType} />
     </div>
   );
+}
+
+function cartItemImage(item: CartItem) {
+  return mediaUrl(item.product.thumbnailUrl) || "/placeholder-product.png";
 }

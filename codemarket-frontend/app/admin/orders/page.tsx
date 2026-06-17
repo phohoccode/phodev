@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { AdminLoadingState } from "@/components/admin/admin-loading-state";
 import { AdminPagination, pageMeta } from "@/components/admin/admin-pagination";
 import { StatusBadge } from "@/components/admin/status-badge";
 import { Button } from "@/components/ui/button";
@@ -18,18 +19,31 @@ export default function AdminOrdersPage() {
   const [messageType, setMessageType] = useState<"success" | "error">("error");
   const [selectedOrder, setSelectedOrder] = useState<AdminOrder | null>(null);
   const [approving, setApproving] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [filtering, setFiltering] = useState(false);
+  const [loadError, setLoadError] = useState("");
 
   const load = useCallback(
-    async (nextPage = 1) => {
+    async (nextPage = 1, options?: { filtering?: boolean }) => {
+      if (options?.filtering) {
+        setFiltering(true);
+      } else {
+        setLoading(true);
+      }
+      setLoadError("");
       try {
         const result = await adminApi.orders({ status, page: nextPage });
         setItems(result.items);
         setMeta(pageMeta(result));
       } catch (error) {
+        const errorMessage =
+          error instanceof Error ? error.message : "Không thể tải đơn hàng";
+        setLoadError(errorMessage);
         setMessageType("error");
-        setMessage(
-          error instanceof Error ? error.message : "Không thể tải đơn hàng",
-        );
+        setMessage(errorMessage);
+      } finally {
+        setLoading(false);
+        setFiltering(false);
       }
     },
     [status],
@@ -63,6 +77,8 @@ export default function AdminOrdersPage() {
     }
   }
 
+  const isBusy = loading || filtering;
+
   return (
     <div>
       <div className="neo-panel mb-6 bg-acid p-6">
@@ -72,6 +88,7 @@ export default function AdminOrdersPage() {
             value={status}
             onChange={(event) => setStatus(event.target.value)}
             className="neo-select max-w-xs"
+            disabled={isBusy}
           >
             <option value="">Tất cả</option>
             <option value="pending">Chờ xử lý</option>
@@ -79,63 +96,94 @@ export default function AdminOrdersPage() {
             <option value="cancelled">Đã hủy</option>
             <option value="refunded">Đã hoàn tiền</option>
           </select>
-          <Button type="button" variant="pink" onClick={() => load(1)}>
-            Lọc
+          <Button
+            type="button"
+            variant="pink"
+            disabled={isBusy}
+            onClick={() => load(1, { filtering: true })}
+          >
+            {filtering ? "Đang lọc..." : "Lọc"}
           </Button>
         </div>
       </div>
 
-      <div className="grid gap-4">
-        {items.map((order) => (
-          <article key={order.id} className="neo-card bg-white p-5">
-            <div className="flex flex-col gap-4 border-b-2 border-black pb-3 sm:flex-row sm:items-start sm:justify-between">
-              <div className="min-w-0">
-                <p className="break-words font-black uppercase">
-                  {order.orderNumber}
+      {isBusy ? (
+        <AdminLoadingState label="ĐANG TẢI ĐƠN HÀNG..." />
+      ) : loadError ? (
+        <div className="neo-card bg-white p-6">
+          <p className="font-black uppercase text-black">
+            Không thể tải đơn hàng. Vui lòng thử lại.
+          </p>
+          <Button
+            type="button"
+            variant="yellow"
+            className="mt-4"
+            onClick={() => load(meta.page)}
+          >
+            Thử lại
+          </Button>
+        </div>
+      ) : items.length === 0 ? (
+        <div className="neo-card bg-white p-6">
+          <p className="font-black uppercase text-black">
+            Chưa có đơn hàng nào.
+          </p>
+        </div>
+      ) : (
+        <div className="grid gap-4">
+          {items.map((order) => (
+            <article key={order.id} className="neo-card bg-white p-5">
+              <div className="flex flex-col gap-4 border-b-2 border-black pb-3 sm:flex-row sm:items-start sm:justify-between">
+                <div className="min-w-0">
+                  <p className="break-words font-black uppercase">
+                    {order.orderNumber}
+                  </p>
+                  <p className="break-all text-sm font-semibold text-muted">
+                    {order.user?.email}
+                  </p>
+                </div>
+                <StatusBadge value={order.status} />
+              </div>
+
+              <p className="mt-4 font-black">
+                Tổng cộng: {formatCurrency(order.total)}
+              </p>
+              <div className="mt-3 grid gap-2 text-sm font-bold text-muted sm:grid-cols-2">
+                <p>
+                  Tạo lúc:{" "}
+                  <span className="text-black">
+                    {formatDateTime(order.createdAt)}
+                  </span>
                 </p>
-                <p className="break-all text-sm font-semibold text-muted">
-                  {order.user?.email}
+                <p>
+                  Thanh toán:{" "}
+                  <span className="text-black">
+                    {order.paidAt
+                      ? formatDateTime(order.paidAt)
+                      : "Chưa thanh toán"}
+                  </span>
                 </p>
               </div>
-              <StatusBadge value={order.status} />
-            </div>
 
-            <p className="mt-4 font-black">
-              Tổng cộng: {formatCurrency(order.total)}
-            </p>
-            <div className="mt-3 grid gap-2 text-sm font-bold text-muted sm:grid-cols-2">
-              <p>
-                Tạo lúc:{" "}
-                <span className="text-black">
-                  {formatDateTime(order.createdAt)}
-                </span>
-              </p>
-              <p>
-                Thanh toán:{" "}
-                <span className="text-black">
-                  {order.paidAt
-                    ? formatDateTime(order.paidAt)
-                    : "Chưa thanh toán"}
-                </span>
-              </p>
-            </div>
+              {order.status === "pending" && (
+                <div className="mt-4">
+                  <Button
+                    type="button"
+                    variant="yellow"
+                    onClick={() => setSelectedOrder(order)}
+                  >
+                    Duyệt thủ công
+                  </Button>
+                </div>
+              )}
+            </article>
+          ))}
+        </div>
+      )}
 
-            {order.status === "pending" && (
-              <div className="mt-4">
-                <Button
-                  type="button"
-                  variant="yellow"
-                  onClick={() => setSelectedOrder(order)}
-                >
-                  Duyệt thủ công
-                </Button>
-              </div>
-            )}
-          </article>
-        ))}
-      </div>
-
-      <AdminPagination {...meta} onPageChange={load} />
+      {!isBusy && !loadError && items.length > 0 ? (
+        <AdminPagination {...meta} onPageChange={load} />
+      ) : null}
       <ConfirmDialog
         open={!!selectedOrder}
         title="Duyệt thủ công đơn hàng"

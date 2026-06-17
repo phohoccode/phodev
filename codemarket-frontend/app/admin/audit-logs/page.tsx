@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { AdminLoadingState } from "@/components/admin/admin-loading-state";
 import { Eye, ListChecks, Search, X } from "lucide-react";
 import { AdminPagination, pageMeta } from "@/components/admin/admin-pagination";
 import { StatusBadge } from "@/components/admin/status-badge";
@@ -268,11 +269,8 @@ export default function AdminAuditLogsPage() {
             <tbody>
               {loading ? (
                 <tr>
-                  <td
-                    colSpan={7}
-                    className="p-6 text-center font-black uppercase text-muted"
-                  >
-                    Đang tải nhật ký hệ thống...
+                  <td colSpan={7} className="p-4">
+                    <AdminLoadingState label="ĐANG TẢI NHẬT KÝ..." />
                   </td>
                 </tr>
               ) : null}

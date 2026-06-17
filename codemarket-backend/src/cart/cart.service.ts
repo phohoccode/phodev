@@ -17,8 +17,8 @@ const cartInclude = {
           category: { select: { id: true, name: true, slug: true } },
           seller: { select: { id: true, shopName: true, slug: true } },
           images: {
-            where: { isThumbnail: true },
             select: { url: true },
+            orderBy: [{ isThumbnail: 'desc' as const }, { sortOrder: 'asc' as const }],
             take: 1,
           },
         },

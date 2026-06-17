@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent, useEffect, useMemo, useState } from "react";
+import { AdminLoadingState } from "@/components/admin/admin-loading-state";
 import { AdminPagination, pageMeta } from "@/components/admin/admin-pagination";
 import { StatusBadge } from "@/components/admin/status-badge";
 import { Button } from "@/components/ui/button";
@@ -158,8 +159,8 @@ export default function AdminCategoriesPage() {
           <tbody>
             {loading ? (
               <tr>
-                <td colSpan={4} className="p-6 text-center font-black uppercase text-muted">
-                  Đang tải danh mục...
+                <td colSpan={4} className="p-4">
+                  <AdminLoadingState label="ĐANG TẢI DANH MỤC..." />
                 </td>
               </tr>
             ) : null}

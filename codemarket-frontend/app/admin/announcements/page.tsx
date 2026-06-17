@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { AdminLoadingState } from "@/components/admin/admin-loading-state";
 import { Bell, Pencil, Plus, Trash2 } from "lucide-react";
 import { adminApi } from "@/lib/admin";
 import { cn } from "@/lib/utils";
@@ -389,8 +390,8 @@ export default function AdminAnnouncementsPage() {
         </div>
 
         {loading ? (
-          <div className="p-5 text-sm font-black uppercase text-muted">
-            Đang tải thông báo...
+          <div className="p-5">
+            <AdminLoadingState label="ĐANG TẢI THÔNG BÁO..." />
           </div>
         ) : sortedItems.length === 0 ? (
           <div className="p-5 text-sm font-black uppercase text-muted">

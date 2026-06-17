@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { AdminLoadingState } from "@/components/admin/admin-loading-state";
 import { useParams } from "next/navigation";
 import { StatusBadge } from "@/components/admin/status-badge";
 import { Button } from "@/components/ui/button";
@@ -64,7 +65,7 @@ export default function AdminPayoutDetailPage() {
     void load();
   }, [id]);
 
-  if (loading) return <div className="neo-card bg-white p-6 font-black uppercase">Đang tải payout...</div>;
+  if (loading) return <AdminLoadingState label="ĐANG TẢI YÊU CẦU RÚT TIỀN..." />;
   if (!payout) return <div className="neo-card bg-white p-6 font-black uppercase">Không tìm thấy payout.</div>;
 
   return (

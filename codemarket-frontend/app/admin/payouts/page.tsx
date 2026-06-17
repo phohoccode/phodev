@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { AdminLoadingState } from "@/components/admin/admin-loading-state";
 import Link from "next/link";
 import { AdminPagination, pageMeta } from "@/components/admin/admin-pagination";
 import { StatusBadge } from "@/components/admin/status-badge";
@@ -38,7 +39,7 @@ export default function AdminPayoutsPage() {
       <div className="neo-panel mb-6 bg-paper p-6">
         <h1 className="neo-page-title">Payout người bán</h1>
       </div>
-      {loading ? <div className="neo-card bg-white p-6 font-black uppercase">Đang tải payout...</div> : null}
+      {loading ? <AdminLoadingState label="ĐANG TẢI YÊU CẦU RÚT TIỀN..." /> : null}
       <div className="grid gap-4">
         {items.map((item) => (
           <article key={item.id} className="neo-card bg-white p-5">
