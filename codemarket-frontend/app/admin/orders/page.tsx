@@ -1,6 +1,8 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { AdminEmptyState } from "@/components/admin/admin-empty-state";
+import { AdminErrorState } from "@/components/admin/admin-error-state";
 import { AdminLoadingState } from "@/components/admin/admin-loading-state";
 import { AdminPagination, pageMeta } from "@/components/admin/admin-pagination";
 import { StatusBadge } from "@/components/admin/status-badge";
@@ -110,25 +112,12 @@ export default function AdminOrdersPage() {
       {isBusy ? (
         <AdminLoadingState label="ĐANG TẢI ĐƠN HÀNG..." />
       ) : loadError ? (
-        <div className="neo-card bg-white p-6">
-          <p className="font-black uppercase text-black">
-            Không thể tải đơn hàng. Vui lòng thử lại.
-          </p>
-          <Button
-            type="button"
-            variant="yellow"
-            className="mt-4"
-            onClick={() => load(meta.page)}
-          >
-            Thử lại
-          </Button>
-        </div>
+        <AdminErrorState
+          message="Không thể tải đơn hàng. Vui lòng thử lại."
+          onRetry={() => load(meta.page)}
+        />
       ) : items.length === 0 ? (
-        <div className="neo-card bg-white p-6">
-          <p className="font-black uppercase text-black">
-            Chưa có đơn hàng nào.
-          </p>
-        </div>
+        <AdminEmptyState title="Chưa có đơn hàng nào." />
       ) : (
         <div className="grid gap-4">
           {items.map((order) => (

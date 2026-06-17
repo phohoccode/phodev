@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { AdminEmptyState } from "@/components/admin/admin-empty-state";
 import { AdminLoadingState } from "@/components/admin/admin-loading-state";
 import Link from "next/link";
 import { AdminPagination, pageMeta } from "@/components/admin/admin-pagination";
@@ -53,7 +54,9 @@ export default function AdminPayoutsPage() {
             <Link href={`/admin/payouts/${item.id}`} className={buttonClassName("yellow", "mt-4")}>Xem chi tiết</Link>
           </article>
         ))}
-        {!items.length && !loading ? <div className="neo-card bg-white p-6 font-black uppercase">Chưa có payout.</div> : null}
+        {!items.length && !loading ? (
+          <AdminEmptyState title="Chưa có yêu cầu rút tiền." />
+        ) : null}
       </div>
       <AdminPagination {...meta} onPageChange={load} />
       <Toast message={message} type="error" />
