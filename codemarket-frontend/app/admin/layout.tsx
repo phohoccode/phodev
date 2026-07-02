@@ -36,6 +36,7 @@ const navItems = [
     icon: MessageSquare,
   },
   { href: "/admin/reports", label: "Báo cáo Sản Phẩm", icon: Flag },
+  { href: "/admin/chat-reports", label: "Báo cáo Chat", icon: MessageSquareWarning },
   { href: "/admin/disputes", label: "Tranh chấp", icon: MessageSquareWarning },
   { href: "/admin/seller-transactions", label: "Duyệt tiền", icon: HandCoins },
   { href: "/admin/payouts", label: "Payout", icon: CreditCard },

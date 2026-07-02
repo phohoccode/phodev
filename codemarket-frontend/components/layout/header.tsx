@@ -9,7 +9,7 @@ import {
   Flag,
   LayoutDashboard,
   LogOut,
-  MessageSquareWarning,
+  MessageCircle,
   ReceiptText,
   Search,
   Shield,
@@ -28,6 +28,8 @@ import {
   getCartCount,
   getSharedCart,
 } from "@/lib/cart-state";
+import { chatApi } from "@/lib/chat";
+import { CHAT_UNREAD_CHANGED_EVENT } from "@/lib/chat-state";
 import { cartApi } from "@/lib/commerce";
 import { APP_NAME } from "@/lib/constants";
 import { cn } from "@/lib/utils";
@@ -58,6 +60,7 @@ export function Header() {
   const [exploreOpen, setExploreOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
   const [cartCount, setCartCount] = useState(0);
+  const [chatUnreadCount, setChatUnreadCount] = useState(0);
   const exploreRef = useRef<HTMLDivElement>(null);
   const accountRef = useRef<HTMLDivElement>(null);
   const pathname = usePathname();
@@ -107,6 +110,35 @@ export function Header() {
     return () => {
       active = false;
       window.removeEventListener(CART_CHANGED_EVENT, sync);
+    };
+  }, [loading, user?.id]);
+
+  useEffect(() => {
+    let active = true;
+
+    async function loadChatUnread() {
+      if (loading) return;
+      if (!user) {
+        setChatUnreadCount(0);
+        return;
+      }
+
+      try {
+        const conversations = await chatApi.listConversations();
+        if (!active) return;
+        setChatUnreadCount(
+          conversations.filter((item) => item.unreadCount > 0).length,
+        );
+      } catch {
+        if (active) setChatUnreadCount(0);
+      }
+    }
+
+    void loadChatUnread();
+    window.addEventListener(CHAT_UNREAD_CHANGED_EVENT, loadChatUnread);
+    return () => {
+      active = false;
+      window.removeEventListener(CHAT_UNREAD_CHANGED_EVENT, loadChatUnread);
     };
   }, [loading, user?.id]);
 
@@ -179,6 +211,17 @@ export function Header() {
           <IconLink href="/products" label="Tìm kiếm">
             <Search className="h-5 w-5" />
           </IconLink>
+          {user ? (
+            <div className="sm:block hidden">
+              <IconLink
+                href="/messages"
+                label="Tin nhắn"
+                badgeCount={chatUnreadCount}
+              >
+                <MessageCircle className="h-5 w-5" />
+              </IconLink>
+            </div>
+          ) : null}
           <IconLink
             href="/cart"
             label="Giỏ hàng"
@@ -248,6 +291,13 @@ export function Header() {
                   >
                     <Download className="h-4 w-4" />
                     Tải xuống
+                  </DropdownLink>
+                  <DropdownLink
+                    href="/messages"
+                    onClick={() => setAccountOpen(false)}
+                  >
+                    <MessageCircle className="h-4 w-4" />
+                    Tin nhắn
                   </DropdownLink>
                   <DropdownLink
                     href="/dashboard/reports"

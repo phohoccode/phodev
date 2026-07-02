@@ -16,12 +16,15 @@ import { Roles } from "../common/decorators/roles.decorator";
 import { JwtAuthGuard } from "../common/guards/jwt-auth.guard";
 import { RolesGuard } from "../common/guards/roles.guard";
 import { AdminService } from "./admin.service";
+import { AdminChatReportQueryDto } from "./dto/admin-chat-report-query.dto";
 import { AdminQueryDto } from "./dto/admin-query.dto";
 import { AuditLogQueryDto } from "./dto/audit-log-query.dto";
 import { CreateCategoryDto, UpdateCategoryDto } from "./dto/category.dto";
+import { LockChatConversationDto } from "./dto/lock-chat-conversation.dto";
 import { ManualApproveOrderDto } from "./dto/manual-approve-order.dto";
 import { OrderQueryDto } from "./dto/order-query.dto";
 import { RejectProductDto } from "./dto/reject-product.dto";
+import { UpdateChatReportStatusDto } from "./dto/update-chat-report-status.dto";
 import { UpdateUserRoleDto } from "./dto/update-user-role.dto";
 import { UpdateUserStatusDto } from "./dto/update-user-status.dto";
 
@@ -158,6 +161,48 @@ export class AdminController {
   @Get("reports") reports() {
     return this.adminService.reports();
   }
+
+  @Get("chat-reports")
+  @ApiOperation({ summary: "Danh sÃ¡ch bÃ¡o cÃ¡o chat" })
+  chatReports(@Query() query: AdminChatReportQueryDto) {
+    return this.adminService.chatReports(query);
+  }
+
+  @Get("chat-reports/:id")
+  @ApiOperation({ summary: "Chi tiáº¿t bÃ¡o cÃ¡o chat" })
+  chatReport(@CurrentUser("id") actorId: string, @Param("id") id: string) {
+    return this.adminService.chatReport(actorId, id);
+  }
+
+  @Patch("chat-reports/:id/status")
+  @ApiOperation({ summary: "Cáº­p nháº­t tráº¡ng thÃ¡i bÃ¡o cÃ¡o chat" })
+  updateChatReportStatus(
+    @CurrentUser("id") actorId: string,
+    @Param("id") id: string,
+    @Body() dto: UpdateChatReportStatusDto,
+  ) {
+    return this.adminService.updateChatReportStatus(actorId, id, dto);
+  }
+
+  @Patch("chat/conversations/:id/lock")
+  @ApiOperation({ summary: "KhÃ³a cuá»™c trÃ² chuyá»‡n bá»‹ bÃ¡o cÃ¡o" })
+  lockChatConversation(
+    @CurrentUser("id") actorId: string,
+    @Param("id") id: string,
+    @Body() dto: LockChatConversationDto,
+  ) {
+    return this.adminService.lockChatConversation(actorId, id, dto);
+  }
+
+  @Patch("chat/conversations/:id/unlock")
+  @ApiOperation({ summary: "Má»Ÿ khÃ³a cuá»™c trÃ² chuyá»‡n bá»‹ bÃ¡o cÃ¡o" })
+  unlockChatConversation(
+    @CurrentUser("id") actorId: string,
+    @Param("id") id: string,
+  ) {
+    return this.adminService.unlockChatConversation(actorId, id);
+  }
+
   @Get("audit-logs")
   @ApiOperation({ summary: "Danh sách nhật ký hệ thống" })
   auditLogs(@Query() query: AuditLogQueryDto) {

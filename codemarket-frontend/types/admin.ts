@@ -1,5 +1,6 @@
 import type { Category, Product } from './product';
 import type { Order } from './order';
+import type { ChatMessage } from './chat';
 import type { UserRole } from './user';
 
 export interface PageResult<T> {
@@ -96,4 +97,73 @@ export type AdminCategory = Category & {
 
 export type AdminOrder = Order & {
   user?: { id: string; email: string; fullName?: string | null };
+};
+
+export type AdminChatReportStatus = 'OPEN' | 'PROCESSING' | 'RESOLVED' | 'REJECTED';
+
+export interface AdminChatUser {
+  id: string;
+  email: string;
+  fullName?: string | null;
+  username?: string | null;
+  avatarUrl?: string | null;
+}
+
+export interface AdminChatConversation {
+  id: string;
+  buyerId: string;
+  sellerId: string;
+  productId: string;
+  lastMessage?: string | null;
+  lastMessageAt?: string | null;
+  buyerUnreadCount: number;
+  sellerUnreadCount: number;
+  isLocked: boolean;
+  lockedAt?: string | null;
+  lockReason?: string | null;
+  buyer: AdminChatUser;
+  seller: {
+    id: string;
+    userId: string;
+    shopName?: string | null;
+    slug?: string | null;
+    avatarUrl?: string | null;
+    user: AdminChatUser;
+  };
+  product: {
+    id: string;
+    title: string;
+    slug: string;
+    price: number;
+    thumbnailUrl?: string | null;
+    category?: { id: string; name: string; slug: string } | null;
+  };
+  messages?: ChatMessage[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface AdminChatReport {
+  id: string;
+  conversationId: string;
+  reporterId: string;
+  reason: string;
+  status: AdminChatReportStatus;
+  adminNote?: string | null;
+  createdAt: string;
+  updatedAt: string;
+  reporter: AdminChatUser;
+  conversation: AdminChatConversation;
+}
+
+export interface AdminChatReportStats {
+  total: number;
+  open: number;
+  processing: number;
+  resolved: number;
+  rejected: number;
+}
+
+export type AdminChatReportsResult = PageResult<AdminChatReport> & {
+  stats: AdminChatReportStats;
 };

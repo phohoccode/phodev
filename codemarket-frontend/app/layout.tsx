@@ -4,6 +4,7 @@ import { AnnouncementPopup } from "@/components/announcement/announcement-popup"
 import { AuthProvider } from "@/components/auth/auth-provider";
 import { Footer } from "@/components/layout/footer";
 import { Header } from "@/components/layout/header";
+import { ChatSocketProvider } from "@/components/providers/chat-socket-provider";
 import { TopLoaderProvider } from "@/components/providers/top-loader-provider";
 import { DEFAULT_OG_IMAGE, SITE_DESCRIPTION, SITE_NAME, SITE_URL } from "@/lib/constants";
 import { absoluteUrl } from "@/lib/seo";
@@ -83,10 +84,12 @@ export default function RootLayout({
       <body>
         <TopLoaderProvider />
         <AuthProvider>
-          <AnnouncementPopup />
-          <Header />
-          <main>{children}</main>
-          <Footer />
+          <ChatSocketProvider>
+            <AnnouncementPopup />
+            <Header />
+            <main>{children}</main>
+            <Footer />
+          </ChatSocketProvider>
         </AuthProvider>
       </body>
     </html>

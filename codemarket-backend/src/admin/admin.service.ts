@@ -5,6 +5,7 @@ import {
   NotFoundException,
 } from "@nestjs/common";
 import {
+  ConversationReportStatus,
   OrderStatus,
   PaymentMethod,
   PaymentStatus,
@@ -19,11 +20,14 @@ import { MailService } from "../auth/mail.service";
 import { PrismaService } from "../prisma/prisma.service";
 import { WalletService } from "../wallet/wallet.service";
 import { AdminQueryDto } from "./dto/admin-query.dto";
+import { AdminChatReportQueryDto } from "./dto/admin-chat-report-query.dto";
 import { AuditLogQueryDto } from "./dto/audit-log-query.dto";
 import { CreateCategoryDto, UpdateCategoryDto } from "./dto/category.dto";
+import { LockChatConversationDto } from "./dto/lock-chat-conversation.dto";
 import { ManualApproveOrderDto } from "./dto/manual-approve-order.dto";
 import { OrderQueryDto } from "./dto/order-query.dto";
 import { RejectProductDto } from "./dto/reject-product.dto";
+import { UpdateChatReportStatusDto } from "./dto/update-chat-report-status.dto";
 import { UpdateUserRoleDto } from "./dto/update-user-role.dto";
 import { UpdateUserStatusDto } from "./dto/update-user-status.dto";
 
@@ -627,6 +631,164 @@ export class AdminService {
     };
   }
 
+  async chatReports(query: AdminChatReportQueryDto) {
+    const { page, limit, skip } = this.page(query);
+    const where = this.chatReportWhere(query);
+    const [items, total, stats] = await Promise.all([
+      this.prisma.conversationReport.findMany({
+        where,
+        include: this.chatReportInclude(false),
+        orderBy: {
+          createdAt: query.sortOrder === "asc" ? ("asc" as const) : ("desc" as const),
+        },
+        skip,
+        take: limit,
+      }),
+      this.prisma.conversationReport.count({ where }),
+      this.chatReportStats(),
+    ]);
+
+    return {
+      ...this.paginate(
+        items.map((item) => this.serializeChatReport(item, false)),
+        total,
+        page,
+        limit,
+      ),
+      stats,
+    };
+  }
+
+  async chatReport(actorId: string, id: string) {
+    const item = await this.prisma.conversationReport.findUnique({
+      where: { id },
+      include: this.chatReportInclude(true),
+    });
+    if (!item) {
+      throw new NotFoundException("KhÃ´ng tÃ¬m tháº¥y bÃ¡o cÃ¡o chat.");
+    }
+
+    await this.audit(actorId, "admin.chat_report.view", "conversation_report", id, {
+      conversationId: item.conversationId,
+    });
+
+    return this.serializeChatReport(item, true);
+  }
+
+  async updateChatReportStatus(
+    actorId: string,
+    id: string,
+    dto: UpdateChatReportStatusDto,
+  ) {
+    const report = await this.prisma.conversationReport.update({
+      where: { id },
+      data: {
+        status: dto.status,
+        adminNote: dto.adminNote?.trim() || null,
+      },
+      include: this.chatReportInclude(true),
+    });
+
+    await this.audit(
+      actorId,
+      "admin.chat_report.status",
+      "conversation_report",
+      id,
+      {
+        conversationId: report.conversationId,
+        status: dto.status,
+      },
+    );
+
+    if (
+      dto.status === ConversationReportStatus.RESOLVED ||
+      dto.status === ConversationReportStatus.REJECTED
+    ) {
+      await this.notifyChatReportResolved(actorId, report);
+    }
+
+    return this.serializeChatReport(report, true);
+  }
+
+  async lockChatConversation(
+    actorId: string,
+    id: string,
+    dto: LockChatConversationDto,
+  ) {
+    const conversation = await this.prisma.conversation.findUnique({
+      where: { id },
+      include: this.chatConversationInclude(true),
+    });
+    if (!conversation) {
+      throw new NotFoundException("KhÃ´ng tÃ¬m tháº¥y cuá»™c trÃ² chuyá»‡n.");
+    }
+    if (!conversation.reports.length) {
+      throw new BadRequestException(
+        "Admin chá»‰ Ä‘Æ°á»£c khÃ³a chat khi cuá»™c trÃ² chuyá»‡n Ä‘Ã£ cÃ³ bÃ¡o cÃ¡o.",
+      );
+    }
+    if (conversation.isLocked) {
+      throw new BadRequestException("Cuá»™c trÃ² chuyá»‡n Ä‘Ã£ bá»‹ khÃ³a.");
+    }
+
+    const updated = await this.prisma.conversation.update({
+      where: { id },
+      data: {
+        isLocked: true,
+        lockedAt: new Date(),
+        lockedByAdminId: actorId,
+        lockReason: dto.reason?.trim() || null,
+      },
+      include: this.chatConversationInclude(true),
+    });
+
+    await this.audit(actorId, "admin.chat_conversation.lock", "conversation", id, {
+      reason: dto.reason ?? null,
+      reportIds: updated.reports.map((report) => report.id),
+    });
+    await this.notifyConversationLocked(updated);
+
+    return this.serializeAdminConversation(updated, true);
+  }
+
+  async unlockChatConversation(actorId: string, id: string) {
+    const conversation = await this.prisma.conversation.findUnique({
+      where: { id },
+      include: this.chatConversationInclude(true),
+    });
+    if (!conversation) {
+      throw new NotFoundException("KhÃ´ng tÃ¬m tháº¥y cuá»™c trÃ² chuyá»‡n.");
+    }
+    if (!conversation.reports.length) {
+      throw new BadRequestException(
+        "Admin chá»‰ Ä‘Æ°á»£c má»Ÿ khÃ³a chat khi cuá»™c trÃ² chuyá»‡n Ä‘Ã£ cÃ³ bÃ¡o cÃ¡o.",
+      );
+    }
+
+    const updated = await this.prisma.conversation.update({
+      where: { id },
+      data: {
+        isLocked: false,
+        lockedAt: null,
+        lockedByAdminId: null,
+        lockReason: null,
+      },
+      include: this.chatConversationInclude(true),
+    });
+
+    await this.audit(
+      actorId,
+      "admin.chat_conversation.unlock",
+      "conversation",
+      id,
+      {
+        reportIds: updated.reports.map((report) => report.id),
+      },
+    );
+
+    return this.serializeAdminConversation(updated, true);
+  }
+
   async auditLogs(query: AuditLogQueryDto) {
     const { page, limit, skip } = this.page(query);
     const where = this.auditLogWhere(query);
@@ -643,7 +805,7 @@ export class AdminService {
             },
           },
         },
-        orderBy: { createdAt: "desc" },
+            orderBy: { createdAt: "desc" as const },
         skip,
         take: limit,
       }),
@@ -673,6 +835,378 @@ export class AdminService {
     });
     if (!item) throw new NotFoundException("Không tìm thấy nhật ký hệ thống");
     return this.serializeAuditLog(item);
+  }
+
+  private chatReportWhere(query: AdminChatReportQueryDto) {
+    const createdAt =
+      query.fromDate || query.toDate
+        ? {
+            ...(query.fromDate ? { gte: new Date(query.fromDate) } : {}),
+            ...(query.toDate ? { lte: this.endOfDay(query.toDate) } : {}),
+          }
+        : undefined;
+
+    return {
+      ...(query.status ? { status: query.status } : {}),
+      ...(createdAt ? { createdAt } : {}),
+      ...(query.q
+        ? {
+            OR: [
+              { id: { contains: query.q } },
+              { conversationId: { contains: query.q } },
+              { reason: { contains: query.q } },
+              {
+                reporter: {
+                  is: {
+                    OR: [
+                      { email: { contains: query.q } },
+                      { fullName: { contains: query.q } },
+                      { username: { contains: query.q } },
+                    ],
+                  },
+                },
+              },
+              {
+                conversation: {
+                  is: {
+                    OR: [
+                      {
+                        buyer: {
+                          is: {
+                            OR: [
+                              { email: { contains: query.q } },
+                              { fullName: { contains: query.q } },
+                              { username: { contains: query.q } },
+                            ],
+                          },
+                        },
+                      },
+                      {
+                        seller: {
+                          is: {
+                            OR: [
+                              { shopName: { contains: query.q } },
+                              {
+                                user: {
+                                  is: {
+                                    OR: [
+                                      { email: { contains: query.q } },
+                                      { fullName: { contains: query.q } },
+                                      { username: { contains: query.q } },
+                                    ],
+                                  },
+                                },
+                              },
+                            ],
+                          },
+                        },
+                      },
+                      {
+                        product: {
+                          is: { title: { contains: query.q } },
+                        },
+                      },
+                    ],
+                  },
+                },
+              },
+            ],
+          }
+        : {}),
+    };
+  }
+
+  private chatReportInclude(withMessages: boolean) {
+    return {
+      reporter: {
+        select: {
+          id: true,
+          email: true,
+          fullName: true,
+          username: true,
+          avatarUrl: true,
+        },
+      },
+      conversation: {
+        include: this.chatConversationInclude(withMessages),
+      },
+    };
+  }
+
+  private chatConversationInclude(withMessages: boolean) {
+    return {
+      buyer: {
+        select: {
+          id: true,
+          email: true,
+          fullName: true,
+          username: true,
+          avatarUrl: true,
+        },
+      },
+      seller: {
+        include: {
+          user: {
+            select: {
+              id: true,
+              email: true,
+              fullName: true,
+              username: true,
+              avatarUrl: true,
+            },
+          },
+        },
+      },
+      product: {
+        include: {
+          images: {
+            orderBy: [
+              { isThumbnail: "desc" as const },
+              { sortOrder: "asc" as const },
+            ],
+            take: 1,
+            select: { url: true },
+          },
+          category: { select: { id: true, name: true, slug: true } },
+        },
+      },
+      reports: {
+        select: { id: true, status: true, createdAt: true },
+        orderBy: { createdAt: "desc" as const },
+      },
+      ...(withMessages
+        ? {
+            messages: {
+              include: {
+                sender: {
+                  select: {
+                    id: true,
+                    email: true,
+                    fullName: true,
+                    username: true,
+                    avatarUrl: true,
+                  },
+                },
+              },
+              orderBy: { createdAt: "desc" as const },
+              take: 100,
+            },
+          }
+        : {}),
+    };
+  }
+
+  private async chatReportStats() {
+    const grouped = await this.prisma.conversationReport.groupBy({
+      by: ["status"],
+      _count: { _all: true },
+    });
+    const initial = {
+      total: 0,
+      open: 0,
+      processing: 0,
+      resolved: 0,
+      rejected: 0,
+    };
+    return grouped.reduce((stats, item) => {
+      const count = item._count._all;
+      stats.total += count;
+      if (item.status === ConversationReportStatus.OPEN) stats.open = count;
+      if (item.status === ConversationReportStatus.PROCESSING) {
+        stats.processing = count;
+      }
+      if (item.status === ConversationReportStatus.RESOLVED) {
+        stats.resolved = count;
+      }
+      if (item.status === ConversationReportStatus.REJECTED) {
+        stats.rejected = count;
+      }
+      return stats;
+    }, initial);
+  }
+
+  private serializeChatReport(report: any, withMessages: boolean) {
+    return {
+      id: report.id,
+      conversationId: report.conversationId,
+      reporterId: report.reporterId,
+      reason: report.reason,
+      status: report.status,
+      adminNote: report.adminNote,
+      createdAt: report.createdAt,
+      updatedAt: report.updatedAt,
+      reporter: this.serializeChatUser(report.reporter),
+      conversation: this.serializeAdminConversation(
+        report.conversation,
+        withMessages,
+      ),
+    };
+  }
+
+  private serializeAdminConversation(conversation: any, withMessages: boolean) {
+    const messages = withMessages
+      ? [...(conversation.messages ?? [])]
+          .reverse()
+          .map((message) => this.serializeAdminMessage(message, conversation))
+      : undefined;
+
+    return {
+      id: conversation.id,
+      buyerId: conversation.buyerId,
+      sellerId: conversation.sellerId,
+      productId: conversation.productId,
+      lastMessage: conversation.lastMessage,
+      lastMessageAt: conversation.lastMessageAt,
+      buyerUnreadCount: conversation.buyerUnreadCount,
+      sellerUnreadCount: conversation.sellerUnreadCount,
+      isLocked: conversation.isLocked,
+      lockedAt: conversation.lockedAt,
+      lockReason: conversation.lockReason,
+      buyer: this.serializeChatUser(conversation.buyer),
+      seller: {
+        id: conversation.seller.id,
+        userId: conversation.seller.userId,
+        shopName: conversation.seller.shopName,
+        slug: conversation.seller.slug,
+        avatarUrl: conversation.seller.avatarUrl,
+        user: this.serializeChatUser(conversation.seller.user),
+      },
+      product: {
+        id: conversation.product.id,
+        title: conversation.product.title,
+        slug: conversation.product.slug,
+        price: Number(conversation.product.price),
+        thumbnailUrl: conversation.product.images?.[0]?.url ?? null,
+        category: conversation.product.category ?? null,
+      },
+      messages,
+      createdAt: conversation.createdAt,
+      updatedAt: conversation.updatedAt,
+    };
+  }
+
+  private serializeAdminMessage(message: any, conversation: any) {
+    const receiverId =
+      message.senderId === conversation.buyerId
+        ? conversation.seller.userId
+        : conversation.buyerId;
+
+    return {
+      id: message.id,
+      conversationId: message.conversationId,
+      senderId: message.senderId,
+      receiverId,
+      buyerId: conversation.buyerId,
+      sellerId: conversation.sellerId,
+      sellerUserId: conversation.seller.userId,
+      type: message.type,
+      text: message.content,
+      content: message.content,
+      image: message.imageUrl,
+      imageUrl: message.imageUrl,
+      isRead: message.isRead,
+      readAt: message.readAt,
+      isPinned: message.isPinned,
+      pinnedAt: message.pinnedAt,
+      pinnedBy: message.pinnedBy,
+      isRevoked: message.isRevoked,
+      revokedAt: message.revokedAt,
+      revokedBy: message.revokedBy,
+      sender: this.serializeChatUser(message.sender),
+      createdAt: message.createdAt,
+    };
+  }
+
+  private serializeChatUser(user: any) {
+    if (!user) return null;
+    return {
+      id: user.id,
+      email: user.email,
+      fullName: user.fullName,
+      username: user.username,
+      avatarUrl: user.avatarUrl,
+    };
+  }
+
+  private async notifyChatReportResolved(actorId: string, report: any) {
+    try {
+      await this.mailService.sendNotificationEmail({
+        to: report.reporter.email,
+        name: report.reporter.fullName ?? report.reporter.username,
+        subject: "BÃ¡o cÃ¡o chat cá»§a báº¡n Ä‘Ã£ Ä‘Æ°á»£c cáº­p nháº­t",
+        heading: "BÃ¡o cÃ¡o cá»§a báº¡n Ä‘Ã£ Ä‘Æ°á»£c xá»­ lÃ½",
+        intro:
+          "Cáº£m Æ¡n báº¡n Ä‘Ã£ bÃ¡o cÃ¡o cuá»™c trÃ² chuyá»‡n cÃ³ dáº¥u hiá»‡u vi pháº¡m.",
+        body:
+          report.status === ConversationReportStatus.RESOLVED
+            ? "Quáº£n trá»‹ viÃªn Ä‘Ã£ xem xÃ©t vÃ  xá»­ lÃ½ bÃ¡o cÃ¡o nÃ y."
+            : "Quáº£n trá»‹ viÃªn Ä‘Ã£ xem xÃ©t vÃ  tá»« chá»‘i bÃ¡o cÃ¡o nÃ y.",
+        ctaLabel: "Xem tin nháº¯n",
+        ctaUrl: `${this.frontendUrl()}/messages/${report.conversationId}`,
+        note: report.adminNote ?? undefined,
+      });
+      await this.audit(
+        actorId,
+        "chat_report.email.resolved.sent",
+        "conversation_report",
+        report.id,
+      );
+    } catch (error) {
+      this.logger.warn(
+        `Khong the gui email xu ly report chat ${report.id}: ${
+          error instanceof Error ? error.message : "unknown error"
+        }`,
+      );
+    }
+  }
+
+  private async notifyConversationLocked(conversation: any) {
+    const recipients = [
+      {
+        to: conversation.buyer.email,
+        name: conversation.buyer.fullName ?? conversation.buyer.username,
+      },
+      {
+        to: conversation.seller.user.email,
+        name:
+          conversation.seller.shopName ??
+          conversation.seller.user.fullName ??
+          conversation.seller.user.username,
+      },
+    ];
+
+    await Promise.all(
+      recipients.map(async (recipient) => {
+        try {
+          await this.mailService.sendNotificationEmail({
+            to: recipient.to,
+            name: recipient.name,
+            subject: "Cuá»™c trÃ² chuyá»‡n cá»§a báº¡n Ä‘Ã£ bá»‹ khÃ³a",
+            heading: "Cuá»™c trÃ² chuyá»‡n Ä‘Ã£ bá»‹ khÃ³a",
+            intro:
+              "Cuá»™c trÃ² chuyá»‡n cá»§a báº¡n Ä‘Ã£ bá»‹ khÃ³a do vi pháº¡m quy Ä‘á»‹nh cá»§a ná»n táº£ng.",
+            body:
+              "Báº¡n váº«n cÃ³ thá»ƒ xem láº¡i lá»‹ch sá»­ tin nháº¯n, nhÆ°ng khÃ´ng thá»ƒ gá»­i thÃªm tin nháº¯n trong cuá»™c trÃ² chuyá»‡n nÃ y.",
+            ctaLabel: "Xem cuá»™c trÃ² chuyá»‡n",
+            ctaUrl: `${this.frontendUrl()}/messages/${conversation.id}`,
+            note: conversation.lockReason ?? undefined,
+          });
+        } catch (error) {
+          this.logger.warn(
+            `Khong the gui email khoa chat ${conversation.id} cho ${recipient.to}: ${
+              error instanceof Error ? error.message : "unknown error"
+            }`,
+          );
+        }
+      }),
+    );
+  }
+
+  private frontendUrl() {
+    return (process.env.FRONTEND_URL || "http://localhost:3000").replace(
+      /\/+$/,
+      "",
+    );
   }
 
   private async audit(
