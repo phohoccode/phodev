@@ -6,6 +6,7 @@ import {
 } from "@nestjs/common";
 import {
   ConversationReportStatus,
+  DisputeStatus,
   OrderStatus,
   PaymentMethod,
   PaymentStatus,
@@ -13,12 +14,12 @@ import {
   ReviewStatus,
   RoleName,
   SellerTransactionType,
+  SellerTransactionStatus,
   UserStatus,
 } from "@prisma/client";
 import { PrismaClientKnownRequestError } from "@prisma/client/runtime/library";
 import { MailService } from "../auth/mail.service";
 import { PrismaService } from "../prisma/prisma.service";
-import { WalletService } from "../wallet/wallet.service";
 import { AdminQueryDto } from "./dto/admin-query.dto";
 import { AdminChatReportQueryDto } from "./dto/admin-chat-report-query.dto";
 import { AuditLogQueryDto } from "./dto/audit-log-query.dto";
@@ -37,7 +38,6 @@ export class AdminService {
 
   constructor(
     private readonly prisma: PrismaService,
-    private readonly walletService: WalletService,
     private readonly mailService: MailService,
   ) {}
 
@@ -379,131 +379,146 @@ export class AdminService {
     const approvedAt = new Date();
     const transactionId = `MANUAL-${Date.now()}`;
     const note = dto.note?.trim() || undefined;
+    const orderSnapshot = await this.prisma.order.findUnique({
+      where: { id },
+      include: {
+        items: true,
+        payments: { orderBy: { createdAt: "desc" } },
+      },
+    });
+
+    if (!orderSnapshot || orderSnapshot.deletedAt) {
+      throw new NotFoundException("Không tìm thấy đơn hàng.");
+    }
+    if (!orderSnapshot.items.length) {
+      throw new BadRequestException(
+        "Dữ liệu đơn hàng chưa đầy đủ nên chưa thể duyệt thủ công.",
+      );
+    }
+
+    const orderItemIds = orderSnapshot.items.map((item) => item.id);
+    const [openDisputes, existingSaleTransactions] = await Promise.all([
+      this.prisma.dispute.findMany({
+        where: {
+          orderItemId: { in: orderItemIds },
+          status: { in: [DisputeStatus.open, DisputeStatus.in_review] },
+        },
+        select: { orderItemId: true },
+      }),
+      this.prisma.sellerTransaction.findMany({
+        where: {
+          orderItemId: { in: orderItemIds },
+          type: SellerTransactionType.sale,
+        },
+        select: { orderItemId: true, sellerId: true },
+      }),
+    ]);
+    const openDisputeItemIds = new Set(
+      openDisputes.map((dispute) => dispute.orderItemId),
+    );
+    const existingSaleKeys = new Set(
+      existingSaleTransactions.map(
+        (transaction) => `${transaction.orderItemId}:${transaction.sellerId}`,
+      ),
+    );
 
     let order: any;
     try {
       order = await this.prisma.$transaction(async (tx) => {
-      const currentOrder = await tx.order.findUnique({
-        where: { id },
-        include: {
-          user: { select: { id: true, email: true, fullName: true } },
-          items: true,
-          payments: { orderBy: { createdAt: "desc" } },
-        },
-      });
-      if (!currentOrder || currentOrder.deletedAt) {
-        throw new NotFoundException("Không tìm thấy đơn hàng.");
-      }
-
-      const guardedUpdate = await tx.order.updateMany({
-        where: { id, status: OrderStatus.pending, deletedAt: null },
-        data: { status: OrderStatus.paid, paidAt: approvedAt },
-      });
-      if (guardedUpdate.count === 0) {
-        throw new BadRequestException(
-          "Đơn hàng đã được xử lý hoặc không còn ở trạng thái chờ thanh toán.",
-        );
-      }
-
-      const latestPayment = currentOrder.payments[0];
-      const payment = latestPayment
-        ? await tx.payment.update({
-            where: { id: latestPayment.id },
-            data: {
-              status: PaymentStatus.success,
-              paidAt: approvedAt,
-              transactionId: latestPayment.transactionId ?? transactionId,
-              provider: latestPayment.provider ?? "manual_admin",
-              failedReason: null,
-              providerData: {
-                manualApproved: true,
-                approvedByAdminId: actorId,
-                approvedAt: approvedAt.toISOString(),
-                note: note ?? null,
-                previousProviderData: latestPayment.providerData,
-              } as any,
-            },
-          })
-        : await tx.payment.create({
-            data: {
-              orderId: currentOrder.id,
-              userId: currentOrder.userId,
-              amount: currentOrder.total,
-              method: PaymentMethod.mock,
-              provider: "manual_admin",
-              status: PaymentStatus.success,
-              transactionId,
-              paidAt: approvedAt,
-              providerData: {
-                manualApproved: true,
-                approvedByAdminId: actorId,
-                approvedAt: approvedAt.toISOString(),
-                note: note ?? null,
-              } as any,
-            },
-          });
-
-      for (const item of currentOrder.items) {
-        const existingSaleTransaction = await tx.sellerTransaction.findUnique({
-          where: {
-            orderItemId_sellerId_type: {
-              orderItemId: item.id,
-              sellerId: item.sellerId,
-              type: SellerTransactionType.sale,
-            },
-          },
-          select: { id: true },
-        });
-        if (!existingSaleTransaction) {
-          await tx.product.update({
-            where: { id: item.productId },
-            data: { salesCount: { increment: item.quantity } },
-          });
+        const currentOrder = orderSnapshot;
+        if (!currentOrder || currentOrder.deletedAt) {
+          throw new NotFoundException("Không tìm thấy đơn hàng.");
         }
-      }
 
-      await this.walletService.recordPayosSale(
-        tx,
-        payment.id,
-        currentOrder.id,
-        {
-          source: "admin_manual_approval",
-          transactionId: payment.transactionId,
-          approvedByAdminId: actorId,
-          note,
-        },
-      );
+        const guardedUpdate = await tx.order.updateMany({
+          where: { id, status: OrderStatus.pending, deletedAt: null },
+          data: { status: OrderStatus.paid, paidAt: approvedAt },
+        });
+        if (guardedUpdate.count === 0) {
+          throw new BadRequestException(
+            "Đơn hàng đã được xử lý hoặc không còn ở trạng thái chờ thanh toán.",
+          );
+        }
 
-      await tx.cartItem.deleteMany({
-        where: { cart: { userId: currentOrder.userId } },
-      });
+        const latestPayment = currentOrder.payments[0];
+        const payment = latestPayment
+          ? await tx.payment.update({
+              where: { id: latestPayment.id },
+              data: {
+                status: PaymentStatus.success,
+                paidAt: approvedAt,
+                transactionId: latestPayment.transactionId ?? transactionId,
+                provider: latestPayment.provider ?? "manual_admin",
+                failedReason: null,
+                providerData: {
+                  manualApproved: true,
+                  approvedByAdminId: actorId,
+                  approvedAt: approvedAt.toISOString(),
+                  note: note ?? null,
+                  previousProviderData: latestPayment.providerData,
+                } as any,
+              },
+            })
+          : await tx.payment.create({
+              data: {
+                orderId: currentOrder.id,
+                userId: currentOrder.userId,
+                amount: currentOrder.total,
+                method: PaymentMethod.mock,
+                provider: "manual_admin",
+                status: PaymentStatus.success,
+                transactionId,
+                paidAt: approvedAt,
+                providerData: {
+                  manualApproved: true,
+                  approvedByAdminId: actorId,
+                  approvedAt: approvedAt.toISOString(),
+                  note: note ?? null,
+                } as any,
+              },
+            });
 
-      await tx.auditLog.create({
-        data: {
+        await this.recordManualApproveSellerTransactions(tx, {
           actorId,
-          action: "ORDER_MANUAL_APPROVED",
-          entityType: "order",
-          entityId: currentOrder.id,
-          metadata: {
-            orderId: currentOrder.id,
-            orderCode: currentOrder.orderNumber,
-            amount: Number(currentOrder.total),
-            paymentId: payment.id,
-            note,
-          },
-        },
-      });
+          orderId: currentOrder.id,
+          paymentId: payment.id,
+          transactionId: payment.transactionId,
+          note,
+          items: currentOrder.items,
+          existingSaleKeys,
+          openDisputeItemIds,
+        });
 
-      return tx.order.findUniqueOrThrow({
-        where: { id: currentOrder.id },
-        include: {
-          user: { select: { id: true, email: true, fullName: true } },
-          items: {
-            include: { seller: { select: { id: true, shopName: true } } },
+        await tx.cartItem.deleteMany({
+          where: { cart: { userId: currentOrder.userId } },
+        });
+
+        await tx.auditLog.create({
+          data: {
+            actorId,
+            action: "ORDER_MANUAL_APPROVED",
+            entityType: "order",
+            entityId: currentOrder.id,
+            metadata: {
+              orderId: currentOrder.id,
+              orderCode: currentOrder.orderNumber,
+              amount: Number(currentOrder.total),
+              paymentId: payment.id,
+              note,
+            },
           },
-          payments: true,
-        },
-      });
+        });
+
+        return tx.order.findUniqueOrThrow({
+          where: { id: currentOrder.id },
+          include: {
+            user: { select: { id: true, email: true, fullName: true } },
+            items: {
+              include: { seller: { select: { id: true, shopName: true } } },
+            },
+            payments: true,
+          },
+        });
       });
     } catch (error) {
       this.logManualApproveError(id, error);
@@ -639,7 +654,8 @@ export class AdminService {
         where,
         include: this.chatReportInclude(false),
         orderBy: {
-          createdAt: query.sortOrder === "asc" ? ("asc" as const) : ("desc" as const),
+          createdAt:
+            query.sortOrder === "asc" ? ("asc" as const) : ("desc" as const),
         },
         skip,
         take: limit,
@@ -668,9 +684,15 @@ export class AdminService {
       throw new NotFoundException("KhÃ´ng tÃ¬m tháº¥y bÃ¡o cÃ¡o chat.");
     }
 
-    await this.audit(actorId, "admin.chat_report.view", "conversation_report", id, {
-      conversationId: item.conversationId,
-    });
+    await this.audit(
+      actorId,
+      "admin.chat_report.view",
+      "conversation_report",
+      id,
+      {
+        conversationId: item.conversationId,
+      },
+    );
 
     return this.serializeChatReport(item, true);
   }
@@ -742,10 +764,16 @@ export class AdminService {
       include: this.chatConversationInclude(true),
     });
 
-    await this.audit(actorId, "admin.chat_conversation.lock", "conversation", id, {
-      reason: dto.reason ?? null,
-      reportIds: updated.reports.map((report) => report.id),
-    });
+    await this.audit(
+      actorId,
+      "admin.chat_conversation.lock",
+      "conversation",
+      id,
+      {
+        reason: dto.reason ?? null,
+        reportIds: updated.reports.map((report) => report.id),
+      },
+    );
     await this.notifyConversationLocked(updated);
 
     return this.serializeAdminConversation(updated, true);
@@ -805,7 +833,7 @@ export class AdminService {
             },
           },
         },
-            orderBy: { createdAt: "desc" as const },
+        orderBy: { createdAt: "desc" as const },
         skip,
         take: limit,
       }),
@@ -1185,8 +1213,7 @@ export class AdminService {
             heading: "Cuá»™c trÃ² chuyá»‡n Ä‘Ã£ bá»‹ khÃ³a",
             intro:
               "Cuá»™c trÃ² chuyá»‡n cá»§a báº¡n Ä‘Ã£ bá»‹ khÃ³a do vi pháº¡m quy Ä‘á»‹nh cá»§a ná»n táº£ng.",
-            body:
-              "Báº¡n váº«n cÃ³ thá»ƒ xem láº¡i lá»‹ch sá»­ tin nháº¯n, nhÆ°ng khÃ´ng thá»ƒ gá»­i thÃªm tin nháº¯n trong cuá»™c trÃ² chuyá»‡n nÃ y.",
+            body: "Báº¡n váº«n cÃ³ thá»ƒ xem láº¡i lá»‹ch sá»­ tin nháº¯n, nhÆ°ng khÃ´ng thá»ƒ gá»­i thÃªm tin nháº¯n trong cuá»™c trÃ² chuyá»‡n nÃ y.",
             ctaLabel: "Xem cuá»™c trÃ² chuyá»‡n",
             ctaUrl: `${this.frontendUrl()}/messages/${conversation.id}`,
             note: conversation.lockReason ?? undefined,
@@ -1351,6 +1378,166 @@ export class AdminService {
         );
       }
     }
+  }
+
+  private async recordManualApproveSellerTransactions(
+    tx: any,
+    params: {
+      actorId: string;
+      orderId: string;
+      paymentId: string;
+      transactionId?: string | null;
+      note?: string;
+      items: Array<{
+        id: string;
+        sellerId: string;
+        productId: string;
+        quantity: number;
+        totalPrice: unknown;
+      }>;
+      existingSaleKeys: Set<string>;
+      openDisputeItemIds: Set<string>;
+    },
+  ) {
+    const sellerIds = Array.from(
+      new Set(params.items.map((item) => item.sellerId)),
+    );
+    const wallets = new Map<string, { id: string }>();
+
+    for (const sellerId of sellerIds) {
+      const wallet = await tx.sellerWallet.upsert({
+        where: { sellerId },
+        update: {},
+        create: { sellerId },
+        select: { id: true },
+      });
+      wallets.set(sellerId, wallet);
+    }
+
+    for (const item of params.items) {
+      const saleKey = `${item.id}:${item.sellerId}`;
+      if (params.existingSaleKeys.has(saleKey)) continue;
+
+      const wallet = wallets.get(item.sellerId);
+      if (!wallet) continue;
+
+      const grossAmount = Number(item.totalPrice);
+      const platformFeeRate = this.platformFeeRate();
+      const platformFee = this.platformFee(grossAmount, platformFeeRate);
+      const netAmount = grossAmount - platformFee;
+      const status = params.openDisputeItemIds.has(item.id)
+        ? SellerTransactionStatus.held
+        : SellerTransactionStatus.pending;
+
+      const sellerTransaction = await this.createManualSaleTransactionIfMissing(
+        tx,
+        {
+          sellerId: item.sellerId,
+          walletId: wallet.id,
+          orderId: params.orderId,
+          orderItemId: item.id,
+          productId: item.productId,
+          paymentId: params.paymentId,
+          grossAmount,
+          platformFee,
+          platformFeeRate,
+          netAmount,
+          type: SellerTransactionType.sale,
+          status,
+          availableAt: new Date(
+            Date.now() + this.sellerTransactionHoldDays() * 24 * 60 * 60 * 1000,
+          ),
+          metadata: {
+            source: "admin_manual_approval",
+            transactionId: params.transactionId,
+            approvedByAdminId: params.actorId,
+            note: params.note,
+          } as any,
+        },
+      );
+
+      if (!sellerTransaction) continue;
+
+      await Promise.all([
+        tx.product.update({
+          where: { id: item.productId },
+          data: { salesCount: { increment: item.quantity } },
+        }),
+        tx.sellerWallet.update({
+          where: { id: wallet.id },
+          data: {
+            totalRevenue: { increment: netAmount },
+            ...(status === SellerTransactionStatus.held
+              ? { heldBalance: { increment: netAmount } }
+              : { pendingBalance: { increment: netAmount } }),
+          },
+        }),
+        platformFee > 0
+          ? tx.auditLog.create({
+              data: {
+                action: "platform.commission.applied",
+                entityType: "seller_transaction",
+                entityId: sellerTransaction.id,
+                metadata: {
+                  orderId: params.orderId,
+                  orderItemId: item.id,
+                  sellerId: item.sellerId,
+                  grossAmount,
+                  platformFee,
+                  platformFeeRate,
+                  netAmount,
+                  source: "admin_manual_approval",
+                },
+              },
+            })
+          : Promise.resolve(),
+      ]);
+
+      params.existingSaleKeys.add(saleKey);
+    }
+  }
+
+  private async createManualSaleTransactionIfMissing(
+    tx: any,
+    data: Record<string, unknown>,
+  ) {
+    try {
+      return await tx.sellerTransaction.create({
+        data,
+        select: { id: true },
+      });
+    } catch (error) {
+      if (
+        error instanceof PrismaClientKnownRequestError &&
+        error.code === "P2002"
+      ) {
+        this.logger.warn(
+          `Bo qua giao dich seller da ton tai cho orderItem ${String(
+            data.orderItemId,
+          )}`,
+        );
+        return null;
+      }
+      throw error;
+    }
+  }
+
+  private platformFee(amount: number, rate = this.platformFeeRate()) {
+    const fee = rate <= 1 ? amount * rate : (amount * rate) / 100;
+    return Math.round(fee);
+  }
+
+  private platformFeeRate() {
+    const value = Number(
+      process.env.PLATFORM_COMMISSION_RATE ?? process.env.PLATFORM_FEE_RATE,
+    );
+    if (!Number.isFinite(value) || value < 0) return 10;
+    return value;
+  }
+
+  private sellerTransactionHoldDays() {
+    const value = Number(process.env.SELLER_TRANSACTION_HOLD_DAYS ?? 7);
+    return Number.isFinite(value) && value >= 0 ? value : 7;
   }
 
   private logManualApproveError(orderId: string, error: unknown) {
