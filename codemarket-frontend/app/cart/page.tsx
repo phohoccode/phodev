@@ -2,9 +2,9 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import Image from "next/image";
 import { Minus, Plus, Receipt, ShoppingCart, Trash2 } from "lucide-react";
 import { Button, buttonClassName } from "@/components/ui/button";
+import { ImageWithLoading } from "@/components/ui/image-with-loading";
 import { Toast } from "@/components/ui/toast";
 import { VI } from "@/lib/i18n/vi";
 import { emitCartChanged } from "@/lib/cart-state";
@@ -120,12 +120,11 @@ export default function CartPage() {
                     className="relative aspect-square w-full overflow-hidden border-2 border-black bg-surface shadow-brutal-sm sm:w-[120px]"
                     aria-label={`Xem chi tiết ${item.product.title}`}
                   >
-                    <Image
+                    <ImageWithLoading
                       src={cartItemImage(item)}
                       alt={item.product.title}
-                      fill
-                      sizes="(max-width: 640px) 100vw, 120px"
-                      className="object-cover"
+                      wrapperClassName="h-full w-full"
+                      className="h-full w-full object-cover"
                     />
                   </Link>
 

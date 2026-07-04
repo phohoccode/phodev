@@ -163,19 +163,19 @@ export class AdminController {
   }
 
   @Get("chat-reports")
-  @ApiOperation({ summary: "Danh sÃ¡ch bÃ¡o cÃ¡o chat" })
+  @ApiOperation({ summary: "Danh sách báo cáo chat" })
   chatReports(@Query() query: AdminChatReportQueryDto) {
     return this.adminService.chatReports(query);
   }
 
   @Get("chat-reports/:id")
-  @ApiOperation({ summary: "Chi tiáº¿t bÃ¡o cÃ¡o chat" })
+  @ApiOperation({ summary: "Chi tiết báo cáo chat" })
   chatReport(@CurrentUser("id") actorId: string, @Param("id") id: string) {
     return this.adminService.chatReport(actorId, id);
   }
 
   @Patch("chat-reports/:id/status")
-  @ApiOperation({ summary: "Cáº­p nháº­t tráº¡ng thÃ¡i bÃ¡o cÃ¡o chat" })
+  @ApiOperation({ summary: "Cập nhật trạng thái báo cáo chat" })
   updateChatReportStatus(
     @CurrentUser("id") actorId: string,
     @Param("id") id: string,
@@ -185,7 +185,7 @@ export class AdminController {
   }
 
   @Patch("chat/conversations/:id/lock")
-  @ApiOperation({ summary: "KhÃ³a cuá»™c trÃ² chuyá»‡n bá»‹ bÃ¡o cÃ¡o" })
+  @ApiOperation({ summary: "Khóa cuộc trò chuyện bị báo cáo" })
   lockChatConversation(
     @CurrentUser("id") actorId: string,
     @Param("id") id: string,
@@ -195,7 +195,7 @@ export class AdminController {
   }
 
   @Patch("chat/conversations/:id/unlock")
-  @ApiOperation({ summary: "Má»Ÿ khÃ³a cuá»™c trÃ² chuyá»‡n bá»‹ bÃ¡o cÃ¡o" })
+  @ApiOperation({ summary: "Mở khóa cuộc trò chuyện bị báo cáo" })
   unlockChatConversation(
     @CurrentUser("id") actorId: string,
     @Param("id") id: string,

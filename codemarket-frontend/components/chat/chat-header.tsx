@@ -5,15 +5,11 @@ import { ArrowLeft, Flag } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ChatAvatar } from "./chat-avatar";
 import type { ChatConversation } from "@/types/chat";
+import { formatChatTime, formatChatTimeTitle } from "@/utils/date";
 
 function formatLastSeen(value?: string | null) {
   if (!value) return "Chưa rõ thời gian hoạt động";
-  return `Hoạt động lần cuối ${new Intl.DateTimeFormat("vi-VN", {
-    hour: "2-digit",
-    minute: "2-digit",
-    day: "2-digit",
-    month: "2-digit",
-  }).format(new Date(value))}`;
+  return `Hoạt động lần cuối ${formatChatTime(value)}`;
 }
 
 export function ChatHeader({
@@ -66,7 +62,14 @@ export function ChatHeader({
             <h1 className="truncate text-base font-black uppercase text-black sm:text-lg">
               {name}
             </h1>
-            <p className="truncate text-xs font-bold uppercase text-muted sm:text-sm">
+            <p
+              className="truncate text-xs font-bold uppercase text-muted sm:text-sm"
+              title={
+                participant.lastSeenAt
+                  ? formatChatTimeTitle(participant.lastSeenAt)
+                  : undefined
+              }
+            >
               {statusText}
             </p>
           </div>

@@ -2,6 +2,7 @@
 
 import { X } from "lucide-react";
 import { useEffect, useMemo } from "react";
+import { ImageWithLoading } from "@/components/ui/image-with-loading";
 
 export function ChatImagePreview({
   file,
@@ -18,10 +19,10 @@ export function ChatImagePreview({
 
   return (
     <div className="relative w-32 overflow-hidden border-2 border-black bg-white shadow-brutal-sm">
-      {/* eslint-disable-next-line @next/next/no-img-element */}
-      <img
+      <ImageWithLoading
         src={url}
         alt={file.name}
+        wrapperClassName="h-24 w-full"
         className="h-24 w-full object-cover"
       />
       <button

@@ -2,17 +2,10 @@ import { memo, useEffect, useRef, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { MoreHorizontal, Pin, PinOff, RotateCcw } from "lucide-react";
 import { Dialog } from "@/components/ui/dialog";
+import { ImageWithLoading } from "@/components/ui/image-with-loading";
 import { cn } from "@/lib/utils";
 import type { ChatMessage } from "@/types/chat";
-
-function formatTime(value: string) {
-  return new Intl.DateTimeFormat("vi-VN", {
-    hour: "2-digit",
-    minute: "2-digit",
-    day: "2-digit",
-    month: "2-digit",
-  }).format(new Date(value));
-}
+import { formatChatTime, formatChatTimeTitle } from "@/utils/date";
 
 function getReadStatus(message: ChatMessage) {
   if (message.isRead || message.readAt) return "✓✓ Đã xem";
@@ -86,7 +79,7 @@ export const ChatBubble = memo(function ChatBubble({
           ) : message.content ? (
             <p className="whitespace-pre-wrap break-words text-sm font-semibold leading-6 text-black">
               {message.content}
-            </p>
+            </p> 
           ) : null}
 
           {!isRevoked && message.imageUrl ? (
@@ -95,9 +88,11 @@ export const ChatBubble = memo(function ChatBubble({
               className="mt-2 block overflow-hidden border-2 border-black bg-paper shadow-brutal-sm"
               onClick={() => setPreviewOpen(true)}
             >
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
+              <ImageWithLoading
                 src={message.imageUrl}
+                loading="lazy"
+                decoding="async"
+                wrapperClassName="min-h-32 max-h-64 w-full"
                 alt="Ảnh trong tin nhắn"
                 className="max-h-64 w-full object-cover"
               />
@@ -105,7 +100,9 @@ export const ChatBubble = memo(function ChatBubble({
           ) : null}
 
           <div className="mt-2 flex flex-wrap items-center justify-end gap-x-2 gap-y-1 text-right text-[11px] font-black uppercase text-muted">
-            <span>{formatTime(message.createdAt)}</span>
+            <span title={formatChatTimeTitle(message.createdAt)}>
+              {formatChatTime(message.createdAt)}
+            </span>
             {isMine ? <span>{getReadStatus(message)}</span> : null}
           </div>
         </div>
@@ -118,11 +115,13 @@ export const ChatBubble = memo(function ChatBubble({
         size="3xl"
       >
         {!isRevoked && message.imageUrl ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
+          <ImageWithLoading
             src={message.imageUrl}
+            loading="lazy"
+            decoding="async"
+            wrapperClassName="max-h-[70vh] w-full border-2 border-black"
             alt="Ảnh trong tin nhắn"
-            className="max-h-[70vh] w-full border-2 border-black object-contain"
+            className="max-h-[70vh] w-full object-contain"
           />
         ) : null}
       </Dialog>

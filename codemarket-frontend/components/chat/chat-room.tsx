@@ -61,9 +61,9 @@ export function ChatRoom({
   const [revokingId, setRevokingId] = useState<string | null>(null);
   const [pinningId, setPinningId] = useState<string | null>(null);
   const [inputShake, setInputShake] = useState(false);
-  const [highlightedMessageId, setHighlightedMessageId] = useState<string | null>(
-    null,
-  );
+  const [highlightedMessageId, setHighlightedMessageId] = useState<
+    string | null
+  >(null);
   const [failedPayload, setFailedPayload] = useState<{
     text: string;
     image: File | null;
@@ -73,6 +73,11 @@ export function ChatRoom({
   const messageRefs = useRef(new Map<string, HTMLDivElement | null>());
   const loadedMessageCursorsRef = useRef(new Set<string>());
   const requestedMessageCursorsRef = useRef(new Set<string>());
+  const nextMessageCursorRef = useRef<string | null>(null);
+  const loadingRef = useRef(false);
+  const loadingOlderMessagesRef = useRef(false);
+  const hasLoadedAllMessagesRef = useRef(false);
+  const pinnedMessagesRequestRef = useRef<string | null>(null);
   const typingTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastTypingAtRef = useRef(0);
   const pendingSocketPayloadRef = useRef<{
@@ -177,7 +182,8 @@ export function ChatRoom({
       readerId?: string;
       readAt?: string | null;
     }) => {
-      if (payload.conversationId !== conversationId || !payload.readerId) return;
+      if (payload.conversationId !== conversationId || !payload.readerId)
+        return;
       const readAt = payload.readAt ?? new Date().toISOString();
       setMessages((current) =>
         current.map((message) =>
@@ -197,7 +203,8 @@ export function ChatRoom({
       pinnedAt?: string | null;
       pinnedBy?: string | null;
     }) => {
-      if (payload.conversationId !== conversationId || !payload.messageId) return;
+      if (payload.conversationId !== conversationId || !payload.messageId)
+        return;
       const pinnedAt = payload.pinnedAt ?? new Date().toISOString();
       const pinnedBy = payload.pinnedBy ?? null;
       let nextPinnedMessage: ChatMessage | null = null;
@@ -232,7 +239,8 @@ export function ChatRoom({
 
   const markMessageUnpinned = useCallback(
     (payload: { conversationId?: string; messageId?: string }) => {
-      if (payload.conversationId !== conversationId || !payload.messageId) return;
+      if (payload.conversationId !== conversationId || !payload.messageId)
+        return;
       setMessages((current) =>
         current.map((message) =>
           message.id === payload.messageId
@@ -260,60 +268,82 @@ export function ChatRoom({
     [upsertMessages],
   );
 
-  const load = useCallback(
-    async (showLoading = false) => {
-      if (showLoading) {
-        setLoading(true);
-        setMessages([]);
-        setPinnedMessages([]);
-        setHasLoadedAllMessages(false);
-        setHasLoadedOlderMessages(false);
-        setNextMessageCursor(null);
-        loadedMessageCursorsRef.current.clear();
-        requestedMessageCursorsRef.current.clear();
-      }
-      const shouldStick = isNearBottom();
-      try {
-        const [detail, pinned] = await Promise.all([
-          chatApi.getConversation(conversationId, 1, MESSAGE_PAGE_LIMIT),
-          chatApi.getPinnedMessages(conversationId),
-        ]);
-        loadedMessageCursorsRef.current.add("__initial__");
-        mergeDetail(detail);
+  const updateNextMessageCursor = useCallback((cursor: string | null) => {
+    nextMessageCursorRef.current = cursor;
+    setNextMessageCursor(cursor);
+  }, []);
+
+  const updateHasLoadedAllMessages = useCallback((value: boolean) => {
+    hasLoadedAllMessagesRef.current = value;
+    setHasLoadedAllMessages(value);
+  }, []);
+
+  const loadInitialConversation = useCallback(async () => {
+    loadingRef.current = true;
+    setLoading(true);
+    setMessages([]);
+    setPinnedMessages([]);
+    setHasLoadedOlderMessages(false);
+    loadingOlderMessagesRef.current = false;
+    setLoadingOlderMessages(false);
+    updateHasLoadedAllMessages(false);
+    updateNextMessageCursor(null);
+    loadedMessageCursorsRef.current.clear();
+    requestedMessageCursorsRef.current.clear();
+    try {
+      const detail = await chatApi.getConversation(
+        conversationId,
+        1,
+        MESSAGE_PAGE_LIMIT,
+      );
+      loadedMessageCursorsRef.current.add("__initial__");
+      mergeDetail(detail);
+      const hasMore = detail.hasMore ?? detail.hasNext;
+      updateNextMessageCursor(hasMore ? (detail.nextCursor ?? null) : null);
+      updateHasLoadedAllMessages(!hasMore);
+      setError("");
+      scrollToBottom();
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : "Không thể tải cuộc trò chuyện.",
+      );
+    } finally {
+      loadingRef.current = false;
+      setLoading(false);
+    }
+  }, [
+    conversationId,
+    mergeDetail,
+    scrollToBottom,
+    updateHasLoadedAllMessages,
+    updateNextMessageCursor,
+  ]);
+
+  const loadPinnedMessages = useCallback(async () => {
+    if (pinnedMessagesRequestRef.current === conversationId) return;
+
+    pinnedMessagesRequestRef.current = conversationId;
+    try {
+      const pinned = await chatApi.getPinnedMessages(conversationId);
+      if (pinnedMessagesRequestRef.current === conversationId) {
         setPinnedMessages(pinned);
-        const hasMore = detail.hasMore ?? detail.hasNext;
-        if (showLoading || !hasLoadedOlderMessages) {
-          setNextMessageCursor(hasMore ? detail.nextCursor ?? null : null);
-          setHasLoadedAllMessages(!hasMore);
-        }
-        setError("");
-        if (showLoading || shouldStick) scrollToBottom();
-      } catch (err) {
-        setError(
-          err instanceof Error
-            ? err.message
-            : "Không thể tải cuộc trò chuyện.",
-        );
-      } finally {
-        setLoading(false);
       }
-    },
-    [
-      conversationId,
-      hasLoadedOlderMessages,
-      isNearBottom,
-      mergeDetail,
-      scrollToBottom,
-    ],
-  );
+    } catch {
+      // Pinned messages are secondary data. Keep the chat usable if this fails.
+    } finally {
+      if (pinnedMessagesRequestRef.current === conversationId) {
+        pinnedMessagesRequestRef.current = null;
+      }
+    }
+  }, [conversationId]);
 
   const loadOlderMessages = useCallback(async () => {
-    const cursor = nextMessageCursor;
+    const cursor = nextMessageCursorRef.current;
     if (
       !cursor ||
-      loading ||
-      loadingOlderMessages ||
-      hasLoadedAllMessages ||
+      loadingRef.current ||
+      loadingOlderMessagesRef.current ||
+      hasLoadedAllMessagesRef.current ||
       loadedMessageCursorsRef.current.has(cursor) ||
       requestedMessageCursorsRef.current.has(cursor)
     ) {
@@ -325,6 +355,7 @@ export function ChatRoom({
     const previousScrollTop = node?.scrollTop ?? 0;
 
     requestedMessageCursorsRef.current.add(cursor);
+    loadingOlderMessagesRef.current = true;
     setLoadingOlderMessages(true);
 
     try {
@@ -339,8 +370,8 @@ export function ChatRoom({
       upsertMessages(detail.messages);
       setHasLoadedOlderMessages(true);
       const hasMore = detail.hasMore ?? detail.hasNext;
-      setNextMessageCursor(hasMore ? detail.nextCursor ?? null : null);
-      setHasLoadedAllMessages(!hasMore);
+      updateNextMessageCursor(hasMore ? (detail.nextCursor ?? null) : null);
+      updateHasLoadedAllMessages(!hasMore);
       window.requestAnimationFrame(() => {
         const nextNode = scrollRef.current;
         if (!nextNode) return;
@@ -355,14 +386,13 @@ export function ChatRoom({
       window.setTimeout(() => setToast(""), 2600);
     } finally {
       requestedMessageCursorsRef.current.delete(cursor);
+      loadingOlderMessagesRef.current = false;
       setLoadingOlderMessages(false);
     }
   }, [
     conversationId,
-    hasLoadedAllMessages,
-    loading,
-    loadingOlderMessages,
-    nextMessageCursor,
+    updateHasLoadedAllMessages,
+    updateNextMessageCursor,
     upsertMessages,
   ]);
 
@@ -380,8 +410,12 @@ export function ChatRoom({
   }, [connected, conversationId, socket]);
 
   useEffect(() => {
-    void load(true);
-  }, [load]);
+    void loadInitialConversation();
+  }, [loadInitialConversation]);
+
+  useEffect(() => {
+    void loadPinnedMessages();
+  }, [loadPinnedMessages]);
 
   useEffect(() => {
     const root = scrollRef.current;
@@ -412,13 +446,7 @@ export function ChatRoom({
 
     observer.observe(target);
     return () => observer.disconnect();
-  }, [
-    hasLoadedAllMessages,
-    loadOlderMessages,
-    loading,
-    loadingOlderMessages,
-    nextMessageCursor,
-  ]);
+  }, [hasLoadedAllMessages, loadOlderMessages, loading, nextMessageCursor]);
 
   useEffect(() => {
     if (!user?.hasSellerProfile) {
@@ -460,9 +488,7 @@ export function ChatRoom({
   useEffect(() => {
     if (!socket) return;
 
-    const onNewMessage = (payload: {
-      message?: ChatMessage;
-    }) => {
+    const onNewMessage = (payload: { message?: ChatMessage }) => {
       if (!payload.message) return;
       if (payload.message.conversationId !== conversationId) return;
 
@@ -677,7 +703,9 @@ export function ChatRoom({
       setToast("Đã bỏ ghim tin nhắn.");
     } catch (err) {
       setToastType("error");
-      setToast(err instanceof Error ? err.message : "Không thể bỏ ghim tin nhắn.");
+      setToast(
+        err instanceof Error ? err.message : "Không thể bỏ ghim tin nhắn.",
+      );
     } finally {
       setPinningId(null);
       window.setTimeout(() => setToast(""), 2600);
@@ -771,7 +799,7 @@ export function ChatRoom({
             type="button"
             variant="yellow"
             className="mt-4"
-            onClick={() => load(true)}
+            onClick={() => loadInitialConversation()}
           >
             Thử lại
           </Button>

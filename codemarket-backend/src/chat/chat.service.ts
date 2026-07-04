@@ -569,26 +569,26 @@ export class ChatService {
     });
 
     if (!message) {
-      throw new NotFoundException("KhÃ´ng tÃ¬m tháº¥y tin nháº¯n.");
+      throw new NotFoundException("Không tìm thấy tin nhắn.");
     }
 
     await this.getAuthorizedConversation(userId, message.conversationId);
 
     if (message.senderId !== userId) {
       throw new ForbiddenException(
-        "Báº¡n chá»‰ cÃ³ thá»ƒ thu há»“i tin nháº¯n cá»§a chÃ­nh mÃ¬nh.",
+        "Bạn chỉ có thể thu hồi tin nhắn của chính mình.",
       );
     }
 
     if (message.isRevoked) {
       throw new BadRequestException(
-        "Tin nháº¯n Ä‘Ã£ Ä‘Æ°á»£c thu há»“i trÆ°á»›c Ä‘Ã³.",
+        "Tin nhắn đã được thu hồi trước đó.",
       );
     }
 
     if (Date.now() - message.createdAt.getTime() > RECALL_WINDOW_MS) {
       throw new BadRequestException(
-        "Tin nháº¯n Ä‘Ã£ quÃ¡ thá»i gian thu há»“i.",
+        "Tin nhắn đã quá thời gian thu hồi.",
       );
     }
 

@@ -681,7 +681,7 @@ export class AdminService {
       include: this.chatReportInclude(true),
     });
     if (!item) {
-      throw new NotFoundException("KhÃ´ng tÃ¬m tháº¥y bÃ¡o cÃ¡o chat.");
+      throw new NotFoundException("Không tìm thấy báo cáo chat.");
     }
 
     await this.audit(
@@ -742,15 +742,15 @@ export class AdminService {
       include: this.chatConversationInclude(true),
     });
     if (!conversation) {
-      throw new NotFoundException("KhÃ´ng tÃ¬m tháº¥y cuá»™c trÃ² chuyá»‡n.");
+      throw new NotFoundException("Không tìm thấy cuộc trò chuyện.");
     }
     if (!conversation.reports.length) {
       throw new BadRequestException(
-        "Admin chá»‰ Ä‘Æ°á»£c khÃ³a chat khi cuá»™c trÃ² chuyá»‡n Ä‘Ã£ cÃ³ bÃ¡o cÃ¡o.",
+        "Admin chỉ được khóa chat khi cuộc trò chuyện đã có báo cáo.",
       );
     }
     if (conversation.isLocked) {
-      throw new BadRequestException("Cuá»™c trÃ² chuyá»‡n Ä‘Ã£ bá»‹ khÃ³a.");
+      throw new BadRequestException("Cuộc trò chuyện đã bị khóa.");
     }
 
     const updated = await this.prisma.conversation.update({
@@ -785,11 +785,11 @@ export class AdminService {
       include: this.chatConversationInclude(true),
     });
     if (!conversation) {
-      throw new NotFoundException("KhÃ´ng tÃ¬m tháº¥y cuá»™c trÃ² chuyá»‡n.");
+      throw new NotFoundException("Không tìm thấy cuộc trò chuyện.");
     }
     if (!conversation.reports.length) {
       throw new BadRequestException(
-        "Admin chá»‰ Ä‘Æ°á»£c má»Ÿ khÃ³a chat khi cuá»™c trÃ² chuyá»‡n Ä‘Ã£ cÃ³ bÃ¡o cÃ¡o.",
+        "Admin chỉ được mở khóa chat khi cuộc trò chuyện đã có báo cáo.",
       );
     }
 
@@ -1161,15 +1161,15 @@ export class AdminService {
       await this.mailService.sendNotificationEmail({
         to: report.reporter.email,
         name: report.reporter.fullName ?? report.reporter.username,
-        subject: "BÃ¡o cÃ¡o chat cá»§a báº¡n Ä‘Ã£ Ä‘Æ°á»£c cáº­p nháº­t",
-        heading: "BÃ¡o cÃ¡o cá»§a báº¡n Ä‘Ã£ Ä‘Æ°á»£c xá»­ lÃ½",
+        subject: "Báo cáo chat của bạn đã được cập nhật",
+        heading: "Báo cáo của bạn đã được xử lý",
         intro:
-          "Cáº£m Æ¡n báº¡n Ä‘Ã£ bÃ¡o cÃ¡o cuá»™c trÃ² chuyá»‡n cÃ³ dáº¥u hiá»‡u vi pháº¡m.",
+          "Cảm ơn bạn đã báo cáo cuộc trò chuyện có dấu hiệu vi phạm.",
         body:
           report.status === ConversationReportStatus.RESOLVED
-            ? "Quáº£n trá»‹ viÃªn Ä‘Ã£ xem xÃ©t vÃ  xá»­ lÃ½ bÃ¡o cÃ¡o nÃ y."
-            : "Quáº£n trá»‹ viÃªn Ä‘Ã£ xem xÃ©t vÃ  tá»« chá»‘i bÃ¡o cÃ¡o nÃ y.",
-        ctaLabel: "Xem tin nháº¯n",
+            ? "Quản trị viên đã xem xét và xử lý báo cáo này."
+            : "Quản trị viên đã xem xét và từ chối báo cáo này.",
+        ctaLabel: "Xem tin nhắn",
         ctaUrl: `${this.frontendUrl()}/messages/${report.conversationId}`,
         note: report.adminNote ?? undefined,
       });
@@ -1209,12 +1209,12 @@ export class AdminService {
           await this.mailService.sendNotificationEmail({
             to: recipient.to,
             name: recipient.name,
-            subject: "Cuá»™c trÃ² chuyá»‡n cá»§a báº¡n Ä‘Ã£ bá»‹ khÃ³a",
-            heading: "Cuá»™c trÃ² chuyá»‡n Ä‘Ã£ bá»‹ khÃ³a",
+            subject: "Cuộc trò chuyện của bạn đã bị khóa",
+            heading: "Cuộc trò chuyện đã bị khóa",
             intro:
-              "Cuá»™c trÃ² chuyá»‡n cá»§a báº¡n Ä‘Ã£ bá»‹ khÃ³a do vi pháº¡m quy Ä‘á»‹nh cá»§a ná»n táº£ng.",
-            body: "Báº¡n váº«n cÃ³ thá»ƒ xem láº¡i lá»‹ch sá»­ tin nháº¯n, nhÆ°ng khÃ´ng thá»ƒ gá»­i thÃªm tin nháº¯n trong cuá»™c trÃ² chuyá»‡n nÃ y.",
-            ctaLabel: "Xem cuá»™c trÃ² chuyá»‡n",
+              "Cuộc trò chuyện của bạn đã bị khóa do vi phạm quy định của nền tảng.",
+            body: "Bạn vẫn có thể xem lại lịch sử tin nhắn, nhưng không thể gửi thêm tin nhắn trong cuộc trò chuyện này.",
+            ctaLabel: "Xem cuộc trò chuyện",
             ctaUrl: `${this.frontendUrl()}/messages/${conversation.id}`,
             note: conversation.lockReason ?? undefined,
           });

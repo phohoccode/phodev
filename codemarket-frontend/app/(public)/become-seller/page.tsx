@@ -5,6 +5,7 @@ import { Upload, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/components/auth/auth-provider";
 import { Button } from "@/components/ui/button";
+import { ImageWithLoading } from "@/components/ui/image-with-loading";
 import { Input } from "@/components/ui/input";
 import { Toast } from "@/components/ui/toast";
 import { apiRequest } from "@/lib/api";
@@ -115,10 +116,14 @@ export default function BecomeSellerPage() {
             <div className="flex min-w-0 flex-col items-center gap-4 overflow-hidden border-2 border-black bg-paper lg:p-5 p-4 shadow-brutal-sm sm:flex-row sm:items-center">
               <div className="grid h-24 w-24 shrink-0 place-items-center overflow-hidden border-2 border-black bg-acid text-3xl font-black uppercase shadow-brutal-sm sm:h-28 sm:w-28 sm:text-4xl">
                 {avatarPreview ? (
-                  <img
+                  <ImageWithLoading
                     src={avatarPreview}
                     alt="Ảnh đại diện shop"
+                    wrapperClassName="h-full w-full bg-acid"
                     className="h-full w-full object-cover"
+                    fallbackContent={
+                      shopName.trim().slice(0, 1).toUpperCase() || "S"
+                    }
                   />
                 ) : (
                   shopName.trim().slice(0, 1).toUpperCase() || "S"

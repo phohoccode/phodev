@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import Image from "next/image";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Navigation, Thumbs } from "swiper/modules";
 import { Swiper, SwiperSlide } from "swiper/react";
@@ -9,6 +8,7 @@ import type { Swiper as SwiperInstance } from "swiper";
 import "swiper/css";
 import "swiper/css/navigation";
 import "swiper/css/thumbs";
+import { ImageWithLoading } from "@/components/ui/image-with-loading";
 import { mediaUrl } from "@/lib/constants";
 import { cn } from "@/lib/utils";
 import type { ProductImage } from "@/types/product";
@@ -70,12 +70,11 @@ export function ProductImageGallery({
           {galleryImages.map((image) => (
             <SwiperSlide key={image.id}>
               <div className="relative aspect-[16/10] w-full bg-white">
-                <Image
+                <ImageWithLoading
                   src={mediaUrl(image.url)}
                   alt={image.alt || title}
-                  fill
-                  sizes="(max-width: 1024px) 100vw, 60vw"
-                  className="object-contain"
+                  wrapperClassName="h-full w-full"
+                  className="h-full w-full object-contain"
                 />
               </div>
             </SwiperSlide>
@@ -109,15 +108,14 @@ export function ProductImageGallery({
                   aria-label={`Xem ảnh ${index + 1}`}
                   aria-current={index === activeIndex ? "true" : undefined}
                 >
-                  <Image
+                  <ImageWithLoading
                     src={mediaUrl(image.url)}
                     alt={image.alt || title}
-                    fill
-                    sizes="120px"
-                    className="object-cover"
+                    wrapperClassName="h-full w-full"
+                    className="h-full w-full object-cover"
                   />
                   {index === activeIndex ? (
-                    <span className="absolute bottom-1 left-1 border-2 border-black bg-acid px-1.5 py-0.5 text-[10px] font-black uppercase leading-none text-black shadow-[2px_2px_0_#000] md:inline-block hidden">
+                    <span className="absolute z-10 bottom-1 left-1 border-2 border-black bg-acid px-1.5 py-0.5 text-[10px] font-black uppercase leading-none text-black shadow-[2px_2px_0_#000] md:inline-block hidden">
                       Đang xem
                     </span>
                   ) : null}

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { MessageSquareWarning, Search } from "lucide-react";
 import { AdminEmptyState } from "@/components/admin/admin-empty-state";
 import { AdminLoadingState } from "@/components/admin/admin-loading-state";
@@ -9,6 +9,7 @@ import { AdminPagination, pageMeta } from "@/components/admin/admin-pagination";
 import { AdminStatCard } from "@/components/admin/admin-stat-card";
 import { StatusBadge } from "@/components/admin/status-badge";
 import { Button, buttonClassName } from "@/components/ui/button";
+import { ImageWithLoading } from "@/components/ui/image-with-loading";
 import { Input } from "@/components/ui/input";
 import { Toast } from "@/components/ui/toast";
 import { adminApi } from "@/lib/admin";
@@ -19,6 +20,7 @@ import type {
   AdminChatReportStatus,
 } from "@/types/admin";
 import type { ChatMessage } from "@/types/chat";
+import { formatChatTime, formatChatTimeTitle } from "@/utils/date";
 
 type Filters = {
   q: string;
@@ -51,15 +53,12 @@ const emptyStats: AdminChatReportStats = {
   rejected: 0,
 };
 
-function formatDateTime(value?: string | null) {
-  if (!value) return "-";
-  return new Intl.DateTimeFormat("vi-VN", {
-    day: "2-digit",
-    month: "2-digit",
-    year: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  }).format(new Date(value));
+function TimeText({ value }: { value?: string | null }) {
+  if (!value) return <>-</>;
+
+  return (
+    <span title={formatChatTimeTitle(value)}>{formatChatTime(value)}</span>
+  );
 }
 
 function displayName(
@@ -380,7 +379,7 @@ export default function AdminChatReportsPage() {
                         />
                       </td>
                       <td className="p-3 font-semibold">
-                        {formatDateTime(item.createdAt)}
+                        <TimeText value={item.createdAt} />
                       </td>
                       <td className="p-3 text-right">
                         <Button
@@ -435,13 +434,13 @@ export default function AdminChatReportsPage() {
           <div className="mt-5 grid gap-4 lg:grid-cols-[260px_1fr]">
             <div className="space-y-4">
               <div className="overflow-hidden border-2 border-black bg-paper shadow-brutal-sm">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
+                <ImageWithLoading
                   src={
                     selected.conversation.product.thumbnailUrl ||
                     "/placeholder-product.png"
                   }
                   alt={selected.conversation.product.title}
+                  wrapperClassName="aspect-square w-full"
                   className="aspect-square w-full object-cover"
                 />
               </div>
@@ -469,7 +468,7 @@ export default function AdminChatReportsPage() {
               />
               <InfoCard
                 label="Ngày tạo"
-                value={formatDateTime(selected.createdAt)}
+                value={<TimeText value={selected.createdAt} />}
               />
             </div>
 
@@ -587,12 +586,13 @@ export default function AdminChatReportsPage() {
                             }`}
                           >
                             <p className="mb-2 text-xs font-black uppercase text-muted">
-                              {role} - {formatDateTime(message.createdAt)} -{" "}
+                              {role} - <TimeText value={message.createdAt} /> -{" "}
                               {message.isRead ? "Đã đọc" : "Chưa đọc"}
                             </p>
                             {message.isRevoked ? (
                               <p className="mb-2 border-2 border-black bg-paper px-2 py-1 text-xs font-black uppercase shadow-brutal-sm">
-                                Đã thu hồi lúc {formatDateTime(message.revokedAt)} bởi{" "}
+                                Đã thu hồi lúc{" "}
+                                <TimeText value={message.revokedAt} /> bởi{" "}
                                 {message.revokedBy ?? "-"}
                               </p>
                             ) : null}
@@ -602,11 +602,11 @@ export default function AdminChatReportsPage() {
                               </p>
                             ) : null}
                             {message.imageUrl ? (
-                              // eslint-disable-next-line @next/next/no-img-element
-                              <img
+                              <ImageWithLoading
                                 src={message.imageUrl}
                                 alt="Ảnh trong chat"
-                                className="mt-2 max-h-64 w-full border-2 border-black object-contain"
+                                wrapperClassName="mt-2 max-h-64 w-full border-2 border-black"
+                                className="max-h-64 w-full object-contain"
                               />
                             ) : null}
                           </div>
@@ -626,7 +626,7 @@ export default function AdminChatReportsPage() {
   );
 }
 
-function InfoCard({ label, value }: { label: string; value: string }) {
+function InfoCard({ label, value }: { label: string; value: ReactNode }) {
   return (
     <div className="border-2 border-black bg-white p-3 shadow-brutal-sm">
       <p className="text-xs font-black uppercase text-muted">{label}</p>

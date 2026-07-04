@@ -4,16 +4,7 @@ import { Clock } from "lucide-react";
 import { ChatAvatar } from "./chat-avatar";
 import { UnreadBadge } from "./unread-badge";
 import type { ChatConversation } from "@/types/chat";
-
-function formatTime(value?: string | null) {
-  if (!value) return "Chưa có tin nhắn";
-  return new Intl.DateTimeFormat("vi-VN", {
-    hour: "2-digit",
-    minute: "2-digit",
-    day: "2-digit",
-    month: "2-digit",
-  }).format(new Date(value));
-}
+import { formatChatTime, formatChatTimeTitle } from "@/utils/date";
 
 export const ChatConversationItem = memo(function ChatConversationItem({
   conversation,
@@ -29,6 +20,9 @@ export const ChatConversationItem = memo(function ChatConversationItem({
     participant.username ??
     participant.email ??
     "Người dùng";
+  const timeLabel = conversation.lastMessageAt
+    ? formatChatTime(conversation.lastMessageAt)
+    : "Chưa có tin nhắn";
 
   return (
     <Link
@@ -52,9 +46,12 @@ export const ChatConversationItem = memo(function ChatConversationItem({
           {conversation.lastMessage || "Hãy bắt đầu cuộc trò chuyện."}
         </p>
       </div>
-      <div className="flex items-center gap-1 text-xs font-black uppercase text-muted sm:justify-end">
+      <div
+        className="flex items-center gap-1 text-xs font-black uppercase text-muted sm:justify-end"
+        title={formatChatTimeTitle(conversation.lastMessageAt)}
+      >
         <Clock className="h-4 w-4" />
-        {formatTime(conversation.lastMessageAt)}
+        {timeLabel}
       </div>
     </Link>
   );

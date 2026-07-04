@@ -1,3 +1,4 @@
+import { ImageWithLoading } from "@/components/ui/image-with-loading";
 import { cn } from "@/lib/utils";
 
 export function ChatAvatar({
@@ -19,14 +20,12 @@ export function ChatAvatar({
       )}
     >
       {avatarUrl ? (
-        // eslint-disable-next-line @next/next/no-img-element
-        <img
+        <ImageWithLoading
           src={avatarUrl}
           alt={name ?? "Avatar"}
+          wrapperClassName="h-full w-full bg-acid"
           className="h-full w-full object-cover"
-          onError={(event) => {
-            event.currentTarget.style.display = "none";
-          }}
+          fallbackContent={initial}
         />
       ) : (
         initial

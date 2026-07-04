@@ -1,7 +1,6 @@
 "use client";
 
-import Image from "next/image";
-import { useState } from "react";
+import { ImageWithLoading } from "@/components/ui/image-with-loading";
 import { mediaUrl } from "@/lib/constants";
 import { cn } from "@/lib/utils";
 
@@ -23,7 +22,6 @@ export function ShopAvatar({
   size = "md",
   className,
 }: ShopAvatarProps) {
-  const [imageFailed, setImageFailed] = useState(false);
   const src = mediaUrl(avatarUrl);
   const initial = shopName?.trim().slice(0, 1).toUpperCase() || "S";
 
@@ -35,14 +33,13 @@ export function ShopAvatar({
         className,
       )}
     >
-      {src && !imageFailed ? (
-        <Image
+      {src ? (
+        <ImageWithLoading
           src={src}
           alt={shopName || "Seller"}
-          fill
-          sizes={size === "lg" ? "112px" : "80px"}
-          className="object-cover"
-          onError={() => setImageFailed(true)}
+          wrapperClassName="h-full w-full bg-acid"
+          className="h-full w-full object-cover"
+          fallbackContent={initial}
         />
       ) : (
         initial
