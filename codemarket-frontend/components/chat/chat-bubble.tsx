@@ -12,6 +12,12 @@ function getReadStatus(message: ChatMessage) {
   return "✓✓ Đã nhận";
 }
 
+function getMessageImages(message: ChatMessage) {
+  if (message.images?.length) return message.images;
+  if (!message.imageUrl) return [];
+  return [{ url: message.imageUrl }];
+}
+
 export const ChatBubble = memo(function ChatBubble({
   message,
   isMine,
@@ -33,10 +39,11 @@ export const ChatBubble = memo(function ChatBubble({
   onPin?: () => void;
   onUnpin?: () => void;
 }) {
-  const [previewOpen, setPreviewOpen] = useState(false);
+  const [previewImage, setPreviewImage] = useState<string | null>(null);
   const isRevoked = Boolean(message.isRevoked);
   const isPinned = Boolean(message.isPinned);
   const hasActions = canRevoke || canPin;
+  const images = isRevoked ? [] : getMessageImages(message);
 
   return (
     <>
@@ -79,24 +86,41 @@ export const ChatBubble = memo(function ChatBubble({
           ) : message.content ? (
             <p className="whitespace-pre-wrap break-words text-sm font-semibold leading-6 text-black">
               {message.content}
-            </p> 
+            </p>
           ) : null}
 
-          {!isRevoked && message.imageUrl ? (
-            <button
-              type="button"
-              className="mt-2 block overflow-hidden border-2 border-black bg-paper"
-              onClick={() => setPreviewOpen(true)}
+          {images.length > 0 ? (
+            <div
+              className={cn(
+                "mt-2 grid gap-1 overflow-hidden",
+                images.length === 1 ? "grid-cols-1" : "grid-cols-2",
+              )}
             >
-              <ImageWithLoading
-                src={message.imageUrl}
-                loading="lazy"
-                decoding="async"
-                wrapperClassName="min-h-32 max-h-64 w-full"
-                alt="Ảnh trong tin nhắn"
-                className="max-h-64 w-full object-cover"
-              />
-            </button>
+              {images.slice(0, 10).map((image, index) => (
+                <button
+                  key={`${image.url}-${index}`}
+                  type="button"
+                  className={cn(
+                    "block overflow-hidden border-2 border-black bg-white",
+                    images.length === 1 ? "max-w-80" : "w-36 sm:w-40",
+                  )}
+                  onClick={() => setPreviewImage(image.url)}
+                >
+                  <ImageWithLoading
+                    src={image.url}
+                    loading="lazy"
+                    decoding="async"
+                    wrapperClassName={
+                      images.length === 1
+                        ? "h-56 w-full"
+                        : "h-28 w-full sm:h-32"
+                    }
+                    alt={`Ảnh trong tin nhắn ${index + 1}`}
+                    className="h-full w-full object-cover"
+                  />
+                </button>
+              ))}
+            </div>
           ) : null}
 
           <div className="mt-2 flex flex-wrap items-center justify-end gap-x-2 gap-y-1 text-right text-[10px] font-black uppercase text-muted">
@@ -109,14 +133,14 @@ export const ChatBubble = memo(function ChatBubble({
       </div>
 
       <Dialog
-        open={previewOpen}
+        open={Boolean(previewImage)}
         title="Xem ảnh"
-        onClose={() => setPreviewOpen(false)}
+        onClose={() => setPreviewImage(null)}
         size="3xl"
       >
-        {!isRevoked && message.imageUrl ? (
+        {previewImage ? (
           <ImageWithLoading
-            src={message.imageUrl}
+            src={previewImage}
             loading="lazy"
             decoding="async"
             wrapperClassName="max-h-[70vh] w-full border-2 border-black"

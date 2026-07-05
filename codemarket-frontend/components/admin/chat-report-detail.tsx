@@ -66,23 +66,30 @@ function normalizeText(value: string) {
 }
 
 function messageSearchText(message: ChatMessage, role: string) {
+  const images = getChatMessageImages(message);
   return [
     message.content,
     message.text,
     role,
     message.isPinned ? "ghim pinned" : "",
     message.isRevoked ? "thu hồi revoked" : "",
-    message.imageUrl ? "ảnh image" : "",
+    images.length > 0 ? "ảnh image" : "",
   ]
     .filter(Boolean)
     .join(" ");
 }
 
 function messageMatchesFilter(message: ChatMessage, filter: MessageFilter) {
-  if (filter === "images") return Boolean(message.imageUrl);
+  if (filter === "images") return getChatMessageImages(message).length > 0;
   if (filter === "revoked") return Boolean(message.isRevoked);
   if (filter === "pinned") return Boolean(message.isPinned);
   return true;
+}
+
+function getChatMessageImages(message: ChatMessage) {
+  if (message.images?.length) return message.images;
+  if (!message.imageUrl) return [];
+  return [{ url: message.imageUrl }];
 }
 
 function shouldShowDateDivider(current: ChatMessage, previous?: ChatMessage) {
@@ -654,6 +661,7 @@ export function ChatReportDetail({
                   const isBuyer = role === "Buyer";
                   const previousMessage = filteredMessages[index - 1];
                   const content = message.content ?? message.text ?? "";
+                  const messageImages = getChatMessageImages(message);
                   return (
                     <Fragment key={message.id}>
                       {shouldShowDateDivider(message, previousMessage) ? (
@@ -719,7 +727,7 @@ export function ChatReportDetail({
                                 <TimeText value={message.revokedAt} /> bởi{" "}
                                 {message.revokedBy ?? "-"}
                               </p>
-                              {content || message.imageUrl ? (
+                              {content || messageImages.length > 0 ? (
                                 <div className="mt-3 border-2 border-black bg-white p-3">
                                   <p className="mb-2 text-xs font-black uppercase text-muted">
                                     Nội dung gốc (Audit)
@@ -732,15 +740,12 @@ export function ChatReportDetail({
                                       />
                                     </p>
                                   ) : null}
-                                  {message.imageUrl ? (
-                                    <ChatImageThumbnail
-                                      src={message.imageUrl}
-                                      alt="Ảnh gốc trong chat đã thu hồi"
-                                      onPreview={() =>
-                                        setPreviewImage({
-                                          src: message.imageUrl ?? "",
-                                          alt: "Ảnh gốc trong chat đã thu hồi",
-                                        })
+                                  {messageImages.length > 0 ? (
+                                    <ChatImageGallery
+                                      images={messageImages}
+                                      altPrefix="Ảnh gốc trong chat đã thu hồi"
+                                      onPreview={(src, alt) =>
+                                        setPreviewImage({ src, alt })
                                       }
                                     />
                                   ) : null}
@@ -757,15 +762,12 @@ export function ChatReportDetail({
                                   />
                                 </p>
                               ) : null}
-                              {message.imageUrl ? (
-                                <ChatImageThumbnail
-                                  src={message.imageUrl}
-                                  alt="Ảnh trong chat"
-                                  onPreview={() =>
-                                    setPreviewImage({
-                                      src: message.imageUrl ?? "",
-                                      alt: "Ảnh trong chat",
-                                    })
+                              {messageImages.length > 0 ? (
+                                <ChatImageGallery
+                                  images={messageImages}
+                                  altPrefix="Ảnh trong chat"
+                                  onPreview={(src, alt) =>
+                                    setPreviewImage({ src, alt })
                                   }
                                 />
                               ) : null}
@@ -828,5 +830,36 @@ function ChatImageThumbnail({
         className="h-48 w-52 max-w-full object-contain"
       />
     </button>
+  );
+}
+
+function ChatImageGallery({
+  images,
+  altPrefix,
+  onPreview,
+}: {
+  images: Array<{
+    url: string;
+    mimeType?: string | null;
+    size?: number | null;
+  }>;
+  altPrefix: string;
+  onPreview: (src: string, alt: string) => void;
+}) {
+  return (
+    <div
+      className={`mt-2 grid gap-2 ${
+        images.length === 1 ? "grid-cols-1" : "grid-cols-2"
+      }`}
+    >
+      {images.slice(0, 10).map((image, index) => (
+        <ChatImageThumbnail
+          key={`${image.url}-${index}`}
+          src={image.url}
+          alt={`${altPrefix} ${index + 1}`}
+          onPreview={() => onPreview(image.url, `${altPrefix} ${index + 1}`)}
+        />
+      ))}
+    </div>
   );
 }

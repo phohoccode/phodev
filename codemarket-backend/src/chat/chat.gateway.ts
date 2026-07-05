@@ -68,7 +68,10 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
   server: Server;
 
   private readonly onlineUsers = new Map<string, number>();
-  private readonly rateLimits = new Map<string, { count: number; resetAt: number }>();
+  private readonly rateLimits = new Map<
+    string,
+    { count: number; resetAt: number }
+  >();
   private lastRateLimitCleanupAt = 0;
 
   constructor(
@@ -85,19 +88,22 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
     revokedBy?: string | null;
     isLatestMessage?: boolean;
   }) {
-    this.server.to(this.conversationRoom(payload.conversationId)).emit(
-      "message:revoked",
-      {
+    this.server
+      .to(this.conversationRoom(payload.conversationId))
+      .emit("message:revoked", {
         conversationId: payload.conversationId,
         messageId: payload.messageId,
         revokedAt: payload.revokedAt,
         revokedBy: payload.revokedBy,
         isLatestMessage: payload.isLatestMessage,
-      },
-    );
+      });
+
+    if (payload.isLatestMessage) {
+      void this.emitConversationUpdatedToParticipants(payload.conversationId);
+    }
   }
 
-  emitMessageCreated(message: {
+  async emitMessageCreated(message: {
     conversationId: string;
     buyerId: string;
     sellerUserId?: string;
@@ -106,9 +112,16 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
     this.server
       .to(this.conversationRoom(message.conversationId))
       .emit("message:new", { message });
-    this.server.to(this.userRoom(message.buyerId)).emit("unreadUpdated");
+
+    await this.emitConversationUpdatedForUser(
+      message.buyerId,
+      message.conversationId,
+    );
     if (message.sellerUserId) {
-      this.server.to(this.userRoom(message.sellerUserId)).emit("unreadUpdated");
+      await this.emitConversationUpdatedForUser(
+        message.sellerUserId,
+        message.conversationId,
+      );
     }
   }
 
@@ -118,15 +131,14 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
     pinnedAt?: Date | string | null;
     pinnedBy?: string | null;
   }) {
-    this.server.to(this.conversationRoom(payload.conversationId)).emit(
-      "message:pinned",
-      {
+    this.server
+      .to(this.conversationRoom(payload.conversationId))
+      .emit("message:pinned", {
         conversationId: payload.conversationId,
         messageId: payload.messageId,
         pinnedAt: payload.pinnedAt,
         pinnedBy: payload.pinnedBy,
-      },
-    );
+      });
   }
 
   emitMessageUnpinned(payload: {
@@ -134,14 +146,13 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
     messageId: string;
     unpinnedBy?: string | null;
   }) {
-    this.server.to(this.conversationRoom(payload.conversationId)).emit(
-      "message:unpinned",
-      {
+    this.server
+      .to(this.conversationRoom(payload.conversationId))
+      .emit("message:unpinned", {
         conversationId: payload.conversationId,
         messageId: payload.messageId,
         unpinnedBy: payload.unpinnedBy,
-      },
-    );
+      });
   }
 
   async handleConnection(client: AuthenticatedSocket) {
@@ -153,7 +164,9 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
       const count = (this.onlineUsers.get(user.id) ?? 0) + 1;
       this.onlineUsers.set(user.id, count);
 
-      this.server.emit("online", { userId: user.id });
+      void this.emitPresenceToRelatedUsers(user.id, "online", {
+        userId: user.id,
+      });
     } catch {
       client.emit("socketError", {
         message: "Phiên đăng nhập không hợp lệ. Vui lòng đăng nhập lại.",
@@ -180,7 +193,7 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
         data: { lastSeenAt },
       })
       .catch(() => undefined);
-    this.server.emit("offline", {
+    void this.emitPresenceToRelatedUsers(userId, "offline", {
       userId,
       lastSeenAt: lastSeenAt.toISOString(),
     });
@@ -230,14 +243,13 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
       const result = await this.chatService.markRealtimeRead(user.id, {
         conversationId,
       });
-      this.server.to(this.conversationRoom(conversationId)).emit(
-        "message:read",
-        {
+      this.server
+        .to(this.conversationRoom(conversationId))
+        .emit("message:read", {
           conversationId,
           readerId: user.id,
           readAt: result.readAt,
-        },
-      );
+        });
       this.server
         .to(this.conversationRoom(conversationId))
         .emit("messagesRead", {
@@ -246,7 +258,7 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
           markedCount: result.markedCount,
           conversation: result.conversation,
         });
-      this.server.to(this.userRoom(user.id)).emit("unreadUpdated");
+      await this.emitConversationUpdatedForUser(user.id, conversationId);
     } catch (error) {
       this.emitError(client, error);
     }
@@ -338,6 +350,83 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
 
   private userRoom(userId: string) {
     return `user:${userId}`;
+  }
+
+  private async emitConversationUpdatedForUser(
+    userId: string,
+    conversationId: string,
+  ) {
+    try {
+      const [conversation, unread] = await Promise.all([
+        this.chatService.getConversationSnapshot(userId, conversationId),
+        this.chatService.getUnreadSummary(userId),
+      ]);
+
+      this.server.to(this.userRoom(userId)).emit("conversation:updated", {
+        conversation,
+        ...unread,
+      });
+    } catch (error) {
+      this.logger.warn(
+        `chat.conversation_update_failed userId=${userId} conversationId=${conversationId} error=${error instanceof Error ? error.message : error}`,
+      );
+    }
+  }
+
+  private async emitConversationUpdatedToParticipants(conversationId: string) {
+    const conversation = await this.prisma.conversation.findUnique({
+      where: { id: conversationId },
+      select: {
+        buyerId: true,
+        seller: { select: { userId: true } },
+      },
+    });
+
+    if (!conversation) return;
+
+    await Promise.all([
+      this.emitConversationUpdatedForUser(conversation.buyerId, conversationId),
+      this.emitConversationUpdatedForUser(
+        conversation.seller.userId,
+        conversationId,
+      ),
+    ]);
+  }
+
+  private async emitPresenceToRelatedUsers(
+    userId: string,
+    event: "online" | "offline",
+    payload: { userId: string; lastSeenAt?: string },
+  ) {
+    try {
+      const conversations = await this.prisma.conversation.findMany({
+        where: {
+          OR: [{ buyerId: userId }, { seller: { userId } }],
+        },
+        select: {
+          buyerId: true,
+          seller: { select: { userId: true } },
+        },
+      });
+
+      const recipientIds = new Set<string>();
+      conversations.forEach((conversation) => {
+        if (conversation.buyerId !== userId) {
+          recipientIds.add(conversation.buyerId);
+        }
+        if (conversation.seller.userId !== userId) {
+          recipientIds.add(conversation.seller.userId);
+        }
+      });
+
+      recipientIds.forEach((recipientId) => {
+        this.server.to(this.userRoom(recipientId)).emit(event, payload);
+      });
+    } catch (error) {
+      this.logger.warn(
+        `chat.presence_emit_failed userId=${userId} event=${event} error=${error instanceof Error ? error.message : error}`,
+      );
+    }
   }
 
   private assertSocketLimit(

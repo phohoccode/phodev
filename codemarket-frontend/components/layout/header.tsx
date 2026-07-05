@@ -29,7 +29,10 @@ import {
   getSharedCart,
 } from "@/lib/cart-state";
 import { chatApi } from "@/lib/chat";
-import { CHAT_UNREAD_CHANGED_EVENT } from "@/lib/chat-state";
+import {
+  CHAT_UNREAD_CHANGED_EVENT,
+  type ChatUnreadChangedDetail,
+} from "@/lib/chat-state";
 import { cartApi } from "@/lib/commerce";
 import { APP_NAME } from "@/lib/constants";
 import { cn } from "@/lib/utils";
@@ -124,21 +127,29 @@ export function Header() {
       }
 
       try {
-        const conversations = await chatApi.listConversations();
+        const unread = await chatApi.getUnreadCount();
         if (!active) return;
-        setChatUnreadCount(
-          conversations.filter((item) => item.unreadCount > 0).length,
-        );
+        setChatUnreadCount(unread.unreadConversationsCount);
       } catch {
         if (active) setChatUnreadCount(0);
       }
     }
 
+    function sync(event: Event) {
+      const detail = (event as CustomEvent<ChatUnreadChangedDetail>).detail;
+      if (typeof detail?.unreadConversationsCount === "number") {
+        setChatUnreadCount(detail.unreadConversationsCount);
+        return;
+      }
+
+      void loadChatUnread();
+    }
+
     void loadChatUnread();
-    window.addEventListener(CHAT_UNREAD_CHANGED_EVENT, loadChatUnread);
+    window.addEventListener(CHAT_UNREAD_CHANGED_EVENT, sync);
     return () => {
       active = false;
-      window.removeEventListener(CHAT_UNREAD_CHANGED_EVENT, loadChatUnread);
+      window.removeEventListener(CHAT_UNREAD_CHANGED_EVENT, sync);
     };
   }, [loading, user?.id]);
 

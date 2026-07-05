@@ -7,6 +7,7 @@ import { ChatImagePreview } from "./chat-image-preview";
 import type { QuickReply } from "@/types/chat";
 
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+const MAX_IMAGES = 10;
 const IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
 
 export function ChatInput({
@@ -19,7 +20,7 @@ export function ChatInput({
   uploadProgress = null,
 }: {
   disabled?: boolean;
-  onSend: (payload: { text: string; image: File | null }) => Promise<void>;
+  onSend: (payload: { text: string; images: File[] }) => Promise<void>;
   onError: (message: string) => void;
   onTyping?: () => void;
   quickReplies?: QuickReply[];
@@ -27,23 +28,61 @@ export function ChatInput({
   uploadProgress?: number | null;
 }) {
   const [text, setText] = useState("");
-  const [image, setImage] = useState<File | null>(null);
+  const [images, setImages] = useState<File[]>([]);
   const [quickReplyOpen, setQuickReplyOpen] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
-  const canSend = Boolean(text.trim() || image) && !disabled;
+  const canSend = Boolean(text.trim() || images.length > 0) && !disabled;
   const hasQuickReplies = quickReplies.length > 0;
 
-  function selectImage(file?: File) {
-    if (!file) return;
-    if (!IMAGE_TYPES.includes(file.type)) {
-      onError("Ảnh tin nhắn chỉ hỗ trợ JPG, PNG hoặc WEBP.");
-      return;
+  function selectImages(fileList?: FileList | null) {
+    if (!fileList?.length) return;
+
+    const selected = Array.from(fileList);
+    const validImages: File[] = [];
+    const errors: string[] = [];
+
+    for (const file of selected) {
+      if (!IMAGE_TYPES.includes(file.type)) {
+        errors.push(`${file.name}: định dạng không hợp lệ.`);
+        continue;
+      }
+
+      if (file.size > MAX_IMAGE_BYTES) {
+        errors.push(`${file.name}: vượt quá 5MB.`);
+        continue;
+      }
+
+      validImages.push(file);
     }
-    if (file.size > MAX_IMAGE_BYTES) {
-      onError("Ảnh tin nhắn không được vượt quá 5MB.");
-      return;
+
+    const remainingSlots = MAX_IMAGES - images.length;
+    if (remainingSlots <= 0) {
+      errors.push(`Chỉ được chọn tối đa ${MAX_IMAGES} ảnh.`);
+    } else {
+      const nextImages = validImages.slice(0, remainingSlots);
+      if (validImages.length > remainingSlots) {
+        errors.push(`Chỉ thêm được ${remainingSlots} ảnh nữa.`);
+      }
+      setImages((current) => [...current, ...nextImages]);
     }
-    setImage(file);
+
+    if (errors.length > 0) {
+      onError(errors.slice(0, 3).join(" "));
+    }
+
+    if (inputRef.current) inputRef.current.value = "";
+  }
+
+  function removeImage(index: number) {
+    setImages((current) => {
+      const nextImages = current.filter(
+        (_, imageIndex) => imageIndex !== index,
+      );
+      if (nextImages.length === 0 && inputRef.current) {
+        inputRef.current.value = "";
+      }
+      return nextImages;
+    });
   }
 
   function useQuickReply(reply: QuickReply) {
@@ -56,9 +95,9 @@ export function ChatInput({
     event.preventDefault();
     if (!canSend) return;
     try {
-      await onSend({ text, image });
+      await onSend({ text, images });
       setText("");
-      setImage(null);
+      setImages([]);
       setQuickReplyOpen(false);
       if (inputRef.current) inputRef.current.value = "";
     } catch {
@@ -71,15 +110,18 @@ export function ChatInput({
       onSubmit={submit}
       className="border-t-2 border-black bg-paper p-3 sm:p-4"
     >
-      {image ? (
+      {images.length > 0 ? (
         <div className="mb-3">
-          <ChatImagePreview
-            file={image}
-            onRemove={() => {
-              setImage(null);
-              if (inputRef.current) inputRef.current.value = "";
-            }}
-          />
+          <div className="grid max-h-56 grid-cols-2 gap-2 overflow-y-auto sm:grid-cols-3 md:grid-cols-5 lg:grid-cols-7 xl:grid-cols-8 2xl:grid-cols-10">
+            {images.map((image, index) => (
+              <ChatImagePreview
+                key={`${image.name}-${image.size}-${index}`}
+                file={image}
+                onRemove={() => removeImage(index)}
+                className="!w-full"
+              />
+            ))}
+          </div>
           {uploadProgress !== null ? (
             <div className="mt-2 border-2 border-black bg-white p-1 shadow-brutal-sm">
               <div
@@ -93,62 +135,67 @@ export function ChatInput({
           ) : null}
         </div>
       ) : null}
-      <div className="grid gap-2 sm:grid-cols-[auto_1fr_auto] sm:items-end">
-        <div className="flex flex-wrap gap-2 sm:flex-nowrap">
-          <button
-            type="button"
-            className="inline-flex h-12 items-center justify-center gap-2 border-2 border-black bg-white px-4 text-sm font-black uppercase shadow-brutal-sm transition hover:-translate-x-0.5 hover:-translate-y-0.5 hover:bg-surface disabled:cursor-not-allowed disabled:opacity-60"
-            onClick={() => inputRef.current?.click()}
-            disabled={disabled}
-          >
-            <ImagePlus className="h-4 w-4" />
-            Ảnh
-          </button>
-          {hasQuickReplies ? (
-            <div className="relative">
+      <div className="relative mb-3">
+        <div className="overflow-x-auto pb-1">
+          <div className="flex min-w-max gap-2">
+            <button
+              type="button"
+              className="inline-flex h-12 items-center justify-center gap-2 border-2 border-black bg-white px-4 text-sm font-black uppercase shadow-brutal-sm transition hover:bg-surface disabled:cursor-not-allowed disabled:opacity-60"
+              onClick={() => inputRef.current?.click()}
+              disabled={disabled}
+            >
+              <ImagePlus className="h-4 w-4" />
+              Ảnh
+            </button>
+            {hasQuickReplies ? (
               <button
                 type="button"
-                className="inline-flex h-12 items-center justify-center gap-2 border-2 border-black bg-white px-4 text-sm font-black uppercase shadow-brutal-sm transition hover:-translate-x-0.5 hover:-translate-y-0.5 hover:bg-acid disabled:cursor-not-allowed disabled:opacity-60"
+                className="inline-flex h-12 items-center justify-center gap-2 border-2 border-black bg-white px-4 text-sm font-black uppercase shadow-brutal-sm transition hover:bg-acid disabled:cursor-not-allowed disabled:opacity-60"
                 disabled={disabled}
                 onClick={() => setQuickReplyOpen((current) => !current)}
               >
                 <Zap className="h-4 w-4" />
                 Tin nhắn mẫu
               </button>
-              <div
-                className={`absolute bottom-14 left-0 z-30 w-[min(22rem,88vw)] origin-bottom-left border-2 border-black bg-white p-2 shadow-[4px_4px_0_#000] transition duration-150 ${
-                  quickReplyOpen
-                    ? "pointer-events-auto scale-100 opacity-100"
-                    : "pointer-events-none scale-95 opacity-0"
-                }`}
-              >
-                <div className="max-h-72 overflow-y-auto">
-                  {quickReplies.map((reply) => (
-                    <button
-                      key={reply.id}
-                      type="button"
-                      className="block w-full border-2 border-transparent px-3 py-2 text-left transition hover:border-black hover:bg-acid"
-                      onClick={() => useQuickReply(reply)}
-                    >
-                      <span className="block truncate text-xs font-black uppercase text-black">
-                        {reply.title}
-                      </span>
-                      <span className="mt-1 line-clamp-2 break-words text-xs font-semibold text-muted">
-                        {reply.content}
-                      </span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </div>
-          ) : null}
+            ) : null}
+          </div>
         </div>
+        {hasQuickReplies ? (
+          <div
+            className={`absolute bottom-full left-0 z-30 mb-2 w-[min(22rem,calc(100vw-2rem))] origin-bottom-left border-2 border-black bg-white p-2 shadow-[4px_4px_0_#000] transition duration-150 ${
+              quickReplyOpen
+                ? "pointer-events-auto scale-100 opacity-100"
+                : "pointer-events-none scale-95 opacity-0"
+            }`}
+          >
+            <div className="max-h-72 overflow-y-auto">
+              {quickReplies.map((reply) => (
+                <button
+                  key={reply.id}
+                  type="button"
+                  className="block w-full border-2 border-transparent px-3 py-2 text-left transition hover:border-black hover:bg-acid"
+                  onClick={() => useQuickReply(reply)}
+                >
+                  <span className="block truncate text-xs font-black uppercase text-black">
+                    {reply.title}
+                  </span>
+                  <span className="mt-1 line-clamp-2 break-words text-xs font-semibold text-muted">
+                    {reply.content}
+                  </span>
+                </button>
+              ))}
+            </div>
+          </div>
+        ) : null}
+      </div>
+      <div className="grid grid-cols-[1fr_auto] items-end gap-2">
         <input
           ref={inputRef}
           type="file"
           accept="image/jpeg,image/png,image/webp"
+          multiple
           hidden
-          onChange={(event) => selectImage(event.target.files?.[0])}
+          onChange={(event) => selectImages(event.target.files)}
         />
         <textarea
           value={text}

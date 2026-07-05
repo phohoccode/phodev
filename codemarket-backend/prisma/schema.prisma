@@ -196,10 +196,10 @@ model User {
   conversationReports     ConversationReport[]     @relation("ConversationReportReporter")
   lockedConversations     Conversation[]           @relation("ConversationLockedByAdmin")
 
-  createdAt DateTime  @default(now()) @map("created_at")
-  updatedAt DateTime  @updatedAt @map("updated_at")
+  createdAt  DateTime  @default(now()) @map("created_at")
+  updatedAt  DateTime  @updatedAt @map("updated_at")
   lastSeenAt DateTime? @map("last_seen_at")
-  deletedAt DateTime? @map("deleted_at")
+  deletedAt  DateTime? @map("deleted_at")
 
   @@index([roleId])
   @@map("users")
@@ -575,12 +575,12 @@ model Conversation {
   lockedByAdminId   String?   @map("locked_by_admin_id")
   lockReason        String?   @map("lock_reason") @db.Text
 
-  buyer    User                 @relation("ConversationBuyer", fields: [buyerId], references: [id])
-  seller   SellerProfile        @relation(fields: [sellerId], references: [id])
-  product  Product              @relation(fields: [productId], references: [id])
-  lockedByAdmin User?           @relation("ConversationLockedByAdmin", fields: [lockedByAdminId], references: [id])
-  messages Message[]
-  reports  ConversationReport[]
+  buyer         User                 @relation("ConversationBuyer", fields: [buyerId], references: [id])
+  seller        SellerProfile        @relation(fields: [sellerId], references: [id])
+  product       Product              @relation(fields: [productId], references: [id])
+  lockedByAdmin User?                @relation("ConversationLockedByAdmin", fields: [lockedByAdminId], references: [id])
+  messages      Message[]
+  reports       ConversationReport[]
 
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
@@ -608,6 +608,7 @@ model Message {
   imageKey       String?     @map("image_key")
   imageMimeType  String?     @map("image_mime_type")
   imageSize      Int?        @map("image_size")
+  imageMeta      Json?       @map("image_meta")
   isRead         Boolean     @default(false) @map("is_read")
   readAt         DateTime?   @map("read_at")
   isPinned       Boolean     @default(false) @map("is_pinned")

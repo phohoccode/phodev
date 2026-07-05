@@ -5,6 +5,7 @@ import type {
   ChatConversationDetail,
   ChatConversationsResult,
   ChatMessage,
+  ChatUnreadSummary,
   QuickReply,
 } from "@/types/chat";
 
@@ -94,12 +95,16 @@ export const chatApi = {
       body: JSON.stringify({ productId }),
     });
   },
-  listConversations(params?: string | {
-    q?: string;
-    page?: number;
-    limit?: number;
-    cursor?: string | null;
-  }) {
+  listConversations(
+    params?:
+      | string
+      | {
+          q?: string;
+          page?: number;
+          limit?: number;
+          cursor?: string | null;
+        },
+  ) {
     const query =
       typeof params === "string"
         ? { q: params, limit: 100 }
@@ -127,20 +132,25 @@ export const chatApi = {
         ),
     );
   },
+  getUnreadCount() {
+    return apiRequest<ChatUnreadSummary>("/chat/unread-count");
+  },
   getConversation(
     conversationId: string,
     page = 1,
     limit = 30,
     beforeMessageId?: string | null,
   ) {
-    return dedupeRequest(`chat:conversation:${conversationId}:${page}:${limit}:${beforeMessageId ?? ""}`, () =>
-      apiRequest<ChatConversationDetail>(
-        `/chat/conversations/${conversationId}${qs({
-          page,
-          limit,
-          beforeMessageId: beforeMessageId ?? undefined,
-        })}`,
-      ),
+    return dedupeRequest(
+      `chat:conversation:${conversationId}:${page}:${limit}:${beforeMessageId ?? ""}`,
+      () =>
+        apiRequest<ChatConversationDetail>(
+          `/chat/conversations/${conversationId}${qs({
+            page,
+            limit,
+            beforeMessageId: beforeMessageId ?? undefined,
+          })}`,
+        ),
     );
   },
   getPinnedMessages(conversationId: string) {
@@ -152,12 +162,17 @@ export const chatApi = {
     conversationId: string;
     text?: string;
     image?: File | null;
+    images?: File[];
     onUploadProgress?: (progress: number) => void;
   }) {
     const formData = new FormData();
     formData.set("conversationId", payload.conversationId);
     if (payload.text?.trim()) formData.set("text", payload.text.trim());
-    if (payload.image) formData.set("image", payload.image);
+    if (payload.images?.length) {
+      payload.images.forEach((image) => formData.append("images", image));
+    } else if (payload.image) {
+      formData.set("image", payload.image);
+    }
 
     const request = () =>
       uploadFormData<ChatMessage>(
@@ -187,13 +202,14 @@ export const chatApi = {
     }
   },
   markAsRead(conversationId: string) {
-    return apiRequest<{ message: string; markedCount: number; readAt?: string }>(
-      "/chat/messages/read",
-      {
-        method: "PATCH",
-        body: JSON.stringify({ conversationId }),
-      },
-    );
+    return apiRequest<{
+      message: string;
+      markedCount: number;
+      readAt?: string;
+    }>("/chat/messages/read", {
+      method: "PATCH",
+      body: JSON.stringify({ conversationId }),
+    });
   },
   revokeMessage(messageId: string) {
     return apiRequest<ChatMessage>(`/chat/messages/${messageId}/revoke`, {

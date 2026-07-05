@@ -6,12 +6,25 @@ import { useChatSocket } from "@/components/providers/chat-socket-provider";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { chatApi } from "@/lib/chat";
-import { CHAT_UNREAD_CHANGED_EVENT } from "@/lib/chat-state";
 import { ChatConversationItem } from "./chat-conversation-item";
 import { EmptyConversation } from "./empty-conversation";
 import type { ChatConversation } from "@/types/chat";
 
 const REVOKED_MESSAGE_LABEL = "Tin nhắn đã được thu hồi";
+
+function conversationTime(conversation: ChatConversation) {
+  return new Date(
+    conversation.lastMessageAt ??
+      conversation.updatedAt ??
+      conversation.createdAt,
+  ).getTime();
+}
+
+function sortConversations(conversations: ChatConversation[]) {
+  return [...conversations].sort(
+    (a, b) => conversationTime(b) - conversationTime(a),
+  );
+}
 
 export function ConversationList({
   basePath = "/messages",
@@ -32,12 +45,12 @@ export function ConversationList({
   const mergeConversations = useCallback(
     (current: ChatConversation[], next: ChatConversation[]) => {
       const existing = new Set(current.map((item) => item.id));
-      return [
+      return sortConversations([
         ...current.map(
           (item) => next.find((nextItem) => nextItem.id === item.id) ?? item,
         ),
         ...next.filter((item) => !existing.has(item.id)),
-      ];
+      ]);
     },
     [],
   );
@@ -83,7 +96,27 @@ export function ConversationList({
 
   useEffect(() => {
     void load({ reset: true, showLoading: true });
-    const sync = () => void load({ reset: true });
+    const onConversationUpdated = (payload: {
+      conversation?: ChatConversation;
+    }) => {
+      if (!payload.conversation) return;
+      setItems((current) => {
+        const exists = current.some(
+          (item) => item.id === payload.conversation!.id,
+        );
+        if (!exists && appliedKeyword) return current;
+
+        return sortConversations(
+          exists
+            ? current.map((item) =>
+                item.id === payload.conversation!.id
+                  ? payload.conversation!
+                  : item,
+              )
+            : [payload.conversation!, ...current],
+        );
+      });
+    };
     const onMessageRevoked = (payload: {
       conversationId?: string;
       isLatestMessage?: boolean;
@@ -97,15 +130,13 @@ export function ConversationList({
         ),
       );
     };
-    window.addEventListener(CHAT_UNREAD_CHANGED_EVENT, sync);
+    socket?.on("conversation:updated", onConversationUpdated);
     socket?.on("message:revoked", onMessageRevoked);
-    socket?.on("messagesRead", sync);
     return () => {
-      window.removeEventListener(CHAT_UNREAD_CHANGED_EVENT, sync);
+      socket?.off("conversation:updated", onConversationUpdated);
       socket?.off("message:revoked", onMessageRevoked);
-      socket?.off("messagesRead", sync);
     };
-  }, [load, socket]);
+  }, [appliedKeyword, load, socket]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {

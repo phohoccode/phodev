@@ -26,11 +26,22 @@ const BLOCKED_CONTACT_MESSAGE =
 
 const RECALL_WINDOW_MS = 10 * 60 * 1000;
 const MAX_PINNED_MESSAGES = 3;
+const MAX_CHAT_IMAGES = 10;
+const MAX_CHAT_IMAGE_BYTES = 5 * 1024 * 1024;
+const CHAT_IMAGE_MIME_TYPES = ["image/jpeg", "image/png", "image/webp"];
+const CHAT_IMAGE_EXTENSIONS = [".jpg", ".jpeg", ".png", ".webp"];
 const BLOCKED_QUICK_REPLY_MESSAGE =
   "Tin nhắn mẫu chứa thông tin liên hệ hoặc liên kết ngoài và không được phép lưu.";
 const REVOKED_MESSAGE_LABEL = "Tin nhắn đã bị thu hồi.";
 
 type ConversationSide = "buyer" | "seller";
+type StoredChatImage = {
+  url?: string;
+  bucket: string;
+  key: string;
+  mimeType: string;
+  size: number;
+};
 
 @Injectable()
 export class ChatService {
@@ -102,7 +113,10 @@ export class ChatService {
     return this.serializeConversation(conversation, buyerId);
   }
 
-  async listConversations(userId: string, query: ListConversationsQueryDto = {}) {
+  async listConversations(
+    userId: string,
+    query: ListConversationsQueryDto = {},
+  ) {
     const seller = await this.prisma.sellerProfile.findUnique({
       where: { userId },
       select: { id: true },
@@ -155,7 +169,9 @@ export class ChatService {
     });
     const hasMore = conversations.length > limit;
     const pageItems = hasMore ? conversations.slice(0, limit) : conversations;
-    const nextCursor = hasMore ? pageItems[pageItems.length - 1]?.id ?? null : null;
+    const nextCursor = hasMore
+      ? (pageItems[pageItems.length - 1]?.id ?? null)
+      : null;
 
     return {
       items: pageItems.map((conversation) =>
@@ -168,6 +184,56 @@ export class ChatService {
       hasMore,
       nextCursor,
     };
+  }
+
+  async getUnreadSummary(userId: string) {
+    const seller = await this.prisma.sellerProfile.findUnique({
+      where: { userId },
+      select: { id: true },
+    });
+
+    const [
+      buyerUnreadConversations,
+      buyerUnreadMessages,
+      sellerUnreadConversations,
+      sellerUnreadMessages,
+    ] = await Promise.all([
+      this.prisma.conversation.count({
+        where: { buyerId: userId, buyerUnreadCount: { gt: 0 } },
+      }),
+      this.prisma.conversation.aggregate({
+        where: { buyerId: userId },
+        _sum: { buyerUnreadCount: true },
+      }),
+      seller
+        ? this.prisma.conversation.count({
+            where: { sellerId: seller.id, sellerUnreadCount: { gt: 0 } },
+          })
+        : Promise.resolve(0),
+      seller
+        ? this.prisma.conversation.aggregate({
+            where: { sellerId: seller.id },
+            _sum: { sellerUnreadCount: true },
+          })
+        : Promise.resolve({ _sum: { sellerUnreadCount: 0 } }),
+    ]);
+
+    return {
+      unreadConversationsCount:
+        buyerUnreadConversations + sellerUnreadConversations,
+      totalUnreadCount:
+        (buyerUnreadMessages._sum.buyerUnreadCount ?? 0) +
+        (sellerUnreadMessages._sum.sellerUnreadCount ?? 0),
+    };
+  }
+
+  async getConversationSnapshot(userId: string, conversationId: string) {
+    const conversation = await this.getAuthorizedConversation(
+      userId,
+      conversationId,
+    );
+
+    return this.serializeConversation(conversation, userId);
   }
 
   async getConversation(
@@ -217,11 +283,12 @@ export class ChatService {
 
     return {
       conversation: this.serializeConversation(conversation, userId),
-      messages: orderedMessages
-        .map((message) => this.serializeMessage(message, conversation)),
+      messages: orderedMessages.map((message) =>
+        this.serializeMessage(message, conversation),
+      ),
       ...this.pagination(total, page, limit),
       hasMore,
-      nextCursor: hasMore ? oldestMessage?.id ?? null : null,
+      nextCursor: hasMore ? (oldestMessage?.id ?? null) : null,
       oldestMessageId: oldestMessage?.id ?? null,
     };
   }
@@ -247,12 +314,16 @@ export class ChatService {
       orderBy: [{ pinnedAt: "desc" }, { createdAt: "desc" }],
     });
 
-    return messages.map((message) => this.serializeMessage(message, conversation));
+    return messages.map((message) =>
+      this.serializeMessage(message, conversation),
+    );
   }
 
-  async sendMessage(userId: string, dto: SendMessageDto, image?: any) {
+  async sendMessage(userId: string, dto: SendMessageDto, images: any[] = []) {
     const text = dto.text?.trim() ?? "";
-    if (!text && !image) {
+    const imageFiles = images.filter(Boolean);
+
+    if (!text && imageFiles.length === 0) {
       throw new BadRequestException("Vui lòng nhập tin nhắn hoặc chọn ảnh.");
     }
 
@@ -269,7 +340,7 @@ export class ChatService {
       throw new BadRequestException(BLOCKED_CONTACT_MESSAGE);
     }
 
-    this.validateImage(image);
+    this.validateImages(imageFiles);
 
     const conversation = await this.getAuthorizedConversation(
       userId,
@@ -282,94 +353,99 @@ export class ChatService {
     }
     const side = this.getConversationSide(conversation, userId);
 
-    let storedImage:
-      | {
-          url?: string;
-          bucket: string;
-          key: string;
-          mimeType: string;
-          size: number;
-        }
-      | undefined;
+    const storedImages: StoredChatImage[] = [];
 
-    if (image) {
-      storedImage = await this.storageService.uploadPublicImage(image, {
-        keyPrefix: `chat/conversations/${conversation.id}`,
-        allowedExts: [".jpg", ".jpeg", ".png", ".webp"],
-        allowedMimeTypes: ["image/jpeg", "image/png", "image/webp"],
-        maxSizeBytes: 5 * 1024 * 1024,
-      });
+    try {
+      for (const image of imageFiles) {
+        const storedImage = await this.storageService.uploadPublicImage(image, {
+          keyPrefix: `chat/conversations/${conversation.id}`,
+          allowedExts: CHAT_IMAGE_EXTENSIONS,
+          allowedMimeTypes: CHAT_IMAGE_MIME_TYPES,
+          maxSizeBytes: MAX_CHAT_IMAGE_BYTES,
+        });
+        storedImages.push(storedImage);
+      }
+    } catch (error) {
+      await this.cleanupStoredImages(storedImages);
+      throw error;
     }
 
-    const messageType = storedImage ? MessageType.IMAGE : MessageType.TEXT;
-    const lastMessage = text || "[Hình ảnh]";
+    const primaryImage = storedImages[0];
+    const messageType =
+      storedImages.length > 0 ? MessageType.IMAGE : MessageType.TEXT;
+    const lastMessage =
+      text ||
+      (storedImages.length > 1
+        ? `[${storedImages.length} hình ảnh]`
+        : "[Hình ảnh]");
+    const imageMeta = storedImages.map((image) => ({
+      url: image.url,
+      bucket: image.bucket,
+      key: image.key,
+      mimeType: image.mimeType,
+      size: image.size,
+    }));
 
     let message;
     try {
       message = await this.prisma.$transaction(async (tx) => {
-      const created = await tx.message.create({
-        data: {
-          conversationId: conversation.id,
-          senderId: userId,
-          type: messageType,
-          content: text || null,
-          imageUrl: storedImage?.url ?? null,
-          imageBucket: storedImage?.bucket ?? null,
-          imageKey: storedImage?.key ?? null,
-          imageMimeType: storedImage?.mimeType ?? null,
-          imageSize: storedImage?.size ?? null,
-          isRead: false,
-        },
-        include: {
-          sender: {
-            select: {
-              id: true,
-              email: true,
-              fullName: true,
-              username: true,
-              avatarUrl: true,
-              lastSeenAt: true,
+        const created = await tx.message.create({
+          data: {
+            conversationId: conversation.id,
+            senderId: userId,
+            type: messageType,
+            content: text || null,
+            imageUrl: primaryImage?.url ?? null,
+            imageBucket: primaryImage?.bucket ?? null,
+            imageKey: primaryImage?.key ?? null,
+            imageMimeType: primaryImage?.mimeType ?? null,
+            imageSize: primaryImage?.size ?? null,
+            imageMeta: imageMeta.length > 0 ? imageMeta : undefined,
+            isRead: false,
+          },
+          include: {
+            sender: {
+              select: {
+                id: true,
+                email: true,
+                fullName: true,
+                username: true,
+                avatarUrl: true,
+                lastSeenAt: true,
+              },
             },
           },
-        },
-      });
+        });
 
-      await tx.conversation.update({
-        where: { id: conversation.id },
-        data: {
-          lastMessage,
-          lastMessageAt: created.createdAt,
-          buyerUnreadCount: side === "seller" ? { increment: 1 } : undefined,
-          sellerUnreadCount: side === "buyer" ? { increment: 1 } : undefined,
-        },
-      });
-
-      await tx.auditLog.create({
-        data: {
-          actorId: userId,
-          action: "chat.message.sent",
-          entityType: "message",
-          entityId: created.id,
-          metadata: {
-            conversationId: conversation.id,
-            type: messageType,
-            hasImage: Boolean(storedImage),
+        await tx.conversation.update({
+          where: { id: conversation.id },
+          data: {
+            lastMessage,
+            lastMessageAt: created.createdAt,
+            buyerUnreadCount: side === "seller" ? { increment: 1 } : undefined,
+            sellerUnreadCount: side === "buyer" ? { increment: 1 } : undefined,
           },
-        },
-      });
+        });
 
-      return created;
+        await tx.auditLog.create({
+          data: {
+            actorId: userId,
+            action: "chat.message.sent",
+            entityType: "message",
+            entityId: created.id,
+            metadata: {
+              conversationId: conversation.id,
+              type: messageType,
+              hasImage: storedImages.length > 0,
+              imageCount: storedImages.length,
+            },
+          },
+        });
+
+        return created;
       });
     } catch (error) {
-      if (storedImage) {
-        await this.storageService
-          .deleteObject(storedImage.bucket, storedImage.key)
-          .catch((cleanupError) => {
-            this.logger.warn(
-              `chat.image.cleanup_failed bucket=${storedImage?.bucket} key=${storedImage?.key} error=${cleanupError instanceof Error ? cleanupError.message : cleanupError}`,
-            );
-          });
-      }
+      await this.cleanupStoredImages(storedImages);
       throw error;
     }
 
@@ -461,66 +537,69 @@ export class ChatService {
 
     const pinnedAt = new Date();
     const updated = await this.withSerializableRetry(() =>
-      this.prisma.$transaction(async (tx) => {
-      const current = await tx.message.findUnique({
-        where: { id: message.id },
-        select: { isPinned: true },
-      });
+      this.prisma.$transaction(
+        async (tx) => {
+          const current = await tx.message.findUnique({
+            where: { id: message.id },
+            select: { isPinned: true },
+          });
 
-      if (current?.isPinned) {
-        return message;
-      }
+          if (current?.isPinned) {
+            return message;
+          }
 
-      const pinnedCount = await tx.message.count({
-        where: {
-          conversationId: message.conversationId,
-          isPinned: true,
-        },
-      });
-
-      if (pinnedCount >= MAX_PINNED_MESSAGES) {
-        throw new BadRequestException(
-          "Mỗi cuộc trò chuyện chỉ được ghim tối đa 3 tin nhắn.",
-        );
-      }
-
-      const pinned = await tx.message.update({
-        where: { id: message.id },
-        data: {
-          isPinned: true,
-          pinnedAt,
-          pinnedBy: userId,
-        },
-        include: {
-          sender: {
-            select: {
-              id: true,
-              email: true,
-              fullName: true,
-              username: true,
-              avatarUrl: true,
+          const pinnedCount = await tx.message.count({
+            where: {
+              conversationId: message.conversationId,
+              isPinned: true,
             },
-          },
-        },
-      });
+          });
 
-      await tx.auditLog.create({
-        data: {
-          actorId: userId,
-          action: "MESSAGE_PINNED",
-          entityType: "message",
-          entityId: message.id,
-          metadata: {
-            conversationId: message.conversationId,
-            pinnedAt: pinnedAt.toISOString(),
-          },
-        },
-      });
+          if (pinnedCount >= MAX_PINNED_MESSAGES) {
+            throw new BadRequestException(
+              "Mỗi cuộc trò chuyện chỉ được ghim tối đa 3 tin nhắn.",
+            );
+          }
 
-      return pinned;
-      }, {
-        isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
-      }),
+          const pinned = await tx.message.update({
+            where: { id: message.id },
+            data: {
+              isPinned: true,
+              pinnedAt,
+              pinnedBy: userId,
+            },
+            include: {
+              sender: {
+                select: {
+                  id: true,
+                  email: true,
+                  fullName: true,
+                  username: true,
+                  avatarUrl: true,
+                },
+              },
+            },
+          });
+
+          await tx.auditLog.create({
+            data: {
+              actorId: userId,
+              action: "MESSAGE_PINNED",
+              entityType: "message",
+              entityId: message.id,
+              metadata: {
+                conversationId: message.conversationId,
+                pinnedAt: pinnedAt.toISOString(),
+              },
+            },
+          });
+
+          return pinned;
+        },
+        {
+          isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
+        },
+      ),
     );
 
     return this.serializeMessage(updated, message.conversation);
@@ -622,15 +701,11 @@ export class ChatService {
     }
 
     if (message.isRevoked) {
-      throw new BadRequestException(
-        "Tin nhắn đã được thu hồi trước đó.",
-      );
+      throw new BadRequestException("Tin nhắn đã được thu hồi trước đó.");
     }
 
     if (Date.now() - message.createdAt.getTime() > RECALL_WINDOW_MS) {
-      throw new BadRequestException(
-        "Tin nhắn đã quá thời gian thu hồi.",
-      );
+      throw new BadRequestException("Tin nhắn đã quá thời gian thu hồi.");
     }
 
     const revokedAt = new Date();
@@ -781,11 +856,7 @@ export class ChatService {
     return this.serializeQuickReply(item);
   }
 
-  async updateQuickReply(
-    userId: string,
-    id: string,
-    dto: UpdateQuickReplyDto,
-  ) {
+  async updateQuickReply(userId: string, id: string, dto: UpdateQuickReplyDto) {
     const seller = await this.requireSellerProfile(userId);
     const existing = await this.prisma.quickReply.findFirst({
       where: { id, sellerId: seller.id },
@@ -1214,6 +1285,8 @@ export class ChatService {
         ? conversation.seller.userId
         : conversation.buyerId;
     const isRevoked = Boolean(message.isRevoked);
+    const images = isRevoked ? [] : this.serializeMessageImages(message);
+    const primaryImage = images[0];
 
     return {
       id: message.id,
@@ -1226,8 +1299,9 @@ export class ChatService {
       type: message.type,
       text: isRevoked ? null : message.content,
       content: isRevoked ? null : message.content,
-      image: isRevoked ? null : message.imageUrl,
-      imageUrl: isRevoked ? null : message.imageUrl,
+      image: primaryImage?.url ?? null,
+      imageUrl: primaryImage?.url ?? null,
+      images,
       isRead: message.isRead,
       readAt: message.readAt,
       isPinned: message.isPinned,
@@ -1239,6 +1313,28 @@ export class ChatService {
       sender: message.sender,
       createdAt: message.createdAt,
     };
+  }
+
+  private serializeMessageImages(message: any) {
+    if (Array.isArray(message.imageMeta) && message.imageMeta.length > 0) {
+      return message.imageMeta
+        .filter((image: any) => image?.url)
+        .map((image: any) => ({
+          url: image.url,
+          mimeType: image.mimeType ?? null,
+          size: image.size ?? null,
+        }));
+    }
+
+    if (!message.imageUrl) return [];
+
+    return [
+      {
+        url: message.imageUrl,
+        mimeType: message.imageMimeType ?? null,
+        size: message.imageSize ?? null,
+      },
+    ];
   }
 
   private serializeQuickReply(item: any) {
@@ -1265,18 +1361,40 @@ export class ChatService {
     };
   }
 
-  private validateImage(file?: any) {
-    if (!file) return;
-
-    if (!["image/jpeg", "image/png", "image/webp"].includes(file.mimetype)) {
+  private validateImages(files: any[]) {
+    if (files.length > MAX_CHAT_IMAGES) {
       throw new BadRequestException(
-        "Ảnh tin nhắn chỉ hỗ trợ JPG, PNG hoặc WEBP.",
+        `Chỉ được gửi tối đa ${MAX_CHAT_IMAGES} ảnh trong một tin nhắn.`,
       );
     }
 
-    if (file.size > 5 * 1024 * 1024) {
-      throw new BadRequestException("Ảnh tin nhắn không được vượt quá 5MB.");
+    for (const file of files) {
+      if (!CHAT_IMAGE_MIME_TYPES.includes(file.mimetype)) {
+        throw new BadRequestException(
+          "Ảnh tin nhắn chỉ hỗ trợ JPG, PNG hoặc WEBP.",
+        );
+      }
+
+      if (file.size > MAX_CHAT_IMAGE_BYTES) {
+        throw new BadRequestException(
+          "Ảnh tin nhắn không được vượt quá 5MB mỗi ảnh.",
+        );
+      }
     }
+  }
+
+  private async cleanupStoredImages(images: StoredChatImage[]) {
+    await Promise.all(
+      images.map((image) =>
+        this.storageService
+          .deleteObject(image.bucket, image.key)
+          .catch((error) => {
+            this.logger.warn(
+              `chat.image.cleanup_failed bucket=${image.bucket} key=${image.key} error=${error instanceof Error ? error.message : error}`,
+            );
+          }),
+      ),
+    );
   }
 
   private validateQuickReplyContent(title: string, content: string) {

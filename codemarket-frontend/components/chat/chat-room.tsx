@@ -66,7 +66,7 @@ export function ChatRoom({
   >(null);
   const [failedPayload, setFailedPayload] = useState<{
     text: string;
-    image: File | null;
+    images: File[];
   } | null>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const topSentinelRef = useRef<HTMLDivElement>(null);
@@ -82,7 +82,7 @@ export function ChatRoom({
   const lastTypingAtRef = useRef(0);
   const pendingSocketPayloadRef = useRef<{
     text: string;
-    image: File | null;
+    images: File[];
   } | null>(null);
 
   const currentUserId = user?.id;
@@ -153,6 +153,7 @@ export function ChatRoom({
                 text: null,
                 image: null,
                 imageUrl: null,
+                images: [],
                 isRevoked: true,
                 revokedAt: payload.revokedAt ?? new Date().toISOString(),
                 revokedBy: payload.revokedBy ?? null,
@@ -181,6 +182,7 @@ export function ChatRoom({
                 text: null,
                 image: null,
                 imageUrl: null,
+                images: [],
                 isRevoked: true,
                 revokedAt: payload.revokedAt ?? new Date().toISOString(),
                 revokedBy: payload.revokedBy ?? null,
@@ -620,15 +622,16 @@ export function ChatRoom({
     mergeMessages,
   ]);
 
-  async function send(payload: { text: string; image: File | null }) {
+  async function send(payload: { text: string; images: File[] }) {
     setSending(true);
     setFailedPayload(null);
     try {
       const created = await chatApi.sendMessage({
         conversationId,
         text: payload.text,
-        image: payload.image,
-        onUploadProgress: payload.image ? setUploadProgress : undefined,
+        images: payload.images,
+        onUploadProgress:
+          payload.images.length > 0 ? setUploadProgress : undefined,
       });
       mergeMessages([created], "append");
       setToastType("success");
@@ -744,7 +747,10 @@ export function ChatRoom({
   function messagePreview(message: ChatMessage) {
     if (message.isRevoked) return "Tin nhắn đã được thu hồi.";
     if (message.content) return message.content;
-    if (message.imageUrl) return "Ảnh trong tin nhắn";
+    if (message.images?.length && message.images.length > 1) {
+      return `${message.images.length} ảnh trong tin nhắn`;
+    }
+    if (message.imageUrl || message.images?.length) return "Ảnh trong tin nhắn";
     return "Tin nhắn";
   }
 

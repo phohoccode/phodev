@@ -56,6 +56,11 @@ export interface ChatMessage {
   content?: string | null;
   image?: string | null;
   imageUrl?: string | null;
+  images?: Array<{
+    url: string;
+    mimeType?: string | null;
+    size?: number | null;
+  }>;
   isRead: boolean;
   readAt?: string | null;
   isPinned?: boolean;
@@ -103,4 +108,9 @@ export interface ChatConversationsResult {
   hasPrev: boolean;
   hasMore?: boolean;
   nextCursor?: string | null;
+}
+
+export interface ChatUnreadSummary {
+  unreadConversationsCount: number;
+  totalUnreadCount: number;
 }

@@ -1,16 +1,11 @@
 "use client";
 
-import {
-  createContext,
-  useContext,
-  useEffect,
-  useMemo,
-  useState,
-} from "react";
+import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { io, type Socket } from "socket.io-client";
 import { useAuth } from "@/components/auth/auth-provider";
 import { emitChatUnreadChanged } from "@/lib/chat-state";
 import { API_ORIGIN } from "@/lib/constants";
+import type { ChatUnreadSummary } from "@/types/chat";
 
 type ChatSocketContextValue = {
   socket: Socket | null;
@@ -62,12 +57,16 @@ export function ChatSocketProvider({
     nextSocket.io.on("reconnect_attempt", () => {
       setReconnecting(true);
     });
-    nextSocket.on("unreadUpdated", emitChatUnreadChanged);
+    const syncUnread = (payload?: Partial<ChatUnreadSummary>) => {
+      emitChatUnreadChanged(payload);
+    };
+
+    nextSocket.on("conversation:updated", syncUnread);
 
     setSocket(nextSocket);
 
     return () => {
-      nextSocket.off("unreadUpdated", emitChatUnreadChanged);
+      nextSocket.off("conversation:updated", syncUnread);
       nextSocket.disconnect();
       setSocket(null);
       setConnected(false);

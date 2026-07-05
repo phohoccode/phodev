@@ -1046,7 +1046,7 @@ export class AdminService {
       page: {
         limit,
         hasMore,
-        nextCursor: hasMore ? orderedMessages[0]?.id ?? null : null,
+        nextCursor: hasMore ? (orderedMessages[0]?.id ?? null) : null,
       },
     };
   }
@@ -1226,6 +1226,8 @@ export class AdminService {
       message.senderId === conversation.buyerId
         ? conversation.seller.userId
         : conversation.buyerId;
+    const images = this.serializeAdminMessageImages(message);
+    const primaryImage = images[0];
 
     return {
       id: message.id,
@@ -1238,8 +1240,9 @@ export class AdminService {
       type: message.type,
       text: message.content,
       content: message.content,
-      image: message.imageUrl,
-      imageUrl: message.imageUrl,
+      image: primaryImage?.url ?? null,
+      imageUrl: primaryImage?.url ?? null,
+      images,
       isRead: message.isRead,
       readAt: message.readAt,
       isPinned: message.isPinned,
@@ -1251,6 +1254,28 @@ export class AdminService {
       sender: this.serializeChatUser(message.sender),
       createdAt: message.createdAt,
     };
+  }
+
+  private serializeAdminMessageImages(message: any) {
+    if (Array.isArray(message.imageMeta) && message.imageMeta.length > 0) {
+      return message.imageMeta
+        .filter((image: any) => image?.url)
+        .map((image: any) => ({
+          url: image.url,
+          mimeType: image.mimeType ?? null,
+          size: image.size ?? null,
+        }));
+    }
+
+    if (!message.imageUrl) return [];
+
+    return [
+      {
+        url: message.imageUrl,
+        mimeType: message.imageMimeType ?? null,
+        size: message.imageSize ?? null,
+      },
+    ];
   }
 
   private serializeChatUser(user: any) {
@@ -1271,8 +1296,7 @@ export class AdminService {
         name: report.reporter.fullName ?? report.reporter.username,
         subject: "Báo cáo chat của bạn đã được cập nhật",
         heading: "Báo cáo của bạn đã được xử lý",
-        intro:
-          "Cảm ơn bạn đã báo cáo cuộc trò chuyện có dấu hiệu vi phạm.",
+        intro: "Cảm ơn bạn đã báo cáo cuộc trò chuyện có dấu hiệu vi phạm.",
         body:
           report.status === ConversationReportStatus.RESOLVED
             ? "Quản trị viên đã xem xét và xử lý báo cáo này."

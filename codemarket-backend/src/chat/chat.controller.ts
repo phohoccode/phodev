@@ -8,11 +8,11 @@ import {
   Patch,
   Post,
   Query,
-  UploadedFile,
+  UploadedFiles,
   UseGuards,
   UseInterceptors,
 } from "@nestjs/common";
-import { FileInterceptor } from "@nestjs/platform-express";
+import { FileFieldsInterceptor } from "@nestjs/platform-express";
 import { Throttle } from "@nestjs/throttler";
 import {
   ApiBearerAuth,
@@ -40,6 +40,7 @@ import { SendMessageDto } from "./dto/send-message.dto";
 
 const CHAT_IMAGE_MIME_TYPES = ["image/jpeg", "image/png", "image/webp"];
 const CHAT_IMAGE_MAX_SIZE_BYTES = 5 * 1024 * 1024;
+const CHAT_MAX_IMAGES = 10;
 
 @ApiTags("Chat")
 @ApiBearerAuth()
@@ -67,6 +68,12 @@ export class ChatController {
     @Query() query: ListConversationsQueryDto,
   ) {
     return this.chatService.listConversations(user.id, query);
+  }
+
+  @Get("unread-count")
+  @ApiOperation({ summary: "Get current user's chat unread count" })
+  getUnreadCount(@CurrentUser() user: AuthenticatedUser) {
+    return this.chatService.getUnreadSummary(user.id);
   }
 
   @Get("conversations/:conversationId/pinned")
@@ -138,22 +145,28 @@ export class ChatController {
   @Post("messages")
   @Throttle({ default: { ttl: 60000, limit: 30 } })
   @UseInterceptors(
-    FileInterceptor("image", {
-      limits: { fileSize: CHAT_IMAGE_MAX_SIZE_BYTES },
-      fileFilter: (_request, file, callback) => {
-        if (CHAT_IMAGE_MIME_TYPES.includes(file.mimetype)) {
-          callback(null, true);
-          return;
-        }
+    FileFieldsInterceptor(
+      [
+        { name: "image", maxCount: 1 },
+        { name: "images", maxCount: CHAT_MAX_IMAGES },
+      ],
+      {
+        limits: { fileSize: CHAT_IMAGE_MAX_SIZE_BYTES },
+        fileFilter: (_request, file, callback) => {
+          if (CHAT_IMAGE_MIME_TYPES.includes(file.mimetype)) {
+            callback(null, true);
+            return;
+          }
 
-        callback(
-          new BadRequestException(
-            "Ảnh tin nhắn chỉ hỗ trợ JPG, PNG hoặc WEBP.",
-          ),
-          false,
-        );
+          callback(
+            new BadRequestException(
+              "Ảnh tin nhắn chỉ hỗ trợ JPG, PNG hoặc WEBP.",
+            ),
+            false,
+          );
+        },
       },
-    }),
+    ),
   )
   @ApiConsumes("multipart/form-data")
   @ApiBody({
@@ -164,17 +177,29 @@ export class ChatController {
         conversationId: { type: "string" },
         text: { type: "string" },
         image: { type: "string", format: "binary" },
+        images: {
+          type: "array",
+          maxItems: CHAT_MAX_IMAGES,
+          items: { type: "string", format: "binary" },
+        },
       },
     },
   })
-  @ApiOperation({ summary: "Send a text message, image message, or both" })
+  @ApiOperation({
+    summary: "Send a text message, image gallery message, or both",
+  })
   async sendMessage(
     @CurrentUser() user: AuthenticatedUser,
     @Body() dto: SendMessageDto,
-    @UploadedFile() image?: any,
+    @UploadedFiles()
+    files?: {
+      image?: any[];
+      images?: any[];
+    },
   ) {
-    const message = await this.chatService.sendMessage(user.id, dto, image);
-    this.chatGateway.emitMessageCreated(message);
+    const images = [...(files?.image ?? []), ...(files?.images ?? [])];
+    const message = await this.chatService.sendMessage(user.id, dto, images);
+    void this.chatGateway.emitMessageCreated(message);
     return message;
   }
 
