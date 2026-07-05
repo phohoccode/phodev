@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { AdminLoadingState } from "@/components/admin/admin-loading-state";
 import { useChatSocket } from "@/components/providers/chat-socket-provider";
 import { Button } from "@/components/ui/button";
@@ -23,48 +23,67 @@ export function ConversationList({
   const [error, setError] = useState("");
   const [keyword, setKeyword] = useState("");
   const [appliedKeyword, setAppliedKeyword] = useState("");
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [hasMore, setHasMore] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
   const { socket, reconnecting } = useChatSocket();
+  const loadingRef = useRef(false);
 
-  const load = useCallback(async (showLoading = false) => {
-    if (showLoading) setLoading(true);
-    try {
-      const result = await chatApi.listConversations(appliedKeyword);
-      setItems(result);
-      setError("");
-    } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : "Không thể tải cuộc trò chuyện.",
-      );
-    } finally {
-      setLoading(false);
-    }
-  }, [appliedKeyword]);
+  const mergeConversations = useCallback(
+    (current: ChatConversation[], next: ChatConversation[]) => {
+      const existing = new Set(current.map((item) => item.id));
+      return [
+        ...current.map(
+          (item) => next.find((nextItem) => nextItem.id === item.id) ?? item,
+        ),
+        ...next.filter((item) => !existing.has(item.id)),
+      ];
+    },
+    [],
+  );
+
+  const load = useCallback(
+    async ({
+      reset = false,
+      cursor = null,
+      showLoading = false,
+    }: {
+      reset?: boolean;
+      cursor?: string | null;
+      showLoading?: boolean;
+    } = {}) => {
+      if (loadingRef.current) return;
+      loadingRef.current = true;
+      if (showLoading) setLoading(true);
+      if (!reset) setLoadingMore(true);
+      try {
+        const result = await chatApi.listConversationsPage({
+          q: appliedKeyword,
+          limit: 30,
+          cursor,
+        });
+        setItems((current) =>
+          reset ? result.items : mergeConversations(current, result.items),
+        );
+        setNextCursor(result.nextCursor ?? null);
+        setHasMore(Boolean(result.hasMore ?? result.hasNext));
+        setError("");
+      } catch (err) {
+        setError(
+          err instanceof Error ? err.message : "Không thể tải cuộc trò chuyện.",
+        );
+      } finally {
+        loadingRef.current = false;
+        setLoading(false);
+        setLoadingMore(false);
+      }
+    },
+    [appliedKeyword, mergeConversations],
+  );
 
   useEffect(() => {
-    void load(true);
-    const sync = () => void load(false);
-    const onNewMessage = (payload: { conversation?: ChatConversation }) => {
-      const nextConversation = payload.conversation;
-      if (!nextConversation) {
-        void load(false);
-        return;
-      }
-      setItems((current) => {
-        const map = new Map(current.map((item) => [item.id, item]));
-        map.set(nextConversation.id, nextConversation);
-        return Array.from(map.values()).sort((a, b) => {
-          const aTime = a.lastMessageAt
-            ? new Date(a.lastMessageAt).getTime()
-            : 0;
-          const bTime = b.lastMessageAt
-            ? new Date(b.lastMessageAt).getTime()
-            : 0;
-          return bTime - aTime;
-        });
-      });
-    };
+    void load({ reset: true, showLoading: true });
+    const sync = () => void load({ reset: true });
     const onMessageRevoked = (payload: {
       conversationId?: string;
       isLatestMessage?: boolean;
@@ -79,18 +98,12 @@ export function ConversationList({
       );
     };
     window.addEventListener(CHAT_UNREAD_CHANGED_EVENT, sync);
-    socket?.on("newMessage", onNewMessage);
-    socket?.on("message:new", onNewMessage);
     socket?.on("message:revoked", onMessageRevoked);
     socket?.on("messagesRead", sync);
-    socket?.on("unreadUpdated", sync);
     return () => {
       window.removeEventListener(CHAT_UNREAD_CHANGED_EVENT, sync);
-      socket?.off("newMessage", onNewMessage);
-      socket?.off("message:new", onNewMessage);
       socket?.off("message:revoked", onMessageRevoked);
       socket?.off("messagesRead", sync);
-      socket?.off("unreadUpdated", sync);
     };
   }, [load, socket]);
 
@@ -110,12 +123,12 @@ export function ConversationList({
         </p>
         {reconnecting ? (
           <p className="mt-3 inline-flex border-2 border-black bg-white px-3 py-1 text-xs font-black uppercase shadow-brutal-sm">
-            ?ang k?t n?i l?i...
+            Đang kết nối lại...
           </p>
         ) : null}
       </div>
 
-      <div className="neo-card mb-4 bg-white p-3">
+      <div className="mb-6">
         <Input
           value={keyword}
           onChange={(event) => setKeyword(event.target.value)}
@@ -138,7 +151,7 @@ export function ConversationList({
             type="button"
             variant="yellow"
             className="mt-4"
-            onClick={() => load(true)}
+            onClick={() => load({ reset: true, showLoading: true })}
           >
             Thử lại
           </Button>
@@ -154,6 +167,16 @@ export function ConversationList({
               href={`${basePath}/${conversation.id}`}
             />
           ))}
+          {hasMore ? (
+            <Button
+              type="button"
+              variant="ghost"
+              disabled={loadingMore || !nextCursor}
+              onClick={() => load({ cursor: nextCursor })}
+            >
+              {loadingMore ? "Đang tải..." : "Tải thêm cuộc trò chuyện"}
+            </Button>
+          ) : null}
         </div>
       )}
     </div>

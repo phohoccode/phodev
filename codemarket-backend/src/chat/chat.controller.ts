@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Delete,
@@ -36,6 +37,9 @@ import {
 import { ReadMessagesDto } from "./dto/read-messages.dto";
 import { ReportConversationDto } from "./dto/report-conversation.dto";
 import { SendMessageDto } from "./dto/send-message.dto";
+
+const CHAT_IMAGE_MIME_TYPES = ["image/jpeg", "image/png", "image/webp"];
+const CHAT_IMAGE_MAX_SIZE_BYTES = 5 * 1024 * 1024;
 
 @ApiTags("Chat")
 @ApiBearerAuth()
@@ -133,7 +137,24 @@ export class ChatController {
 
   @Post("messages")
   @Throttle({ default: { ttl: 60000, limit: 30 } })
-  @UseInterceptors(FileInterceptor("image"))
+  @UseInterceptors(
+    FileInterceptor("image", {
+      limits: { fileSize: CHAT_IMAGE_MAX_SIZE_BYTES },
+      fileFilter: (_request, file, callback) => {
+        if (CHAT_IMAGE_MIME_TYPES.includes(file.mimetype)) {
+          callback(null, true);
+          return;
+        }
+
+        callback(
+          new BadRequestException(
+            "Ảnh tin nhắn chỉ hỗ trợ JPG, PNG hoặc WEBP.",
+          ),
+          false,
+        );
+      },
+    }),
+  )
   @ApiConsumes("multipart/form-data")
   @ApiBody({
     schema: {

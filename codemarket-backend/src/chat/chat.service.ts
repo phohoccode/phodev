@@ -6,6 +6,7 @@ import {
   NotFoundException,
 } from "@nestjs/common";
 import { ConversationReportStatus, MessageType, Prisma } from "@prisma/client";
+import { PrismaClientKnownRequestError } from "@prisma/client/runtime/library";
 import { PrismaService } from "../prisma/prisma.service";
 import { StorageService } from "../storage/storage.service";
 import { CreateConversationDto } from "./dto/create-conversation.dto";
@@ -108,6 +109,12 @@ export class ChatService {
     });
 
     const search = query.q?.trim();
+    const page = query.page ?? 1;
+    const limit = query.limit ?? 30;
+    const cursor = query.cursor
+      ? await this.resolveConversationCursor(userId, seller?.id, query.cursor)
+      : null;
+    const cursorWhere = cursor ? this.conversationCursorWhere(cursor) : {};
     const conversations = await this.prisma.conversation.findMany({
       where: {
         AND: [
@@ -134,15 +141,33 @@ export class ChatService {
                 },
               ]
             : []),
+          cursorWhere,
         ],
       },
       include: this.conversationInclude(),
-      orderBy: [{ lastMessageAt: "desc" }, { updatedAt: "desc" }],
+      orderBy: [
+        { lastMessageAt: "desc" },
+        { updatedAt: "desc" },
+        { id: "desc" },
+      ],
+      skip: query.cursor ? 0 : (page - 1) * limit,
+      take: limit + 1,
     });
+    const hasMore = conversations.length > limit;
+    const pageItems = hasMore ? conversations.slice(0, limit) : conversations;
+    const nextCursor = hasMore ? pageItems[pageItems.length - 1]?.id ?? null : null;
 
-    return conversations.map((conversation) =>
-      this.serializeConversation(conversation, userId),
-    );
+    return {
+      items: pageItems.map((conversation) =>
+        this.serializeConversation(conversation, userId),
+      ),
+      ...this.pagination(pageItems.length + (hasMore ? 1 : 0), page, limit),
+      total: pageItems.length + (hasMore ? 1 : 0),
+      totalPages: hasMore ? page + 1 : page,
+      hasNext: hasMore,
+      hasMore,
+      nextCursor,
+    };
   }
 
   async getConversation(
@@ -161,7 +186,7 @@ export class ChatService {
     const skip = cursor ? 0 : (page - 1) * limit;
     const where: Prisma.MessageWhereInput = {
       conversationId,
-      ...(cursor ? { createdAt: { lt: cursor.createdAt } } : {}),
+      ...(cursor ? this.messageCursorWhere(cursor) : {}),
     };
 
     const [messages, total] = await Promise.all([
@@ -179,7 +204,7 @@ export class ChatService {
             },
           },
         },
-        orderBy: { createdAt: "desc" },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
         skip,
         take: limit + 1,
       }),
@@ -279,7 +304,9 @@ export class ChatService {
     const messageType = storedImage ? MessageType.IMAGE : MessageType.TEXT;
     const lastMessage = text || "[Hình ảnh]";
 
-    const message = await this.prisma.$transaction(async (tx) => {
+    let message;
+    try {
+      message = await this.prisma.$transaction(async (tx) => {
       const created = await tx.message.create({
         data: {
           conversationId: conversation.id,
@@ -332,7 +359,19 @@ export class ChatService {
       });
 
       return created;
-    });
+      });
+    } catch (error) {
+      if (storedImage) {
+        await this.storageService
+          .deleteObject(storedImage.bucket, storedImage.key)
+          .catch((cleanupError) => {
+            this.logger.warn(
+              `chat.image.cleanup_failed bucket=${storedImage?.bucket} key=${storedImage?.key} error=${cleanupError instanceof Error ? cleanupError.message : cleanupError}`,
+            );
+          });
+      }
+      throw error;
+    }
 
     const serialized = this.serializeMessage(message, conversation);
     this.logger.debug(
@@ -421,7 +460,8 @@ export class ChatService {
     }
 
     const pinnedAt = new Date();
-    const updated = await this.prisma.$transaction(async (tx) => {
+    const updated = await this.withSerializableRetry(() =>
+      this.prisma.$transaction(async (tx) => {
       const current = await tx.message.findUnique({
         where: { id: message.id },
         select: { isPinned: true },
@@ -478,9 +518,10 @@ export class ChatService {
       });
 
       return pinned;
-    }, {
-      isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
-    });
+      }, {
+        isolationLevel: Prisma.TransactionIsolationLevel.Serializable,
+      }),
+    );
 
     return this.serializeMessage(updated, message.conversation);
   }
@@ -616,7 +657,7 @@ export class ChatService {
 
       const latest = await tx.message.findFirst({
         where: { conversationId: message.conversationId },
-        orderBy: { createdAt: "desc" },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
         select: { id: true },
       });
 
@@ -670,18 +711,29 @@ export class ChatService {
       );
     }
 
-    const report = await this.prisma.conversationReport.create({
-      data: {
-        conversationId: conversation.id,
-        reporterId: userId,
-        reason: dto.reason.trim(),
-      },
-      include: {
-        reporter: {
-          select: { id: true, email: true, fullName: true, username: true },
+    let report;
+    try {
+      report = await this.prisma.conversationReport.create({
+        data: {
+          conversationId: conversation.id,
+          reporterId: userId,
+          reason: dto.reason.trim(),
+          openKey: conversation.id,
         },
-      },
-    });
+        include: {
+          reporter: {
+            select: { id: true, email: true, fullName: true, username: true },
+          },
+        },
+      });
+    } catch (error) {
+      if (this.isUniqueConstraintError(error)) {
+        throw new BadRequestException(
+          "Cuộc trò chuyện này đã có báo cáo đang chờ xử lý.",
+        );
+      }
+      throw error;
+    }
 
     await this.audit(
       userId,
@@ -828,10 +880,6 @@ export class ChatService {
     return this.serializeConversation(conversation, userId);
   }
 
-  async sendRealtimeMessage(userId: string, dto: SendMessageDto) {
-    return this.sendMessage(userId, dto);
-  }
-
   async markRealtimeRead(userId: string, dto: ReadMessagesDto) {
     const result = await this.markAsRead(userId, dto);
     const conversation = await this.getAuthorizedConversation(
@@ -875,6 +923,56 @@ export class ChatService {
     return this.serializeMessage(message, conversation);
   }
 
+  private async resolveConversationCursor(
+    userId: string,
+    sellerId: string | undefined,
+    cursorId: string,
+  ) {
+    const cursor = await this.prisma.conversation.findFirst({
+      where: {
+        id: cursorId,
+        OR: [{ buyerId: userId }, ...(sellerId ? [{ sellerId }] : [])],
+      },
+      select: { id: true, lastMessageAt: true, updatedAt: true },
+    });
+
+    if (!cursor) {
+      throw new BadRequestException("Mốc tải cuộc trò chuyện không hợp lệ.");
+    }
+
+    return cursor;
+  }
+
+  private conversationCursorWhere(cursor: {
+    id: string;
+    lastMessageAt: Date | null;
+    updatedAt: Date;
+  }) {
+    if (!cursor.lastMessageAt) {
+      return {
+        OR: [
+          { updatedAt: { lt: cursor.updatedAt } },
+          { updatedAt: cursor.updatedAt, id: { lt: cursor.id } },
+        ],
+      };
+    }
+
+    return {
+      OR: [
+        { lastMessageAt: { lt: cursor.lastMessageAt } },
+        {
+          lastMessageAt: cursor.lastMessageAt,
+          updatedAt: { lt: cursor.updatedAt },
+        },
+        {
+          lastMessageAt: cursor.lastMessageAt,
+          updatedAt: cursor.updatedAt,
+          id: { lt: cursor.id },
+        },
+      ],
+    };
+  }
+
   private async resolveMessageCursor(
     conversationId: string,
     query: MessageQueryDto,
@@ -882,7 +980,7 @@ export class ChatService {
     if (query.beforeMessageId) {
       const cursorMessage = await this.prisma.message.findFirst({
         where: { id: query.beforeMessageId, conversationId },
-        select: { createdAt: true },
+        select: { id: true, createdAt: true },
       });
       if (!cursorMessage) {
         throw new BadRequestException("Mốc tải tin nhắn cũ không hợp lệ.");
@@ -891,10 +989,59 @@ export class ChatService {
     }
 
     if (query.beforeCreatedAt) {
-      return { createdAt: new Date(query.beforeCreatedAt) };
+      return { id: null, createdAt: new Date(query.beforeCreatedAt) };
     }
 
     return null;
+  }
+
+  private messageCursorWhere(cursor: { id?: string | null; createdAt: Date }) {
+    if (!cursor.id) {
+      return { createdAt: { lt: cursor.createdAt } };
+    }
+
+    return {
+      OR: [
+        { createdAt: { lt: cursor.createdAt } },
+        { createdAt: cursor.createdAt, id: { lt: cursor.id } },
+      ],
+    };
+  }
+
+  private async withSerializableRetry<T>(
+    action: () => Promise<T>,
+    maxAttempts = 3,
+  ) {
+    let lastError: unknown;
+
+    for (let attempt = 1; attempt <= maxAttempts; attempt += 1) {
+      try {
+        return await action();
+      } catch (error) {
+        lastError = error;
+        if (
+          !this.isRetryableTransactionError(error) ||
+          attempt === maxAttempts
+        ) {
+          throw error;
+        }
+      }
+    }
+
+    throw lastError;
+  }
+
+  private isRetryableTransactionError(error: unknown) {
+    return (
+      error instanceof PrismaClientKnownRequestError &&
+      (error.code === "P2034" || error.code === "P2028")
+    );
+  }
+
+  private isUniqueConstraintError(error: unknown) {
+    return (
+      error instanceof PrismaClientKnownRequestError && error.code === "P2002"
+    );
   }
 
   private async getAuthorizedConversation(

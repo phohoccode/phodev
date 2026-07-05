@@ -139,6 +139,11 @@ export interface AdminChatConversation {
     category?: { id: string; name: string; slug: string } | null;
   };
   messages?: ChatMessage[];
+  messagePage?: {
+    limit: number;
+    hasMore: boolean;
+    nextCursor?: string | null;
+  };
   createdAt: string;
   updatedAt: string;
 }

@@ -99,7 +99,7 @@ export const ChatBubble = memo(function ChatBubble({
             </button>
           ) : null}
 
-          <div className="mt-2 flex flex-wrap items-center justify-end gap-x-2 gap-y-1 text-right text-[11px] font-black uppercase text-muted">
+          <div className="mt-2 flex flex-wrap items-center justify-end gap-x-2 gap-y-1 text-right text-[10px] font-black uppercase text-muted">
             <span title={formatChatTimeTitle(message.createdAt)}>
               {formatChatTime(message.createdAt)}
             </span>

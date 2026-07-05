@@ -53,17 +53,19 @@ export function ChatHeader({
           >
             <ArrowLeft className="h-5 w-5" />
           </Link>
-          <ChatAvatar
-            name={name}
-            avatarUrl={participant.avatarUrl}
-            className="h-11 w-11"
-          />
+          <div className="sm:block hidden">
+            <ChatAvatar
+              name={name}
+              avatarUrl={participant.avatarUrl}
+              className="h-11 w-11"
+            />
+          </div>
           <div className="min-w-0">
             <h1 className="truncate text-base font-black uppercase text-black sm:text-lg">
               {name}
             </h1>
             <p
-              className="truncate text-xs font-bold uppercase text-muted sm:text-sm"
+              className="truncate text-xs font-bold text-muted sm:text-sm"
               title={
                 participant.lastSeenAt
                   ? formatChatTimeTitle(participant.lastSeenAt)

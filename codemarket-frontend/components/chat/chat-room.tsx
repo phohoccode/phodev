@@ -106,14 +106,23 @@ export function ChatRoom({
     });
   }, []);
 
-  const upsertMessages = useCallback((nextMessages: ChatMessage[]) => {
+  const mergeMessages = useCallback((
+    nextMessages: ChatMessage[],
+    placement: "append" | "prepend" | "replace" = "append",
+  ) => {
     setMessages((current) => {
-      const map = new Map(current.map((message) => [message.id, message]));
-      nextMessages.forEach((message) => map.set(message.id, message));
-      return Array.from(map.values()).sort(
-        (a, b) =>
-          new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime(),
+      if (placement === "replace") return nextMessages;
+
+      const currentIds = new Set(current.map((message) => message.id));
+      const incoming = new Map(nextMessages.map((message) => [message.id, message]));
+      const updatedCurrent = current.map(
+        (message) => incoming.get(message.id) ?? message,
       );
+      const additions = nextMessages.filter((message) => !currentIds.has(message.id));
+
+      return placement === "prepend"
+        ? [...additions, ...updatedCurrent]
+        : [...updatedCurrent, ...additions];
     });
   }, []);
 
@@ -263,9 +272,9 @@ export function ChatRoom({
   const mergeDetail = useCallback(
     (detail: ChatConversationDetail) => {
       setConversation(detail.conversation);
-      upsertMessages(detail.messages);
+      mergeMessages(detail.messages, "replace");
     },
-    [upsertMessages],
+    [mergeMessages],
   );
 
   const updateNextMessageCursor = useCallback((cursor: string | null) => {
@@ -367,7 +376,7 @@ export function ChatRoom({
       );
       loadedMessageCursorsRef.current.add(cursor);
       setConversation(detail.conversation);
-      upsertMessages(detail.messages);
+      mergeMessages(detail.messages, "prepend");
       setHasLoadedOlderMessages(true);
       const hasMore = detail.hasMore ?? detail.hasNext;
       updateNextMessageCursor(hasMore ? (detail.nextCursor ?? null) : null);
@@ -393,7 +402,7 @@ export function ChatRoom({
     conversationId,
     updateHasLoadedAllMessages,
     updateNextMessageCursor,
-    upsertMessages,
+    mergeMessages,
   ]);
 
   const markRead = useCallback(async () => {
@@ -503,7 +512,7 @@ export function ChatRoom({
           conversationId: payload.message.conversationId,
         });
       }
-      upsertMessages([payload.message]);
+      mergeMessages([payload.message], "append");
       if (shouldStick) {
         scrollToBottom();
       } else {
@@ -565,7 +574,6 @@ export function ChatRoom({
       window.setTimeout(() => setToast(""), 2600);
     };
 
-    socket.on("newMessage", onNewMessage);
     socket.on("message:new", onNewMessage);
     socket.on("message:read", markMessagesRead);
     socket.on("message:pinned", markMessagePinned);
@@ -578,7 +586,6 @@ export function ChatRoom({
     socket.on("offline", onOffline);
     socket.on("socketError", onSocketError);
     return () => {
-      socket.off("newMessage", onNewMessage);
       socket.off("message:new", onNewMessage);
       socket.off("message:read", markMessagesRead);
       socket.off("message:pinned", markMessagePinned);
@@ -603,7 +610,7 @@ export function ChatRoom({
     otherUserId,
     scrollToBottom,
     socket,
-    upsertMessages,
+    mergeMessages,
   ]);
 
   async function send(payload: { text: string; image: File | null }) {
@@ -616,7 +623,7 @@ export function ChatRoom({
         image: payload.image,
         onUploadProgress: payload.image ? setUploadProgress : undefined,
       });
-      upsertMessages([created]);
+      mergeMessages([created], "append");
       setToastType("success");
       setToast("Đã gửi tin nhắn.");
       scrollToBottom();
@@ -717,7 +724,7 @@ export function ChatRoom({
     if (!node) {
       const pinned = pinnedMessages.find((message) => message.id === messageId);
       if (pinned) {
-        upsertMessages([pinned]);
+        mergeMessages([pinned], "append");
         window.setTimeout(() => scrollToMessage(messageId), 50);
       }
       return;

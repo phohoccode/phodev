@@ -21,7 +21,10 @@ import { PrismaClientKnownRequestError } from "@prisma/client/runtime/library";
 import { MailService } from "../auth/mail.service";
 import { PrismaService } from "../prisma/prisma.service";
 import { AdminQueryDto } from "./dto/admin-query.dto";
-import { AdminChatReportQueryDto } from "./dto/admin-chat-report-query.dto";
+import {
+  AdminChatReportDetailQueryDto,
+  AdminChatReportQueryDto,
+} from "./dto/admin-chat-report-query.dto";
 import { AuditLogQueryDto } from "./dto/audit-log-query.dto";
 import { CreateCategoryDto, UpdateCategoryDto } from "./dto/category.dto";
 import { LockChatConversationDto } from "./dto/lock-chat-conversation.dto";
@@ -675,10 +678,14 @@ export class AdminService {
     };
   }
 
-  async chatReport(actorId: string, id: string) {
+  async chatReport(
+    actorId: string,
+    id: string,
+    query: AdminChatReportDetailQueryDto = {},
+  ) {
     const item = await this.prisma.conversationReport.findUnique({
       where: { id },
-      include: this.chatReportInclude(true),
+      include: this.chatReportInclude(false),
     });
     if (!item) {
       throw new NotFoundException("Không tìm thấy báo cáo chat.");
@@ -694,7 +701,19 @@ export class AdminService {
       },
     );
 
-    return this.serializeChatReport(item, true);
+    const messagePage = await this.adminChatMessages(item.conversation, query);
+
+    return this.serializeChatReport(
+      {
+        ...item,
+        conversation: {
+          ...item.conversation,
+          messages: messagePage.messages,
+          messagePage: messagePage.page,
+        },
+      },
+      true,
+    );
   }
 
   async updateChatReportStatus(
@@ -702,14 +721,39 @@ export class AdminService {
     id: string,
     dto: UpdateChatReportStatusDto,
   ) {
-    const report = await this.prisma.conversationReport.update({
+    const existing = await this.prisma.conversationReport.findUnique({
       where: { id },
-      data: {
-        status: dto.status,
-        adminNote: dto.adminNote?.trim() || null,
-      },
-      include: this.chatReportInclude(true),
+      select: { conversationId: true },
     });
+    if (!existing) {
+      throw new NotFoundException("KhÃ´ng tÃ¬m tháº¥y bÃ¡o cÃ¡o chat.");
+    }
+
+    let report;
+    try {
+      report = await this.prisma.conversationReport.update({
+        where: { id },
+        data: {
+          status: dto.status,
+          adminNote: dto.adminNote?.trim() || null,
+          openKey:
+            dto.status === ConversationReportStatus.OPEN
+              ? existing.conversationId
+              : null,
+        },
+        include: this.chatReportInclude(true),
+      });
+    } catch (error) {
+      if (
+        error instanceof PrismaClientKnownRequestError &&
+        error.code === "P2002"
+      ) {
+        throw new BadRequestException(
+          "Cuá»c trÃ² chuyá»n nÃ y ÄÃ£ cÃ³ bÃ¡o cÃ¡o Äang chá» xá»­ lÃ½.",
+        );
+      }
+      throw error;
+    }
 
     await this.audit(
       actorId,
@@ -944,6 +988,69 @@ export class AdminService {
     };
   }
 
+  private async adminChatMessages(
+    conversation: any,
+    query: AdminChatReportDetailQueryDto,
+  ) {
+    const limit = query.messageLimit ?? 50;
+    const cursor = query.beforeMessageId
+      ? await this.prisma.message.findFirst({
+          where: {
+            id: query.beforeMessageId,
+            conversationId: conversation.id,
+          },
+          select: { id: true, createdAt: true },
+        })
+      : null;
+
+    if (query.beforeMessageId && !cursor) {
+      throw new BadRequestException("Mốc tải tin nhắn cũ không hợp lệ.");
+    }
+
+    const cursorWhere = cursor
+      ? {
+          OR: [
+            { createdAt: { lt: cursor.createdAt } },
+            { createdAt: cursor.createdAt, id: { lt: cursor.id } },
+          ],
+        }
+      : {};
+
+    const messages = await this.prisma.message.findMany({
+      where: {
+        conversationId: conversation.id,
+        ...cursorWhere,
+      },
+      include: {
+        sender: {
+          select: {
+            id: true,
+            email: true,
+            fullName: true,
+            username: true,
+            avatarUrl: true,
+          },
+        },
+      },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      take: limit + 1,
+    });
+    const hasMore = messages.length > limit;
+    const pageMessages = hasMore ? messages.slice(0, limit) : messages;
+    const orderedMessages = pageMessages.reverse();
+
+    return {
+      messages: orderedMessages.map((message) =>
+        this.serializeAdminMessage(message, conversation),
+      ),
+      page: {
+        limit,
+        hasMore,
+        nextCursor: hasMore ? orderedMessages[0]?.id ?? null : null,
+      },
+    };
+  }
+
   private chatReportInclude(withMessages: boolean) {
     return {
       reporter: {
@@ -1108,6 +1215,7 @@ export class AdminService {
         category: conversation.product.category ?? null,
       },
       messages,
+      messagePage: conversation.messagePage,
       createdAt: conversation.createdAt,
       updatedAt: conversation.updatedAt,
     };

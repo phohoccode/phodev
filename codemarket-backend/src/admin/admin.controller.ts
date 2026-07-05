@@ -16,7 +16,10 @@ import { Roles } from "../common/decorators/roles.decorator";
 import { JwtAuthGuard } from "../common/guards/jwt-auth.guard";
 import { RolesGuard } from "../common/guards/roles.guard";
 import { AdminService } from "./admin.service";
-import { AdminChatReportQueryDto } from "./dto/admin-chat-report-query.dto";
+import {
+  AdminChatReportDetailQueryDto,
+  AdminChatReportQueryDto,
+} from "./dto/admin-chat-report-query.dto";
 import { AdminQueryDto } from "./dto/admin-query.dto";
 import { AuditLogQueryDto } from "./dto/audit-log-query.dto";
 import { CreateCategoryDto, UpdateCategoryDto } from "./dto/category.dto";
@@ -170,8 +173,12 @@ export class AdminController {
 
   @Get("chat-reports/:id")
   @ApiOperation({ summary: "Chi tiết báo cáo chat" })
-  chatReport(@CurrentUser("id") actorId: string, @Param("id") id: string) {
-    return this.adminService.chatReport(actorId, id);
+  chatReport(
+    @CurrentUser("id") actorId: string,
+    @Param("id") id: string,
+    @Query() query: AdminChatReportDetailQueryDto,
+  ) {
+    return this.adminService.chatReport(actorId, id, query);
   }
 
   @Patch("chat-reports/:id/status")

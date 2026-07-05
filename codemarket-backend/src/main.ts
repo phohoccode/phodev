@@ -46,9 +46,12 @@ async function bootstrap() {
     ...parseOriginList(configService.get<string>("CORS_ORIGIN")),
     ...parseOriginList(configService.get<string>("FRONTEND_URL")),
   ];
-  const allowedOrigins = Array.from(
-    new Set([...DEFAULT_ALLOWED_ORIGINS, ...configuredOrigins]),
-  );
+  const allowedOrigins =
+    configuredOrigins.length > 0
+      ? Array.from(new Set(configuredOrigins))
+      : process.env.NODE_ENV === "production"
+        ? []
+        : DEFAULT_ALLOWED_ORIGINS;
 
   app.setGlobalPrefix("api");
   app.set("trust proxy", 1);

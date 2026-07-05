@@ -44,3 +44,18 @@ export class AdminChatReportQueryDto {
   @Max(100)
   limit?: number = 20;
 }
+
+export class AdminChatReportDetailQueryDto {
+  @ApiPropertyOptional({ default: 50 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(100)
+  messageLimit?: number = 50;
+
+  @ApiPropertyOptional({ description: "Message id cursor for loading older chat history" })
+  @IsOptional()
+  @IsString()
+  beforeMessageId?: string;
+}

@@ -92,3 +92,15 @@ export interface ChatConversationDetail {
   nextCursor?: string | null;
   oldestMessageId?: string | null;
 }
+
+export interface ChatConversationsResult {
+  items: ChatConversation[];
+  page: number;
+  limit: number;
+  total: number;
+  totalPages: number;
+  hasNext: boolean;
+  hasPrev: boolean;
+  hasMore?: boolean;
+  nextCursor?: string | null;
+}

@@ -149,8 +149,16 @@ export const adminApi = {
       `/admin/chat-reports${qs(params)}`,
     );
   },
-  chatReport(id: string) {
-    return apiRequest<AdminChatReport>(`/admin/chat-reports/${id}`);
+  chatReport(
+    id: string,
+    params: { messageLimit?: number; beforeMessageId?: string | null } = {},
+  ) {
+    return apiRequest<AdminChatReport>(
+      `/admin/chat-reports/${id}${qs({
+        messageLimit: params.messageLimit,
+        beforeMessageId: params.beforeMessageId ?? undefined,
+      })}`,
+    );
   },
   updateChatReportStatus(
     id: string,

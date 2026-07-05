@@ -47,7 +47,11 @@ function parseAllowedOrigins() {
         .filter(Boolean),
     );
 
-  return Array.from(new Set([...DEFAULT_ALLOWED_ORIGINS, ...configured]));
+  if (configured.length > 0) {
+    return Array.from(new Set(configured));
+  }
+
+  return process.env.NODE_ENV === "production" ? [] : DEFAULT_ALLOWED_ORIGINS;
 }
 
 @WebSocketGateway({
@@ -65,6 +69,7 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
 
   private readonly onlineUsers = new Map<string, number>();
   private readonly rateLimits = new Map<string, { count: number; resetAt: number }>();
+  private lastRateLimitCleanupAt = 0;
 
   constructor(
     private readonly chatService: ChatService,
@@ -212,25 +217,6 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
     const conversationId = String(payload?.conversationId ?? "");
     if (conversationId) client.leave(this.conversationRoom(conversationId));
   }
-
-  @SubscribeMessage("sendMessage")
-  async sendMessage(
-    @ConnectedSocket() client: AuthenticatedSocket,
-    @MessageBody() payload: { conversationId?: string; text?: string },
-  ) {
-    const user = this.requireSocketUser(client);
-
-    try {
-      this.assertSocketLimit(user.id, "sendMessage", 20, 60000);
-      client.emit("socketError", {
-        message:
-          "Vui lòng gửi tin nhắn qua API để đồng bộ bảo mật và upload.",
-      });
-    } catch (error) {
-      this.emitError(client, error);
-    }
-  }
-
   @SubscribeMessage("markRead")
   async markRead(
     @ConnectedSocket() client: AuthenticatedSocket,
@@ -265,37 +251,6 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
       this.emitError(client, error);
     }
   }
-
-  @SubscribeMessage("messageCreated")
-  async messageCreated(
-    @ConnectedSocket() client: AuthenticatedSocket,
-    @MessageBody() payload: { conversationId?: string; messageId?: string },
-  ) {
-    const user = this.requireSocketUser(client);
-    const conversationId = String(payload?.conversationId ?? "");
-    const messageId = String(payload?.messageId ?? "");
-
-    try {
-      this.assertSocketLimit(user.id, "messageCreated", 40, 60000);
-      const [message, conversation] = await Promise.all([
-        this.chatService.getRealtimeMessage(user.id, conversationId, messageId),
-        this.chatService.getRealtimeConversation(user.id, conversationId),
-      ]);
-      this.logger.debug(
-        `message.emit conversationId=${message.conversationId} senderId=${message.senderId} receiverId=${message.receiverId}`,
-      );
-      this.server
-        .to(this.conversationRoom(conversationId))
-        .emit("message:new", { message });
-      this.server.to(this.userRoom(conversation.buyerId)).emit("unreadUpdated");
-      this.server
-        .to(this.userRoom(conversation.seller.userId))
-        .emit("unreadUpdated");
-    } catch (error) {
-      this.emitError(client, error);
-    }
-  }
-
   @SubscribeMessage("typing")
   async typing(
     @ConnectedSocket() client: AuthenticatedSocket,
@@ -393,6 +348,7 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
   ) {
     const key = `${userId}:${action}`;
     const now = Date.now();
+    this.cleanupRateLimits(now);
     const current = this.rateLimits.get(key);
 
     if (!current || current.resetAt <= now) {
@@ -408,6 +364,17 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
 
     current.count += 1;
     this.rateLimits.set(key, current);
+  }
+
+  private cleanupRateLimits(now = Date.now()) {
+    if (now - this.lastRateLimitCleanupAt < 60000) return;
+    this.lastRateLimitCleanupAt = now;
+
+    for (const [key, value] of this.rateLimits.entries()) {
+      if (value.resetAt <= now) {
+        this.rateLimits.delete(key);
+      }
+    }
   }
 
   private emitError(client: Socket, error: unknown) {

@@ -3,6 +3,7 @@ import { apiRequest } from "./api";
 import type {
   ChatConversation,
   ChatConversationDetail,
+  ChatConversationsResult,
   ChatMessage,
   QuickReply,
 } from "@/types/chat";
@@ -93,9 +94,37 @@ export const chatApi = {
       body: JSON.stringify({ productId }),
     });
   },
-  listConversations(q?: string) {
-    return dedupeRequest(`chat:conversations:${q ?? ""}`, () =>
-      apiRequest<ChatConversation[]>(`/chat/conversations${qs({ q })}`),
+  listConversations(params?: string | {
+    q?: string;
+    page?: number;
+    limit?: number;
+    cursor?: string | null;
+  }) {
+    const query =
+      typeof params === "string"
+        ? { q: params, limit: 100 }
+        : { limit: 100, ...params };
+    return this.listConversationsPage(query).then((result) => result.items);
+  },
+  listConversationsPage(
+    params: {
+      q?: string;
+      page?: number;
+      limit?: number;
+      cursor?: string | null;
+    } = {},
+  ) {
+    return dedupeRequest(
+      `chat:conversations:${params.q ?? ""}:${params.page ?? 1}:${params.limit ?? 30}:${params.cursor ?? ""}`,
+      () =>
+        apiRequest<ChatConversationsResult>(
+          `/chat/conversations${qs({
+            q: params.q,
+            page: params.page,
+            limit: params.limit,
+            cursor: params.cursor ?? undefined,
+          })}`,
+        ),
     );
   },
   getConversation(

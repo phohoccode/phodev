@@ -105,6 +105,13 @@ export default function AdminReviewsPage() {
       </div>
 
       {loading ? <AdminLoadingState label="ĐANG TẢI ĐÁNH GIÁ..." /> : null}
+      {!loading && items.length === 0 ? (
+        <div className="neo-card bg-white p-6">
+          <p className="font-black uppercase text-black">
+            Không có đánh giá nào.
+          </p>
+        </div>
+      ) : null}
 
       <div className="grid gap-4">
         {!loading &&
