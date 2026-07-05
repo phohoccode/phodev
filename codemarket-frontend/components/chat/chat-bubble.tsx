@@ -85,7 +85,7 @@ export const ChatBubble = memo(function ChatBubble({
           {!isRevoked && message.imageUrl ? (
             <button
               type="button"
-              className="mt-2 block overflow-hidden border-2 border-black bg-paper shadow-brutal-sm"
+              className="mt-2 block overflow-hidden border-2 border-black bg-paper"
               onClick={() => setPreviewOpen(true)}
             >
               <ImageWithLoading

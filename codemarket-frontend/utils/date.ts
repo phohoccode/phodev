@@ -4,6 +4,7 @@ import {
   format,
   formatDistanceToNowStrict,
   isSameYear,
+  isToday,
   isValid,
   isYesterday,
 } from "date-fns";
@@ -54,4 +55,17 @@ export function formatChatTimeTitle(value?: string | Date | null) {
   if (!date) return "";
 
   return format(date, "HH:mm, dd/MM/yyyy", { locale: vi });
+}
+
+export function formatChatDateDivider(value?: string | Date | null) {
+  const date = parseDate(value);
+  if (!date) return "";
+
+  if (isToday(date)) return "Hôm nay";
+  if (isYesterday(date)) return "Hôm qua";
+  if (isSameYear(date, new Date())) {
+    return format(date, "d 'thg' M", { locale: vi });
+  }
+
+  return format(date, "d 'thg' M yyyy", { locale: vi });
 }

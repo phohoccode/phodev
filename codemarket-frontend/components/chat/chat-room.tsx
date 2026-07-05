@@ -106,25 +106,32 @@ export function ChatRoom({
     });
   }, []);
 
-  const mergeMessages = useCallback((
-    nextMessages: ChatMessage[],
-    placement: "append" | "prepend" | "replace" = "append",
-  ) => {
-    setMessages((current) => {
-      if (placement === "replace") return nextMessages;
+  const mergeMessages = useCallback(
+    (
+      nextMessages: ChatMessage[],
+      placement: "append" | "prepend" | "replace" = "append",
+    ) => {
+      setMessages((current) => {
+        if (placement === "replace") return nextMessages;
 
-      const currentIds = new Set(current.map((message) => message.id));
-      const incoming = new Map(nextMessages.map((message) => [message.id, message]));
-      const updatedCurrent = current.map(
-        (message) => incoming.get(message.id) ?? message,
-      );
-      const additions = nextMessages.filter((message) => !currentIds.has(message.id));
+        const currentIds = new Set(current.map((message) => message.id));
+        const incoming = new Map(
+          nextMessages.map((message) => [message.id, message]),
+        );
+        const updatedCurrent = current.map(
+          (message) => incoming.get(message.id) ?? message,
+        );
+        const additions = nextMessages.filter(
+          (message) => !currentIds.has(message.id),
+        );
 
-      return placement === "prepend"
-        ? [...additions, ...updatedCurrent]
-        : [...updatedCurrent, ...additions];
-    });
-  }, []);
+        return placement === "prepend"
+          ? [...additions, ...updatedCurrent]
+          : [...updatedCurrent, ...additions];
+      });
+    },
+    [],
+  );
 
   const markMessageRevoked = useCallback(
     (payload: {
