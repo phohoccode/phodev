@@ -36,7 +36,9 @@ function readDismissedIds() {
     if (!value) return new Set<string>();
     const parsed = JSON.parse(value);
     if (!Array.isArray(parsed)) return new Set<string>();
-    return new Set(parsed.filter((item): item is string => typeof item === "string"));
+    return new Set(
+      parsed.filter((item): item is string => typeof item === "string"),
+    );
   } catch {
     return new Set<string>();
   }
@@ -120,7 +122,7 @@ export function AnnouncementPopup() {
               </p>
               <h2
                 id="announcement-title"
-                className="mt-1 break-words text-xl font-black uppercase leading-tight text-black sm:text-2xl"
+                className="mt-1 break-words text-lg font-black uppercase leading-tight text-black sm:text-xl line-clamp-3"
               >
                 {activeAnnouncement.title}
               </h2>

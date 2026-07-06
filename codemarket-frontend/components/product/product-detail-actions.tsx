@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ShoppingCart, Trash2, Zap } from "lucide-react";
+import { MessageCircle, ShoppingCart, Trash2, Zap } from "lucide-react";
 import { useAuth } from "@/components/auth/auth-provider";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
@@ -14,19 +14,30 @@ import {
   getCachedCart,
   getSharedCart,
 } from "@/lib/cart-state";
+import { chatApi } from "@/lib/chat";
 import { cartApi } from "@/lib/commerce";
 import { VI } from "@/lib/i18n/vi";
 import type { Cart, CartItem } from "@/types/order";
 
-export function ProductDetailActions({ productId }: { productId: string }) {
+export function ProductDetailActions({
+  productId,
+  sellerId,
+}: {
+  productId: string;
+  sellerId: string;
+}) {
   const router = useRouter();
   const { user, loading: authLoading } = useAuth();
   const [dialogOpen, setDialogOpen] = useState(false);
   const [toast, setToast] = useState("");
   const [toastType, setToastType] = useState<"success" | "error">("success");
   const [loading, setLoading] = useState(false);
+  const [chatLoading, setChatLoading] = useState(false);
   const [cartItem, setCartItem] = useState<CartItem | null>(null);
   const userId = user?.id;
+  const isProductSeller = Boolean(
+    user?.sellerProfileId && user.sellerProfileId === sellerId,
+  );
 
   useEffect(() => {
     let active = true;
@@ -120,6 +131,32 @@ export function ProductDetailActions({ productId }: { productId: string }) {
     }
   }
 
+  async function startConversation() {
+    if (!userId) {
+      const next =
+        typeof window !== "undefined" ? window.location.pathname : "/products";
+      router.push(`/login?next=${encodeURIComponent(next)}`);
+      return;
+    }
+
+    setChatLoading(true);
+    setToast("");
+    try {
+      const conversation = await chatApi.createConversation(productId);
+      router.push(`/messages/${conversation.id}`);
+    } catch (error) {
+      setToastType("error");
+      setToast(
+        error instanceof Error
+          ? error.message
+          : "Không thể tạo cuộc trò chuyện.",
+      );
+    } finally {
+      setChatLoading(false);
+      window.setTimeout(() => setToast(""), 2600);
+    }
+  }
+
   return (
     <>
       <div className="grid gap-3">
@@ -151,6 +188,22 @@ export function ProductDetailActions({ productId }: { productId: string }) {
           <Zap className="h-4 w-4" />
           {VI.CART.BUY_NOW}
         </Button>
+        {!isProductSeller ? (
+          <Button
+            type="button"
+            variant="secondary"
+            className="w-full"
+            onClick={startConversation}
+            disabled={chatLoading}
+          >
+            <MessageCircle className="h-4 w-4" />
+            {chatLoading
+              ? "Đang mở chat..."
+              : userId
+                ? "Nhắn cho người bán"
+                : "Đăng nhập để nhắn người bán"}
+          </Button>
+        ) : null}
       </div>
       <Dialog
         open={dialogOpen}

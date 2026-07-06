@@ -5,6 +5,8 @@ import {
   NotFoundException,
 } from "@nestjs/common";
 import {
+  ConversationReportStatus,
+  DisputeStatus,
   OrderStatus,
   PaymentMethod,
   PaymentStatus,
@@ -12,18 +14,24 @@ import {
   ReviewStatus,
   RoleName,
   SellerTransactionType,
+  SellerTransactionStatus,
   UserStatus,
 } from "@prisma/client";
 import { PrismaClientKnownRequestError } from "@prisma/client/runtime/library";
 import { MailService } from "../auth/mail.service";
 import { PrismaService } from "../prisma/prisma.service";
-import { WalletService } from "../wallet/wallet.service";
 import { AdminQueryDto } from "./dto/admin-query.dto";
+import {
+  AdminChatReportDetailQueryDto,
+  AdminChatReportQueryDto,
+} from "./dto/admin-chat-report-query.dto";
 import { AuditLogQueryDto } from "./dto/audit-log-query.dto";
 import { CreateCategoryDto, UpdateCategoryDto } from "./dto/category.dto";
+import { LockChatConversationDto } from "./dto/lock-chat-conversation.dto";
 import { ManualApproveOrderDto } from "./dto/manual-approve-order.dto";
 import { OrderQueryDto } from "./dto/order-query.dto";
 import { RejectProductDto } from "./dto/reject-product.dto";
+import { UpdateChatReportStatusDto } from "./dto/update-chat-report-status.dto";
 import { UpdateUserRoleDto } from "./dto/update-user-role.dto";
 import { UpdateUserStatusDto } from "./dto/update-user-status.dto";
 
@@ -33,7 +41,6 @@ export class AdminService {
 
   constructor(
     private readonly prisma: PrismaService,
-    private readonly walletService: WalletService,
     private readonly mailService: MailService,
   ) {}
 
@@ -375,131 +382,146 @@ export class AdminService {
     const approvedAt = new Date();
     const transactionId = `MANUAL-${Date.now()}`;
     const note = dto.note?.trim() || undefined;
+    const orderSnapshot = await this.prisma.order.findUnique({
+      where: { id },
+      include: {
+        items: true,
+        payments: { orderBy: { createdAt: "desc" } },
+      },
+    });
+
+    if (!orderSnapshot || orderSnapshot.deletedAt) {
+      throw new NotFoundException("Không tìm thấy đơn hàng.");
+    }
+    if (!orderSnapshot.items.length) {
+      throw new BadRequestException(
+        "Dữ liệu đơn hàng chưa đầy đủ nên chưa thể duyệt thủ công.",
+      );
+    }
+
+    const orderItemIds = orderSnapshot.items.map((item) => item.id);
+    const [openDisputes, existingSaleTransactions] = await Promise.all([
+      this.prisma.dispute.findMany({
+        where: {
+          orderItemId: { in: orderItemIds },
+          status: { in: [DisputeStatus.open, DisputeStatus.in_review] },
+        },
+        select: { orderItemId: true },
+      }),
+      this.prisma.sellerTransaction.findMany({
+        where: {
+          orderItemId: { in: orderItemIds },
+          type: SellerTransactionType.sale,
+        },
+        select: { orderItemId: true, sellerId: true },
+      }),
+    ]);
+    const openDisputeItemIds = new Set(
+      openDisputes.map((dispute) => dispute.orderItemId),
+    );
+    const existingSaleKeys = new Set(
+      existingSaleTransactions.map(
+        (transaction) => `${transaction.orderItemId}:${transaction.sellerId}`,
+      ),
+    );
 
     let order: any;
     try {
       order = await this.prisma.$transaction(async (tx) => {
-      const currentOrder = await tx.order.findUnique({
-        where: { id },
-        include: {
-          user: { select: { id: true, email: true, fullName: true } },
-          items: true,
-          payments: { orderBy: { createdAt: "desc" } },
-        },
-      });
-      if (!currentOrder || currentOrder.deletedAt) {
-        throw new NotFoundException("Không tìm thấy đơn hàng.");
-      }
-
-      const guardedUpdate = await tx.order.updateMany({
-        where: { id, status: OrderStatus.pending, deletedAt: null },
-        data: { status: OrderStatus.paid, paidAt: approvedAt },
-      });
-      if (guardedUpdate.count === 0) {
-        throw new BadRequestException(
-          "Đơn hàng đã được xử lý hoặc không còn ở trạng thái chờ thanh toán.",
-        );
-      }
-
-      const latestPayment = currentOrder.payments[0];
-      const payment = latestPayment
-        ? await tx.payment.update({
-            where: { id: latestPayment.id },
-            data: {
-              status: PaymentStatus.success,
-              paidAt: approvedAt,
-              transactionId: latestPayment.transactionId ?? transactionId,
-              provider: latestPayment.provider ?? "manual_admin",
-              failedReason: null,
-              providerData: {
-                manualApproved: true,
-                approvedByAdminId: actorId,
-                approvedAt: approvedAt.toISOString(),
-                note: note ?? null,
-                previousProviderData: latestPayment.providerData,
-              } as any,
-            },
-          })
-        : await tx.payment.create({
-            data: {
-              orderId: currentOrder.id,
-              userId: currentOrder.userId,
-              amount: currentOrder.total,
-              method: PaymentMethod.mock,
-              provider: "manual_admin",
-              status: PaymentStatus.success,
-              transactionId,
-              paidAt: approvedAt,
-              providerData: {
-                manualApproved: true,
-                approvedByAdminId: actorId,
-                approvedAt: approvedAt.toISOString(),
-                note: note ?? null,
-              } as any,
-            },
-          });
-
-      for (const item of currentOrder.items) {
-        const existingSaleTransaction = await tx.sellerTransaction.findUnique({
-          where: {
-            orderItemId_sellerId_type: {
-              orderItemId: item.id,
-              sellerId: item.sellerId,
-              type: SellerTransactionType.sale,
-            },
-          },
-          select: { id: true },
-        });
-        if (!existingSaleTransaction) {
-          await tx.product.update({
-            where: { id: item.productId },
-            data: { salesCount: { increment: item.quantity } },
-          });
+        const currentOrder = orderSnapshot;
+        if (!currentOrder || currentOrder.deletedAt) {
+          throw new NotFoundException("Không tìm thấy đơn hàng.");
         }
-      }
 
-      await this.walletService.recordPayosSale(
-        tx,
-        payment.id,
-        currentOrder.id,
-        {
-          source: "admin_manual_approval",
-          transactionId: payment.transactionId,
-          approvedByAdminId: actorId,
-          note,
-        },
-      );
+        const guardedUpdate = await tx.order.updateMany({
+          where: { id, status: OrderStatus.pending, deletedAt: null },
+          data: { status: OrderStatus.paid, paidAt: approvedAt },
+        });
+        if (guardedUpdate.count === 0) {
+          throw new BadRequestException(
+            "Đơn hàng đã được xử lý hoặc không còn ở trạng thái chờ thanh toán.",
+          );
+        }
 
-      await tx.cartItem.deleteMany({
-        where: { cart: { userId: currentOrder.userId } },
-      });
+        const latestPayment = currentOrder.payments[0];
+        const payment = latestPayment
+          ? await tx.payment.update({
+              where: { id: latestPayment.id },
+              data: {
+                status: PaymentStatus.success,
+                paidAt: approvedAt,
+                transactionId: latestPayment.transactionId ?? transactionId,
+                provider: latestPayment.provider ?? "manual_admin",
+                failedReason: null,
+                providerData: {
+                  manualApproved: true,
+                  approvedByAdminId: actorId,
+                  approvedAt: approvedAt.toISOString(),
+                  note: note ?? null,
+                  previousProviderData: latestPayment.providerData,
+                } as any,
+              },
+            })
+          : await tx.payment.create({
+              data: {
+                orderId: currentOrder.id,
+                userId: currentOrder.userId,
+                amount: currentOrder.total,
+                method: PaymentMethod.mock,
+                provider: "manual_admin",
+                status: PaymentStatus.success,
+                transactionId,
+                paidAt: approvedAt,
+                providerData: {
+                  manualApproved: true,
+                  approvedByAdminId: actorId,
+                  approvedAt: approvedAt.toISOString(),
+                  note: note ?? null,
+                } as any,
+              },
+            });
 
-      await tx.auditLog.create({
-        data: {
+        await this.recordManualApproveSellerTransactions(tx, {
           actorId,
-          action: "ORDER_MANUAL_APPROVED",
-          entityType: "order",
-          entityId: currentOrder.id,
-          metadata: {
-            orderId: currentOrder.id,
-            orderCode: currentOrder.orderNumber,
-            amount: Number(currentOrder.total),
-            paymentId: payment.id,
-            note,
-          },
-        },
-      });
+          orderId: currentOrder.id,
+          paymentId: payment.id,
+          transactionId: payment.transactionId,
+          note,
+          items: currentOrder.items,
+          existingSaleKeys,
+          openDisputeItemIds,
+        });
 
-      return tx.order.findUniqueOrThrow({
-        where: { id: currentOrder.id },
-        include: {
-          user: { select: { id: true, email: true, fullName: true } },
-          items: {
-            include: { seller: { select: { id: true, shopName: true } } },
+        await tx.cartItem.deleteMany({
+          where: { cart: { userId: currentOrder.userId } },
+        });
+
+        await tx.auditLog.create({
+          data: {
+            actorId,
+            action: "ORDER_MANUAL_APPROVED",
+            entityType: "order",
+            entityId: currentOrder.id,
+            metadata: {
+              orderId: currentOrder.id,
+              orderCode: currentOrder.orderNumber,
+              amount: Number(currentOrder.total),
+              paymentId: payment.id,
+              note,
+            },
           },
-          payments: true,
-        },
-      });
+        });
+
+        return tx.order.findUniqueOrThrow({
+          where: { id: currentOrder.id },
+          include: {
+            user: { select: { id: true, email: true, fullName: true } },
+            items: {
+              include: { seller: { select: { id: true, shopName: true } } },
+            },
+            payments: true,
+          },
+        });
       });
     } catch (error) {
       this.logManualApproveError(id, error);
@@ -627,6 +649,218 @@ export class AdminService {
     };
   }
 
+  async chatReports(query: AdminChatReportQueryDto) {
+    const { page, limit, skip } = this.page(query);
+    const where = this.chatReportWhere(query);
+    const [items, total, stats] = await Promise.all([
+      this.prisma.conversationReport.findMany({
+        where,
+        include: this.chatReportInclude(false),
+        orderBy: {
+          createdAt:
+            query.sortOrder === "asc" ? ("asc" as const) : ("desc" as const),
+        },
+        skip,
+        take: limit,
+      }),
+      this.prisma.conversationReport.count({ where }),
+      this.chatReportStats(),
+    ]);
+
+    return {
+      ...this.paginate(
+        items.map((item) => this.serializeChatReport(item, false)),
+        total,
+        page,
+        limit,
+      ),
+      stats,
+    };
+  }
+
+  async chatReport(
+    actorId: string,
+    id: string,
+    query: AdminChatReportDetailQueryDto = {},
+  ) {
+    const item = await this.prisma.conversationReport.findUnique({
+      where: { id },
+      include: this.chatReportInclude(false),
+    });
+    if (!item) {
+      throw new NotFoundException("Không tìm thấy báo cáo chat.");
+    }
+
+    await this.audit(
+      actorId,
+      "admin.chat_report.view",
+      "conversation_report",
+      id,
+      {
+        conversationId: item.conversationId,
+      },
+    );
+
+    const messagePage = await this.adminChatMessages(item.conversation, query);
+
+    return this.serializeChatReport(
+      {
+        ...item,
+        conversation: {
+          ...item.conversation,
+          messages: messagePage.messages,
+          messagePage: messagePage.page,
+        },
+      },
+      true,
+    );
+  }
+
+  async updateChatReportStatus(
+    actorId: string,
+    id: string,
+    dto: UpdateChatReportStatusDto,
+  ) {
+    const existing = await this.prisma.conversationReport.findUnique({
+      where: { id },
+      select: { conversationId: true },
+    });
+    if (!existing) {
+      throw new NotFoundException("KhÃ´ng tÃ¬m tháº¥y bÃ¡o cÃ¡o chat.");
+    }
+
+    let report;
+    try {
+      report = await this.prisma.conversationReport.update({
+        where: { id },
+        data: {
+          status: dto.status,
+          adminNote: dto.adminNote?.trim() || null,
+          openKey:
+            dto.status === ConversationReportStatus.OPEN
+              ? existing.conversationId
+              : null,
+        },
+        include: this.chatReportInclude(false),
+      });
+    } catch (error) {
+      if (
+        error instanceof PrismaClientKnownRequestError &&
+        error.code === "P2002"
+      ) {
+        throw new BadRequestException(
+          "Cuá»c trÃ² chuyá»n nÃ y ÄÃ£ cÃ³ bÃ¡o cÃ¡o Äang chá» xá»­ lÃ½.",
+        );
+      }
+      throw error;
+    }
+
+    await this.audit(
+      actorId,
+      "admin.chat_report.status",
+      "conversation_report",
+      id,
+      {
+        conversationId: report.conversationId,
+        status: dto.status,
+      },
+    );
+
+    if (
+      dto.status === ConversationReportStatus.RESOLVED ||
+      dto.status === ConversationReportStatus.REJECTED
+    ) {
+      await this.notifyChatReportResolved(actorId, report);
+    }
+
+    return this.serializeChatReport(report, false);
+  }
+
+  async lockChatConversation(
+    actorId: string,
+    id: string,
+    dto: LockChatConversationDto,
+  ) {
+    const conversation = await this.prisma.conversation.findUnique({
+      where: { id },
+      include: this.chatConversationInclude(false),
+    });
+    if (!conversation) {
+      throw new NotFoundException("Không tìm thấy cuộc trò chuyện.");
+    }
+    if (!conversation.reports.length) {
+      throw new BadRequestException(
+        "Admin chỉ được khóa chat khi cuộc trò chuyện đã có báo cáo.",
+      );
+    }
+    if (conversation.isLocked) {
+      throw new BadRequestException("Cuộc trò chuyện đã bị khóa.");
+    }
+
+    const updated = await this.prisma.conversation.update({
+      where: { id },
+      data: {
+        isLocked: true,
+        lockedAt: new Date(),
+        lockedByAdminId: actorId,
+        lockReason: dto.reason?.trim() || null,
+      },
+      include: this.chatConversationInclude(false),
+    });
+
+    await this.audit(
+      actorId,
+      "admin.chat_conversation.lock",
+      "conversation",
+      id,
+      {
+        reason: dto.reason ?? null,
+        reportIds: updated.reports.map((report) => report.id),
+      },
+    );
+    await this.notifyConversationLocked(updated);
+
+    return this.serializeAdminConversation(updated, false);
+  }
+
+  async unlockChatConversation(actorId: string, id: string) {
+    const conversation = await this.prisma.conversation.findUnique({
+      where: { id },
+      include: this.chatConversationInclude(false),
+    });
+    if (!conversation) {
+      throw new NotFoundException("Không tìm thấy cuộc trò chuyện.");
+    }
+    if (!conversation.reports.length) {
+      throw new BadRequestException(
+        "Admin chỉ được mở khóa chat khi cuộc trò chuyện đã có báo cáo.",
+      );
+    }
+
+    const updated = await this.prisma.conversation.update({
+      where: { id },
+      data: {
+        isLocked: false,
+        lockedAt: null,
+        lockedByAdminId: null,
+        lockReason: null,
+      },
+      include: this.chatConversationInclude(false),
+    });
+
+    await this.audit(
+      actorId,
+      "admin.chat_conversation.unlock",
+      "conversation",
+      id,
+      {
+        reportIds: updated.reports.map((report) => report.id),
+      },
+    );
+
+    return this.serializeAdminConversation(updated, false);
+  }
+
   async auditLogs(query: AuditLogQueryDto) {
     const { page, limit, skip } = this.page(query);
     const where = this.auditLogWhere(query);
@@ -643,7 +877,7 @@ export class AdminService {
             },
           },
         },
-        orderBy: { createdAt: "desc" },
+        orderBy: { createdAt: "desc" as const },
         skip,
         take: limit,
       }),
@@ -673,6 +907,465 @@ export class AdminService {
     });
     if (!item) throw new NotFoundException("Không tìm thấy nhật ký hệ thống");
     return this.serializeAuditLog(item);
+  }
+
+  private chatReportWhere(query: AdminChatReportQueryDto) {
+    const createdAt =
+      query.fromDate || query.toDate
+        ? {
+            ...(query.fromDate ? { gte: new Date(query.fromDate) } : {}),
+            ...(query.toDate ? { lte: this.endOfDay(query.toDate) } : {}),
+          }
+        : undefined;
+
+    return {
+      ...(query.status ? { status: query.status } : {}),
+      ...(createdAt ? { createdAt } : {}),
+      ...(query.q
+        ? {
+            OR: [
+              { id: { contains: query.q } },
+              { conversationId: { contains: query.q } },
+              { reason: { contains: query.q } },
+              {
+                reporter: {
+                  is: {
+                    OR: [
+                      { email: { contains: query.q } },
+                      { fullName: { contains: query.q } },
+                      { username: { contains: query.q } },
+                    ],
+                  },
+                },
+              },
+              {
+                conversation: {
+                  is: {
+                    OR: [
+                      {
+                        buyer: {
+                          is: {
+                            OR: [
+                              { email: { contains: query.q } },
+                              { fullName: { contains: query.q } },
+                              { username: { contains: query.q } },
+                            ],
+                          },
+                        },
+                      },
+                      {
+                        seller: {
+                          is: {
+                            OR: [
+                              { shopName: { contains: query.q } },
+                              {
+                                user: {
+                                  is: {
+                                    OR: [
+                                      { email: { contains: query.q } },
+                                      { fullName: { contains: query.q } },
+                                      { username: { contains: query.q } },
+                                    ],
+                                  },
+                                },
+                              },
+                            ],
+                          },
+                        },
+                      },
+                      {
+                        product: {
+                          is: { title: { contains: query.q } },
+                        },
+                      },
+                    ],
+                  },
+                },
+              },
+            ],
+          }
+        : {}),
+    };
+  }
+
+  private async adminChatMessages(
+    conversation: any,
+    query: AdminChatReportDetailQueryDto,
+  ) {
+    const limit = query.messageLimit ?? 50;
+    const cursor = query.beforeMessageId
+      ? await this.prisma.message.findFirst({
+          where: {
+            id: query.beforeMessageId,
+            conversationId: conversation.id,
+          },
+          select: { id: true, createdAt: true },
+        })
+      : null;
+
+    if (query.beforeMessageId && !cursor) {
+      throw new BadRequestException("Mốc tải tin nhắn cũ không hợp lệ.");
+    }
+
+    const cursorWhere = cursor
+      ? {
+          OR: [
+            { createdAt: { lt: cursor.createdAt } },
+            { createdAt: cursor.createdAt, id: { lt: cursor.id } },
+          ],
+        }
+      : {};
+
+    const messages = await this.prisma.message.findMany({
+      where: {
+        conversationId: conversation.id,
+        ...cursorWhere,
+      },
+      include: {
+        sender: {
+          select: {
+            id: true,
+            email: true,
+            fullName: true,
+            username: true,
+            avatarUrl: true,
+          },
+        },
+      },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      take: limit + 1,
+    });
+    const hasMore = messages.length > limit;
+    const pageMessages = hasMore ? messages.slice(0, limit) : messages;
+    const orderedMessages = pageMessages.reverse();
+
+    return {
+      messages: orderedMessages.map((message) =>
+        this.serializeAdminMessage(message, conversation),
+      ),
+      page: {
+        limit,
+        hasMore,
+        nextCursor: hasMore ? (orderedMessages[0]?.id ?? null) : null,
+      },
+    };
+  }
+
+  private chatReportInclude(withMessages: boolean) {
+    return {
+      reporter: {
+        select: {
+          id: true,
+          email: true,
+          fullName: true,
+          username: true,
+          avatarUrl: true,
+        },
+      },
+      conversation: {
+        include: this.chatConversationInclude(withMessages),
+      },
+    };
+  }
+
+  private chatConversationInclude(withMessages: boolean) {
+    return {
+      buyer: {
+        select: {
+          id: true,
+          email: true,
+          fullName: true,
+          username: true,
+          avatarUrl: true,
+        },
+      },
+      seller: {
+        include: {
+          user: {
+            select: {
+              id: true,
+              email: true,
+              fullName: true,
+              username: true,
+              avatarUrl: true,
+            },
+          },
+        },
+      },
+      product: {
+        include: {
+          images: {
+            orderBy: [
+              { isThumbnail: "desc" as const },
+              { sortOrder: "asc" as const },
+            ],
+            take: 1,
+            select: { url: true },
+          },
+          category: { select: { id: true, name: true, slug: true } },
+        },
+      },
+      reports: {
+        select: { id: true, status: true, createdAt: true },
+        orderBy: { createdAt: "desc" as const },
+      },
+      ...(withMessages
+        ? {
+            messages: {
+              include: {
+                sender: {
+                  select: {
+                    id: true,
+                    email: true,
+                    fullName: true,
+                    username: true,
+                    avatarUrl: true,
+                  },
+                },
+              },
+              orderBy: { createdAt: "desc" as const },
+              take: 100,
+            },
+          }
+        : {}),
+    };
+  }
+
+  private async chatReportStats() {
+    const grouped = await this.prisma.conversationReport.groupBy({
+      by: ["status"],
+      _count: { _all: true },
+    });
+    const initial = {
+      total: 0,
+      open: 0,
+      processing: 0,
+      resolved: 0,
+      rejected: 0,
+    };
+    return grouped.reduce((stats, item) => {
+      const count = item._count._all;
+      stats.total += count;
+      if (item.status === ConversationReportStatus.OPEN) stats.open = count;
+      if (item.status === ConversationReportStatus.PROCESSING) {
+        stats.processing = count;
+      }
+      if (item.status === ConversationReportStatus.RESOLVED) {
+        stats.resolved = count;
+      }
+      if (item.status === ConversationReportStatus.REJECTED) {
+        stats.rejected = count;
+      }
+      return stats;
+    }, initial);
+  }
+
+  private serializeChatReport(report: any, withMessages: boolean) {
+    return {
+      id: report.id,
+      conversationId: report.conversationId,
+      reporterId: report.reporterId,
+      reason: report.reason,
+      status: report.status,
+      adminNote: report.adminNote,
+      createdAt: report.createdAt,
+      updatedAt: report.updatedAt,
+      reporter: this.serializeChatUser(report.reporter),
+      conversation: this.serializeAdminConversation(
+        report.conversation,
+        withMessages,
+      ),
+    };
+  }
+
+  private serializeAdminConversation(conversation: any, withMessages: boolean) {
+    const messages = withMessages
+      ? [...(conversation.messages ?? [])]
+          .reverse()
+          .map((message) => this.serializeAdminMessage(message, conversation))
+      : undefined;
+
+    return {
+      id: conversation.id,
+      buyerId: conversation.buyerId,
+      sellerId: conversation.sellerId,
+      productId: conversation.productId,
+      lastMessage: conversation.lastMessage,
+      lastMessageAt: conversation.lastMessageAt,
+      buyerUnreadCount: conversation.buyerUnreadCount,
+      sellerUnreadCount: conversation.sellerUnreadCount,
+      isLocked: conversation.isLocked,
+      lockedAt: conversation.lockedAt,
+      lockReason: conversation.lockReason,
+      buyer: this.serializeChatUser(conversation.buyer),
+      seller: {
+        id: conversation.seller.id,
+        userId: conversation.seller.userId,
+        shopName: conversation.seller.shopName,
+        slug: conversation.seller.slug,
+        avatarUrl: conversation.seller.avatarUrl,
+        user: this.serializeChatUser(conversation.seller.user),
+      },
+      product: {
+        id: conversation.product.id,
+        title: conversation.product.title,
+        slug: conversation.product.slug,
+        price: Number(conversation.product.price),
+        thumbnailUrl: conversation.product.images?.[0]?.url ?? null,
+        category: conversation.product.category ?? null,
+      },
+      messages,
+      messagePage: conversation.messagePage,
+      createdAt: conversation.createdAt,
+      updatedAt: conversation.updatedAt,
+    };
+  }
+
+  private serializeAdminMessage(message: any, conversation: any) {
+    const receiverId =
+      message.senderId === conversation.buyerId
+        ? conversation.seller.userId
+        : conversation.buyerId;
+    const images = this.serializeAdminMessageImages(message);
+    const primaryImage = images[0];
+
+    return {
+      id: message.id,
+      conversationId: message.conversationId,
+      senderId: message.senderId,
+      receiverId,
+      buyerId: conversation.buyerId,
+      sellerId: conversation.sellerId,
+      sellerUserId: conversation.seller.userId,
+      type: message.type,
+      text: message.content,
+      content: message.content,
+      image: primaryImage?.url ?? null,
+      imageUrl: primaryImage?.url ?? null,
+      images,
+      isRead: message.isRead,
+      readAt: message.readAt,
+      isPinned: message.isPinned,
+      pinnedAt: message.pinnedAt,
+      pinnedBy: message.pinnedBy,
+      isRevoked: message.isRevoked,
+      revokedAt: message.revokedAt,
+      revokedBy: message.revokedBy,
+      sender: this.serializeChatUser(message.sender),
+      createdAt: message.createdAt,
+    };
+  }
+
+  private serializeAdminMessageImages(message: any) {
+    if (Array.isArray(message.imageMeta) && message.imageMeta.length > 0) {
+      return message.imageMeta
+        .filter((image: any) => image?.url)
+        .map((image: any) => ({
+          url: image.url,
+          mimeType: image.mimeType ?? null,
+          size: image.size ?? null,
+        }));
+    }
+
+    if (!message.imageUrl) return [];
+
+    return [
+      {
+        url: message.imageUrl,
+        mimeType: message.imageMimeType ?? null,
+        size: message.imageSize ?? null,
+      },
+    ];
+  }
+
+  private serializeChatUser(user: any) {
+    if (!user) return null;
+    return {
+      id: user.id,
+      email: user.email,
+      fullName: user.fullName,
+      username: user.username,
+      avatarUrl: user.avatarUrl,
+    };
+  }
+
+  private async notifyChatReportResolved(actorId: string, report: any) {
+    try {
+      await this.mailService.sendNotificationEmail({
+        to: report.reporter.email,
+        name: report.reporter.fullName ?? report.reporter.username,
+        subject: "Báo cáo chat của bạn đã được cập nhật",
+        heading: "Báo cáo của bạn đã được xử lý",
+        intro: "Cảm ơn bạn đã báo cáo cuộc trò chuyện có dấu hiệu vi phạm.",
+        body:
+          report.status === ConversationReportStatus.RESOLVED
+            ? "Quản trị viên đã xem xét và xử lý báo cáo này."
+            : "Quản trị viên đã xem xét và từ chối báo cáo này.",
+        ctaLabel: "Xem tin nhắn",
+        ctaUrl: `${this.frontendUrl()}/messages/${report.conversationId}`,
+        note: report.adminNote ?? undefined,
+      });
+      await this.audit(
+        actorId,
+        "chat_report.email.resolved.sent",
+        "conversation_report",
+        report.id,
+      );
+    } catch (error) {
+      this.logger.warn(
+        `Khong the gui email xu ly report chat ${report.id}: ${
+          error instanceof Error ? error.message : "unknown error"
+        }`,
+      );
+    }
+  }
+
+  private async notifyConversationLocked(conversation: any) {
+    const recipients = [
+      {
+        to: conversation.buyer.email,
+        name: conversation.buyer.fullName ?? conversation.buyer.username,
+      },
+      {
+        to: conversation.seller.user.email,
+        name:
+          conversation.seller.shopName ??
+          conversation.seller.user.fullName ??
+          conversation.seller.user.username,
+      },
+    ];
+
+    await Promise.all(
+      recipients.map(async (recipient) => {
+        try {
+          await this.mailService.sendNotificationEmail({
+            to: recipient.to,
+            name: recipient.name,
+            subject: "Cuộc trò chuyện của bạn đã bị khóa",
+            heading: "Cuộc trò chuyện đã bị khóa",
+            intro:
+              "Cuộc trò chuyện của bạn đã bị khóa do vi phạm quy định của nền tảng.",
+            body: "Bạn vẫn có thể xem lại lịch sử tin nhắn, nhưng không thể gửi thêm tin nhắn trong cuộc trò chuyện này.",
+            ctaLabel: "Xem cuộc trò chuyện",
+            ctaUrl: `${this.frontendUrl()}/messages/${conversation.id}`,
+            note: conversation.lockReason ?? undefined,
+          });
+        } catch (error) {
+          this.logger.warn(
+            `Khong the gui email khoa chat ${conversation.id} cho ${recipient.to}: ${
+              error instanceof Error ? error.message : "unknown error"
+            }`,
+          );
+        }
+      }),
+    );
+  }
+
+  private frontendUrl() {
+    return (process.env.FRONTEND_URL || "http://localhost:3000").replace(
+      /\/+$/,
+      "",
+    );
   }
 
   private async audit(
@@ -817,6 +1510,166 @@ export class AdminService {
         );
       }
     }
+  }
+
+  private async recordManualApproveSellerTransactions(
+    tx: any,
+    params: {
+      actorId: string;
+      orderId: string;
+      paymentId: string;
+      transactionId?: string | null;
+      note?: string;
+      items: Array<{
+        id: string;
+        sellerId: string;
+        productId: string;
+        quantity: number;
+        totalPrice: unknown;
+      }>;
+      existingSaleKeys: Set<string>;
+      openDisputeItemIds: Set<string>;
+    },
+  ) {
+    const sellerIds = Array.from(
+      new Set(params.items.map((item) => item.sellerId)),
+    );
+    const wallets = new Map<string, { id: string }>();
+
+    for (const sellerId of sellerIds) {
+      const wallet = await tx.sellerWallet.upsert({
+        where: { sellerId },
+        update: {},
+        create: { sellerId },
+        select: { id: true },
+      });
+      wallets.set(sellerId, wallet);
+    }
+
+    for (const item of params.items) {
+      const saleKey = `${item.id}:${item.sellerId}`;
+      if (params.existingSaleKeys.has(saleKey)) continue;
+
+      const wallet = wallets.get(item.sellerId);
+      if (!wallet) continue;
+
+      const grossAmount = Number(item.totalPrice);
+      const platformFeeRate = this.platformFeeRate();
+      const platformFee = this.platformFee(grossAmount, platformFeeRate);
+      const netAmount = grossAmount - platformFee;
+      const status = params.openDisputeItemIds.has(item.id)
+        ? SellerTransactionStatus.held
+        : SellerTransactionStatus.pending;
+
+      const sellerTransaction = await this.createManualSaleTransactionIfMissing(
+        tx,
+        {
+          sellerId: item.sellerId,
+          walletId: wallet.id,
+          orderId: params.orderId,
+          orderItemId: item.id,
+          productId: item.productId,
+          paymentId: params.paymentId,
+          grossAmount,
+          platformFee,
+          platformFeeRate,
+          netAmount,
+          type: SellerTransactionType.sale,
+          status,
+          availableAt: new Date(
+            Date.now() + this.sellerTransactionHoldDays() * 24 * 60 * 60 * 1000,
+          ),
+          metadata: {
+            source: "admin_manual_approval",
+            transactionId: params.transactionId,
+            approvedByAdminId: params.actorId,
+            note: params.note,
+          } as any,
+        },
+      );
+
+      if (!sellerTransaction) continue;
+
+      await Promise.all([
+        tx.product.update({
+          where: { id: item.productId },
+          data: { salesCount: { increment: item.quantity } },
+        }),
+        tx.sellerWallet.update({
+          where: { id: wallet.id },
+          data: {
+            totalRevenue: { increment: netAmount },
+            ...(status === SellerTransactionStatus.held
+              ? { heldBalance: { increment: netAmount } }
+              : { pendingBalance: { increment: netAmount } }),
+          },
+        }),
+        platformFee > 0
+          ? tx.auditLog.create({
+              data: {
+                action: "platform.commission.applied",
+                entityType: "seller_transaction",
+                entityId: sellerTransaction.id,
+                metadata: {
+                  orderId: params.orderId,
+                  orderItemId: item.id,
+                  sellerId: item.sellerId,
+                  grossAmount,
+                  platformFee,
+                  platformFeeRate,
+                  netAmount,
+                  source: "admin_manual_approval",
+                },
+              },
+            })
+          : Promise.resolve(),
+      ]);
+
+      params.existingSaleKeys.add(saleKey);
+    }
+  }
+
+  private async createManualSaleTransactionIfMissing(
+    tx: any,
+    data: Record<string, unknown>,
+  ) {
+    try {
+      return await tx.sellerTransaction.create({
+        data,
+        select: { id: true },
+      });
+    } catch (error) {
+      if (
+        error instanceof PrismaClientKnownRequestError &&
+        error.code === "P2002"
+      ) {
+        this.logger.warn(
+          `Bo qua giao dich seller da ton tai cho orderItem ${String(
+            data.orderItemId,
+          )}`,
+        );
+        return null;
+      }
+      throw error;
+    }
+  }
+
+  private platformFee(amount: number, rate = this.platformFeeRate()) {
+    const fee = rate <= 1 ? amount * rate : (amount * rate) / 100;
+    return Math.round(fee);
+  }
+
+  private platformFeeRate() {
+    const value = Number(
+      process.env.PLATFORM_COMMISSION_RATE ?? process.env.PLATFORM_FEE_RATE,
+    );
+    if (!Number.isFinite(value) || value < 0) return 10;
+    return value;
+  }
+
+  private sellerTransactionHoldDays() {
+    const value = Number(process.env.SELLER_TRANSACTION_HOLD_DAYS ?? 7);
+    return Number.isFinite(value) && value >= 0 ? value : 7;
   }
 
   private logManualApproveError(orderId: string, error: unknown) {

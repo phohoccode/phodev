@@ -16,12 +16,18 @@ import { Roles } from "../common/decorators/roles.decorator";
 import { JwtAuthGuard } from "../common/guards/jwt-auth.guard";
 import { RolesGuard } from "../common/guards/roles.guard";
 import { AdminService } from "./admin.service";
+import {
+  AdminChatReportDetailQueryDto,
+  AdminChatReportQueryDto,
+} from "./dto/admin-chat-report-query.dto";
 import { AdminQueryDto } from "./dto/admin-query.dto";
 import { AuditLogQueryDto } from "./dto/audit-log-query.dto";
 import { CreateCategoryDto, UpdateCategoryDto } from "./dto/category.dto";
+import { LockChatConversationDto } from "./dto/lock-chat-conversation.dto";
 import { ManualApproveOrderDto } from "./dto/manual-approve-order.dto";
 import { OrderQueryDto } from "./dto/order-query.dto";
 import { RejectProductDto } from "./dto/reject-product.dto";
+import { UpdateChatReportStatusDto } from "./dto/update-chat-report-status.dto";
 import { UpdateUserRoleDto } from "./dto/update-user-role.dto";
 import { UpdateUserStatusDto } from "./dto/update-user-status.dto";
 
@@ -158,6 +164,52 @@ export class AdminController {
   @Get("reports") reports() {
     return this.adminService.reports();
   }
+
+  @Get("chat-reports")
+  @ApiOperation({ summary: "Danh sách báo cáo chat" })
+  chatReports(@Query() query: AdminChatReportQueryDto) {
+    return this.adminService.chatReports(query);
+  }
+
+  @Get("chat-reports/:id")
+  @ApiOperation({ summary: "Chi tiết báo cáo chat" })
+  chatReport(
+    @CurrentUser("id") actorId: string,
+    @Param("id") id: string,
+    @Query() query: AdminChatReportDetailQueryDto,
+  ) {
+    return this.adminService.chatReport(actorId, id, query);
+  }
+
+  @Patch("chat-reports/:id/status")
+  @ApiOperation({ summary: "Cập nhật trạng thái báo cáo chat" })
+  updateChatReportStatus(
+    @CurrentUser("id") actorId: string,
+    @Param("id") id: string,
+    @Body() dto: UpdateChatReportStatusDto,
+  ) {
+    return this.adminService.updateChatReportStatus(actorId, id, dto);
+  }
+
+  @Patch("chat/conversations/:id/lock")
+  @ApiOperation({ summary: "Khóa cuộc trò chuyện bị báo cáo" })
+  lockChatConversation(
+    @CurrentUser("id") actorId: string,
+    @Param("id") id: string,
+    @Body() dto: LockChatConversationDto,
+  ) {
+    return this.adminService.lockChatConversation(actorId, id, dto);
+  }
+
+  @Patch("chat/conversations/:id/unlock")
+  @ApiOperation({ summary: "Mở khóa cuộc trò chuyện bị báo cáo" })
+  unlockChatConversation(
+    @CurrentUser("id") actorId: string,
+    @Param("id") id: string,
+  ) {
+    return this.adminService.unlockChatConversation(actorId, id);
+  }
+
   @Get("audit-logs")
   @ApiOperation({ summary: "Danh sách nhật ký hệ thống" })
   auditLogs(@Query() query: AuditLogQueryDto) {

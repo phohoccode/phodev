@@ -197,7 +197,10 @@ export default async function ProductDetailPage({
           </div>
 
           <div className="mt-6">
-            <ProductDetailActions productId={product.id} />
+            <ProductDetailActions
+              productId={product.id}
+              sellerId={product.seller.id}
+            />
           </div>
           <ProductReportButton productId={product.id} />
 

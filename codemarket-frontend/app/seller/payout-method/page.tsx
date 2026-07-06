@@ -3,6 +3,7 @@
 import { AlertTriangle, Building2, Check, Loader2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { ImageWithLoading } from "@/components/ui/image-with-loading";
 import { Input } from "@/components/ui/input";
 import { Toast } from "@/components/ui/toast";
 import {
@@ -271,9 +272,10 @@ export default function SellerPayoutMethodPage() {
           >
             <span className="flex min-w-0 items-center gap-3">
               {selectedBank?.logo ? (
-                <img
+                <ImageWithLoading
                   src={selectedBank.logo}
                   alt={selectedBank.shortName || selectedBank.name}
+                  wrapperClassName="h-8 w-8 shrink-0 bg-white"
                   className="h-8 w-8 shrink-0 object-contain"
                 />
               ) : (
@@ -329,9 +331,10 @@ export default function SellerPayoutMethodPage() {
                           className="flex w-full items-center gap-3 border-2 border-black bg-paper p-3 text-left shadow-brutal-sm transition hover:-translate-x-0.5 hover:-translate-y-0.5 hover:bg-acid focus:ring-4 focus:ring-acid"
                         >
                           {bank.logo ? (
-                            <img
+                            <ImageWithLoading
                               src={bank.logo}
                               alt={bank.shortName || bank.name}
+                              wrapperClassName="h-10 w-10 shrink-0 bg-white"
                               className="h-10 w-10 shrink-0 object-contain"
                             />
                           ) : (

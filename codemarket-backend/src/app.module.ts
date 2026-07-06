@@ -6,6 +6,7 @@ import { AdminModule } from "./admin/admin.module";
 import { AnnouncementsModule } from "./announcements/announcements.module";
 import { AuthModule } from "./auth/auth.module";
 import { CartModule } from "./cart/cart.module";
+import { ChatModule } from "./chat/chat.module";
 import { DownloadsModule } from "./downloads/downloads.module";
 import { DisputesModule } from "./disputes/disputes.module";
 import { RequestLoggingMiddleware } from "./common/middleware/request-logging.middleware";
@@ -40,6 +41,7 @@ import { AppController } from "./app.controller";
     UsersModule,
     AuthModule,
     CartModule,
+    ChatModule,
     OrdersModule,
     PaymentsModule,
     DownloadsModule,

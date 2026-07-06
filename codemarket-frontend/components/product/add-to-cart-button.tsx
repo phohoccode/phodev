@@ -56,7 +56,7 @@ export function AddToCartButton({ productId, compact }: AddToCartButtonProps) {
     }
 
     function sync(event: Event) {
-      const cart = ((event as CustomEvent<Cart | null>).detail ?? null);
+      const cart = (event as CustomEvent<Cart | null>).detail ?? null;
       setCartItem(findCartItem(cart, productId));
     }
 
@@ -108,9 +108,9 @@ export function AddToCartButton({ productId, compact }: AddToCartButtonProps) {
         aria-label={cartItem ? VI.CART.REMOVE_FROM_CART : VI.CART.ADD_TO_CART}
       >
         {cartItem ? (
-          <Trash2 className="h-4 w-4" />
+          <Trash2 className="h-4 w-4 shrink-0" />
         ) : (
-          <ShoppingCart className="h-4 w-4" />
+          <ShoppingCart className="h-4 w-4 shrink-0" />
         )}
         {compact
           ? null

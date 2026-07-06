@@ -1,13 +1,13 @@
-import Link from 'next/link';
-import { Download } from 'lucide-react';
-import { Badge } from '@/components/ui/badge';
-import { buttonClassName } from '@/components/ui/button';
-import { ExpandableText } from '@/components/ui/expandable-text';
-import type { Product } from '@/types/product';
-import { AddToCartButton } from './add-to-cart-button';
-import { PriceTag } from './price-tag';
-import { ProductPreview } from './product-preview';
-import { RatingStars } from './rating-stars';
+import Link from "next/link";
+import { Download } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { buttonClassName } from "@/components/ui/button";
+import { ExpandableText } from "@/components/ui/expandable-text";
+import type { Product } from "@/types/product";
+import { AddToCartButton } from "./add-to-cart-button";
+import { PriceTag } from "./price-tag";
+import { ProductPreview } from "./product-preview";
+import { RatingStars } from "./rating-stars";
 
 export function ProductCard({ product }: { product: Product }) {
   return (
@@ -40,7 +40,11 @@ export function ProductCard({ product }: { product: Product }) {
         </div>
 
         <div className="mt-4">
-          <RatingStars rating={product.averageRating} reviewCount={product.reviewCount} compact />
+          <RatingStars
+            rating={product.averageRating}
+            reviewCount={product.reviewCount}
+            compact
+          />
         </div>
 
         <div className="mt-auto pt-5">
@@ -52,7 +56,10 @@ export function ProductCard({ product }: { product: Product }) {
             </span>
           </div>
           <div className="mt-4 grid min-w-0 grid-cols-[minmax(0,1fr)_auto] gap-2">
-            <Link href={`/products/${product.slug}`} className={buttonClassName('secondary')}>
+            <Link
+              href={`/products/${product.slug}`}
+              className={buttonClassName("secondary")}
+            >
               Chi tiết
             </Link>
             <AddToCartButton productId={product.id} compact />

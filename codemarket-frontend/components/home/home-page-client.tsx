@@ -8,13 +8,13 @@ import { ErrorState } from "@/components/common/error-state";
 import { LoadingSkeleton } from "@/components/common/loading-skeleton";
 import { Badge } from "@/components/ui/badge";
 import { buttonClassName } from "@/components/ui/button";
+import { ImageWithLoading } from "@/components/ui/image-with-loading";
 import { HeroSearch } from "@/components/product/hero-search";
 import { ProductCard } from "@/components/product/product-card";
 import { defaultProductFilters, productsApi } from "@/lib/products";
 import { VI } from "@/lib/i18n/vi";
 import type { Category, Product } from "@/types/product";
 import { cn } from "@/lib/utils";
-import Image from "next/image";
 
 export function HomePageClient() {
   const [categories, setCategories] = useState<Category[]>([]);
@@ -86,14 +86,14 @@ export function HomePageClient() {
     <div className="mx-auto max-w-[90rem] px-3 py-4 sm:px-6 sm:py-6 lg:px-8 lg:py-8">
       <section className="grid gap-8 lg:grid-cols-[1fr_420px] lg:items-center">
         <div className="border-2 border-black bg-paper p-6 shadow-brutal-lg sm:p-8">
-          <Badge className="bg-acid">Nơi mua bán mã nguồn</Badge>
-          <h1 className="mt-5 max-w-3xl text-xl font-black uppercase leading-tight text-black sm:text-3xl lg:text-4xl">
-            Khởi Động Dự Án Trong Vài Giờ, Không Phải Vài Tháng.
+          <Badge className="bg-acid">Nền tảng mua bán mã nguồn</Badge>
+          <h1 className="mt-5 max-w-3xl text-lg font-black uppercase leading-tight text-black sm:text-xl lg:text-2xl">
+            Khởi động dự án nhanh chóng, rút ngắn thời gian phát triển từ vài
+            tháng xuống còn vài giờ.
           </h1>
           <p className="mt-2 max-w-2xl text-base font-bold leading-7 text-black">
-            Khám phá kho mã nguồn, dashboard, SaaS, template, plugin và giải
-            pháp phần mềm được tuyển chọn dành cho lập trình viên, freelancer và
-            doanh nghiệp.
+            Nền tảng giúp lập trình viên và doanh nghiệp tìm kiếm, mua bán mã
+            nguồn, template và giải pháp phần mềm sẵn sàng triển khai.
           </p>
           <HeroSearch />
           <div className="mt-6 flex flex-col gap-3 sm:flex-row">
@@ -113,12 +113,12 @@ export function HomePageClient() {
               "relative h-44 overflow-hidden border-2 border-black bg-white",
             )}
           >
-            <Image
+            <ImageWithLoading
               src="/gifs/phohoccode.gif"
               alt="phohoccode"
-              fill
-              sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
-              className="object-cover"
+              loading="eager"
+              wrapperClassName="h-full w-full"
+              className="h-full w-full object-cover"
             />
             <span className="absolute bottom-3 right-3 border-2 border-black bg-black px-2 py-1 text-xs font-black uppercase text-white">
               PHOHOCCODE

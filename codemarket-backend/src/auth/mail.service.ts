@@ -18,6 +18,7 @@ import {
   renderSellerPayoutPaidTemplate,
   renderSellerPayoutPaidText,
 } from '../mail/templates/seller-payout-paid.template';
+import { renderBaseEmailTemplate } from '../mail/templates/base-email.template';
 
 type MailPayload = {
   to: string;
@@ -59,6 +60,18 @@ type SellerPayoutPaidEmailPayload = {
   accountHolder: string;
   paidAt: Date | string;
   payoutUrl?: string;
+};
+
+type NotificationEmailPayload = {
+  to: string;
+  name?: string | null;
+  subject: string;
+  heading: string;
+  intro: string;
+  body: string;
+  ctaLabel?: string;
+  ctaUrl?: string;
+  note?: string;
 };
 
 @Injectable()
@@ -154,6 +167,36 @@ export class MailService {
         accountHolder: payload.accountHolder,
         paidAt: payload.paidAt,
         payoutUrl,
+        appName: this.appName(),
+      }),
+    });
+  }
+
+  async sendNotificationEmail(payload: NotificationEmailPayload) {
+    const ctaUrl = payload.ctaUrl ?? this.frontendUrl();
+    const ctaLabel = payload.ctaLabel ?? 'Xem chi tiết';
+    const greeting = payload.name ? `Xin chào ${payload.name},` : 'Xin chào,';
+    await this.send({
+      to: payload.to,
+      subject: payload.subject,
+      text: [
+        payload.heading,
+        '',
+        greeting,
+        payload.intro,
+        payload.body,
+        '',
+        `${ctaLabel}: ${ctaUrl}`,
+      ].join('\n'),
+      html: renderBaseEmailTemplate({
+        title: payload.subject,
+        preheader: payload.intro,
+        heading: payload.heading,
+        intro: greeting,
+        body: `${payload.intro}\n\n${payload.body}`,
+        ctaLabel,
+        ctaUrl,
+        note: payload.note,
         appName: this.appName(),
       }),
     });

@@ -1,11 +1,11 @@
 ﻿"use client";
 
 import { FormEvent, useEffect, useMemo, useState } from "react";
-import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { FileUploadField } from "@/components/ui/FileUploadField";
+import { ImageWithLoading } from "@/components/ui/image-with-loading";
 import { Input } from "@/components/ui/input";
 import { Toast } from "@/components/ui/toast";
 import { VI } from "@/lib/i18n/vi";
@@ -219,7 +219,7 @@ export function SellerProductForm({ productId }: SellerProductFormProps) {
       (file) => !["image/jpeg", "image/png", "image/webp"].includes(file.type),
     );
     if (invalid) {
-      setImageUploadError("Chá»‰ há»— trá»£ áº£nh JPG, PNG hoáº·c WEBP");
+      setImageUploadError("Chỉ hỗ trợ ảnh JPG, PNG hoặc WEBP");
       return;
     }
 
@@ -413,12 +413,11 @@ export function SellerProductForm({ productId }: SellerProductFormProps) {
                       key={image.id}
                       className="relative aspect-video overflow-hidden border-2 border-black bg-white"
                     >
-                      <Image
+                      <ImageWithLoading
                         src={mediaUrl(image.url)}
                         alt={image.altText ?? image.alt ?? title}
-                        fill
-                        className="object-cover"
-                        sizes="160px"
+                        wrapperClassName="h-full w-full"
+                        className="h-full w-full object-cover"
                       />
                       <button
                         type="button"
@@ -435,12 +434,11 @@ export function SellerProductForm({ productId }: SellerProductFormProps) {
                       key={preview.url}
                       className="relative aspect-video overflow-hidden border-2 border-black bg-white"
                     >
-                      <Image
+                      <ImageWithLoading
                         src={preview.url}
                         alt={preview.file.name}
-                        fill
-                        className="object-cover"
-                        sizes="160px"
+                        wrapperClassName="h-full w-full"
+                        className="h-full w-full object-cover"
                       />
                       <button
                         type="button"

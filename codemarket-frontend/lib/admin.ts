@@ -1,5 +1,9 @@
 import type {
   AdminCategory,
+  AdminChatConversation,
+  AdminChatReport,
+  AdminChatReportsResult,
+  AdminChatReportStatus,
   AdminOrder,
   AdminProduct,
   AdminReport,
@@ -129,6 +133,56 @@ export const adminApi = {
   },
   reports() {
     return apiRequest<AdminReport>("/admin/reports");
+  },
+  chatReports(
+    params: {
+      page?: number;
+      limit?: number;
+      q?: string;
+      status?: AdminChatReportStatus | "";
+      fromDate?: string;
+      toDate?: string;
+      sortOrder?: "asc" | "desc";
+    } = {},
+  ) {
+    return apiRequest<AdminChatReportsResult>(
+      `/admin/chat-reports${qs(params)}`,
+    );
+  },
+  chatReport(
+    id: string,
+    params: { messageLimit?: number; beforeMessageId?: string | null } = {},
+  ) {
+    return apiRequest<AdminChatReport>(
+      `/admin/chat-reports/${id}${qs({
+        messageLimit: params.messageLimit,
+        beforeMessageId: params.beforeMessageId ?? undefined,
+      })}`,
+    );
+  },
+  updateChatReportStatus(
+    id: string,
+    payload: { status: AdminChatReportStatus; adminNote?: string },
+  ) {
+    return apiRequest<AdminChatReport>(`/admin/chat-reports/${id}/status`, {
+      method: "PATCH",
+      body: JSON.stringify(payload),
+    });
+  },
+  lockChatConversation(id: string, reason?: string) {
+    return apiRequest<AdminChatConversation>(
+      `/admin/chat/conversations/${id}/lock`,
+      {
+        method: "PATCH",
+        body: JSON.stringify({ reason }),
+      },
+    );
+  },
+  unlockChatConversation(id: string) {
+    return apiRequest<AdminChatConversation>(
+      `/admin/chat/conversations/${id}/unlock`,
+      { method: "PATCH" },
+    );
   },
   auditLogs(
     params: {

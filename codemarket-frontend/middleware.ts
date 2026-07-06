@@ -38,6 +38,11 @@ export function middleware(request: NextRequest) {
     return redirectLogin(request);
   }
 
+  if (pathname.startsWith("/messages") && !role) {
+    if (hasRefreshToken) return withNoIndex(NextResponse.next(), pathname);
+    return redirectLogin(request);
+  }
+
   if (pathname.startsWith("/seller") && !role) {
     if (hasRefreshToken) return withNoIndex(NextResponse.next(), pathname);
     return redirectLogin(request);
@@ -68,6 +73,7 @@ const NO_INDEX_PATHS = [
   "/dashboard",
   "/forgot-password",
   "/login",
+  "/messages",
   "/register",
   "/resend-verification-email",
   "/reset-password",
