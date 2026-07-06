@@ -95,22 +95,6 @@ export const chatApi = {
       body: JSON.stringify({ productId }),
     });
   },
-  listConversations(
-    params?:
-      | string
-      | {
-          q?: string;
-          page?: number;
-          limit?: number;
-          cursor?: string | null;
-        },
-  ) {
-    const query =
-      typeof params === "string"
-        ? { q: params, limit: 100 }
-        : { limit: 100, ...params };
-    return this.listConversationsPage(query).then((result) => result.items);
-  },
   listConversationsPage(
     params: {
       q?: string;

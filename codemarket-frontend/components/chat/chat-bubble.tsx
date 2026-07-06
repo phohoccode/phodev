@@ -18,6 +18,18 @@ function getMessageImages(message: ChatMessage) {
   return [{ url: message.imageUrl }];
 }
 
+type ChatBubbleProps = {
+  message: ChatMessage;
+  isMine: boolean;
+  canRevoke?: boolean;
+  canPin?: boolean;
+  revoking?: boolean;
+  pinning?: boolean;
+  onRevoke?: () => void;
+  onPin?: () => void;
+  onUnpin?: () => void;
+};
+
 export const ChatBubble = memo(function ChatBubble({
   message,
   isMine,
@@ -28,17 +40,7 @@ export const ChatBubble = memo(function ChatBubble({
   onRevoke,
   onPin,
   onUnpin,
-}: {
-  message: ChatMessage;
-  isMine: boolean;
-  canRevoke?: boolean;
-  canPin?: boolean;
-  revoking?: boolean;
-  pinning?: boolean;
-  onRevoke?: () => void;
-  onPin?: () => void;
-  onUnpin?: () => void;
-}) {
+}: ChatBubbleProps) {
   const [previewImage, setPreviewImage] = useState<string | null>(null);
   const isRevoked = Boolean(message.isRevoked);
   const isPinned = Boolean(message.isPinned);
@@ -151,7 +153,21 @@ export const ChatBubble = memo(function ChatBubble({
       </Dialog>
     </>
   );
-});
+}, areChatBubblePropsEqual);
+
+function areChatBubblePropsEqual(
+  previous: ChatBubbleProps,
+  next: ChatBubbleProps,
+) {
+  return (
+    previous.message === next.message &&
+    previous.isMine === next.isMine &&
+    previous.canRevoke === next.canRevoke &&
+    previous.canPin === next.canPin &&
+    previous.revoking === next.revoking &&
+    previous.pinning === next.pinning
+  );
+}
 
 function MessageActionMenu({
   align,

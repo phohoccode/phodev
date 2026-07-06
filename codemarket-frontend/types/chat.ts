@@ -89,10 +89,10 @@ export interface ChatConversationDetail {
   messages: ChatMessage[];
   page: number;
   limit: number;
-  total: number;
-  totalPages: number;
-  hasNext: boolean;
-  hasPrev: boolean;
+  total?: number;
+  totalPages?: number;
+  hasNext?: boolean;
+  hasPrev?: boolean;
   hasMore?: boolean;
   nextCursor?: string | null;
   oldestMessageId?: string | null;
@@ -102,10 +102,10 @@ export interface ChatConversationsResult {
   items: ChatConversation[];
   page: number;
   limit: number;
-  total: number;
-  totalPages: number;
+  total?: number;
+  totalPages?: number;
   hasNext: boolean;
-  hasPrev: boolean;
+  hasPrev?: boolean;
   hasMore?: boolean;
   nextCursor?: string | null;
 }

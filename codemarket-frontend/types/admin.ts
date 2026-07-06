@@ -1,7 +1,7 @@
-import type { Category, Product } from './product';
-import type { Order } from './order';
-import type { ChatMessage } from './chat';
-import type { UserRole } from './user';
+import type { Category, Product } from "./product";
+import type { Order } from "./order";
+import type { ChatMessage } from "./chat";
+import type { UserRole } from "./user";
 
 export interface PageResult<T> {
   items: T[];
@@ -18,14 +18,14 @@ export interface AdminUser {
   email: string;
   username?: string | null;
   fullName?: string | null;
-  status: 'active' | 'blocked';
+  status: "active" | "blocked";
   createdAt: string;
   role: { id: string; name: UserRole };
   sellerProfile?: { id: string; shopName: string; status: string } | null;
 }
 
 export interface AdminProduct extends Product {
-  status: 'draft' | 'pending' | 'approved' | 'rejected' | 'hidden';
+  status: "draft" | "pending" | "approved" | "rejected" | "hidden";
   rejectReason?: string | null;
 }
 
@@ -33,7 +33,7 @@ export interface AdminReview {
   id: string;
   rating: number;
   content?: string | null;
-  status: 'visible' | 'hidden';
+  status: "visible" | "hidden";
   createdAt: string;
   user: { id: string; email: string; fullName?: string | null };
   product: { id: string; title: string; slug: string };
@@ -45,7 +45,12 @@ export interface AdminReport {
   products: number;
   orders: number;
   totalRevenue: number;
-  topProducts: Array<{ id: string; title: string; slug: string; salesCount: number }>;
+  topProducts: Array<{
+    id: string;
+    title: string;
+    slug: string;
+    salesCount: number;
+  }>;
   monthlyRevenue: Array<{ month: string; revenue: number }>;
 }
 
@@ -69,7 +74,7 @@ export interface AuditLog {
   } | null;
 }
 
-export type AnnouncementType = 'INFO' | 'WARNING' | 'SUCCESS' | 'ERROR';
+export type AnnouncementType = "INFO" | "WARNING" | "SUCCESS" | "ERROR";
 
 export interface Announcement {
   id: string;
@@ -99,7 +104,11 @@ export type AdminOrder = Order & {
   user?: { id: string; email: string; fullName?: string | null };
 };
 
-export type AdminChatReportStatus = 'OPEN' | 'PROCESSING' | 'RESOLVED' | 'REJECTED';
+export type AdminChatReportStatus =
+  | "OPEN"
+  | "PROCESSING"
+  | "RESOLVED"
+  | "REJECTED";
 
 export interface AdminChatUser {
   id: string;

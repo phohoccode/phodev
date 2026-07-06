@@ -14,6 +14,9 @@ import { ChatHeader } from "./chat-header";
 import { ChatInput } from "./chat-input";
 import { ChatSafetyWarning } from "./chat-safety-warning";
 import { EmptyConversation } from "./empty-conversation";
+import { useChatScroll } from "./hooks/use-chat-scroll";
+import { usePinnedMessages } from "./hooks/use-pinned-messages";
+import { useTyping } from "./hooks/use-typing";
 import type {
   ChatConversation,
   ChatConversationDetail,
@@ -24,6 +27,24 @@ import type {
 const RECALL_WINDOW_MS = 10 * 60 * 1000;
 const MESSAGE_PAGE_LIMIT = 30;
 const REVOKED_MESSAGE_LABEL = "Tin nhắn đã được thu hồi";
+
+function compareMessagesByTime(left: ChatMessage, right: ChatMessage) {
+  const timeDiff =
+    new Date(left.createdAt).getTime() - new Date(right.createdAt).getTime();
+  if (timeDiff !== 0) return timeDiff;
+  return left.id.localeCompare(right.id);
+}
+
+function mergeMessagesInTimeline(
+  current: ChatMessage[],
+  nextMessages: ChatMessage[],
+) {
+  const messageMap = new Map(current.map((message) => [message.id, message]));
+  nextMessages.forEach((message) => {
+    messageMap.set(message.id, message);
+  });
+  return Array.from(messageMap.values()).sort(compareMessagesByTime);
+}
 
 export function ChatRoom({
   conversationId,
@@ -54,9 +75,7 @@ export function ChatRoom({
   const [reportOpen, setReportOpen] = useState(false);
   const [reportReason, setReportReason] = useState("");
   const [reporting, setReporting] = useState(false);
-  const [typingLabel, setTypingLabel] = useState("");
   const [isOtherOnline, setIsOtherOnline] = useState(false);
-  const [hasNewMessage, setHasNewMessage] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const [revokingId, setRevokingId] = useState<string | null>(null);
   const [pinningId, setPinningId] = useState<string | null>(null);
@@ -68,8 +87,6 @@ export function ChatRoom({
     text: string;
     images: File[];
   } | null>(null);
-  const scrollRef = useRef<HTMLDivElement>(null);
-  const topSentinelRef = useRef<HTMLDivElement>(null);
   const messageRefs = useRef(new Map<string, HTMLDivElement | null>());
   const loadedMessageCursorsRef = useRef(new Set<string>());
   const requestedMessageCursorsRef = useRef(new Set<string>());
@@ -77,9 +94,6 @@ export function ChatRoom({
   const loadingRef = useRef(false);
   const loadingOlderMessagesRef = useRef(false);
   const hasLoadedAllMessagesRef = useRef(false);
-  const pinnedMessagesRequestRef = useRef<string | null>(null);
-  const typingTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const lastTypingAtRef = useRef(0);
   const pendingSocketPayloadRef = useRef<{
     text: string;
     images: File[];
@@ -88,31 +102,37 @@ export function ChatRoom({
   const currentUserId = user?.id;
   const otherUserId =
     conversation?.otherParticipant.userId ?? conversation?.otherParticipant.id;
-  const [pinnedMessages, setPinnedMessages] = useState<ChatMessage[]>([]);
-
-  const isNearBottom = useCallback(() => {
-    const node = scrollRef.current;
-    if (!node) return true;
-    return node.scrollHeight - node.scrollTop - node.clientHeight < 120;
-  }, []);
-
-  const scrollToBottom = useCallback(() => {
-    window.requestAnimationFrame(() => {
-      const node = scrollRef.current;
-      if (node) {
-        node.scrollTop = node.scrollHeight;
-        setHasNewMessage(false);
-      }
-    });
-  }, []);
+  const {
+    scrollRef,
+    topSentinelRef,
+    hasNewMessage,
+    setHasNewMessage,
+    isNearBottom,
+    scrollToBottom,
+  } = useChatScroll();
+  const { pinnedMessages, setPinnedMessages, loadPinnedMessages } =
+    usePinnedMessages(conversationId);
+  const {
+    typingLabel,
+    emitTyping,
+    handleTypingEvent,
+  } = useTyping({
+    socket,
+    connected,
+    conversationId,
+    currentUserId,
+  });
 
   const mergeMessages = useCallback(
     (
       nextMessages: ChatMessage[],
-      placement: "append" | "prepend" | "replace" = "append",
+      placement: "append" | "prepend" | "replace" | "timeline" = "append",
     ) => {
       setMessages((current) => {
         if (placement === "replace") return nextMessages;
+        if (placement === "timeline") {
+          return mergeMessagesInTimeline(current, nextMessages);
+        }
 
         const currentIds = new Set(current.map((message) => message.id));
         const incoming = new Map(
@@ -337,24 +357,6 @@ export function ChatRoom({
     updateNextMessageCursor,
   ]);
 
-  const loadPinnedMessages = useCallback(async () => {
-    if (pinnedMessagesRequestRef.current === conversationId) return;
-
-    pinnedMessagesRequestRef.current = conversationId;
-    try {
-      const pinned = await chatApi.getPinnedMessages(conversationId);
-      if (pinnedMessagesRequestRef.current === conversationId) {
-        setPinnedMessages(pinned);
-      }
-    } catch {
-      // Pinned messages are secondary data. Keep the chat usable if this fails.
-    } finally {
-      if (pinnedMessagesRequestRef.current === conversationId) {
-        pinnedMessagesRequestRef.current = null;
-      }
-    }
-  }, [conversationId]);
-
   const loadOlderMessages = useCallback(async () => {
     const cursor = nextMessageCursorRef.current;
     if (
@@ -512,15 +514,6 @@ export function ChatRoom({
 
       const shouldStick = isNearBottom();
       const isMine = currentUserId === payload.message.senderId;
-      if (process.env.NODE_ENV !== "production") {
-        console.debug("[chat:newMessage]", {
-          currentUserId,
-          senderId: payload.message.senderId,
-          receiverId: payload.message.receiverId,
-          isMine,
-          conversationId: payload.message.conversationId,
-        });
-      }
       mergeMessages([payload.message], "append");
       if (shouldStick) {
         scrollToBottom();
@@ -536,29 +529,6 @@ export function ChatRoom({
 
     const onJoinedConversation = (next: ChatConversation) => {
       if (next.id === conversationId) setConversation(next);
-    };
-
-    const onMessagesRead = (payload: {
-      conversationId?: string;
-      userId?: string;
-      conversation?: ChatConversation;
-    }) => {
-      if (payload.conversationId !== conversationId) return;
-      if (payload.userId === currentUserId && payload.conversation) {
-        setConversation(payload.conversation);
-      }
-    };
-
-    const onTyping = (payload: {
-      conversationId?: string;
-      userId?: string;
-      isTyping?: boolean;
-    }) => {
-      if (payload.conversationId !== conversationId) return;
-      if (!payload.userId || payload.userId === currentUserId) return;
-      if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current);
-      setTypingLabel("Đối phương đang nhập...");
-      typingTimeoutRef.current = setTimeout(() => setTypingLabel(""), 3000);
     };
 
     const onOnline = (payload: { userId?: string }) => {
@@ -589,8 +559,7 @@ export function ChatRoom({
     socket.on("message:unpinned", markMessageUnpinned);
     socket.on("message:revoked", markMessageRevoked);
     socket.on("joinedConversation", onJoinedConversation);
-    socket.on("messagesRead", onMessagesRead);
-    socket.on("userTyping", onTyping);
+    socket.on("userTyping", handleTypingEvent);
     socket.on("online", onOnline);
     socket.on("offline", onOffline);
     socket.on("socketError", onSocketError);
@@ -601,8 +570,7 @@ export function ChatRoom({
       socket.off("message:unpinned", markMessageUnpinned);
       socket.off("message:revoked", markMessageRevoked);
       socket.off("joinedConversation", onJoinedConversation);
-      socket.off("messagesRead", onMessagesRead);
-      socket.off("userTyping", onTyping);
+      socket.off("userTyping", handleTypingEvent);
       socket.off("online", onOnline);
       socket.off("offline", onOffline);
       socket.off("socketError", onSocketError);
@@ -610,6 +578,7 @@ export function ChatRoom({
   }, [
     conversationId,
     currentUserId,
+    handleTypingEvent,
     isNearBottom,
     markRead,
     markMessagesRead,
@@ -734,7 +703,7 @@ export function ChatRoom({
     if (!node) {
       const pinned = pinnedMessages.find((message) => message.id === messageId);
       if (pinned) {
-        mergeMessages([pinned], "append");
+        mergeMessages([pinned], "timeline");
         window.setTimeout(() => scrollToMessage(messageId), 50);
       }
       return;
@@ -764,14 +733,6 @@ export function ChatRoom({
 
   function canPinMessage(message: ChatMessage) {
     return Boolean(currentUserId) && !message.isRevoked;
-  }
-
-  function handleTyping() {
-    if (!socket || !connected) return;
-    const now = Date.now();
-    if (now - lastTypingAtRef.current < 1200) return;
-    lastTypingAtRef.current = now;
-    socket.emit("typing", { conversationId, isTyping: true });
   }
 
   async function report() {
@@ -938,11 +899,11 @@ export function ChatRoom({
             </button>
           </div>
         ) : null}
-        <ChatSafetyWarning />
+        <ChatSafetyWarning conversationId={conversationId} />
         <ChatInput
           disabled={sending}
           onSend={send}
-          onTyping={handleTyping}
+          onTyping={emitTyping}
           quickReplies={quickReplies}
           shake={inputShake}
           uploadProgress={uploadProgress}

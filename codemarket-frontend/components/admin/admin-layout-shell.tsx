@@ -43,8 +43,12 @@ const navItems = [
     icon: MessageSquareWarning,
   },
   { href: "/admin/disputes", label: "Tranh chấp", icon: MessageSquareWarning },
-  { href: "/admin/seller-transactions", label: "Duyệt tiền", icon: HandCoins },
-  { href: "/admin/payouts", label: "Payout", icon: CreditCard },
+  {
+    href: "/admin/seller-transactions",
+    label: "Duyệt giao dịch",
+    icon: HandCoins,
+  },
+  { href: "/admin/payouts", label: "Yêu cầu rút tiền", icon: CreditCard },
   { href: "/admin/announcements", label: "Thông báo", icon: Megaphone },
   { href: "/admin/audit-logs", label: "Nhật ký hệ thống", icon: ListChecks },
 ];

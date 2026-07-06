@@ -27,6 +27,7 @@ const BLOCKED_CONTACT_MESSAGE =
 const RECALL_WINDOW_MS = 10 * 60 * 1000;
 const MAX_PINNED_MESSAGES = 3;
 const MAX_CHAT_IMAGES = 10;
+const CHAT_IMAGE_UPLOAD_CONCURRENCY = 4;
 const MAX_CHAT_IMAGE_BYTES = 5 * 1024 * 1024;
 const CHAT_IMAGE_MIME_TYPES = ["image/jpeg", "image/png", "image/webp"];
 const CHAT_IMAGE_EXTENSIONS = [".jpg", ".jpeg", ".png", ".webp"];
@@ -129,57 +130,73 @@ export class ChatService {
       ? await this.resolveConversationCursor(userId, seller?.id, query.cursor)
       : null;
     const cursorWhere = cursor ? this.conversationCursorWhere(cursor) : {};
-    const conversations = await this.prisma.conversation.findMany({
-      where: {
-        AND: [
-          {
-            OR: [
-              { buyerId: userId },
-              ...(seller ? [{ sellerId: seller.id }] : []),
-            ],
-          },
-          ...(search
-            ? [
-                {
-                  OR: [
-                    { lastMessage: { contains: search } },
-                    { product: { title: { contains: search } } },
-                    { buyer: { email: { contains: search } } },
-                    { buyer: { fullName: { contains: search } } },
-                    { buyer: { username: { contains: search } } },
-                    { seller: { shopName: { contains: search } } },
-                    { seller: { user: { email: { contains: search } } } },
-                    { seller: { user: { fullName: { contains: search } } } },
-                    { seller: { user: { username: { contains: search } } } },
-                  ],
-                },
-              ]
-            : []),
-          cursorWhere,
-        ],
-      },
-      include: this.conversationInclude(),
-      orderBy: [
-        { lastMessageAt: "desc" },
-        { updatedAt: "desc" },
-        { id: "desc" },
+    const where: Prisma.ConversationWhereInput = {
+      AND: [
+        {
+          OR: [
+            { buyerId: userId },
+            ...(seller ? [{ sellerId: seller.id }] : []),
+          ],
+        },
+        ...(search
+          ? [
+              {
+                OR: [
+                  { lastMessage: { contains: search } },
+                  { product: { title: { contains: search } } },
+                  { buyer: { email: { contains: search } } },
+                  { buyer: { fullName: { contains: search } } },
+                  { buyer: { username: { contains: search } } },
+                  { seller: { shopName: { contains: search } } },
+                  { seller: { user: { email: { contains: search } } } },
+                  { seller: { user: { fullName: { contains: search } } } },
+                  { seller: { user: { username: { contains: search } } } },
+                ],
+              },
+            ]
+          : []),
+        cursorWhere,
       ],
-      skip: query.cursor ? 0 : (page - 1) * limit,
-      take: limit + 1,
-    });
+    };
+
+    const [conversations, total] = await Promise.all([
+      this.prisma.conversation.findMany({
+        where,
+        include: this.conversationInclude(),
+        orderBy: [
+          { lastMessageAt: "desc" },
+          { updatedAt: "desc" },
+          { id: "desc" },
+        ],
+        skip: query.cursor ? 0 : (page - 1) * limit,
+        take: limit + 1,
+      }),
+      query.cursor
+        ? Promise.resolve<number | null>(null)
+        : this.prisma.conversation.count({ where }),
+    ]);
+
     const hasMore = conversations.length > limit;
     const pageItems = hasMore ? conversations.slice(0, limit) : conversations;
     const nextCursor = hasMore
       ? (pageItems[pageItems.length - 1]?.id ?? null)
       : null;
+    const totalPages =
+      total === null ? null : Math.max(1, Math.ceil(total / limit));
 
     return {
       items: pageItems.map((conversation) =>
         this.serializeConversation(conversation, userId),
       ),
-      ...this.pagination(pageItems.length + (hasMore ? 1 : 0), page, limit),
-      total: pageItems.length + (hasMore ? 1 : 0),
-      totalPages: hasMore ? page + 1 : page,
+      page,
+      limit,
+      ...(total === null
+        ? {}
+        : {
+            total,
+            totalPages,
+            hasPrev: page > 1,
+          }),
       hasNext: hasMore,
       hasMore,
       nextCursor,
@@ -274,7 +291,9 @@ export class ChatService {
         skip,
         take: limit + 1,
       }),
-      this.prisma.message.count({ where: { conversationId } }),
+      cursor
+        ? Promise.resolve<number | null>(null)
+        : this.prisma.message.count({ where: { conversationId } }),
     ]);
     const hasMore = messages.length > limit;
     const pageMessages = hasMore ? messages.slice(0, limit) : messages;
@@ -286,7 +305,9 @@ export class ChatService {
       messages: orderedMessages.map((message) =>
         this.serializeMessage(message, conversation),
       ),
-      ...this.pagination(total, page, limit),
+      page,
+      limit,
+      ...(total === null ? {} : this.pagination(total, page, limit)),
       hasMore,
       nextCursor: hasMore ? (oldestMessage?.id ?? null) : null,
       oldestMessageId: oldestMessage?.id ?? null,
@@ -353,20 +374,11 @@ export class ChatService {
     }
     const side = this.getConversationSide(conversation, userId);
 
-    const storedImages: StoredChatImage[] = [];
+    let storedImages: StoredChatImage[] = [];
 
     try {
-      for (const image of imageFiles) {
-        const storedImage = await this.storageService.uploadPublicImage(image, {
-          keyPrefix: `chat/conversations/${conversation.id}`,
-          allowedExts: CHAT_IMAGE_EXTENSIONS,
-          allowedMimeTypes: CHAT_IMAGE_MIME_TYPES,
-          maxSizeBytes: MAX_CHAT_IMAGE_BYTES,
-        });
-        storedImages.push(storedImage);
-      }
+      storedImages = await this.uploadChatImages(imageFiles, conversation.id);
     } catch (error) {
-      await this.cleanupStoredImages(storedImages);
       throw error;
     }
 
@@ -952,15 +964,7 @@ export class ChatService {
   }
 
   async markRealtimeRead(userId: string, dto: ReadMessagesDto) {
-    const result = await this.markAsRead(userId, dto);
-    const conversation = await this.getAuthorizedConversation(
-      userId,
-      dto.conversationId,
-    );
-    return {
-      ...result,
-      conversation: this.serializeConversation(conversation, userId),
-    };
+    return this.markAsRead(userId, dto);
   }
 
   async getRealtimeMessage(
@@ -1381,6 +1385,56 @@ export class ChatService {
         );
       }
     }
+  }
+
+  private async uploadChatImages(files: any[], conversationId: string) {
+    if (files.length === 0) return [];
+
+    const uploaded: Array<StoredChatImage | undefined> = new Array(
+      files.length,
+    );
+    let nextIndex = 0;
+    let firstError: unknown;
+
+    const uploadOne = async () => {
+      while (!firstError) {
+        const index = nextIndex;
+        nextIndex += 1;
+        if (index >= files.length) return;
+
+        try {
+          uploaded[index] = await this.storageService.uploadPublicImage(
+            files[index],
+            {
+              keyPrefix: `chat/conversations/${conversationId}`,
+              allowedExts: CHAT_IMAGE_EXTENSIONS,
+              allowedMimeTypes: CHAT_IMAGE_MIME_TYPES,
+              maxSizeBytes: MAX_CHAT_IMAGE_BYTES,
+            },
+          );
+        } catch (error) {
+          firstError = error;
+        }
+      }
+    };
+
+    const workers = Array.from(
+      { length: Math.min(CHAT_IMAGE_UPLOAD_CONCURRENCY, files.length) },
+      () => uploadOne(),
+    );
+
+    await Promise.all(workers);
+
+    const storedImages = uploaded.filter((image): image is StoredChatImage =>
+      Boolean(image),
+    );
+
+    if (firstError) {
+      await this.cleanupStoredImages(storedImages);
+      throw firstError;
+    }
+
+    return storedImages;
   }
 
   private async cleanupStoredImages(images: StoredChatImage[]) {

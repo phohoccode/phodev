@@ -250,14 +250,6 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
           readerId: user.id,
           readAt: result.readAt,
         });
-      this.server
-        .to(this.conversationRoom(conversationId))
-        .emit("messagesRead", {
-          conversationId,
-          userId: user.id,
-          markedCount: result.markedCount,
-          conversation: result.conversation,
-        });
       await this.emitConversationUpdatedForUser(user.id, conversationId);
     } catch (error) {
       this.emitError(client, error);

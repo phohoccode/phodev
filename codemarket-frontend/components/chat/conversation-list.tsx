@@ -96,6 +96,9 @@ export function ConversationList({
 
   useEffect(() => {
     void load({ reset: true, showLoading: true });
+  }, [load]);
+
+  useEffect(() => {
     const onConversationUpdated = (payload: {
       conversation?: ChatConversation;
     }) => {
@@ -136,7 +139,7 @@ export function ConversationList({
       socket?.off("conversation:updated", onConversationUpdated);
       socket?.off("message:revoked", onMessageRevoked);
     };
-  }, [appliedKeyword, load, socket]);
+  }, [appliedKeyword, socket]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {

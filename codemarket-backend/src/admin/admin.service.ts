@@ -741,7 +741,7 @@ export class AdminService {
               ? existing.conversationId
               : null,
         },
-        include: this.chatReportInclude(true),
+        include: this.chatReportInclude(false),
       });
     } catch (error) {
       if (
@@ -773,7 +773,7 @@ export class AdminService {
       await this.notifyChatReportResolved(actorId, report);
     }
 
-    return this.serializeChatReport(report, true);
+    return this.serializeChatReport(report, false);
   }
 
   async lockChatConversation(
@@ -783,7 +783,7 @@ export class AdminService {
   ) {
     const conversation = await this.prisma.conversation.findUnique({
       where: { id },
-      include: this.chatConversationInclude(true),
+      include: this.chatConversationInclude(false),
     });
     if (!conversation) {
       throw new NotFoundException("Không tìm thấy cuộc trò chuyện.");
@@ -805,7 +805,7 @@ export class AdminService {
         lockedByAdminId: actorId,
         lockReason: dto.reason?.trim() || null,
       },
-      include: this.chatConversationInclude(true),
+      include: this.chatConversationInclude(false),
     });
 
     await this.audit(
@@ -820,13 +820,13 @@ export class AdminService {
     );
     await this.notifyConversationLocked(updated);
 
-    return this.serializeAdminConversation(updated, true);
+    return this.serializeAdminConversation(updated, false);
   }
 
   async unlockChatConversation(actorId: string, id: string) {
     const conversation = await this.prisma.conversation.findUnique({
       where: { id },
-      include: this.chatConversationInclude(true),
+      include: this.chatConversationInclude(false),
     });
     if (!conversation) {
       throw new NotFoundException("Không tìm thấy cuộc trò chuyện.");
@@ -845,7 +845,7 @@ export class AdminService {
         lockedByAdminId: null,
         lockReason: null,
       },
-      include: this.chatConversationInclude(true),
+      include: this.chatConversationInclude(false),
     });
 
     await this.audit(
@@ -858,7 +858,7 @@ export class AdminService {
       },
     );
 
-    return this.serializeAdminConversation(updated, true);
+    return this.serializeAdminConversation(updated, false);
   }
 
   async auditLogs(query: AuditLogQueryDto) {

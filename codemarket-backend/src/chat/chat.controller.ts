@@ -151,7 +151,10 @@ export class ChatController {
         { name: "images", maxCount: CHAT_MAX_IMAGES },
       ],
       {
-        limits: { fileSize: CHAT_IMAGE_MAX_SIZE_BYTES },
+        limits: {
+          fileSize: CHAT_IMAGE_MAX_SIZE_BYTES,
+          files: CHAT_MAX_IMAGES,
+        },
         fileFilter: (_request, file, callback) => {
           if (CHAT_IMAGE_MIME_TYPES.includes(file.mimetype)) {
             callback(null, true);

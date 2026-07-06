@@ -25,7 +25,9 @@ export default function AdminPayoutsPage() {
       setItems(result.items);
       setMeta(pageMeta(result));
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Không thể tải payout.");
+      setMessage(
+        error instanceof Error ? error.message : "Không thể tải payout.",
+      );
     } finally {
       setLoading(false);
     }
@@ -38,20 +40,31 @@ export default function AdminPayoutsPage() {
   return (
     <div>
       <div className="neo-panel mb-6 bg-paper p-6">
-        <h1 className="neo-page-title">Payout người bán</h1>
+        <h1 className="neo-page-title">Yêu cầu rút tiền</h1>
       </div>
-      {loading ? <AdminLoadingState label="ĐANG TẢI YÊU CẦU RÚT TIỀN..." /> : null}
+      {loading ? (
+        <AdminLoadingState label="ĐANG TẢI YÊU CẦU RÚT TIỀN..." />
+      ) : null}
       <div className="grid gap-4">
         {items.map((item) => (
           <article key={item.id} className="neo-card bg-white p-5">
             <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
               <div className="min-w-0">
-                <p className="text-lg font-black text-black sm:text-xl">{formatCurrency(item.amount)}</p>
-                <p className="truncate text-sm font-semibold text-muted">{item.seller?.shopName} - {item.bankName}</p>
+                <p className="text-lg font-black text-black sm:text-xl">
+                  {formatCurrency(item.amount)}
+                </p>
+                <p className="truncate text-sm font-semibold text-muted">
+                  {item.seller?.shopName} - {item.bankName}
+                </p>
               </div>
               <StatusBadge value={item.status} />
             </div>
-            <Link href={`/admin/payouts/${item.id}`} className={buttonClassName("yellow", "mt-4")}>Xem chi tiết</Link>
+            <Link
+              href={`/admin/payouts/${item.id}`}
+              className={buttonClassName("yellow", "mt-4")}
+            >
+              Xem chi tiết
+            </Link>
           </article>
         ))}
         {!items.length && !loading ? (
