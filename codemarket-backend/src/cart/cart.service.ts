@@ -1,8 +1,8 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { ProductStatus } from '@prisma/client';
+import { PrismaClientKnownRequestError } from '@prisma/client/runtime/library';
 import { PrismaService } from '../prisma/prisma.service';
 import { AddCartItemDto } from './dto/add-cart-item.dto';
-import { UpdateCartItemDto } from './dto/update-cart-item.dto';
 
 const cartInclude = {
   items: {
@@ -53,42 +53,37 @@ export class CartService {
 
     const cart = await this.getOrCreateCart(userId);
 
-    await this.prisma.cartItem.upsert({
+    const existingItem = await this.prisma.cartItem.findUnique({
       where: {
         cartId_productId: {
           cartId: cart.id,
           productId: product.id,
         },
       },
-      create: {
-        cartId: cart.id,
-        productId: product.id,
-        quantity: dto.quantity ?? 1,
-        price: product.price,
-      },
-      update: {
-        quantity: { increment: dto.quantity ?? 1 },
-        price: product.price,
-      },
+      select: { id: true },
     });
 
-    return this.getCart(userId);
-  }
-
-  async updateItem(userId: string, itemId: string, dto: UpdateCartItemDto) {
-    const cart = await this.getOrCreateCart(userId);
-    const item = await this.prisma.cartItem.findFirst({
-      where: { id: itemId, cartId: cart.id },
-    });
-
-    if (!item) {
-      throw new NotFoundException('Cart item not found');
+    if (existingItem) {
+      throw new ConflictException('Sản phẩm đã có trong giỏ hàng');
     }
 
-    await this.prisma.cartItem.update({
-      where: { id: itemId },
-      data: { quantity: dto.quantity },
-    });
+    try {
+      await this.prisma.cartItem.create({
+        data: {
+          cartId: cart.id,
+          productId: product.id,
+          price: product.price,
+        },
+      });
+    } catch (error) {
+      if (
+        error instanceof PrismaClientKnownRequestError &&
+        error.code === 'P2002'
+      ) {
+        throw new ConflictException('Sản phẩm đã có trong giỏ hàng');
+      }
+      throw error;
+    }
 
     return this.getCart(userId);
   }
@@ -129,14 +124,12 @@ export class CartService {
     const items = cart.items.map((item) => {
       const price = Number(item.price);
       const productPrice = Number(item.product.price);
-      const lineTotal = price * item.quantity;
 
       return {
         id: item.id,
         productId: item.productId,
-        quantity: item.quantity,
         price,
-        lineTotal,
+        lineTotal: price,
         product: {
           ...item.product,
           price: productPrice,
@@ -150,7 +143,7 @@ export class CartService {
       id: cart.id,
       userId: cart.userId,
       items,
-      itemCount: items.reduce((sum, item) => sum + item.quantity, 0),
+      itemCount: items.length,
       subtotal: items.reduce((sum, item) => sum + item.lineTotal, 0),
       updatedAt: cart.updatedAt,
     };

@@ -7,7 +7,6 @@ export type PaymentMethod = 'mock' | 'payos' | 'vnpay' | 'momo' | 'paypal';
 export interface CartItem {
   id: string;
   productId: string;
-  quantity: number;
   price: number;
   lineTotal: number;
   product: Pick<Product, 'id' | 'title' | 'slug' | 'price' | 'category' | 'seller'> & {

@@ -212,9 +212,6 @@ function CheckoutContent() {
                     >
                       {item.product.title}
                     </p>
-                    <p className="text-sm font-semibold text-muted">
-                      x{item.quantity}
-                    </p>
                   </div>
                   <p
                     className="shrink-0 text-right font-black tracking-tight text-black tabular-nums"

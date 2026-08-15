@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Minus, Plus, Receipt, ShoppingCart, Trash2 } from "lucide-react";
+import { Receipt, ShoppingCart, Trash2 } from "lucide-react";
 import { Button, buttonClassName } from "@/components/ui/button";
 import { ImageWithLoading } from "@/components/ui/image-with-loading";
 import { Toast } from "@/components/ui/toast";
@@ -35,25 +35,6 @@ export default function CartPage() {
       );
     } finally {
       setLoading(false);
-    }
-  }
-
-  async function updateQuantity(itemId: string, quantity: number) {
-    if (quantity < 1) return;
-    setPendingItemId(itemId);
-    try {
-      const nextCart = await cartApi.updateItem(itemId, quantity);
-      setCart(nextCart);
-      emitCartChanged(nextCart);
-    } catch (error) {
-      setToastType("error");
-      setMessage(
-        error instanceof Error
-          ? error.message
-          : VI.MESSAGES.SOMETHING_WENT_WRONG,
-      );
-    } finally {
-      setPendingItemId(null);
     }
   }
 
@@ -153,33 +134,13 @@ export default function CartPage() {
                   <div className="flex flex-wrap items-center gap-2 sm:col-span-2 sm:flex-nowrap lg:col-span-1 justify-end">
                     <Button
                       type="button"
-                      variant="secondary"
-                      className="!h-10 px-0"
-                      onClick={() => updateQuantity(item.id, item.quantity - 1)}
-                      disabled={pendingItemId === item.id || item.quantity <= 1}
-                    >
-                      <Minus size={16} />
-                    </Button>
-                    <span className="grid h-10 min-w-12 place-items-center border-2 border-black bg-acid px-3 font-black shadow-brutal-sm">
-                      {item.quantity}
-                    </span>
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      className="!h-10 px-0"
-                      onClick={() => updateQuantity(item.id, item.quantity + 1)}
-                      disabled={pendingItemId === item.id}
-                    >
-                      <Plus className="h-4 w-4" />
-                    </Button>
-                    <Button
-                      type="button"
                       variant="pink"
-                      className="!h-10 px-0"
+                      className="!h-10 px-3"
                       onClick={() => removeItem(item.id)}
                       disabled={pendingItemId === item.id}
                     >
                       <Trash2 className="h-4 w-4" />
+                      Xóa
                     </Button>
                   </div>
                 </div>
@@ -193,8 +154,8 @@ export default function CartPage() {
               Chi tiết đơn hàng
             </h2>
             <div className="mt-4 flex justify-between text-sm font-black uppercase">
-              <span>Số lượng sản phẩm</span>
-              <span>{cart.itemCount}</span>
+              <span>Số sản phẩm</span>
+              <span>{cart.items.length}</span>
             </div>
             <div className="mt-3 flex min-w-0 justify-between gap-3 text-lg font-black sm:text-xl">
               <span>{VI.CART.CART_TOTAL}</span>

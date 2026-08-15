@@ -14,16 +14,10 @@ export const cartApi = {
   getCart() {
     return apiRequest<Cart>('/cart');
   },
-  addItem(productId: string, quantity = 1) {
+  addItem(productId: string) {
     return apiRequest<Cart>('/cart/items', {
       method: 'POST',
-      body: JSON.stringify({ productId, quantity }),
-    });
-  },
-  updateItem(itemId: string, quantity: number) {
-    return apiRequest<Cart>(`/cart/items/${itemId}`, {
-      method: 'PATCH',
-      body: JSON.stringify({ quantity }),
+      body: JSON.stringify({ productId }),
     });
   },
   removeItem(itemId: string) {

@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ShoppingCart, Trash2 } from "lucide-react";
+import { CheckCircle2, ShoppingCart } from "lucide-react";
 import { useAuth } from "@/components/auth/auth-provider";
 import { Button } from "@/components/ui/button";
 import { Toast } from "@/components/ui/toast";
@@ -68,23 +68,28 @@ export function AddToCartButton({ productId, compact }: AddToCartButtonProps) {
     };
   }, [authLoading, productId, userId]);
 
-  async function handleToggle() {
+  async function handleAdd() {
     if (!userId) {
       router.push("/login");
       return;
     }
 
-    setLoading(true);
     setMessage("");
 
+    if (cartItem) {
+      setType("success");
+      setMessage(VI.CART.ALREADY_IN_CART);
+      window.setTimeout(() => setMessage(""), 2600);
+      return;
+    }
+
+    setLoading(true);
     try {
-      const cart = cartItem
-        ? await cartApi.removeItem(cartItem.id)
-        : await cartApi.addItem(productId);
+      const cart = await cartApi.addItem(productId);
       setCartItem(findCartItem(cart, productId));
       emitCartChanged(cart);
       setType("success");
-      setMessage(cartItem ? VI.CART.REMOVED_FROM_CART : VI.CART.ADDED_TO_CART);
+      setMessage(VI.CART.ADDED_TO_CART);
       router.refresh();
     } catch (error) {
       setType("error");
@@ -103,12 +108,12 @@ export function AddToCartButton({ productId, compact }: AddToCartButtonProps) {
         type="button"
         variant="yellow"
         className={compact ? "w-12 px-0" : "w-full"}
-        onClick={handleToggle}
+        onClick={handleAdd}
         disabled={loading}
-        aria-label={cartItem ? VI.CART.REMOVE_FROM_CART : VI.CART.ADD_TO_CART}
+        aria-label={cartItem ? VI.CART.ALREADY_IN_CART : VI.CART.ADD_TO_CART}
       >
         {cartItem ? (
-          <Trash2 className="h-4 w-4 shrink-0" />
+          <CheckCircle2 className="h-4 w-4 shrink-0" />
         ) : (
           <ShoppingCart className="h-4 w-4 shrink-0" />
         )}
@@ -117,7 +122,7 @@ export function AddToCartButton({ productId, compact }: AddToCartButtonProps) {
           : loading
             ? VI.COMMON.UPDATING
             : cartItem
-              ? VI.CART.REMOVE_FROM_CART
+              ? VI.CART.ALREADY_IN_CART
               : VI.CART.ADD_TO_CART}
       </Button>
       <Toast message={message} type={type} />

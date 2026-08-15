@@ -1,10 +1,9 @@
-import { Body, Controller, Delete, Get, Param, Patch, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Post, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { CartService } from './cart.service';
 import { AddCartItemDto } from './dto/add-cart-item.dto';
-import { UpdateCartItemDto } from './dto/update-cart-item.dto';
 
 @ApiTags('Cart')
 @ApiBearerAuth()
@@ -24,16 +23,6 @@ export class CartController {
   @ApiOperation({ summary: 'Add product to cart' })
   addItem(@CurrentUser('id') userId: string, @Body() dto: AddCartItemDto) {
     return this.cartService.addItem(userId, dto);
-  }
-
-  @Patch('items/:itemId')
-  @ApiOperation({ summary: 'Update cart item quantity' })
-  updateItem(
-    @CurrentUser('id') userId: string,
-    @Param('itemId') itemId: string,
-    @Body() dto: UpdateCartItemDto,
-  ) {
-    return this.cartService.updateItem(userId, itemId, dto);
   }
 
   @Delete('items/:itemId')

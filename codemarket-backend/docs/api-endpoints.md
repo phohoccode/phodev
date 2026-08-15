@@ -60,7 +60,6 @@ Base path: `/api`
 | --- | --- | --- |
 | GET | `/cart` | User |
 | POST | `/cart/items` | User |
-| PATCH | `/cart/items/:itemId` | User |
 | DELETE | `/cart/items/:itemId` | User |
 | DELETE | `/cart` | User |
 

@@ -24,7 +24,6 @@ const navItems = [
   { href: "/seller", label: VI.SELLER.OVERVIEW, icon: Home },
   { href: "/seller/products", label: VI.NAV.PRODUCTS, icon: Boxes },
   { href: "/seller/orders", label: VI.NAV.ORDERS, icon: ReceiptText },
-  { href: "/seller/messages", label: "Tin nhắn", icon: MessageCircle },
   { href: "/seller/quick-replies", label: "Tin nhắn mẫu", icon: Zap },
   { href: "/seller/disputes", label: "Tranh chấp", icon: ShieldAlert },
   { href: "/seller/revenue", label: VI.NAV.REVENUE, icon: BarChart3 },

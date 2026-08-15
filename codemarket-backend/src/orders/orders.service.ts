@@ -67,7 +67,7 @@ export class OrdersService {
     }
 
     const subtotal = cart.items.reduce(
-      (sum, item) => sum + Number(item.product.price) * item.quantity,
+      (sum, item) => sum + Number(item.product.price),
       0,
     );
     const discountTotal = 0;
@@ -88,8 +88,8 @@ export class OrdersService {
             productTitle: item.product.title,
             productSlug: item.product.slug,
             unitPrice: item.product.price,
-            quantity: item.quantity,
-            totalPrice: Number(item.product.price) * item.quantity,
+            quantity: 1,
+            totalPrice: item.product.price,
           })),
         },
       },

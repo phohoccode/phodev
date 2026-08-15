@@ -9,6 +9,7 @@ import "swiper/css";
 import "swiper/css/navigation";
 import "swiper/css/thumbs";
 import { ImageWithLoading } from "@/components/ui/image-with-loading";
+import { ProductImageViewer } from "@/components/product/product-image-viewer";
 import { mediaUrl } from "@/lib/constants";
 import { cn } from "@/lib/utils";
 import type { ProductImage } from "@/types/product";
@@ -25,6 +26,7 @@ export function ProductImageGallery({
   const [thumbsSwiper, setThumbsSwiper] = useState<SwiperInstance | null>(null);
   const [mainSwiper, setMainSwiper] = useState<SwiperInstance | null>(null);
   const [activeIndex, setActiveIndex] = useState(0);
+  const [viewerOpen, setViewerOpen] = useState(false);
   const galleryImages =
     images.length > 0
       ? images
@@ -45,13 +47,19 @@ export function ProductImageGallery({
       <div className="relative">
         {galleryImages.length > 1 ? (
           <>
-            <button className="gallery-prev absolute left-5 top-1/2 z-10 grid h-10 w-10 -translate-y-1/2 place-items-center border-2 border-black bg-white shadow-brutal-sm transition hover:bg-acid">
+            <button
+              type="button"
+              className="gallery-prev absolute left-5 top-1/2 z-10 grid h-10 w-10 -translate-y-1/2 place-items-center border-2 border-black bg-white shadow-brutal-sm transition hover:bg-acid"
+              aria-label="Ảnh trước"
+            >
               <ChevronLeft className="h-5 w-5" />
-              <span className="sr-only">Ảnh trước</span>
             </button>
-            <button className="gallery-next absolute right-5 top-1/2 z-10 grid h-10 w-10 -translate-y-1/2 place-items-center border-2 border-black bg-white shadow-brutal-sm transition hover:bg-acid">
+            <button
+              type="button"
+              className="gallery-next absolute right-5 top-1/2 z-10 grid h-10 w-10 -translate-y-1/2 place-items-center border-2 border-black bg-white shadow-brutal-sm transition hover:bg-acid"
+              aria-label="Ảnh tiếp theo"
+            >
               <ChevronRight className="h-5 w-5" />
-              <span className="sr-only">Ảnh sau</span>
             </button>
           </>
         ) : null}
@@ -65,18 +73,27 @@ export function ProductImageGallery({
           }}
           onSwiper={setMainSwiper}
           onSlideChange={(swiper) => setActiveIndex(swiper.realIndex)}
+          onClick={() => setViewerOpen(true)}
           className="overflow-hidden border-2 border-black bg-white"
         >
-          {galleryImages.map((image) => (
+          {galleryImages.map((image, index) => (
             <SwiperSlide key={image.id}>
-              <div className="relative aspect-[16/10] w-full bg-white">
+              <button
+                type="button"
+                className="relative block aspect-[16/10] w-full cursor-zoom-in bg-white focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-inset focus-visible:ring-acid"
+                aria-label={`Mở ảnh ${index + 1} ở chế độ toàn màn hình`}
+                onClick={(event) => {
+                  if (event.detail === 0) setViewerOpen(true);
+                }}
+              >
                 <ImageWithLoading
                   src={mediaUrl(image.url)}
                   alt={image.alt || title}
                   wrapperClassName="h-full w-full"
                   className="h-full w-full object-contain"
+                  draggable={false}
                 />
-              </div>
+              </button>
             </SwiperSlide>
           ))}
         </Swiper>
@@ -104,6 +121,7 @@ export function ProductImageGallery({
                   }}
                   className={cn(
                     "relative h-20 w-full cursor-pointer overflow-hidden border-2 border-black bg-white shadow-brutal-sm transition sm:h-24",
+                    index === activeIndex && "shadow-none",
                   )}
                   aria-label={`Xem ảnh ${index + 1}`}
                   aria-current={index === activeIndex ? "true" : undefined}
@@ -125,6 +143,18 @@ export function ProductImageGallery({
           </Swiper>
         ) : null}
       </div>
+
+      <ProductImageViewer
+        images={galleryImages}
+        title={title}
+        activeIndex={activeIndex}
+        open={viewerOpen}
+        onClose={() => setViewerOpen(false)}
+        onIndexChange={(index) => {
+          mainSwiper?.slideTo(index);
+          setActiveIndex(index);
+        }}
+      />
     </section>
   );
 }
