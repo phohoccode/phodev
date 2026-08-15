@@ -96,12 +96,19 @@ export function HomePageClient() {
             nguồn, template và giải pháp phần mềm sẵn sàng triển khai.
           </p>
           <HeroSearch />
-          <div className="mt-6 flex flex-col gap-3 sm:flex-row">
-            <Link href="/products" className={buttonClassName("yellow")}>
+          <div className="mt-6 flex gap-3">
+            <Link
+              href="/products"
+              className={`${buttonClassName("pink")} flex-1 sm:flex-none`}
+            >
               {VI.PRODUCTS.BROWSE_PRODUCTS}
               <ArrowRight className="h-4 w-4" />
             </Link>
-            <Link href="/register" className={buttonClassName("secondary")}>
+
+            <Link
+              href="/register"
+              className={`${buttonClassName("secondary")} flex-1 sm:flex-none`}
+            >
               {VI.AUTH.REGISTER}
             </Link>
           </div>
