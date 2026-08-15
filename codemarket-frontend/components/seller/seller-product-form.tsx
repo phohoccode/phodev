@@ -8,6 +8,11 @@ import { FileUploadField } from "@/components/ui/FileUploadField";
 import { ImageWithLoading } from "@/components/ui/image-with-loading";
 import { Input } from "@/components/ui/input";
 import { Toast } from "@/components/ui/toast";
+import {
+  InitialCouponSection,
+  SellerCouponManager,
+  validateCouponPayload,
+} from "@/components/seller/seller-product-coupons";
 import { VI } from "@/lib/i18n/vi";
 import {
   MAX_IMAGE_SIZE_MB,
@@ -20,7 +25,7 @@ import {
 import { productsApi } from "@/lib/products";
 import { sellerApi } from "@/lib/seller";
 import { formatCurrency, formatStatus } from "@/lib/utils";
-import type { Category } from "@/types/product";
+import type { Category, ProductCouponPayload } from "@/types/product";
 import type { SellerProduct, SellerProductPayload } from "@/types/seller";
 
 interface SellerProductFormProps {
@@ -39,6 +44,8 @@ export function SellerProductForm({ productId }: SellerProductFormProps) {
   const [technologies, setTechnologies] = useState("Next.js, Tailwind CSS");
   const [imageFiles, setImageFiles] = useState<File[]>([]);
   const [sourceFile, setSourceFile] = useState<File | null>(null);
+  const [initialCoupon, setInitialCoupon] =
+    useState<ProductCouponPayload | null>(null);
   const [categories, setCategories] = useState<Category[]>([]);
   const [loading, setLoading] = useState(Boolean(productId));
   const [categoriesLoading, setCategoriesLoading] = useState(true);
@@ -76,6 +83,13 @@ export function SellerProductForm({ productId }: SellerProductFormProps) {
     }
     return "";
   }, [price]);
+  const couponError = useMemo(
+    () =>
+      initialCoupon
+        ? validateCouponPayload(initialCoupon, Number(price) || 0)
+        : "",
+    [initialCoupon, price],
+  );
 
   useEffect(() => {
     return () => {
@@ -153,6 +167,13 @@ export function SellerProductForm({ productId }: SellerProductFormProps) {
       return;
     }
 
+    if (couponError) {
+      setSaving(false);
+      setToastType("error");
+      setMessage(couponError);
+      return;
+    }
+
     if (!productId && !sourceFile) {
       setSaving(false);
       setSourceUploadError(
@@ -183,6 +204,7 @@ export function SellerProductForm({ productId }: SellerProductFormProps) {
         .split(",")
         .map((item) => item.trim())
         .filter(Boolean),
+      initialCoupon: !productId ? initialCoupon ?? undefined : undefined,
     };
 
     try {
@@ -358,6 +380,14 @@ export function SellerProductForm({ productId }: SellerProductFormProps) {
           </label>
         </div>
 
+        {!productId ? (
+          <InitialCouponSection
+            value={initialCoupon}
+            onChange={setInitialCoupon}
+            productPrice={Number(price) || 0}
+          />
+        ) : null}
+
         <label className="mt-4 grid gap-2">
           <span className="neo-label">{VI.SELLER.PRODUCT_DESCRIPTION}</span>
           <Input
@@ -500,12 +530,19 @@ export function SellerProductForm({ productId }: SellerProductFormProps) {
             saving ||
             Boolean(sourceUploadError) ||
             Boolean(imageUploadError) ||
+            Boolean(couponError) ||
             (!productId && !sourceFile)
           }
         >
           {saving ? VI.COMMON.LOADING : "Lưu sản phẩm"}
         </Button>
       </form>
+      {productId && product ? (
+        <SellerCouponManager
+          productId={productId}
+          productPrice={product.price}
+        />
+      ) : null}
       <Toast message={message} type={toastType} />
     </>
   );

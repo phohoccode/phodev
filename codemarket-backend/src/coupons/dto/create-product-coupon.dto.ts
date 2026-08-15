@@ -1,0 +1,85 @@
+import { Transform, Type } from 'class-transformer';
+import {
+  IsBoolean,
+  IsEnum,
+  IsInt,
+  IsISO8601,
+  IsNumber,
+  IsOptional,
+  IsString,
+  Matches,
+  Max,
+  MaxLength,
+  Min,
+  MinLength,
+} from 'class-validator';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { CouponType } from '@prisma/client';
+
+export class CreateProductCouponDto {
+  @ApiProperty({ example: 'PHODEV20' })
+  @Transform(({ value }) =>
+    typeof value === 'string' ? value.trim().toUpperCase() : value,
+  )
+  @IsString()
+  @MinLength(3, { message: 'Mã giảm giá phải có ít nhất 3 ký tự.' })
+  @MaxLength(30, { message: 'Mã giảm giá không được vượt quá 30 ký tự.' })
+  @Matches(/^[A-Z0-9_-]+$/, {
+    message: 'Mã giảm giá chỉ được chứa chữ cái, số, dấu gạch ngang và gạch dưới.',
+  })
+  code: string;
+
+  @ApiProperty({ enum: CouponType })
+  @IsEnum(CouponType, {
+    message: 'Loại giảm giá phải là percent hoặc fixed.',
+  })
+  type: CouponType;
+
+  @ApiProperty({ example: 20 })
+  @Type(() => Number)
+  @IsNumber(
+    { allowInfinity: false, allowNaN: false, maxDecimalPlaces: 2 },
+    { message: 'Mức giảm phải là số hợp lệ, tối đa 2 chữ số thập phân.' },
+  )
+  @Min(0.01, { message: 'Mức giảm phải lớn hơn 0.' })
+  value: number;
+
+  @ApiProperty({ example: 50 })
+  @Type(() => Number)
+  @IsInt({ message: 'Giới hạn sử dụng phải là số nguyên.' })
+  @Min(1, { message: 'Giới hạn sử dụng phải ít nhất là 1.' })
+  @Max(1_000_000, {
+    message: 'Giới hạn sử dụng không được vượt quá 1.000.000.',
+  })
+  usageLimit: number;
+
+  @ApiPropertyOptional({ default: 1 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt({ message: 'Giới hạn mỗi tài khoản phải là số nguyên.' })
+  @Min(1, { message: 'Giới hạn mỗi tài khoản phải ít nhất là 1.' })
+  @Max(10_000, {
+    message: 'Giới hạn mỗi tài khoản không được vượt quá 10.000.',
+  })
+  perUserLimit?: number;
+
+  @ApiPropertyOptional({ example: '2026-08-15T00:00:00.000Z' })
+  @IsOptional()
+  @IsISO8601({}, { message: 'Ngày bắt đầu phải đúng định dạng ISO 8601.' })
+  startsAt?: string | null;
+
+  @ApiPropertyOptional({ example: '2026-08-31T23:59:59.000Z' })
+  @IsOptional()
+  @IsISO8601({}, { message: 'Ngày hết hạn phải đúng định dạng ISO 8601.' })
+  endsAt?: string | null;
+
+  @ApiPropertyOptional({ default: true })
+  @IsOptional()
+  @IsBoolean({ message: 'Trạng thái hoạt động phải là boolean.' })
+  isActive?: boolean;
+
+  @ApiPropertyOptional({ default: true })
+  @IsOptional()
+  @IsBoolean({ message: 'Trạng thái công khai phải là boolean.' })
+  isPublic?: boolean;
+}

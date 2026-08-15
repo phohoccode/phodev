@@ -10,6 +10,10 @@ import type {
   SellerWallet,
   PayoutRequest,
 } from "@/types/seller";
+import type {
+  ProductCoupon,
+  ProductCouponPayload,
+} from "@/types/product";
 import type { PageResult } from "@/types/admin";
 import { API_BASE_URL } from "./constants";
 import { apiRequest } from "./api";
@@ -39,7 +43,10 @@ function productFormData(
   const formData = new FormData();
   Object.entries(payload).forEach(([key, value]) => {
     if (value === undefined || value === null) return;
-    formData.append(key, Array.isArray(value) ? JSON.stringify(value) : String(value));
+    formData.append(
+      key,
+      typeof value === "object" ? JSON.stringify(value) : String(value),
+    );
   });
   if (assets.sourceFile) formData.append("sourceFile", assets.sourceFile);
   assets.imageFiles?.forEach((file) => formData.append("demoImages", file));
@@ -60,7 +67,10 @@ async function submitProductForm<T>(
 
   if (!response.ok) {
     const data = await response.json().catch(() => null);
-    throw new Error(data?.message ?? "Không thể lưu sản phẩm");
+    const message = Array.isArray(data?.message)
+      ? data.message.join(" ")
+      : data?.message;
+    throw new Error(message ?? "Không thể lưu sản phẩm");
   }
 
   return response.json() as Promise<T>;
@@ -109,6 +119,33 @@ export const sellerApi = {
   },
   updateProduct(id: string, payload: Partial<SellerProductPayload>, assets?: { sourceFile?: File | null; imageFiles?: File[] }) {
     return submitProductForm<SellerProduct>(`/seller/products/${id}`, "PATCH", payload, assets);
+  },
+  getCoupons(productId: string) {
+    return apiRequest<ProductCoupon[]>(
+      `/seller/products/${productId}/coupons`,
+    );
+  },
+  createCoupon(productId: string, payload: ProductCouponPayload) {
+    return apiRequest<ProductCoupon>(
+      `/seller/products/${productId}/coupons`,
+      { method: "POST", body: JSON.stringify(payload) },
+    );
+  },
+  updateCoupon(
+    productId: string,
+    couponId: string,
+    payload: Partial<ProductCouponPayload>,
+  ) {
+    return apiRequest<ProductCoupon>(
+      `/seller/products/${productId}/coupons/${couponId}`,
+      { method: "PATCH", body: JSON.stringify(payload) },
+    );
+  },
+  disableCoupon(productId: string, couponId: string) {
+    return apiRequest<ProductCoupon>(
+      `/seller/products/${productId}/coupons/${couponId}`,
+      { method: "DELETE" },
+    );
   },
   submitProduct(id: string) {
     return apiRequest<SellerProduct>(`/seller/products/${id}/submit`, {

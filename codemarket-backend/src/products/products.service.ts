@@ -2,10 +2,14 @@ import { Injectable, NotFoundException } from "@nestjs/common";
 import { ProductStatus, ReviewStatus } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
 import { ProductQueryDto } from "./dto/product-query.dto";
+import { CouponsService } from "../coupons/coupons.service";
 
 @Injectable()
 export class ProductsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly couponsService: CouponsService,
+  ) {}
 
   async findAll(query: ProductQueryDto, role?: string) {
     const page = query.page ?? 1;
@@ -83,10 +87,15 @@ export class ProductsService {
   }
 
   async findBySlug(slug: string) {
+    await this.couponsService.releaseExpiredReservations();
     const product = await this.prisma.product.findFirst({
       where: { slug, deletedAt: null, status: ProductStatus.approved },
       include: {
         ...this.productInclude(),
+        coupons: {
+          where: { isPublic: true, isActive: true, deletedAt: null },
+          orderBy: { createdAt: "desc" },
+        },
         reviews: {
           where: { status: ReviewStatus.visible, deletedAt: null },
           include: {
@@ -184,6 +193,16 @@ export class ProductsService {
         rating: Number(product.averageRating),
         productCount: 0,
       },
+      coupons: product.coupons
+        ? product.coupons
+            .filter(
+              (coupon: any) =>
+                !this.couponsService.availabilityError(coupon),
+            )
+            .map((coupon: any) =>
+              this.couponsService.serializeCoupon(coupon),
+            )
+        : undefined,
     };
   }
 

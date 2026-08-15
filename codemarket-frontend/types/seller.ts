@@ -1,4 +1,4 @@
-import type { Product } from './product';
+import type { Product, ProductCouponPayload } from './product';
 
 export type SellerStatus = 'pending' | 'approved' | 'rejected' | 'suspended';
 export type ProductStatus = 'draft' | 'pending' | 'approved' | 'rejected' | 'hidden';
@@ -53,6 +53,8 @@ export interface SellerOrder {
     quantity: number;
     unitPrice: number;
     totalPrice: number;
+    discountAmount?: number;
+    couponCode?: string | null;
   }>;
 }
 
@@ -78,6 +80,7 @@ export interface SellerProductPayload {
   price: number;
   demoUrl?: string;
   technologies?: string[];
+  initialCoupon?: ProductCouponPayload;
 }
 
 export type SellerTransactionType = 'sale' | 'payout' | 'refund' | 'adjustment';
@@ -130,6 +133,8 @@ export interface SellerTransaction {
     quantity: number;
     unitPrice: number;
     totalPrice: number;
+    discountAmount?: number;
+    couponCode?: string | null;
   } | null;
 }
 

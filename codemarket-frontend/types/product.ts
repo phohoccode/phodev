@@ -33,6 +33,47 @@ export interface Product {
   image?: string;
   images?: ProductImage[];
   reviews?: ProductReview[];
+  coupons?: ProductCoupon[];
+}
+
+export type CouponType = "fixed" | "percent";
+export type CouponStatus =
+  | "ACTIVE"
+  | "PAUSED"
+  | "SCHEDULED"
+  | "EXPIRED"
+  | "SOLD_OUT";
+
+export interface ProductCoupon {
+  id: string;
+  productId: string;
+  code: string;
+  type: CouponType;
+  value: number;
+  usageLimit: number;
+  perUserLimit: number;
+  reservedCount: number;
+  usedCount: number;
+  remainingUses: number;
+  startsAt?: string | null;
+  endsAt?: string | null;
+  isActive: boolean;
+  isPublic: boolean;
+  status: CouponStatus;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ProductCouponPayload {
+  code: string;
+  type: CouponType;
+  value: number;
+  usageLimit: number;
+  perUserLimit: number;
+  startsAt?: string | null;
+  endsAt?: string | null;
+  isActive?: boolean;
+  isPublic?: boolean;
 }
 
 export interface ProductImage {

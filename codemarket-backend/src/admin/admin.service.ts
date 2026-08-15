@@ -20,6 +20,7 @@ import {
 import { PrismaClientKnownRequestError } from "@prisma/client/runtime/library";
 import { MailService } from "../auth/mail.service";
 import { PrismaService } from "../prisma/prisma.service";
+import { CouponsService } from "../coupons/coupons.service";
 import { AdminQueryDto } from "./dto/admin-query.dto";
 import {
   AdminChatReportDetailQueryDto,
@@ -42,6 +43,7 @@ export class AdminService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly mailService: MailService,
+    private readonly couponsService: CouponsService,
   ) {}
 
   async users(query: AdminQueryDto) {
@@ -363,6 +365,7 @@ export class AdminService {
     id: string,
     dto: ManualApproveOrderDto,
   ) {
+    await this.couponsService.releaseExpiredReservations();
     const existingOrder = await this.prisma.order.findUnique({
       where: { id },
       select: { id: true, status: true, deletedAt: true },
@@ -442,6 +445,8 @@ export class AdminService {
             "Đơn hàng đã được xử lý hoặc không còn ở trạng thái chờ thanh toán.",
           );
         }
+
+        await this.couponsService.consumeOrderRedemptions(tx, currentOrder.id);
 
         const latestPayment = currentOrder.payments[0];
         const payment = latestPayment

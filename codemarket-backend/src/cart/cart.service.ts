@@ -3,10 +3,12 @@ import { ProductStatus } from '@prisma/client';
 import { PrismaClientKnownRequestError } from '@prisma/client/runtime/library';
 import { PrismaService } from '../prisma/prisma.service';
 import { AddCartItemDto } from './dto/add-cart-item.dto';
+import { CouponsService } from '../coupons/coupons.service';
 
 const cartInclude = {
   items: {
     include: {
+      coupon: true,
       product: {
         select: {
           id: true,
@@ -14,6 +16,7 @@ const cartInclude = {
           slug: true,
           price: true,
           status: true,
+          deletedAt: true,
           category: { select: { id: true, name: true, slug: true } },
           seller: { select: { id: true, shopName: true, slug: true } },
           images: {
@@ -30,9 +33,13 @@ const cartInclude = {
 
 @Injectable()
 export class CartService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly couponsService: CouponsService,
+  ) {}
 
   async getCart(userId: string) {
+    await this.couponsService.releaseExpiredReservations();
     const cart = await this.getOrCreateCart(userId);
     return this.serializeCart(cart);
   }
@@ -98,6 +105,43 @@ export class CartService {
     return this.getCart(userId);
   }
 
+  async applyCoupon(userId: string, itemId: string, code: string) {
+    await this.couponsService.releaseExpiredReservations();
+    const cart = await this.getOrCreateCart(userId);
+    const item = cart.items.find((cartItem) => cartItem.id === itemId);
+    if (!item) throw new NotFoundException('Không tìm thấy sản phẩm trong giỏ hàng.');
+    if (
+      item.product.status !== ProductStatus.approved ||
+      Boolean(item.product.deletedAt)
+    ) {
+      throw new NotFoundException('Sản phẩm không còn khả dụng.');
+    }
+
+    const validated = await this.couponsService.validateForProduct(this.prisma, {
+      productId: item.productId,
+      productPrice: Number(item.product.price),
+      userId,
+      code,
+    });
+    await this.prisma.cartItem.update({
+      where: { id: item.id },
+      data: { couponId: validated.coupon.id },
+    });
+    return this.getCart(userId);
+  }
+
+  async removeCoupon(userId: string, itemId: string) {
+    const cart = await this.getOrCreateCart(userId);
+    const updated = await this.prisma.cartItem.updateMany({
+      where: { id: itemId, cartId: cart.id },
+      data: { couponId: null },
+    });
+    if (updated.count === 0) {
+      throw new NotFoundException('Không tìm thấy sản phẩm trong giỏ hàng.');
+    }
+    return this.getCart(userId);
+  }
+
   async clearCart(userId: string) {
     const cart = await this.getOrCreateCart(userId);
     await this.prisma.cartItem.deleteMany({ where: { cartId: cart.id } });
@@ -122,14 +166,38 @@ export class CartService {
 
   private serializeCart(cart: Awaited<ReturnType<CartService['getOrCreateCart']>>) {
     const items = cart.items.map((item) => {
-      const price = Number(item.price);
       const productPrice = Number(item.product.price);
+      let discountAmount = 0;
+      let couponError: string | null = null;
+      if (item.coupon) {
+        couponError =
+          item.coupon.productId !== item.productId
+            ? 'Mã giảm giá không áp dụng cho sản phẩm này.'
+            : this.couponsService.availabilityError(item.coupon);
+        if (!couponError) {
+          discountAmount = this.couponsService.calculateDiscount(
+            item.coupon,
+            productPrice,
+          );
+          if (discountAmount <= 0 || discountAmount >= productPrice) {
+            couponError =
+              'Mã giảm giá không còn phù hợp với giá hiện tại của sản phẩm.';
+            discountAmount = 0;
+          }
+        }
+      }
 
       return {
         id: item.id,
         productId: item.productId,
-        price,
-        lineTotal: price,
+        price: productPrice,
+        originalPrice: productPrice,
+        discountAmount,
+        lineTotal: productPrice - discountAmount,
+        coupon: item.coupon
+          ? this.couponsService.serializeCoupon(item.coupon)
+          : null,
+        couponError,
         product: {
           ...item.product,
           price: productPrice,
@@ -139,12 +207,19 @@ export class CartService {
       };
     });
 
+    const subtotal = items.reduce((sum, item) => sum + item.originalPrice, 0);
+    const discountTotal = items.reduce(
+      (sum, item) => sum + item.discountAmount,
+      0,
+    );
     return {
       id: cart.id,
       userId: cart.userId,
       items,
       itemCount: items.length,
-      subtotal: items.reduce((sum, item) => sum + item.lineTotal, 0),
+      subtotal,
+      discountTotal,
+      total: subtotal - discountTotal,
       updatedAt: cart.updatedAt,
     };
   }

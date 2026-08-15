@@ -13,6 +13,7 @@ import {
   formatVnd,
 } from '../common/config/product-price.config';
 import { PrismaService } from '../prisma/prisma.service';
+import { CouponsService } from '../coupons/coupons.service';
 import { StorageService } from '../storage/storage.service';
 import type { StorageObject } from '../storage/storage.interface';
 import { CreateSellerProductDto } from './dto/create-seller-product.dto';
@@ -30,6 +31,7 @@ export class SellerService {
     private readonly prisma: PrismaService,
     private readonly configService: ConfigService,
     private readonly storageService: StorageService,
+    private readonly couponsService: CouponsService,
   ) {}
 
   async getProfile(userId: string) {
@@ -134,6 +136,9 @@ export class SellerService {
     const seller = await this.requireSellerProfile(userId, role);
     this.validateProductPrice(dto.price);
     this.validateProductAssets(files, { requireSourceFile: true, existingImageCount: 0 });
+    const initialCoupon = dto.initialCoupon
+      ? this.couponsService.prepareCouponData(dto.initialCoupon, dto.price)
+      : null;
 
     const category = await this.prisma.category.findFirst({
       where: { id: dto.categoryId, deletedAt: null, isActive: true },
@@ -166,6 +171,15 @@ export class SellerService {
             status: ProductStatus.draft,
           },
         });
+
+        if (initialCoupon) {
+          await tx.coupon.create({
+            data: {
+              ...initialCoupon,
+              productId: created.id,
+            },
+          });
+        }
 
         await tx.productFile.create({
           data: {
@@ -229,6 +243,21 @@ export class SellerService {
 
     if (dto.price !== undefined) {
       this.validateProductPrice(dto.price);
+      const incompatibleCoupon = await this.prisma.coupon.findFirst({
+        where: {
+          productId,
+          deletedAt: null,
+          isActive: true,
+          type: 'fixed',
+          value: { gte: dto.price },
+        },
+        select: { code: true },
+      });
+      if (incompatibleCoupon) {
+        throw new BadRequestException(
+          `Giá mới phải lớn hơn mức giảm của mã ${incompatibleCoupon.code}.`,
+        );
+      }
     }
     this.validateProductAssets(files, {
       requireSourceFile: false,
@@ -524,6 +553,8 @@ export class SellerService {
         quantity: item.quantity,
         unitPrice: Number(item.unitPrice),
         totalPrice: Number(item.totalPrice),
+        discountAmount: Number(item.discountAmount),
+        couponCode: item.couponCode,
       })),
     }));
   }

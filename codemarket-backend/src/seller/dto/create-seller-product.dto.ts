@@ -1,8 +1,9 @@
-import { Transform, Type } from 'class-transformer';
+import { plainToInstance, Transform, Type } from 'class-transformer';
 import {
   IsArray,
   IsDefined,
   IsNumber,
+  IsObject,
   IsOptional,
   IsString,
   IsUrl,
@@ -10,12 +11,14 @@ import {
   MaxLength,
   Min,
   MinLength,
+  ValidateNested,
 } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
   DEFAULT_MAX_PRODUCT_PRICE,
   DEFAULT_MIN_PRODUCT_PRICE,
 } from '../../common/config/product-price.config';
+import { CreateProductCouponDto } from '../../coupons/dto/create-product-coupon.dto';
 
 export class CreateSellerProductDto {
   @ApiProperty()
@@ -78,4 +81,34 @@ export class CreateSellerProductDto {
   @IsArray()
   @IsString({ each: true })
   technologies?: string[];
+
+  @ApiPropertyOptional({ type: CreateProductCouponDto })
+  @IsOptional()
+  @Transform(({ value }) => {
+    let coupon = value;
+    if (typeof coupon === 'string') {
+      try {
+        coupon = JSON.parse(coupon);
+      } catch {
+        return coupon;
+      }
+    }
+
+    if (
+      coupon instanceof CreateProductCouponDto ||
+      !coupon ||
+      Array.isArray(coupon) ||
+      typeof coupon !== 'object'
+    ) {
+      return coupon;
+    }
+
+    return plainToInstance(CreateProductCouponDto, coupon);
+  })
+  @IsObject({
+    message: 'Dữ liệu mã giảm giá phải là JSON hợp lệ.',
+  })
+  @ValidateNested()
+  @Type(() => CreateProductCouponDto)
+  initialCoupon?: CreateProductCouponDto;
 }

@@ -132,6 +132,13 @@ export default function PurchasesPage() {
                     <p className="text-sm font-semibold text-muted">
                       x{item.quantity}
                     </p>
+                    {item.couponCode ? (
+                      <div className="mt-2 text-sm font-bold">
+                        <p>Giá gốc: {formatCurrency(item.unitPrice)}</p>
+                        <p>Mã giảm giá: {item.couponCode}</p>
+                        <p>Đã giảm: -{formatCurrency(item.discountAmount)}</p>
+                      </div>
+                    ) : null}
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
                     <p className="font-black text-black">

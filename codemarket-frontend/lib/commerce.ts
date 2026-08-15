@@ -25,6 +25,17 @@ export const cartApi = {
       method: 'DELETE',
     });
   },
+  applyCoupon(itemId: string, code: string) {
+    return apiRequest<Cart>(`/cart/items/${itemId}/coupon`, {
+      method: 'POST',
+      body: JSON.stringify({ code }),
+    });
+  },
+  removeCoupon(itemId: string) {
+    return apiRequest<Cart>(`/cart/items/${itemId}/coupon`, {
+      method: 'DELETE',
+    });
+  },
   clear() {
     return apiRequest<Cart>('/cart', {
       method: 'DELETE',

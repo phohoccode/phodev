@@ -104,8 +104,12 @@ const exactMessages: Record<string, string> = {
 
 const patterns: Array<[RegExp, string]> = [
   [
-    /^property .+ should not exist$/i,
+    /^(?:.+\.)?property .+ should not exist$/i,
     "Dữ liệu gửi lên có trường không được hỗ trợ. Vui lòng kiểm tra lại form.",
+  ],
+  [
+    /^nested property initialCoupon must be either object or array$/i,
+    "Dữ liệu mã giảm giá phải là JSON hợp lệ.",
   ],
   [/^.+ must be an email$/i, "Email không đúng định dạng."],
   [/^.+ must be a string$/i, "Dữ liệu nhập vào chưa đúng định dạng."],

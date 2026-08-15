@@ -4,6 +4,7 @@ import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { CartService } from './cart.service';
 import { AddCartItemDto } from './dto/add-cart-item.dto';
+import { ApplyCouponDto } from '../coupons/dto/apply-coupon.dto';
 
 @ApiTags('Cart')
 @ApiBearerAuth()
@@ -29,6 +30,25 @@ export class CartController {
   @ApiOperation({ summary: 'Remove product from cart' })
   removeItem(@CurrentUser('id') userId: string, @Param('itemId') itemId: string) {
     return this.cartService.removeItem(userId, itemId);
+  }
+
+  @Post('items/:itemId/coupon')
+  @ApiOperation({ summary: 'Apply a product coupon to a cart item' })
+  applyCoupon(
+    @CurrentUser('id') userId: string,
+    @Param('itemId') itemId: string,
+    @Body() dto: ApplyCouponDto,
+  ) {
+    return this.cartService.applyCoupon(userId, itemId, dto.code);
+  }
+
+  @Delete('items/:itemId/coupon')
+  @ApiOperation({ summary: 'Remove a product coupon from a cart item' })
+  removeCoupon(
+    @CurrentUser('id') userId: string,
+    @Param('itemId') itemId: string,
+  ) {
+    return this.cartService.removeCoupon(userId, itemId);
   }
 
   @Delete()

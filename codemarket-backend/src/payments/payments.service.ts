@@ -17,6 +17,7 @@ import { WalletService } from "../wallet/wallet.service";
 import { CreatePayosPaymentDto } from "./dto/create-payos-payment.dto";
 import { MockPaymentDto } from "./dto/mock-payment.dto";
 import { PayosService } from "./payos.service";
+import { CouponsService } from "../coupons/coupons.service";
 
 @Injectable()
 export class PaymentsService {
@@ -27,9 +28,11 @@ export class PaymentsService {
     private readonly payosService: PayosService,
     private readonly walletService: WalletService,
     private readonly mailService: MailService,
+    private readonly couponsService: CouponsService,
   ) {}
 
   async payMock(userId: string, dto: MockPaymentDto) {
+    await this.couponsService.releaseExpiredReservations();
     const order = await this.prisma.order.findUnique({
       where: { id: dto.orderId },
       include: { items: true },
@@ -52,6 +55,14 @@ export class PaymentsService {
       order.status !== OrderStatus.cancelled
     ) {
       throw new BadRequestException("Order cannot be paid");
+    }
+    if (
+      order.status === OrderStatus.cancelled &&
+      order.items.some((item) => item.couponId)
+    ) {
+      throw new BadRequestException(
+        "Mã giảm giá của đơn hàng đã hết thời gian giữ chỗ. Vui lòng tạo đơn hàng mới.",
+      );
     }
 
     const shouldSucceed = dto.shouldSucceed ?? true;
@@ -78,13 +89,21 @@ export class PaymentsService {
       });
 
       if (shouldSucceed) {
-        await tx.order.update({
-          where: { id: order.id },
+        const updatedOrder = await tx.order.updateMany({
+          where: {
+            id: order.id,
+            status: { in: [OrderStatus.pending, OrderStatus.cancelled] },
+          },
           data: {
             status: OrderStatus.paid,
             paidAt: new Date(),
           },
         });
+        if (updatedOrder.count !== 1) {
+          throw new BadRequestException("Order is already paid");
+        }
+
+        await this.couponsService.consumeOrderRedemptions(tx, order.id);
 
         await Promise.all(
           order.items.map((item) =>
@@ -155,6 +174,7 @@ export class PaymentsService {
   }
 
   async createPayosPayment(userId: string, dto: CreatePayosPaymentDto) {
+    await this.couponsService.releaseExpiredReservations();
     const order = await this.prisma.order.findUnique({
       where: { id: dto.orderId },
       include: { items: true, payments: { orderBy: { createdAt: "desc" } } },
@@ -183,6 +203,10 @@ export class PaymentsService {
     if (order.status !== OrderStatus.pending) {
       throw new BadRequestException("Order cannot be paid");
     }
+
+    await this.prisma.$transaction((tx) =>
+      this.couponsService.assertOrderReservations(tx, order.id),
+    );
 
     const existingPayment = order.payments.find(
       (payment) =>
@@ -214,7 +238,7 @@ export class PaymentsService {
       items: order.items.map((item) => ({
         name: item.productTitle.slice(0, 50),
         quantity: item.quantity,
-        price: Math.round(Number(item.unitPrice)),
+        price: Math.round(Number(item.totalPrice)),
       })),
     });
 
@@ -322,6 +346,10 @@ export class PaymentsService {
 
       if (updatedOrder.count > 0) {
         paidOrderId = payment.orderId;
+        await this.couponsService.consumeOrderRedemptions(
+          tx,
+          payment.orderId,
+        );
         await Promise.all(
           payment.order.items.map((item) =>
             tx.product.update({

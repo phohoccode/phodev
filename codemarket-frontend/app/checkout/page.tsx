@@ -212,6 +212,11 @@ function CheckoutContent() {
                     >
                       {item.product.title}
                     </p>
+                    {item.coupon && !item.couponError ? (
+                      <p className="mt-1 text-xs font-black uppercase text-muted">
+                        {item.coupon.code} · Giảm {formatCurrency(item.discountAmount)}
+                      </p>
+                    ) : null}
                   </div>
                   <p
                     className="shrink-0 text-right font-black tracking-tight text-black tabular-nums"
@@ -230,12 +235,22 @@ function CheckoutContent() {
               payOS QR
             </p>
             <div className="mt-5 flex min-w-0 justify-between gap-3 text-lg font-black sm:text-xl">
-              <span>Tổng cộng</span>
+              <span>Tạm tính</span>
               <span
                 className="min-w-0 break-words text-right tracking-tight tabular-nums"
                 title={formatCurrency(cart.subtotal)}
               >
                 {formatCurrency(cart.subtotal)}
+              </span>
+            </div>
+            <div className="mt-2 flex min-w-0 justify-between gap-3 font-black text-punch">
+              <span>Giảm giá</span>
+              <span>-{formatCurrency(cart.discountTotal)}</span>
+            </div>
+            <div className="mt-3 flex min-w-0 justify-between gap-3 border-t-2 border-black pt-3 text-lg font-black sm:text-xl">
+              <span>Tổng cộng</span>
+              <span className="text-right tabular-nums" title={formatCurrency(cart.total)}>
+                {formatCurrency(cart.total)}
               </span>
             </div>
             <Button

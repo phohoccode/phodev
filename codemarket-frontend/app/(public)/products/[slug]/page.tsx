@@ -9,6 +9,7 @@ import { PriceTag } from "@/components/product/price-tag";
 import { ProductImageGallery } from "@/components/product/product-image-gallery";
 import { RatingStars } from "@/components/product/rating-stars";
 import { ReviewPanel } from "@/components/product/review-panel";
+import { ProductCoupons } from "@/components/product/product-coupons";
 import { Badge } from "@/components/ui/badge";
 import { buttonClassName } from "@/components/ui/button";
 import { ExpandableText } from "@/components/ui/expandable-text";
@@ -195,6 +196,7 @@ export default async function ProductDetailPage({
               reviewCount={product.reviewCount}
             />
           </div>
+          <ProductCoupons coupons={product.coupons ?? []} />
 
           <div className="mt-6">
             <ProductDetailActions

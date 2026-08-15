@@ -1,4 +1,4 @@
-import type { Product } from './product';
+import type { Product, ProductCoupon } from './product';
 
 export type OrderStatus = 'pending' | 'paid' | 'cancelled' | 'refunded';
 export type PaymentStatus = 'pending' | 'success' | 'failed' | 'cancelled';
@@ -8,7 +8,11 @@ export interface CartItem {
   id: string;
   productId: string;
   price: number;
+  originalPrice: number;
+  discountAmount: number;
   lineTotal: number;
+  coupon?: ProductCoupon | null;
+  couponError?: string | null;
   product: Pick<Product, 'id' | 'title' | 'slug' | 'price' | 'category' | 'seller'> & {
     thumbnailUrl?: string | null;
   };
@@ -20,6 +24,8 @@ export interface Cart {
   items: CartItem[];
   itemCount: number;
   subtotal: number;
+  discountTotal: number;
+  total: number;
   updatedAt: string;
 }
 
@@ -67,6 +73,11 @@ export interface OrderItem {
   unitPrice: number;
   quantity: number;
   totalPrice: number;
+  discountAmount: number;
+  couponId?: string | null;
+  couponCode?: string | null;
+  couponType?: "fixed" | "percent" | null;
+  couponValue?: number | null;
   product?: Product & {
     files?: DownloadFile[];
   };
