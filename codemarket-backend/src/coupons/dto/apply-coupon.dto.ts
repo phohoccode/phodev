@@ -1,11 +1,12 @@
 import { Transform } from 'class-transformer';
 import { IsString, Matches, MaxLength, MinLength } from 'class-validator';
 import { ApiProperty } from '@nestjs/swagger';
+import { normalizeCouponCode } from '../coupon-code.util';
 
 export class ApplyCouponDto {
   @ApiProperty({ example: 'PHODEV20' })
   @Transform(({ value }) =>
-    typeof value === 'string' ? value.trim().toUpperCase() : value,
+    typeof value === 'string' ? normalizeCouponCode(value) : value,
   )
   @IsString()
   @MinLength(3)

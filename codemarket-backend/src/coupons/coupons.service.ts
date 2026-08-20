@@ -15,6 +15,7 @@ import {
 } from '@prisma/client';
 import { PrismaClientKnownRequestError } from '@prisma/client/runtime/library';
 import { PrismaService } from '../prisma/prisma.service';
+import { normalizeCouponCode } from './coupon-code.util';
 import { CreateProductCouponDto } from './dto/create-product-coupon.dto';
 import { UpdateProductCouponDto } from './dto/update-product-coupon.dto';
 
@@ -245,7 +246,7 @@ export class CouponsService {
     if (pricing.error) throw new BadRequestException(pricing.error);
 
     return {
-      code: dto.code.trim().toUpperCase(),
+      code: normalizeCouponCode(dto.code),
       type: dto.type,
       value,
       minOrderAmount,
@@ -331,7 +332,12 @@ export class CouponsService {
       couponId?: string;
     },
   ) {
-    const normalizedCode = params.code?.trim().toUpperCase();
+    const normalizedCode = params.code
+      ? normalizeCouponCode(params.code)
+      : undefined;
+    if (!params.couponId && !normalizedCode) {
+      throw new BadRequestException('Mã giảm giá không hợp lệ.');
+    }
     let coupon = await client.coupon.findFirst({
       where: {
         productId: params.productId,
@@ -407,7 +413,7 @@ export class CouponsService {
         AND deleted_at IS NULL
         AND is_active = true
         AND (starts_at IS NULL OR starts_at <= NOW(3))
-        AND (ends_at IS NULL OR ends_at >= NOW(3))
+        AND (ends_at IS NULL OR ends_at > NOW(3))
         AND (usage_limit IS NULL OR used_count + reserved_count < usage_limit)
     `;
     if (globalReserved !== 1) {
@@ -708,6 +714,7 @@ export class CouponsService {
   }
 
   availabilityError(coupon: {
+    deletedAt?: Date | null;
     isActive: boolean;
     startsAt: Date | null;
     endsAt: Date | null;
@@ -716,11 +723,12 @@ export class CouponsService {
     reservedCount: number;
   }) {
     const now = new Date();
+    if (coupon.deletedAt) return 'Mã giảm giá không còn khả dụng.';
     if (!coupon.isActive) return 'Mã giảm giá hiện đang tạm dừng.';
     if (coupon.startsAt && coupon.startsAt > now) {
       return 'Mã giảm giá chưa bắt đầu.';
     }
-    if (coupon.endsAt && coupon.endsAt < now) {
+    if (coupon.endsAt && coupon.endsAt <= now) {
       return 'Mã giảm giá đã hết hạn.';
     }
     if (
@@ -739,7 +747,7 @@ export class CouponsService {
       ? 'PAUSED'
       : coupon.startsAt && coupon.startsAt > now
         ? 'SCHEDULED'
-        : coupon.endsAt && coupon.endsAt < now
+        : coupon.endsAt && coupon.endsAt <= now
           ? 'EXPIRED'
           : coupon.usageLimit !== null && committedUses >= coupon.usageLimit
             ? 'SOLD_OUT'

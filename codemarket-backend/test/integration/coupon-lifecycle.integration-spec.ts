@@ -1224,6 +1224,147 @@ describe("Coupon checkout and payment lifecycle (MySQL integration)", () => {
     },
   );
 
+  it("should use inclusive start and exclusive end timestamp boundaries", () => {
+    const boundary = new Date("2026-08-20T12:00:00.000Z");
+    jest.useFakeTimers().setSystemTime(boundary);
+
+    try {
+      const eligible = {
+        isActive: true,
+        startsAt: boundary,
+        endsAt: new Date(boundary.getTime() + 1),
+        usageLimit: 10,
+        usedCount: 0,
+        reservedCount: 0,
+      };
+      expect(couponsService.availabilityError(eligible)).toBeNull();
+      expect(
+        couponsService.availabilityError({ ...eligible, endsAt: boundary }),
+      ).toContain("hết hạn");
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
+  it("should recalculate current coupon rules when the seller edits an applied coupon", async () => {
+    const { sellerUser, product } = await createCatalog();
+    const coupon = await createCoupon(product.id, { value: 20 });
+    const { buyer } = await prepareBuyer(product.id, coupon.code);
+
+    await couponsService.updateSellerCoupon(
+      sellerUser.id,
+      product.id,
+      coupon.id,
+      { value: 10 },
+    );
+
+    const order = await createOrder(buyer.id, "edited-coupon-order-0001");
+
+    expect(order).toMatchObject({ discountTotal: 10_000, total: 90_000 });
+    expect(order.items[0]).toMatchObject({
+      couponCode: coupon.code,
+      couponValue: 10,
+      discountAmount: 10_000,
+      totalPrice: 90_000,
+    });
+  });
+
+  it("should normalize coupon codes consistently when applying to the cart", async () => {
+    const { product } = await createCatalog();
+    const coupon = await createCoupon(product.id, { code: "NORMALIZE20" });
+    const buyer = await createUser();
+    const cart = await addProductToCart(
+      buyer.id,
+      product.id,
+      `  ${coupon.code.toLowerCase()}  `,
+    );
+
+    expect(cart.items[0].coupon).toMatchObject({
+      id: coupon.id,
+      code: "NORMALIZE20",
+    });
+    expect(cart.items[0].discountAmount).toBe(20_000);
+  });
+
+  it("should reject checkout when the seller disables an applied coupon", async () => {
+    const { sellerUser, product } = await createCatalog();
+    const coupon = await createCoupon(product.id);
+    const { buyer } = await prepareBuyer(product.id, coupon.code);
+
+    await couponsService.disableSellerCoupon(
+      sellerUser.id,
+      product.id,
+      coupon.id,
+    );
+    const cart = await cartService.getCart(buyer.id);
+
+    expect(cart.items[0].couponError).toContain("tạm dừng");
+    await expect(
+      createOrder(buyer.id, "disabled-after-apply-order-0001"),
+    ).rejects.toThrow();
+    expect(await prisma.order.count()).toBe(0);
+    expect(await prisma.couponRedemption.count()).toBe(0);
+  });
+
+  it("should treat a soft-deleted applied coupon as unavailable", async () => {
+    const { product } = await createCatalog();
+    const coupon = await createCoupon(product.id);
+    const { buyer } = await prepareBuyer(product.id, coupon.code);
+
+    await prisma.coupon.update({
+      where: { id: coupon.id },
+      data: { deletedAt: new Date() },
+    });
+    const cart = await cartService.getCart(buyer.id);
+
+    expect(cart.items[0].couponError).toContain("không còn khả dụng");
+    await expect(
+      createOrder(buyer.id, "deleted-after-apply-order-0001"),
+    ).rejects.toThrow();
+    expect(await prisma.order.count()).toBe(0);
+    expect(await prisma.couponRedemption.count()).toBe(0);
+  });
+
+  it("should preserve the paid order snapshot after a coupon is edited and disabled", async () => {
+    const { sellerUser, product } = await createCatalog();
+    const coupon = await createCoupon(product.id, { value: 20 });
+    const { buyer } = await prepareBuyer(product.id, coupon.code);
+    const order = await createOrder(buyer.id, "historical-coupon-order-0001");
+    await paymentsService.payMock(buyer.id, {
+      orderId: order.id,
+      shouldSucceed: true,
+    });
+
+    await couponsService.updateSellerCoupon(
+      sellerUser.id,
+      product.id,
+      coupon.id,
+      { value: 5 },
+    );
+    await couponsService.disableSellerCoupon(
+      sellerUser.id,
+      product.id,
+      coupon.id,
+    );
+
+    const history = await ordersService.findOne(
+      buyer.id,
+      RoleName.user,
+      order.id,
+    );
+    const sale = await prisma.sellerTransaction.findFirstOrThrow({
+      where: { orderId: order.id },
+    });
+    expect(history).toMatchObject({ discountTotal: 20_000, total: 80_000 });
+    expect(history.items[0]).toMatchObject({
+      couponCode: coupon.code,
+      couponValue: 20,
+      discountAmount: 20_000,
+      totalPrice: 80_000,
+    });
+    expect(Number(sale.grossAmount)).toBe(80_000);
+  });
+
   it("should reject a coupon scoped to another product", async () => {
     const catalog = await createCatalog();
     const secondProduct = await createProduct(

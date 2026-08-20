@@ -204,7 +204,7 @@ export function SellerProductForm({ productId }: SellerProductFormProps) {
         .split(",")
         .map((item) => item.trim())
         .filter(Boolean),
-      initialCoupon: !productId ? initialCoupon ?? undefined : undefined,
+      initialCoupon: !productId ? (initialCoupon ?? undefined) : undefined,
     };
 
     try {

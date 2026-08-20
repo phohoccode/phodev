@@ -15,11 +15,12 @@ import {
 } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { CouponType } from '@prisma/client';
+import { normalizeCouponCode } from '../coupon-code.util';
 
 export class CreateProductCouponDto {
   @ApiProperty({ example: 'PHODEV20' })
   @Transform(({ value }) =>
-    typeof value === 'string' ? value.trim().toUpperCase() : value,
+    typeof value === 'string' ? normalizeCouponCode(value) : value,
   )
   @IsString()
   @MinLength(3, { message: 'Mã giảm giá phải có ít nhất 3 ký tự.' })
