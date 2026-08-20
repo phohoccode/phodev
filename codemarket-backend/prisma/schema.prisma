@@ -395,6 +395,7 @@ model CartItem {
 model Order {
   id            String      @id @default(cuid())
   userId        String      @map("user_id")
+  checkoutKey   String?     @map("checkout_key") @db.VarChar(80)
   couponId      String?     @map("coupon_id")
   orderNumber   String      @unique @map("order_number")
   status        OrderStatus @default(pending)
@@ -417,6 +418,7 @@ model Order {
 
   @@index([userId])
   @@index([status])
+  @@unique([userId, checkoutKey])
   @@map("orders")
 }
 
@@ -459,6 +461,7 @@ model Payment {
   id                    String        @id @default(cuid())
   orderId               String        @map("order_id")
   userId                String        @map("user_id")
+  intentKey             String?       @unique @map("intent_key") @db.VarChar(191)
   amount                Decimal       @db.Decimal(12, 2)
   method                PaymentMethod @default(mock)
   provider              String?

@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   Injectable,
   Logger,
@@ -9,6 +10,7 @@ import {
   OrderStatus,
   PaymentMethod,
   PaymentStatus,
+  Prisma,
   RoleName,
 } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
@@ -231,27 +233,62 @@ export class PaymentsService {
       throw new BadRequestException("Invalid order amount");
     }
 
-    const orderCode = this.generateOrderCode();
-    const paymentLink = await this.payosService.createPaymentLink({
-      orderId: order.id,
-      orderCode,
-      amount,
-      description: `CodeMarket ${order.orderNumber}`.slice(0, 25),
-      items: order.items.map((item) => ({
-        name: item.productTitle.slice(0, 50),
-        quantity: item.quantity,
-        price: Math.round(Number(item.totalPrice)),
-      })),
-    });
-
-    const payment = await this.prisma.payment.create({
-      data: {
+    const intent = await this.claimPayosIntent(order, userId);
+    if (!intent.shouldCreateLink) {
+      return {
         orderId: order.id,
-        userId,
-        amount: order.total,
-        method: PaymentMethod.payos,
-        provider: "payos",
-        status: PaymentStatus.pending,
+        orderNumber: order.orderNumber,
+        status: order.status,
+        payment: this.serializePayment(intent.payment),
+      };
+    }
+
+    const orderCode = this.generateOrderCode();
+    let paymentLink: Awaited<
+      ReturnType<PayosService["createPaymentLink"]>
+    >;
+    try {
+      paymentLink = await this.payosService.createPaymentLink({
+        orderId: order.id,
+        orderCode,
+        amount,
+        description: `CodeMarket ${order.orderNumber}`.slice(0, 25),
+        items: order.items.map((item) => ({
+          name: item.productTitle.slice(0, 50),
+          quantity: item.quantity,
+          price: Math.round(Number(item.totalPrice)),
+        })),
+      });
+    } catch (error) {
+      await this.prisma.payment.updateMany({
+        where: {
+          id: intent.payment.id,
+          status: PaymentStatus.pending,
+          checkoutUrl: null,
+        },
+        data: {
+          intentKey: null,
+          status: PaymentStatus.failed,
+          failedReason: "Không thể khởi tạo liên kết payOS.",
+          providerData: {
+            creationState: "failed",
+            failedAt: new Date().toISOString(),
+          },
+        },
+      });
+      this.logger.warn(
+        JSON.stringify({
+          event: "payment.payos.intent_creation_failed",
+          orderId: order.id,
+          paymentId: intent.payment.id,
+        }),
+      );
+      throw error;
+    }
+
+    const payment = await this.prisma.payment.update({
+      where: { id: intent.payment.id },
+      data: {
         orderCode: String(paymentLink.orderCode),
         checkoutUrl: paymentLink.checkoutUrl,
         qrCode: paymentLink.qrCode,
@@ -260,6 +297,7 @@ export class PaymentsService {
           : null,
         providerTransactionId: paymentLink.paymentLinkId,
         providerData: paymentLink as any,
+        failedReason: null,
       },
     });
 
@@ -326,6 +364,7 @@ export class PaymentsService {
         const failed = await tx.payment.updateMany({
           where: { id: payment.id, status: { not: PaymentStatus.success } },
           data: {
+            intentKey: null,
             status: PaymentStatus.failed,
             failedReason: data.desc,
             rawWebhook: webhookSnapshot,
@@ -445,10 +484,135 @@ export class PaymentsService {
   }
 
   private serializePayment(payment: any) {
+    const publicPayment = { ...payment };
+    delete publicPayment.intentKey;
     return {
-      ...payment,
+      ...publicPayment,
       amount: Number(payment.amount),
     };
+  }
+
+  private async claimPayosIntent(order: any, userId: string) {
+    const intentKey = `payos:${order.id}`;
+    const creatingData = () => ({
+      creationState: "creating",
+      claimedAt: new Date().toISOString(),
+    });
+
+    for (let attempt = 0; attempt < 2; attempt += 1) {
+      try {
+        const payment = await this.prisma.payment.create({
+          data: {
+            orderId: order.id,
+            userId,
+            intentKey,
+            amount: order.total,
+            method: PaymentMethod.payos,
+            provider: "payos",
+            status: PaymentStatus.pending,
+            providerData: creatingData(),
+          },
+        });
+        this.logPayosIntent("claimed", order.id, payment.id);
+        return { payment, shouldCreateLink: true };
+      } catch (error) {
+        if (!this.isUniqueConstraintError(error)) throw error;
+      }
+
+      const existing = await this.prisma.payment.findUnique({
+        where: { intentKey },
+      });
+      if (!existing || existing.orderId !== order.id || existing.userId !== userId) {
+        throw new ConflictException(
+          "Không thể xác định trạng thái khởi tạo thanh toán. Vui lòng thử lại.",
+        );
+      }
+
+      if (
+        existing.status === PaymentStatus.success ||
+        (existing.status === PaymentStatus.pending && existing.checkoutUrl)
+      ) {
+        this.logPayosIntent("reused", order.id, existing.id);
+        return { payment: existing, shouldCreateLink: false };
+      }
+
+      if (
+        existing.status === PaymentStatus.failed ||
+        existing.status === PaymentStatus.cancelled
+      ) {
+        await this.prisma.payment.updateMany({
+          where: {
+            id: existing.id,
+            intentKey,
+            status: existing.status,
+          },
+          data: { intentKey: null },
+        });
+        continue;
+      }
+
+      const staleBefore = new Date(Date.now() - this.payosIntentLeaseMs());
+      const reclaimed = await this.prisma.payment.updateMany({
+        where: {
+          id: existing.id,
+          intentKey,
+          status: PaymentStatus.pending,
+          checkoutUrl: null,
+          updatedAt: { lte: staleBefore },
+        },
+        data: {
+          providerData: creatingData(),
+          failedReason: null,
+        },
+      });
+      if (reclaimed.count === 1) {
+        const payment = await this.prisma.payment.findUniqueOrThrow({
+          where: { id: existing.id },
+        });
+        this.logPayosIntent("stale_claim_recovered", order.id, payment.id);
+        return { payment, shouldCreateLink: true };
+      }
+
+      const current = await this.prisma.payment.findUnique({
+        where: { intentKey },
+      });
+      if (current?.checkoutUrl || current?.status === PaymentStatus.success) {
+        this.logPayosIntent("reused_after_race", order.id, current.id);
+        return { payment: current, shouldCreateLink: false };
+      }
+
+      this.logPayosIntent("creation_in_progress", order.id, existing.id);
+      throw new ConflictException(
+        "Liên kết thanh toán đang được khởi tạo. Vui lòng thử lại sau ít giây.",
+      );
+    }
+
+    throw new ConflictException(
+      "Không thể khởi tạo thanh toán lúc này. Vui lòng thử lại.",
+    );
+  }
+
+  private isUniqueConstraintError(error: unknown) {
+    return (
+      error instanceof Prisma.PrismaClientKnownRequestError &&
+      error.code === "P2002"
+    );
+  }
+
+  private payosIntentLeaseMs() {
+    const value = Number(process.env.PAYOS_INTENT_LEASE_SECONDS ?? 300);
+    const seconds = Number.isFinite(value) && value > 0 ? value : 300;
+    return Math.floor(seconds * 1000);
+  }
+
+  private logPayosIntent(event: string, orderId: string, paymentId: string) {
+    this.logger.log(
+      JSON.stringify({
+        event: `payment.payos.intent.${event}`,
+        orderId,
+        paymentId,
+      }),
+    );
   }
 
   private generateOrderCode() {

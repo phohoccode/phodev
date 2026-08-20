@@ -44,10 +44,10 @@ export const cartApi = {
 };
 
 export const orderApi = {
-  createFromCart() {
+  createFromCart(idempotencyKey: string) {
     return apiRequest<Order>('/orders', {
       method: 'POST',
-      body: JSON.stringify({}),
+      body: JSON.stringify({ idempotencyKey }),
     });
   },
   getMine() {

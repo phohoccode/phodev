@@ -1,4 +1,12 @@
-import { ForbiddenException, Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
+import { createHash } from 'node:crypto';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
 import { OrderStatus, Prisma, ProductStatus, RoleName } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { CouponsService } from '../coupons/coupons.service';
@@ -30,15 +38,50 @@ const orderInclude = {
 
 @Injectable()
 export class OrdersService {
+  private readonly logger = new Logger(OrdersService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly couponsService: CouponsService,
   ) {}
 
-  async createFromCart(userId: string, _dto: CreateOrderDto) {
+  async createFromCart(userId: string, dto: CreateOrderDto) {
+    const checkoutKey = dto.idempotencyKey;
+    const existingOrder = await this.findByCheckoutKey(userId, checkoutKey);
+    if (existingOrder) {
+      return this.resolveIdempotentOrder(
+        userId,
+        checkoutKey,
+        existingOrder,
+        'existing_order_reused',
+      );
+    }
+
     await this.couponsService.expireReservations();
-    const orderId = await this.prisma.$transaction(
-      async (tx) => {
+    let result: { orderId: string; reused: boolean };
+
+    try {
+      result = await this.prisma.$transaction(
+        async (tx) => {
+          const concurrentOrder = await tx.order.findUnique({
+            where: { userId_checkoutKey: { userId, checkoutKey } },
+            select: { id: true, deletedAt: true },
+          });
+          if (concurrentOrder) {
+            if (concurrentOrder.deletedAt) {
+              this.logCheckoutEvent(
+                'conflict',
+                userId,
+                checkoutKey,
+                concurrentOrder.id,
+              );
+              throw new ConflictException(
+                'Checkout attempt is no longer available.',
+              );
+            }
+            return { orderId: concurrentOrder.id, reused: true };
+          }
+
         const cart = await tx.cart.findUnique({
           where: { userId },
           include: {
@@ -120,6 +163,7 @@ export class OrdersService {
         const order = await tx.order.create({
           data: {
             userId,
+            checkoutKey,
             orderNumber: this.generateOrderNumber(),
             status: OrderStatus.pending,
             subtotal,
@@ -166,16 +210,38 @@ export class OrdersService {
             perUserLimit: entry.coupon.perUserLimit,
           });
         }
-        return order.id;
-      },
-      {
-        isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted,
-        maxWait: 5_000,
-        timeout: 15_000,
-      },
-    );
+          return { orderId: order.id, reused: false };
+        },
+        {
+          isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted,
+          maxWait: 5_000,
+          timeout: 15_000,
+        },
+      );
+    } catch (error) {
+      if (!this.isUniqueConstraintError(error)) throw error;
 
-    return this.findOne(userId, RoleName.user, orderId);
+      const concurrentOrder = await this.findByCheckoutKey(
+        userId,
+        checkoutKey,
+      );
+      if (!concurrentOrder) throw error;
+
+      return this.resolveIdempotentOrder(
+        userId,
+        checkoutKey,
+        concurrentOrder,
+        'concurrent_create_resolved',
+      );
+    }
+
+    this.logCheckoutEvent(
+      result.reused ? 'transaction_order_reused' : 'order_created',
+      userId,
+      checkoutKey,
+      result.orderId,
+    );
+    return this.findOne(userId, RoleName.user, result.orderId);
   }
 
   async findUserOrders(userId: string) {
@@ -314,16 +380,72 @@ export class OrdersService {
       createdAt: order.createdAt,
       updatedAt: order.updatedAt,
       items,
-      payments: order.payments?.map((payment: any) => ({
-        ...payment,
-        amount: Number(payment.amount),
-      })) ?? [],
+      payments:
+        order.payments?.map((payment: any) =>
+          this.serializeOrderPayment(payment),
+        ) ?? [],
       user: order.user,
     };
   }
 
   private generateOrderNumber() {
     return `CM-${Date.now()}-${Math.random().toString(16).slice(2, 8).toUpperCase()}`;
+  }
+
+  private serializeOrderPayment(payment: any) {
+    const publicPayment = { ...payment };
+    delete publicPayment.intentKey;
+    return {
+      ...publicPayment,
+      amount: Number(payment.amount),
+    };
+  }
+
+  private findByCheckoutKey(userId: string, checkoutKey: string) {
+    return this.prisma.order.findUnique({
+      where: { userId_checkoutKey: { userId, checkoutKey } },
+      select: { id: true, deletedAt: true },
+    });
+  }
+
+  private async resolveIdempotentOrder(
+    userId: string,
+    checkoutKey: string,
+    order: { id: string; deletedAt: Date | null },
+    event: string,
+  ) {
+    if (order.deletedAt) {
+      this.logCheckoutEvent('conflict', userId, checkoutKey, order.id);
+      throw new ConflictException('Checkout attempt is no longer available.');
+    }
+    this.logCheckoutEvent(event, userId, checkoutKey, order.id);
+    return this.findOne(userId, RoleName.user, order.id);
+  }
+
+  private isUniqueConstraintError(error: unknown) {
+    return (
+      error instanceof Prisma.PrismaClientKnownRequestError &&
+      error.code === 'P2002'
+    );
+  }
+
+  private logCheckoutEvent(
+    event: string,
+    userId: string,
+    checkoutKey: string,
+    orderId: string,
+  ) {
+    this.logger.log(
+      JSON.stringify({
+        event: `checkout.idempotency.${event}`,
+        userId,
+        orderId,
+        checkoutKeyHash: createHash('sha256')
+          .update(checkoutKey)
+          .digest('hex')
+          .slice(0, 12),
+      }),
+    );
   }
 
   private couponReservationMinutes() {
