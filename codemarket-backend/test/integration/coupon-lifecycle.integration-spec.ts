@@ -1,0 +1,1109 @@
+import { BadRequestException } from "@nestjs/common";
+import {
+  CouponRedemptionStatus,
+  CouponType,
+  OrderStatus,
+  PaymentStatus,
+  ProductStatus,
+  RoleName,
+  SellerStatus,
+} from "@prisma/client";
+import { AdminService } from "../../src/admin/admin.service";
+import { CartService } from "../../src/cart/cart.service";
+import { CouponsService } from "../../src/coupons/coupons.service";
+import { OrdersService } from "../../src/orders/orders.service";
+import { PaymentsService } from "../../src/payments/payments.service";
+import { PrismaService } from "../../src/prisma/prisma.service";
+import { WalletService } from "../../src/wallet/wallet.service";
+
+describe("Coupon checkout and payment lifecycle (MySQL integration)", () => {
+  const prisma = new PrismaService();
+  const mailService = {
+    sendSellerSaleSuccessEmail: jest.fn().mockResolvedValue(undefined),
+  };
+  let nextProviderCode = 8_000_000_000_000;
+  const payosService = {
+    createPaymentLink: jest.fn(async (input: any) => ({
+      orderCode: input.orderCode,
+      checkoutUrl: `https://pay.test/${input.orderCode}`,
+      qrCode: `qr-${input.orderCode}`,
+      expiredAt: Math.floor(Date.now() / 1000) + 900,
+      paymentLinkId: `link-${input.orderCode}`,
+    })),
+    verifyWebhook: jest.fn(async (body: any) => body.verifiedData),
+  };
+  const couponsService = new CouponsService(prisma);
+  const cartService = new CartService(prisma, couponsService);
+  const ordersService = new OrdersService(prisma, couponsService);
+  const walletService = new WalletService(prisma, mailService as any);
+  const paymentsService = new PaymentsService(
+    prisma,
+    payosService as any,
+    walletService,
+    mailService as any,
+    couponsService,
+  );
+  const adminService = new AdminService(
+    prisma,
+    mailService as any,
+    couponsService,
+  );
+  let fixtureSequence = 0;
+
+  beforeAll(async () => {
+    await prisma.$connect();
+  });
+
+  beforeEach(async () => {
+    await resetDatabase();
+    fixtureSequence = 0;
+    nextProviderCode += 10_000;
+    jest.clearAllMocks();
+  });
+
+  afterAll(async () => {
+    await resetDatabase();
+    await prisma.$disconnect();
+  });
+
+  async function resetDatabase() {
+    await prisma.auditLog.deleteMany();
+    await prisma.sellerTransaction.deleteMany();
+    await prisma.payment.deleteMany();
+    await prisma.couponRedemption.deleteMany();
+    await prisma.couponUserUsage.deleteMany();
+    await prisma.cartItem.deleteMany();
+    await prisma.orderItem.deleteMany();
+    await prisma.cart.deleteMany();
+    await prisma.order.deleteMany();
+    await prisma.coupon.deleteMany();
+    await prisma.productFile.deleteMany();
+    await prisma.productImage.deleteMany();
+    await prisma.sellerWallet.deleteMany();
+    await prisma.product.deleteMany();
+    await prisma.sellerProfile.deleteMany();
+    await prisma.category.deleteMany();
+    await prisma.user.deleteMany();
+    await prisma.role.deleteMany();
+  }
+
+  async function createUser(roleName: RoleName = RoleName.user) {
+    fixtureSequence += 1;
+    const role = await prisma.role.upsert({
+      where: { name: roleName },
+      update: {},
+      create: { name: roleName },
+    });
+    return prisma.user.create({
+      data: {
+        email: `${roleName}-${fixtureSequence}@integration.test`,
+        username: `${roleName}-${fixtureSequence}`,
+        fullName: `${roleName} ${fixtureSequence}`,
+        emailVerified: true,
+        roleId: role.id,
+      },
+    });
+  }
+
+  async function createCatalog(price = 100_000) {
+    const sellerUser = await createUser(RoleName.seller);
+    const suffix = ++fixtureSequence;
+    const seller = await prisma.sellerProfile.create({
+      data: {
+        userId: sellerUser.id,
+        shopName: `Integration Shop ${suffix}`,
+        slug: `integration-shop-${suffix}`,
+        status: SellerStatus.approved,
+      },
+    });
+    const category = await prisma.category.create({
+      data: {
+        name: `Integration Category ${suffix}`,
+        slug: `integration-category-${suffix}`,
+      },
+    });
+    const product = await createProduct(
+      { sellerId: seller.id, categoryId: category.id },
+      price,
+    );
+    return { sellerUser, seller, category, product };
+  }
+
+  async function createProduct(
+    owner: { sellerId: string; categoryId: string },
+    price = 100_000,
+  ) {
+    const suffix = ++fixtureSequence;
+    return prisma.product.create({
+      data: {
+        sellerId: owner.sellerId,
+        categoryId: owner.categoryId,
+        title: `Integration Product ${suffix}`,
+        slug: `integration-product-${suffix}`,
+        description: "Integration product fixture",
+        price,
+        status: ProductStatus.approved,
+        approvedAt: new Date(),
+        publishedAt: new Date(),
+      },
+    });
+  }
+
+  async function createCoupon(
+    productId: string,
+    overrides: Partial<{
+      code: string;
+      type: CouponType;
+      value: number;
+      minOrderAmount: number | null;
+      maxDiscount: number | null;
+      usageLimit: number;
+      perUserLimit: number;
+      startsAt: Date | null;
+      endsAt: Date | null;
+      isActive: boolean;
+    }> = {},
+  ) {
+    const suffix = ++fixtureSequence;
+    return prisma.coupon.create({
+      data: {
+        productId,
+        code: overrides.code ?? `SAVE${suffix}`,
+        type: overrides.type ?? CouponType.percent,
+        value: overrides.value ?? 20,
+        minOrderAmount: overrides.minOrderAmount,
+        maxDiscount: overrides.maxDiscount,
+        usageLimit: overrides.usageLimit ?? 10,
+        perUserLimit: overrides.perUserLimit ?? 1,
+        startsAt: overrides.startsAt,
+        endsAt: overrides.endsAt,
+        isActive: overrides.isActive ?? true,
+        isPublic: true,
+      },
+    });
+  }
+
+  async function addProductToCart(
+    userId: string,
+    productId: string,
+    couponCode?: string,
+  ) {
+    let cart = await cartService.addItem(userId, { productId });
+    const item = cart.items.find((entry) => entry.productId === productId)!;
+    if (couponCode) {
+      cart = await cartService.applyCoupon(userId, item.id, couponCode);
+    }
+    return cart;
+  }
+
+  async function prepareBuyer(productId: string, couponCode?: string) {
+    const buyer = await createUser();
+    const cart = await addProductToCart(buyer.id, productId, couponCode);
+    return { buyer, cart };
+  }
+
+  async function createOrder(userId: string, key: string) {
+    return ordersService.createFromCart(userId, { idempotencyKey: key });
+  }
+
+  async function createPayosPayment(orderId: string, userId: string) {
+    const response = await paymentsService.createPayosPayment(userId, {
+      orderId,
+    });
+    if (!response.payment) throw new Error("Expected a payOS payment fixture");
+    return response.payment;
+  }
+
+  function webhookBody(
+    payment: { orderCode?: string | null; amount: number },
+    code = "00",
+  ) {
+    const providerCode = Number(payment.orderCode ?? nextProviderCode++);
+    return {
+      data: { orderCode: providerCode },
+      verifiedData: {
+        orderCode: providerCode,
+        amount: Math.round(payment.amount),
+        code,
+        desc: code === "00" ? "success" : "terminal failure",
+        reference: `reference-${providerCode}`,
+        paymentLinkId: `link-${providerCode}`,
+      },
+    };
+  }
+
+  async function expectCouponCounters(
+    couponId: string,
+    expected: { reserved: number; used: number },
+  ) {
+    const coupon = await prisma.coupon.findUniqueOrThrow({
+      where: { id: couponId },
+    });
+    expect(coupon.reservedCount).toBe(expected.reserved);
+    expect(coupon.usedCount).toBe(expected.used);
+  }
+
+  it("should reserve and consume a coupon once and credit the discounted seller amount", async () => {
+    const catalog = await createCatalog();
+    const coupon = await createCoupon(catalog.product.id, {
+      value: 20,
+      usageLimit: 1,
+    });
+    const { buyer, cart } = await prepareBuyer(catalog.product.id, coupon.code);
+
+    expect(cart.items[0].discountAmount).toBe(20_000);
+    expect(cart.total).toBe(80_000);
+
+    const order = await createOrder(buyer.id, "normal-coupon-checkout-0001");
+    expect(order.subtotal).toBe(100_000);
+    expect(order.discountTotal).toBe(20_000);
+    expect(order.total).toBe(80_000);
+    expect(order.items[0]).toMatchObject({
+      couponId: coupon.id,
+      couponCode: coupon.code,
+      discountAmount: 20_000,
+      totalPrice: 80_000,
+    });
+
+    const reserved = await prisma.couponRedemption.findMany({
+      where: { orderId: order.id },
+    });
+    expect(reserved).toHaveLength(1);
+    expect(reserved[0].status).toBe(CouponRedemptionStatus.reserved);
+
+    await paymentsService.payMock(buyer.id, {
+      orderId: order.id,
+      shouldSucceed: true,
+    });
+
+    const [redemption, usage, transaction, wallet, product] = await Promise.all(
+      [
+        prisma.couponRedemption.findUniqueOrThrow({
+          where: { id: reserved[0].id },
+        }),
+        prisma.couponUserUsage.findUniqueOrThrow({
+          where: { couponId_userId: { couponId: coupon.id, userId: buyer.id } },
+        }),
+        prisma.sellerTransaction.findFirstOrThrow({
+          where: { orderId: order.id },
+        }),
+        prisma.sellerWallet.findUniqueOrThrow({
+          where: { sellerId: catalog.seller.id },
+        }),
+        prisma.product.findUniqueOrThrow({ where: { id: catalog.product.id } }),
+      ],
+    );
+    expect(redemption.status).toBe(CouponRedemptionStatus.consumed);
+    expect(usage).toMatchObject({ reservedCount: 0, usedCount: 1 });
+    expect(Number(transaction.grossAmount)).toBe(80_000);
+    expect(Number(transaction.platformFee)).toBe(8_000);
+    expect(Number(transaction.netAmount)).toBe(72_000);
+    expect(Number(wallet.totalRevenue)).toBe(72_000);
+    expect(Number(wallet.pendingBalance)).toBe(72_000);
+    expect(product.salesCount).toBe(1);
+    await expectCouponCounters(coupon.id, { reserved: 0, used: 1 });
+  });
+
+  it("should preserve legacy percentage behavior when minimum and cap are null", async () => {
+    const { product } = await createCatalog(1_000_000);
+    const coupon = await createCoupon(product.id, {
+      value: 20,
+      minOrderAmount: null,
+      maxDiscount: null,
+    });
+    const { buyer, cart } = await prepareBuyer(product.id, coupon.code);
+
+    expect(cart.items[0].coupon).toMatchObject({
+      minOrderAmount: null,
+      maxDiscount: null,
+    });
+    expect(cart.items[0].discountAmount).toBe(200_000);
+    expect(cart.total).toBe(800_000);
+
+    const order = await createOrder(buyer.id, "uncapped-percentage-order-0001");
+    expect(order.discountTotal).toBe(200_000);
+    expect(order.total).toBe(800_000);
+  });
+
+  it("should apply a coupon when the product reaches its minimum amount", async () => {
+    const { product } = await createCatalog(500_000);
+    const coupon = await createCoupon(product.id, {
+      value: 10,
+      minOrderAmount: 300_000,
+    });
+    const { buyer, cart } = await prepareBuyer(product.id, coupon.code);
+
+    expect(cart.items[0].discountAmount).toBe(50_000);
+    const order = await createOrder(buyer.id, "minimum-satisfied-order-0001");
+    expect(order).toMatchObject({ discountTotal: 50_000, total: 450_000 });
+  });
+
+  it("should reject a coupon below its minimum without creating an order or reservation", async () => {
+    const { product } = await createCatalog(200_000);
+    const coupon = await createCoupon(product.id, {
+      value: 10,
+      minOrderAmount: 300_000,
+    });
+    const buyer = await createUser();
+    const cart = await cartService.addItem(buyer.id, { productId: product.id });
+
+    await expect(
+      cartService.applyCoupon(buyer.id, cart.items[0].id, coupon.code),
+    ).rejects.toThrow("300.000");
+
+    await prisma.cartItem.update({
+      where: { id: cart.items[0].id },
+      data: { couponId: coupon.id },
+    });
+    await expect(
+      createOrder(buyer.id, "minimum-rejected-order-0001"),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(await prisma.order.count()).toBe(0);
+    expect(await prisma.orderItem.count()).toBe(0);
+    expect(await prisma.couponRedemption.count()).toBe(0);
+  });
+
+  it("should keep the raw percentage discount when it is below the cap", async () => {
+    const { product } = await createCatalog(500_000);
+    const coupon = await createCoupon(product.id, {
+      value: 10,
+      maxDiscount: 100_000,
+    });
+    const { buyer, cart } = await prepareBuyer(product.id, coupon.code);
+
+    expect(cart.items[0].discountAmount).toBe(50_000);
+    const order = await createOrder(buyer.id, "below-cap-order-0001");
+    expect(order).toMatchObject({ discountTotal: 50_000, total: 450_000 });
+  });
+
+  it("should cap a percentage discount in cart and the order snapshot", async () => {
+    const { product } = await createCatalog(2_000_000);
+    const coupon = await createCoupon(product.id, {
+      value: 20,
+      maxDiscount: 200_000,
+    });
+    const { buyer, cart } = await prepareBuyer(product.id, coupon.code);
+
+    expect(cart.items[0].discountAmount).toBe(200_000);
+    expect(cart.items[0].lineTotal).toBe(1_800_000);
+    const order = await createOrder(buyer.id, "capped-percentage-order-0001");
+    expect(order).toMatchObject({
+      subtotal: 2_000_000,
+      discountTotal: 200_000,
+      total: 1_800_000,
+    });
+    expect(order.items[0]).toMatchObject({
+      couponId: coupon.id,
+      couponCode: coupon.code,
+      couponType: CouponType.percent,
+      couponValue: 20,
+      discountAmount: 200_000,
+      totalPrice: 1_800_000,
+    });
+  });
+
+  it("should keep fixed discounts unchanged and reject a fixed coupon cap", async () => {
+    const { product } = await createCatalog(500_000);
+    const coupon = await createCoupon(product.id, {
+      type: CouponType.fixed,
+      value: 100_000,
+    });
+    const { buyer, cart } = await prepareBuyer(product.id, coupon.code);
+
+    expect(cart.items[0].discountAmount).toBe(100_000);
+    const order = await createOrder(buyer.id, "fixed-coupon-order-0001");
+    expect(order).toMatchObject({ discountTotal: 100_000, total: 400_000 });
+    expect(() =>
+      couponsService.prepareCouponData(
+        {
+          code: "INVALIDCAP",
+          type: CouponType.fixed,
+          value: 100_000,
+          maxDiscount: 50_000,
+          usageLimit: 10,
+        },
+        500_000,
+      ),
+    ).toThrow("chỉ áp dụng");
+  });
+
+  it("should revalidate the minimum and recalculate after the product price changes", async () => {
+    const { product } = await createCatalog(1_000_000);
+    const coupon = await createCoupon(product.id, {
+      value: 20,
+      minOrderAmount: 300_000,
+      maxDiscount: 200_000,
+    });
+    const { buyer, cart } = await prepareBuyer(product.id, coupon.code);
+    expect(cart.items[0].discountAmount).toBe(200_000);
+
+    await prisma.product.update({
+      where: { id: product.id },
+      data: { price: 250_000 },
+    });
+    await expect(
+      createOrder(buyer.id, "changed-price-rejected-order-0001"),
+    ).rejects.toThrow("300.000");
+    expect(await prisma.order.count()).toBe(0);
+
+    await prisma.product.update({
+      where: { id: product.id },
+      data: { price: 500_000 },
+    });
+    const order = await createOrder(
+      buyer.id,
+      "changed-price-recalculated-order-0002",
+    );
+    expect(order).toMatchObject({
+      subtotal: 500_000,
+      discountTotal: 100_000,
+      total: 400_000,
+    });
+  });
+
+  it("should propagate the capped total through payOS and the seller wallet", async () => {
+    const catalog = await createCatalog(2_000_000);
+    const coupon = await createCoupon(catalog.product.id, {
+      value: 20,
+      maxDiscount: 200_000,
+    });
+    const { buyer } = await prepareBuyer(catalog.product.id, coupon.code);
+    const order = await createOrder(buyer.id, "capped-wallet-order-0001");
+    const payment = await createPayosPayment(order.id, buyer.id);
+
+    expect(payment.amount).toBe(1_800_000);
+    expect(payosService.createPaymentLink).toHaveBeenCalledWith(
+      expect.objectContaining({
+        orderId: order.id,
+        amount: 1_800_000,
+        items: [expect.objectContaining({ price: 1_800_000 })],
+      }),
+    );
+
+    await paymentsService.handlePayosWebhook(webhookBody(payment));
+    const [transaction, wallet] = await Promise.all([
+      prisma.sellerTransaction.findFirstOrThrow({
+        where: { orderId: order.id },
+      }),
+      prisma.sellerWallet.findUniqueOrThrow({
+        where: { sellerId: catalog.seller.id },
+      }),
+    ]);
+    expect(Number(transaction.grossAmount)).toBe(1_800_000);
+    expect(Number(transaction.platformFee)).toBe(180_000);
+    expect(Number(transaction.netAmount)).toBe(1_620_000);
+    expect(Number(wallet.totalRevenue)).toBe(1_620_000);
+  });
+
+  it("should persist seller minimum/cap fields and support clearing them on update", async () => {
+    const { sellerUser, product } = await createCatalog(1_000_000);
+    const created = await couponsService.createSellerCoupon(
+      sellerUser.id,
+      product.id,
+      {
+        code: "SELLER20",
+        type: CouponType.percent,
+        value: 20,
+        minOrderAmount: 300_000,
+        maxDiscount: 200_000,
+        usageLimit: 10,
+      },
+    );
+    expect(created).toMatchObject({
+      minOrderAmount: 300_000,
+      maxDiscount: 200_000,
+    });
+
+    const updated = await couponsService.updateSellerCoupon(
+      sellerUser.id,
+      product.id,
+      created.id,
+      { minOrderAmount: null, maxDiscount: null },
+    );
+    expect(updated).toMatchObject({
+      minOrderAmount: null,
+      maxDiscount: null,
+    });
+  });
+
+  it("should reject global usage beyond the consumed coupon limit", async () => {
+    const { product } = await createCatalog();
+    const coupon = await createCoupon(product.id, { usageLimit: 1 });
+    const first = await prepareBuyer(product.id, coupon.code);
+    const second = await prepareBuyer(product.id, coupon.code);
+    const firstOrder = await createOrder(
+      first.buyer.id,
+      "global-limit-first-0001",
+    );
+    await paymentsService.payMock(first.buyer.id, {
+      orderId: firstOrder.id,
+      shouldSucceed: true,
+    });
+
+    await expect(
+      createOrder(second.buyer.id, "global-limit-second-0002"),
+    ).rejects.toThrow();
+    expect(await prisma.order.count()).toBe(1);
+    expect(await prisma.couponRedemption.count()).toBe(1);
+    await expectCouponCounters(coupon.id, { reserved: 0, used: 1 });
+  });
+
+  it("should enforce per-user usage while keeping other users independent", async () => {
+    const { product } = await createCatalog();
+    const coupon = await createCoupon(product.id, {
+      usageLimit: 100,
+      perUserLimit: 1,
+    });
+    const first = await prepareBuyer(product.id, coupon.code);
+    const firstOrder = await createOrder(
+      first.buyer.id,
+      "per-user-first-order-0001",
+    );
+    await paymentsService.payMock(first.buyer.id, {
+      orderId: firstOrder.id,
+      shouldSucceed: true,
+    });
+
+    await expect(
+      addProductToCart(first.buyer.id, product.id, coupon.code),
+    ).rejects.toThrow();
+
+    const second = await prepareBuyer(product.id, coupon.code);
+    await expect(
+      createOrder(second.buyer.id, "per-user-second-user-0002"),
+    ).resolves.toMatchObject({ userId: second.buyer.id });
+
+    const usages = await prisma.couponUserUsage.findMany({
+      where: { couponId: coupon.id },
+      orderBy: { userId: "asc" },
+    });
+    expect(usages).toHaveLength(2);
+    expect(
+      usages.find((usage) => usage.userId === first.buyer.id),
+    ).toMatchObject({
+      usedCount: 1,
+      reservedCount: 0,
+    });
+    expect(
+      usages.find((usage) => usage.userId === second.buyer.id),
+    ).toMatchObject({
+      usedCount: 0,
+      reservedCount: 1,
+    });
+  });
+
+  it("should allow only one reservation when two users compete for the final usage", async () => {
+    const { product } = await createCatalog();
+    const coupon = await createCoupon(product.id, { usageLimit: 1 });
+    const first = await prepareBuyer(product.id, coupon.code);
+    const second = await prepareBuyer(product.id, coupon.code);
+
+    const results = await Promise.allSettled([
+      createOrder(first.buyer.id, "concurrent-global-first-0001"),
+      createOrder(second.buyer.id, "concurrent-global-second-0002"),
+    ]);
+
+    expect(
+      results.filter((result) => result.status === "fulfilled"),
+    ).toHaveLength(1);
+    const rejected = results.filter(
+      (result): result is PromiseRejectedResult => result.status === "rejected",
+    );
+    expect(rejected).toHaveLength(1);
+    expect(rejected[0].reason).toBeInstanceOf(BadRequestException);
+    expect(await prisma.order.count()).toBe(1);
+    expect(await prisma.orderItem.count()).toBe(1);
+    expect(await prisma.couponRedemption.count()).toBe(1);
+    await expectCouponCounters(coupon.id, { reserved: 1, used: 0 });
+  });
+
+  it("should allow only one reservation for concurrent checkout attempts by the same user", async () => {
+    const { product } = await createCatalog();
+    const coupon = await createCoupon(product.id, {
+      usageLimit: 10,
+      perUserLimit: 1,
+    });
+    const { buyer } = await prepareBuyer(product.id, coupon.code);
+
+    const results = await Promise.allSettled([
+      createOrder(buyer.id, "concurrent-user-first-0001"),
+      createOrder(buyer.id, "concurrent-user-second-0002"),
+    ]);
+
+    expect(
+      results.filter((result) => result.status === "fulfilled"),
+    ).toHaveLength(1);
+    const rejected = results.filter(
+      (result): result is PromiseRejectedResult => result.status === "rejected",
+    );
+    expect(rejected).toHaveLength(1);
+    expect(rejected[0].reason).toBeInstanceOf(BadRequestException);
+    expect(await prisma.order.count({ where: { userId: buyer.id } })).toBe(1);
+    expect(
+      await prisma.couponRedemption.count({ where: { userId: buyer.id } }),
+    ).toBe(1);
+    const usage = await prisma.couponUserUsage.findUniqueOrThrow({
+      where: { couponId_userId: { couponId: coupon.id, userId: buyer.id } },
+    });
+    expect(usage).toMatchObject({ reservedCount: 1, usedCount: 0 });
+  });
+
+  it("should reuse one order and reservation for sequential duplicate checkout", async () => {
+    const { product } = await createCatalog();
+    const coupon = await createCoupon(product.id);
+    const { buyer } = await prepareBuyer(product.id, coupon.code);
+    const key = "sequential-idempotency-key-0001";
+
+    const first = await createOrder(buyer.id, key);
+    const second = await createOrder(buyer.id, key);
+
+    expect(second.id).toBe(first.id);
+    expect(await prisma.order.count()).toBe(1);
+    expect(await prisma.orderItem.count()).toBe(1);
+    expect(await prisma.couponRedemption.count()).toBe(1);
+  });
+
+  it("should resolve concurrent duplicate checkout to the same persisted order", async () => {
+    const { product } = await createCatalog();
+    const coupon = await createCoupon(product.id);
+    const { buyer } = await prepareBuyer(product.id, coupon.code);
+    const key = "concurrent-idempotency-key-0001";
+
+    const [first, second] = await Promise.all([
+      createOrder(buyer.id, key),
+      createOrder(buyer.id, key),
+    ]);
+
+    expect(second.id).toBe(first.id);
+    expect(await prisma.order.count()).toBe(1);
+    expect(await prisma.orderItem.count()).toBe(1);
+    expect(await prisma.couponRedemption.count()).toBe(1);
+  });
+
+  it("should return the original order for the same key after cart changes and allow a new key", async () => {
+    const catalog = await createCatalog();
+    const secondProduct = await createProduct(
+      { sellerId: catalog.seller.id, categoryId: catalog.category.id },
+      50_000,
+    );
+    const coupon = await createCoupon(catalog.product.id);
+    const { buyer, cart } = await prepareBuyer(catalog.product.id, coupon.code);
+    const key = "cart-change-original-key-0001";
+    const original = await createOrder(buyer.id, key);
+
+    await cartService.removeItem(buyer.id, cart.items[0].id);
+    await addProductToCart(buyer.id, secondProduct.id);
+    const retried = await createOrder(buyer.id, key);
+    const newOrder = await createOrder(buyer.id, "cart-change-new-key-0002");
+
+    expect(retried.id).toBe(original.id);
+    expect(retried.items[0].productId).toBe(catalog.product.id);
+    expect(newOrder.id).not.toBe(original.id);
+    expect(newOrder.items[0].productId).toBe(secondProduct.id);
+    expect(await prisma.order.count()).toBe(2);
+  });
+
+  it("should consume coupon and credit wallet exactly once when a paid webhook is retried", async () => {
+    const catalog = await createCatalog();
+    const coupon = await createCoupon(catalog.product.id, { usageLimit: 1 });
+    const { buyer } = await prepareBuyer(catalog.product.id, coupon.code);
+    const order = await createOrder(buyer.id, "duplicate-webhook-order-0001");
+    const payment = await createPayosPayment(order.id, buyer.id);
+    const body = webhookBody(payment);
+
+    await paymentsService.handlePayosWebhook(body);
+    await paymentsService.handlePayosWebhook(body);
+
+    const [storedOrder, storedPayment, redemption, wallet, product] =
+      await Promise.all([
+        prisma.order.findUniqueOrThrow({ where: { id: order.id } }),
+        prisma.payment.findUniqueOrThrow({ where: { id: payment.id } }),
+        prisma.couponRedemption.findFirstOrThrow({
+          where: { orderId: order.id },
+        }),
+        prisma.sellerWallet.findUniqueOrThrow({
+          where: { sellerId: catalog.seller.id },
+        }),
+        prisma.product.findUniqueOrThrow({ where: { id: catalog.product.id } }),
+      ]);
+    expect(storedOrder.status).toBe(OrderStatus.paid);
+    expect(storedPayment.status).toBe(PaymentStatus.success);
+    expect(redemption.status).toBe(CouponRedemptionStatus.consumed);
+    expect(
+      await prisma.sellerTransaction.count({ where: { orderId: order.id } }),
+    ).toBe(1);
+    expect(Number(wallet.totalRevenue)).toBe(72_000);
+    expect(product.salesCount).toBe(1);
+    await expectCouponCounters(coupon.id, { reserved: 0, used: 1 });
+  });
+
+  it("should release a reserved coupon after terminal payment failure and allow reuse", async () => {
+    const { product } = await createCatalog();
+    const coupon = await createCoupon(product.id, { usageLimit: 1 });
+    const first = await prepareBuyer(product.id, coupon.code);
+    const second = await prepareBuyer(product.id, coupon.code);
+    const firstOrder = await createOrder(
+      first.buyer.id,
+      "failed-payment-first-0001",
+    );
+    const payment = await createPayosPayment(firstOrder.id, first.buyer.id);
+
+    await expect(
+      createOrder(second.buyer.id, "failed-payment-second-0002"),
+    ).rejects.toThrow();
+    await paymentsService.handlePayosWebhook(webhookBody(payment, "01"));
+
+    const released = await prisma.couponRedemption.findFirstOrThrow({
+      where: { orderId: firstOrder.id },
+    });
+    expect(released.status).toBe(CouponRedemptionStatus.released);
+    await expectCouponCounters(coupon.id, { reserved: 0, used: 0 });
+    await expect(
+      createOrder(second.buyer.id, "failed-payment-second-0002"),
+    ).resolves.toBeDefined();
+    await expectCouponCounters(coupon.id, { reserved: 1, used: 0 });
+  });
+
+  it("should expire stale reservations and return capacity to another buyer", async () => {
+    const { product } = await createCatalog();
+    const coupon = await createCoupon(product.id, { usageLimit: 1 });
+    const first = await prepareBuyer(product.id, coupon.code);
+    const second = await prepareBuyer(product.id, coupon.code);
+    const firstOrder = await createOrder(
+      first.buyer.id,
+      "expiry-first-order-0001",
+    );
+    await prisma.couponRedemption.updateMany({
+      where: { orderId: firstOrder.id },
+      data: { expiresAt: new Date(Date.now() - 1_000) },
+    });
+
+    expect(await couponsService.expireReservations()).toBe(1);
+
+    const expired = await prisma.couponRedemption.findFirstOrThrow({
+      where: { orderId: firstOrder.id },
+    });
+    const cancelledOrder = await prisma.order.findUniqueOrThrow({
+      where: { id: firstOrder.id },
+    });
+    expect(expired.status).toBe(CouponRedemptionStatus.expired);
+    expect(cancelledOrder.status).toBe(OrderStatus.cancelled);
+    await expect(
+      createOrder(second.buyer.id, "expiry-second-order-0002"),
+    ).resolves.toBeDefined();
+    await expectCouponCounters(coupon.id, { reserved: 1, used: 0 });
+  });
+
+  it("should reject normal consumption of an expired reservation", async () => {
+    const { product } = await createCatalog();
+    const coupon = await createCoupon(product.id);
+    const { buyer } = await prepareBuyer(product.id, coupon.code);
+    const order = await createOrder(buyer.id, "expired-consume-order-0001");
+    await prisma.couponRedemption.updateMany({
+      where: { orderId: order.id },
+      data: { expiresAt: new Date(Date.now() - 1_000) },
+    });
+
+    await expect(
+      prisma.$transaction((tx) =>
+        couponsService.consumeOrderRedemptions(tx, order.id),
+      ),
+    ).rejects.toBeInstanceOf(BadRequestException);
+
+    const redemption = await prisma.couponRedemption.findFirstOrThrow({
+      where: { orderId: order.id },
+    });
+    expect(redemption.status).toBe(CouponRedemptionStatus.reserved);
+    await expectCouponCounters(coupon.id, { reserved: 1, used: 0 });
+  });
+
+  it("should reconcile a late verified webhook without recalculating the historical order", async () => {
+    const catalog = await createCatalog();
+    const coupon = await createCoupon(catalog.product.id, { usageLimit: 1 });
+    const first = await prepareBuyer(catalog.product.id, coupon.code);
+    const second = await prepareBuyer(catalog.product.id, coupon.code);
+    const firstOrder = await createOrder(
+      first.buyer.id,
+      "late-webhook-first-0001",
+    );
+    const payment = await createPayosPayment(firstOrder.id, first.buyer.id);
+    await prisma.couponRedemption.updateMany({
+      where: { orderId: firstOrder.id },
+      data: { expiresAt: new Date(Date.now() - 1_000) },
+    });
+    await couponsService.expireReservations();
+    await createOrder(second.buyer.id, "late-webhook-second-0002");
+
+    const body = webhookBody(payment);
+    await paymentsService.handlePayosWebhook(body);
+    await paymentsService.handlePayosWebhook(body);
+
+    const [paidOrder, lateRedemption] = await Promise.all([
+      prisma.order.findUniqueOrThrow({ where: { id: firstOrder.id } }),
+      prisma.couponRedemption.findFirstOrThrow({
+        where: { orderId: firstOrder.id },
+      }),
+    ]);
+    expect(paidOrder.status).toBe(OrderStatus.paid);
+    expect(Number(paidOrder.subtotal)).toBe(100_000);
+    expect(Number(paidOrder.discountTotal)).toBe(20_000);
+    expect(Number(paidOrder.total)).toBe(80_000);
+    expect(lateRedemption.status).toBe(CouponRedemptionStatus.expired);
+    expect(
+      await prisma.sellerTransaction.count({
+        where: { orderId: firstOrder.id },
+      }),
+    ).toBe(1);
+    expect(
+      (
+        await prisma.product.findUniqueOrThrow({
+          where: { id: catalog.product.id },
+        })
+      ).salesCount,
+    ).toBe(1);
+    await expectCouponCounters(coupon.id, { reserved: 1, used: 0 });
+  });
+
+  it("should manually approve an order once without duplicate coupon or wallet effects", async () => {
+    const catalog = await createCatalog();
+    const coupon = await createCoupon(catalog.product.id);
+    const admin = await createUser(RoleName.admin);
+    const { buyer } = await prepareBuyer(catalog.product.id, coupon.code);
+    const order = await createOrder(buyer.id, "manual-approval-order-0001");
+
+    await adminService.manualApproveOrder(admin.id, order.id, {
+      note: "Verified in integration test",
+    });
+    await expect(
+      adminService.manualApproveOrder(admin.id, order.id, {}),
+    ).rejects.toBeInstanceOf(BadRequestException);
+
+    const [storedOrder, redemption, wallet] = await Promise.all([
+      prisma.order.findUniqueOrThrow({ where: { id: order.id } }),
+      prisma.couponRedemption.findFirstOrThrow({
+        where: { orderId: order.id },
+      }),
+      prisma.sellerWallet.findUniqueOrThrow({
+        where: { sellerId: catalog.seller.id },
+      }),
+    ]);
+    expect(storedOrder.status).toBe(OrderStatus.paid);
+    expect(redemption.status).toBe(CouponRedemptionStatus.consumed);
+    expect(
+      await prisma.sellerTransaction.count({ where: { orderId: order.id } }),
+    ).toBe(1);
+    expect(Number(wallet.totalRevenue)).toBe(72_000);
+    await expectCouponCounters(coupon.id, { reserved: 0, used: 1 });
+    await new Promise((resolve) => setImmediate(resolve));
+  });
+
+  it("should make mock payment success idempotent through a deterministic duplicate rejection", async () => {
+    const catalog = await createCatalog();
+    const coupon = await createCoupon(catalog.product.id);
+    const { buyer } = await prepareBuyer(catalog.product.id, coupon.code);
+    const order = await createOrder(buyer.id, "mock-payment-order-0001");
+
+    await paymentsService.payMock(buyer.id, {
+      orderId: order.id,
+      shouldSucceed: true,
+    });
+    await expect(
+      paymentsService.payMock(buyer.id, {
+        orderId: order.id,
+        shouldSucceed: true,
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+
+    expect(await prisma.payment.count({ where: { orderId: order.id } })).toBe(
+      1,
+    );
+    expect(
+      await prisma.couponRedemption.count({ where: { orderId: order.id } }),
+    ).toBe(1);
+    expect(
+      await prisma.sellerTransaction.count({ where: { orderId: order.id } }),
+    ).toBe(1);
+    await expectCouponCounters(coupon.id, { reserved: 0, used: 1 });
+  });
+
+  it("should snapshot and consume independent per-product coupons in one order", async () => {
+    const catalog = await createCatalog();
+    const secondProduct = await createProduct(
+      { sellerId: catalog.seller.id, categoryId: catalog.category.id },
+      50_000,
+    );
+    const firstCoupon = await createCoupon(catalog.product.id, {
+      type: CouponType.percent,
+      value: 20,
+    });
+    const secondCoupon = await createCoupon(secondProduct.id, {
+      type: CouponType.fixed,
+      value: 5_000,
+    });
+    const buyer = await createUser();
+    await addProductToCart(buyer.id, catalog.product.id, firstCoupon.code);
+    await addProductToCart(buyer.id, secondProduct.id, secondCoupon.code);
+
+    const order = await createOrder(buyer.id, "multiple-coupon-order-0001");
+    expect(order).toMatchObject({
+      subtotal: 150_000,
+      discountTotal: 25_000,
+      total: 125_000,
+    });
+    expect(
+      order.items
+        .map((item: any) => item.discountAmount)
+        .sort((left: number, right: number) => left - right),
+    ).toEqual([5_000, 20_000]);
+    expect(
+      await prisma.couponRedemption.count({ where: { orderId: order.id } }),
+    ).toBe(2);
+
+    await paymentsService.payMock(buyer.id, {
+      orderId: order.id,
+      shouldSucceed: true,
+    });
+    expect(
+      await prisma.couponRedemption.count({
+        where: { orderId: order.id, status: CouponRedemptionStatus.consumed },
+      }),
+    ).toBe(2);
+    expect(
+      await prisma.sellerTransaction.count({ where: { orderId: order.id } }),
+    ).toBe(2);
+    const wallet = await prisma.sellerWallet.findUniqueOrThrow({
+      where: { sellerId: catalog.seller.id },
+    });
+    expect(Number(wallet.totalRevenue)).toBe(112_500);
+  });
+
+  it.each([
+    ["disabled", { isActive: false }],
+    ["not started", { startsAt: new Date(Date.now() + 60_000) }],
+    ["expired", { endsAt: new Date(Date.now() - 60_000) }],
+  ])(
+    "should reject a %s coupon before creating an order",
+    async (_label, overrides) => {
+      const { product } = await createCatalog();
+      const coupon = await createCoupon(product.id, overrides);
+      const buyer = await createUser();
+      await cartService.addItem(buyer.id, { productId: product.id });
+      const cart = await cartService.getCart(buyer.id);
+
+      await expect(
+        cartService.applyCoupon(buyer.id, cart.items[0].id, coupon.code),
+      ).rejects.toThrow();
+      expect(await prisma.order.count()).toBe(0);
+      expect(await prisma.couponRedemption.count()).toBe(0);
+    },
+  );
+
+  it("should reject a coupon scoped to another product", async () => {
+    const catalog = await createCatalog();
+    const secondProduct = await createProduct(
+      { sellerId: catalog.seller.id, categoryId: catalog.category.id },
+      50_000,
+    );
+    const coupon = await createCoupon(catalog.product.id);
+    const buyer = await createUser();
+    await cartService.addItem(buyer.id, { productId: secondProduct.id });
+    const cart = await cartService.getCart(buyer.id);
+
+    await expect(
+      cartService.applyCoupon(buyer.id, cart.items[0].id, coupon.code),
+    ).rejects.toThrow();
+    expect(await prisma.order.count()).toBe(0);
+  });
+
+  it("should ignore forged financial fields and recalculate the order server-side", async () => {
+    const { product } = await createCatalog();
+    const coupon = await createCoupon(product.id, { value: 10 });
+    const { buyer } = await prepareBuyer(product.id, coupon.code);
+
+    const order = await ordersService.createFromCart(buyer.id, {
+      idempotencyKey: "backend-authority-order-0001",
+      total: 1,
+      discountAmount: 99_999,
+    } as any);
+
+    expect(order.subtotal).toBe(100_000);
+    expect(order.discountTotal).toBe(10_000);
+    expect(order.total).toBe(90_000);
+  });
+
+  it("should roll back order, items, counters and reservations if reservation creation fails", async () => {
+    const catalog = await createCatalog();
+    const secondProduct = await createProduct(
+      { sellerId: catalog.seller.id, categoryId: catalog.category.id },
+      50_000,
+    );
+    const firstCoupon = await createCoupon(catalog.product.id);
+    const secondCoupon = await createCoupon(secondProduct.id);
+    const buyer = await createUser();
+    await addProductToCart(buyer.id, catalog.product.id, firstCoupon.code);
+    await addProductToCart(buyer.id, secondProduct.id, secondCoupon.code);
+    const originalReserve =
+      couponsService.reserveValidatedCoupon.bind(couponsService);
+    let calls = 0;
+    const reserveSpy = jest
+      .spyOn(couponsService, "reserveValidatedCoupon")
+      .mockImplementation(
+        async (...args: Parameters<typeof originalReserve>) => {
+          calls += 1;
+          if (calls === 2) throw new Error("forced reservation failure");
+          return originalReserve(...args);
+        },
+      );
+
+    try {
+      await expect(
+        createOrder(buyer.id, "reservation-rollback-order-0001"),
+      ).rejects.toThrow("forced reservation failure");
+    } finally {
+      reserveSpy.mockRestore();
+    }
+
+    expect(await prisma.order.count()).toBe(0);
+    expect(await prisma.orderItem.count()).toBe(0);
+    expect(await prisma.couponRedemption.count()).toBe(0);
+    await expectCouponCounters(firstCoupon.id, { reserved: 0, used: 0 });
+    await expectCouponCounters(secondCoupon.id, { reserved: 0, used: 0 });
+  });
+
+  it("should roll back paid status, coupon consumption and payment if wallet recording fails", async () => {
+    const { product } = await createCatalog();
+    const coupon = await createCoupon(product.id);
+    const { buyer } = await prepareBuyer(product.id, coupon.code);
+    const order = await createOrder(buyer.id, "payment-rollback-order-0001");
+    const walletSpy = jest
+      .spyOn(walletService, "recordPayosSale")
+      .mockRejectedValueOnce(new Error("forced wallet failure"));
+
+    try {
+      await expect(
+        paymentsService.payMock(buyer.id, {
+          orderId: order.id,
+          shouldSucceed: true,
+        }),
+      ).rejects.toThrow("forced wallet failure");
+    } finally {
+      walletSpy.mockRestore();
+    }
+
+    const [storedOrder, redemption] = await Promise.all([
+      prisma.order.findUniqueOrThrow({ where: { id: order.id } }),
+      prisma.couponRedemption.findFirstOrThrow({
+        where: { orderId: order.id },
+      }),
+    ]);
+    expect(storedOrder.status).toBe(OrderStatus.pending);
+    expect(redemption.status).toBe(CouponRedemptionStatus.reserved);
+    expect(await prisma.payment.count({ where: { orderId: order.id } })).toBe(
+      0,
+    );
+    expect(
+      await prisma.sellerTransaction.count({ where: { orderId: order.id } }),
+    ).toBe(0);
+    await expectCouponCounters(coupon.id, { reserved: 1, used: 0 });
+  });
+});

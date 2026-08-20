@@ -44,6 +44,37 @@ export class CreateProductCouponDto {
   @Min(0.01, { message: 'Mức giảm phải lớn hơn 0.' })
   value: number;
 
+  @ApiPropertyOptional({ example: 300000, nullable: true })
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber(
+    { allowInfinity: false, allowNaN: false, maxDecimalPlaces: 2 },
+    {
+      message:
+        'Giá trị đơn hàng tối thiểu phải là số hợp lệ, tối đa 2 chữ số thập phân.',
+    },
+  )
+  @Min(0, { message: 'Giá trị đơn hàng tối thiểu không được âm.' })
+  @Max(9_999_999_999.99, {
+    message: 'Giá trị đơn hàng tối thiểu vượt quá giới hạn cho phép.',
+  })
+  minOrderAmount?: number | null;
+
+  @ApiPropertyOptional({ example: 200000, nullable: true })
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber(
+    { allowInfinity: false, allowNaN: false, maxDecimalPlaces: 2 },
+    {
+      message: 'Mức giảm tối đa phải là số hợp lệ, tối đa 2 chữ số thập phân.',
+    },
+  )
+  @Min(0.01, { message: 'Mức giảm tối đa phải lớn hơn 0.' })
+  @Max(9_999_999_999.99, {
+    message: 'Mức giảm tối đa vượt quá giới hạn cho phép.',
+  })
+  maxDiscount?: number | null;
+
   @ApiProperty({ example: 50 })
   @Type(() => Number)
   @IsInt({ message: 'Giới hạn sử dụng phải là số nguyên.' })

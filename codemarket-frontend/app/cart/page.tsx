@@ -217,6 +217,18 @@ export default function CartPage() {
                           <p className="text-sm font-bold">
                             {item.coupon.type === "percent" ? `Giảm ${item.coupon.value}%` : `Giảm ${formatCurrency(item.coupon.value)}`}
                           </p>
+                          {item.coupon.type === "percent" &&
+                          item.coupon.maxDiscount ? (
+                            <p className="text-xs font-bold">
+                              Tối đa {formatCurrency(item.coupon.maxDiscount)}
+                            </p>
+                          ) : null}
+                          {item.coupon.minOrderAmount ? (
+                            <p className="text-xs font-bold">
+                              Đơn tối thiểu{" "}
+                              {formatCurrency(item.coupon.minOrderAmount)}
+                            </p>
+                          ) : null}
                         </div>
                         <Button type="button" variant="ghost" className="!h-10 px-2" disabled={pendingItemId === item.id} onClick={() => void removeCoupon(item.id)}>
                           <X className="h-4 w-4" /> Xóa mã

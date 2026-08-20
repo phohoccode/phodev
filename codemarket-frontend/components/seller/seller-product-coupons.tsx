@@ -13,6 +13,8 @@ const blankCoupon = (): ProductCouponPayload => ({
   code: "",
   type: "percent",
   value: 20,
+  minOrderAmount: null,
+  maxDiscount: null,
   usageLimit: 50,
   perUserLimit: 1,
   startsAt: null,
@@ -37,6 +39,21 @@ export function validateCouponPayload(
   }
   if (coupon.type === "fixed" && coupon.value >= productPrice) {
     return "Mức giảm cố định phải nhỏ hơn giá sản phẩm.";
+  }
+  if (
+    coupon.minOrderAmount !== null &&
+    coupon.minOrderAmount !== undefined &&
+    (!Number.isFinite(coupon.minOrderAmount) || coupon.minOrderAmount < 0)
+  ) {
+    return "Giá trị đơn hàng tối thiểu không được âm.";
+  }
+  if (coupon.maxDiscount !== null && coupon.maxDiscount !== undefined) {
+    if (coupon.type !== "percent") {
+      return "Mức giảm tối đa chỉ áp dụng cho mã giảm theo phần trăm.";
+    }
+    if (!Number.isFinite(coupon.maxDiscount) || coupon.maxDiscount <= 0) {
+      return "Mức giảm tối đa phải lớn hơn 0.";
+    }
   }
   if (!Number.isInteger(coupon.usageLimit) || coupon.usageLimit < 1) {
     return "Giới hạn sử dụng phải ít nhất 1.";
@@ -140,6 +157,8 @@ export function SellerCouponManager({
       code: coupon.code,
       type: coupon.type,
       value: coupon.value,
+      minOrderAmount: coupon.minOrderAmount,
+      maxDiscount: coupon.maxDiscount,
       usageLimit: coupon.usageLimit,
       perUserLimit: coupon.perUserLimit,
       startsAt: coupon.startsAt,
@@ -390,15 +409,56 @@ function CouponFields({
         <span className="neo-label">Loại giảm</span>
         <select
           value={value.type}
-          onChange={(event) =>
-            set("type", event.target.value as ProductCouponPayload["type"])
-          }
+          onChange={(event) => {
+            const type = event.target.value as ProductCouponPayload["type"];
+            onChange({
+              ...value,
+              type,
+              maxDiscount: type === "fixed" ? null : value.maxDiscount,
+            });
+          }}
           className="h-12 min-w-0 border-2 border-black bg-white px-3 font-black uppercase shadow-brutal-sm outline-none focus:bg-acid"
         >
           <option value="percent">Giảm theo %</option>
           <option value="fixed">Giảm số tiền cố định</option>
         </select>
       </label>
+
+      <label className="grid min-w-0 gap-2 sm:col-span-2">
+        <span className="neo-label">Đơn hàng tối thiểu (VNĐ)</span>
+        <Input
+          type="number"
+          min={0}
+          step={1000}
+          value={value.minOrderAmount ?? ""}
+          placeholder="Không giới hạn"
+          onChange={(event) =>
+            set(
+              "minOrderAmount",
+              event.target.value === "" ? null : Number(event.target.value),
+            )
+          }
+        />
+      </label>
+
+      {value.type === "percent" ? (
+        <label className="grid min-w-0 gap-2 sm:col-span-2">
+          <span className="neo-label">Giảm tối đa (VNĐ)</span>
+          <Input
+            type="number"
+            min={1}
+            step={1000}
+            value={value.maxDiscount ?? ""}
+            placeholder="Không giới hạn"
+            onChange={(event) =>
+              set(
+                "maxDiscount",
+                event.target.value === "" ? null : Number(event.target.value),
+              )
+            }
+          />
+        </label>
+      ) : null}
 
       <label className="grid min-w-0 gap-2 sm:col-span-2">
         <span className="neo-label">
@@ -467,6 +527,11 @@ function CouponPreview({ coupon }: { coupon: ProductCouponPayload }) {
             {coupon.code || "MÃ CỦA BẠN"}
           </p>
           <p className="mt-1 font-bold">{discountLabel(coupon)}</p>
+          {coupon.minOrderAmount ? (
+            <p className="text-sm font-semibold">
+              Đơn tối thiểu {formatCurrency(coupon.minOrderAmount)}
+            </p>
+          ) : null}
           <p className="text-sm font-semibold">
             Giới hạn {coupon.usageLimit || 0} lượt · {coupon.perUserLimit || 0}{" "}
             lần/tài khoản
@@ -555,10 +620,11 @@ function ActionButtons({
   );
 }
 
-function discountLabel(coupon: Pick<ProductCouponPayload, "type" | "value">) {
-  return coupon.type === "percent"
-    ? `Giảm ${coupon.value}%`
-    : `Giảm ${formatCurrency(coupon.value)}`;
+function discountLabel(
+  coupon: Pick<ProductCouponPayload, "type" | "value" | "maxDiscount">,
+) {
+  if (coupon.type === "fixed") return `Giảm ${formatCurrency(coupon.value)}`;
+  return `Giảm ${coupon.value}%${coupon.maxDiscount ? `, tối đa ${formatCurrency(coupon.maxDiscount)}` : ""}`;
 }
 
 function formatDate(value?: string | null) {

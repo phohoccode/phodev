@@ -37,6 +37,12 @@ export function ProductCoupons({ coupons }: { coupons: ProductCoupon[] }) {
                 {coupon.type === "percent"
                   ? `Giảm ${coupon.value}%`
                   : `Giảm ${formatCurrency(coupon.value)}`}
+                {coupon.type === "percent" && coupon.maxDiscount
+                  ? ` · Tối đa ${formatCurrency(coupon.maxDiscount)}`
+                  : ""}
+                {coupon.minOrderAmount
+                  ? ` · Đơn tối thiểu ${formatCurrency(coupon.minOrderAmount)}`
+                  : ""}
                 {coupon.remainingUses !== null
                   ? ` · Còn ${coupon.remainingUses} lượt`
                   : ""}

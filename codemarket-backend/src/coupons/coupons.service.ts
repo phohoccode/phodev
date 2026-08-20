@@ -19,6 +19,14 @@ import { CreateProductCouponDto } from './dto/create-product-coupon.dto';
 import { UpdateProductCouponDto } from './dto/update-product-coupon.dto';
 
 type DbClient = PrismaService | Prisma.TransactionClient;
+const MAX_DECIMAL_12_2 = 9_999_999_999.99;
+
+interface CouponPricingInput {
+  type: CouponType;
+  value: unknown;
+  minOrderAmount?: unknown | null;
+  maxDiscount?: unknown | null;
+}
 
 export interface CouponPaidReconciliationIssue {
   orderId: string;
@@ -87,6 +95,18 @@ export class CouponsService {
       code: dto.code ?? existing.code,
       type: dto.type ?? existing.type,
       value: dto.value ?? Number(existing.value),
+      minOrderAmount:
+        dto.minOrderAmount === undefined
+          ? existing.minOrderAmount === null
+            ? null
+            : Number(existing.minOrderAmount)
+          : dto.minOrderAmount,
+      maxDiscount:
+        dto.maxDiscount === undefined
+          ? existing.maxDiscount === null
+            ? null
+            : Number(existing.maxDiscount)
+          : dto.maxDiscount,
       usageLimit: dto.usageLimit ?? existing.usageLimit ?? 1,
       perUserLimit: dto.perUserLimit ?? existing.perUserLimit,
       startsAt:
@@ -158,6 +178,16 @@ export class CouponsService {
     const startsAt = dto.startsAt ? new Date(dto.startsAt) : null;
     const endsAt = dto.endsAt ? new Date(dto.endsAt) : null;
     const value = Number(dto.value);
+    const minOrderAmount =
+      dto.minOrderAmount === null || dto.minOrderAmount === undefined
+        ? null
+        : Number(dto.minOrderAmount) === 0
+          ? null
+          : Number(dto.minOrderAmount);
+    const maxDiscount =
+      dto.maxDiscount === null || dto.maxDiscount === undefined
+        ? null
+        : Number(dto.maxDiscount);
     const usageLimit = Number(dto.usageLimit);
     const perUserLimit = Number(dto.perUserLimit ?? 1);
 
@@ -166,6 +196,22 @@ export class CouponsService {
     }
     if (!Number.isFinite(value) || value <= 0) {
       throw new BadRequestException('Mức giảm phải lớn hơn 0.');
+    }
+    if (
+      minOrderAmount !== null &&
+      (!Number.isFinite(minOrderAmount) ||
+        minOrderAmount < 0 ||
+        minOrderAmount > MAX_DECIMAL_12_2)
+    ) {
+      throw new BadRequestException('Giá trị đơn hàng tối thiểu không hợp lệ.');
+    }
+    if (
+      maxDiscount !== null &&
+      (!Number.isFinite(maxDiscount) ||
+        maxDiscount <= 0 ||
+        maxDiscount > MAX_DECIMAL_12_2)
+    ) {
+      throw new BadRequestException('Mức giảm tối đa không hợp lệ.');
     }
     if (!Number.isInteger(usageLimit) || usageLimit < 1) {
       throw new BadRequestException('Giới hạn sử dụng phải ít nhất 1.');
@@ -186,21 +232,24 @@ export class CouponsService {
         'Mức giảm cố định phải nhỏ hơn giá sản phẩm.',
       );
     }
-
-    const discountAmount = this.calculateDiscount(
-      { type: dto.type, value },
-      productPrice,
-    );
-    if (discountAmount <= 0 || discountAmount >= productPrice) {
+    if (dto.type === CouponType.fixed && maxDiscount !== null) {
       throw new BadRequestException(
-        'Mức giảm phải để lại thành tiền lớn hơn 0đ.',
+        'Mức giảm tối đa chỉ áp dụng cho mã giảm theo phần trăm.',
       );
     }
+
+    const pricing = this.calculatePricing(
+      { type: dto.type, value, maxDiscount },
+      productPrice,
+    );
+    if (pricing.error) throw new BadRequestException(pricing.error);
 
     return {
       code: dto.code.trim().toUpperCase(),
       type: dto.type,
       value,
+      minOrderAmount,
+      maxDiscount,
       usageLimit,
       perUserLimit,
       startsAt,
@@ -210,16 +259,66 @@ export class CouponsService {
     };
   }
 
-  calculateDiscount(
-    coupon: { type: CouponType; value: unknown },
-    productPrice: number,
-  ) {
+  calculatePricing(coupon: CouponPricingInput, productPrice: number) {
+    if (!Number.isFinite(productPrice) || productPrice <= 0) {
+      return {
+        discountAmount: 0,
+        finalPrice: productPrice,
+        error: 'Giá sản phẩm hiện tại không hợp lệ.',
+      };
+    }
+
     const value = Number(coupon.value);
+    const minOrderAmount =
+      coupon.minOrderAmount === null || coupon.minOrderAmount === undefined
+        ? null
+        : Number(coupon.minOrderAmount);
+    const maxDiscount =
+      coupon.maxDiscount === null || coupon.maxDiscount === undefined
+        ? null
+        : Number(coupon.maxDiscount);
+
+    if (minOrderAmount !== null && productPrice < minOrderAmount) {
+      return {
+        discountAmount: 0,
+        finalPrice: productPrice,
+        error: `Giá sản phẩm tối thiểu để sử dụng mã này là ${Math.round(minOrderAmount).toLocaleString('vi-VN')} ₫.`,
+      };
+    }
+    if (coupon.type === CouponType.fixed && maxDiscount !== null) {
+      return {
+        discountAmount: 0,
+        finalPrice: productPrice,
+        error: 'Mức giảm tối đa chỉ áp dụng cho mã giảm theo phần trăm.',
+      };
+    }
+
     const raw =
-      coupon.type === CouponType.percent
-        ? (productPrice * value) / 100
-        : value;
-    return Math.round(raw);
+      coupon.type === CouponType.percent ? (productPrice * value) / 100 : value;
+    const capped =
+      coupon.type === CouponType.percent && maxDiscount !== null
+        ? Math.min(raw, maxDiscount)
+        : raw;
+    const discountAmount = Math.round(capped);
+    if (!Number.isFinite(discountAmount) || discountAmount <= 0) {
+      return {
+        discountAmount: 0,
+        finalPrice: productPrice,
+        error: 'Mức giảm phải lớn hơn 0 ₫ sau khi làm tròn.',
+      };
+    }
+    if (discountAmount >= productPrice) {
+      return {
+        discountAmount: 0,
+        finalPrice: productPrice,
+        error: 'Mã giảm giá không còn phù hợp với giá hiện tại của sản phẩm.',
+      };
+    }
+    return {
+      discountAmount,
+      finalPrice: productPrice - discountAmount,
+      error: null,
+    };
   }
 
   async validateForProduct(
@@ -284,17 +383,13 @@ export class CouponsService {
       );
     }
 
-    const discountAmount = this.calculateDiscount(coupon, params.productPrice);
-    if (discountAmount <= 0 || discountAmount >= params.productPrice) {
-      throw new BadRequestException(
-        'Mã giảm giá không còn phù hợp với giá hiện tại của sản phẩm.',
-      );
-    }
+    const pricing = this.calculatePricing(coupon, params.productPrice);
+    if (pricing.error) throw new BadRequestException(pricing.error);
 
     return {
       coupon,
-      discountAmount,
-      finalPrice: params.productPrice - discountAmount,
+      discountAmount: pricing.discountAmount,
+      finalPrice: pricing.finalPrice,
     };
   }
 
@@ -664,6 +759,10 @@ export class CouponsService {
       code: coupon.code,
       type: coupon.type,
       value: Number(coupon.value),
+      minOrderAmount:
+        coupon.minOrderAmount === null ? null : Number(coupon.minOrderAmount),
+      maxDiscount:
+        coupon.maxDiscount === null ? null : Number(coupon.maxDiscount),
       usageLimit: coupon.usageLimit,
       perUserLimit: coupon.perUserLimit,
       reservedCount: coupon.reservedCount,

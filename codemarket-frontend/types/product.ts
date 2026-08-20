@@ -50,6 +50,8 @@ export interface ProductCoupon {
   code: string;
   type: CouponType;
   value: number;
+  minOrderAmount: number | null;
+  maxDiscount: number | null;
   usageLimit: number;
   perUserLimit: number;
   reservedCount: number;
@@ -68,6 +70,8 @@ export interface ProductCouponPayload {
   code: string;
   type: CouponType;
   value: number;
+  minOrderAmount?: number | null;
+  maxDiscount?: number | null;
   usageLimit: number;
   perUserLimit: number;
   startsAt?: string | null;

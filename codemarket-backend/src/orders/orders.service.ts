@@ -45,7 +45,11 @@ export class OrdersService {
     private readonly couponsService: CouponsService,
   ) {}
 
-  async createFromCart(userId: string, dto: CreateOrderDto) {
+  async createFromCart(
+    userId: string,
+    dto: CreateOrderDto,
+    transactionAttempt = 0,
+  ) {
     const checkoutKey = dto.idempotencyKey;
     const existingOrder = await this.findByCheckoutKey(userId, checkoutKey);
     if (existingOrder) {
@@ -219,6 +223,23 @@ export class OrdersService {
         },
       );
     } catch (error) {
+      if (
+        transactionAttempt < 2 &&
+        this.isRetryableTransactionConflict(error)
+      ) {
+        this.logger.warn(
+          JSON.stringify({
+            event: 'checkout.transaction.deadlock_retry',
+            userId,
+            attempt: transactionAttempt + 1,
+            checkoutKeyHash: createHash('sha256')
+              .update(checkoutKey)
+              .digest('hex')
+              .slice(0, 12),
+          }),
+        );
+        return this.createFromCart(userId, dto, transactionAttempt + 1);
+      }
       if (!this.isUniqueConstraintError(error)) throw error;
 
       const concurrentOrder = await this.findByCheckoutKey(
@@ -427,6 +448,13 @@ export class OrdersService {
       error instanceof Prisma.PrismaClientKnownRequestError &&
       error.code === 'P2002'
     );
+  }
+
+  private isRetryableTransactionConflict(error: unknown) {
+    if (!(error instanceof Prisma.PrismaClientKnownRequestError)) return false;
+    if (error.code === 'P2034') return true;
+    const meta = error.meta as Record<string, unknown> | undefined;
+    return error.code === 'P2010' && String(meta?.code) === '1213';
   }
 
   private logCheckoutEvent(

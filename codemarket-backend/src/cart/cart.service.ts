@@ -175,15 +175,12 @@ export class CartService {
             ? 'Mã giảm giá không áp dụng cho sản phẩm này.'
             : this.couponsService.availabilityError(item.coupon);
         if (!couponError) {
-          discountAmount = this.couponsService.calculateDiscount(
+          const pricing = this.couponsService.calculatePricing(
             item.coupon,
             productPrice,
           );
-          if (discountAmount <= 0 || discountAmount >= productPrice) {
-            couponError =
-              'Mã giảm giá không còn phù hợp với giá hiện tại của sản phẩm.';
-            discountAmount = 0;
-          }
+          couponError = pricing.error;
+          discountAmount = pricing.discountAmount;
         }
       }
 
