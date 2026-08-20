@@ -300,6 +300,7 @@ export function SellerCouponManager({
                   <th className="p-3">Giảm</th>
                   <th className="p-3">Đã dùng</th>
                   <th className="p-3">Hết hạn</th>
+                  <th className="p-3">Hiển thị</th>
                   <th className="p-3">Trạng thái</th>
                   <th className="p-3 text-right">Thao tác</th>
                 </tr>
@@ -317,6 +318,9 @@ export function SellerCouponManager({
                     </td>
                     <td className="p-3 font-bold">
                       {formatDate(coupon.endsAt)}
+                    </td>
+                    <td className="p-3">
+                      <CouponVisibility coupon={coupon} />
                     </td>
                     <td className="p-3">
                       <CouponStatus coupon={coupon} />
@@ -360,6 +364,10 @@ export function SellerCouponManager({
                   <div className="col-span-2">
                     <dt className="font-black uppercase text-muted">Hết hạn</dt>
                     <dd className="font-bold">{formatDate(coupon.endsAt)}</dd>
+                  </div>
+                  <div className="col-span-2">
+                    <dt className="font-black uppercase text-muted">Hiển thị</dt>
+                    <dd className="mt-1"><CouponVisibility coupon={coupon} /></dd>
                   </div>
                 </dl>
                 <UsageProgress coupon={coupon} />
@@ -512,6 +520,21 @@ function CouponFields({
           onChange={(event) => set("endsAt", toIso(event.target.value))}
         />
       </label>
+
+      <div className="flex gap-3 border-2 border-black bg-paper p-3 shadow-brutal-sm sm:col-span-6 sm:items-center sm:justify-between">
+        <div>
+          <p className="neo-label">Hiển thị mã công khai</p>
+          <p className="mt-1 text-sm font-semibold text-muted">
+            Bật: hiện mã trên trang sản phẩm. Tắt: ẩn mã, nhưng người biết mã
+            vẫn có thể nhập để sử dụng.
+          </p>
+        </div>
+        <Switch
+          checked={value.isPublic ?? true}
+          aria-label="Hiển thị mã công khai"
+          onCheckedChange={(checked) => set("isPublic", checked)}
+        />
+      </div>
     </div>
   );
 }
@@ -527,6 +550,11 @@ function CouponPreview({ coupon }: { coupon: ProductCouponPayload }) {
             {coupon.code || "MÃ CỦA BẠN"}
           </p>
           <p className="mt-1 font-bold">{discountLabel(coupon)}</p>
+          <p className="text-sm font-semibold">
+            {coupon.isPublic === false
+              ? "Ẩn mã · Chỉ người biết mã mới có thể sử dụng"
+              : "Hiển thị công khai trên trang sản phẩm"}
+          </p>
           {coupon.minOrderAmount ? (
             <p className="text-sm font-semibold">
               Đơn tối thiểu {formatCurrency(coupon.minOrderAmount)}
@@ -560,6 +588,16 @@ function CouponStatus({ coupon }: { coupon: ProductCoupon }) {
       className={`inline-flex border-2 border-black px-2 py-1 text-xs font-black uppercase ${coupon.status === "ACTIVE" ? "bg-grass" : coupon.status === "SCHEDULED" ? "bg-cyber" : "bg-paper"}`}
     >
       {labels[coupon.status]}
+    </span>
+  );
+}
+
+function CouponVisibility({ coupon }: { coupon: ProductCoupon }) {
+  return (
+    <span
+      className={`inline-flex border-2 border-black px-2 py-1 text-xs font-black uppercase ${coupon.isPublic ? "bg-cyber" : "bg-paper"}`}
+    >
+      {coupon.isPublic ? "Công khai" : "Ẩn mã"}
     </span>
   );
 }

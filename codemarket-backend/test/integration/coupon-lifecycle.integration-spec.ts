@@ -14,6 +14,7 @@ import { CouponsService } from "../../src/coupons/coupons.service";
 import { OrdersService } from "../../src/orders/orders.service";
 import { PaymentsService } from "../../src/payments/payments.service";
 import { PrismaService } from "../../src/prisma/prisma.service";
+import { ProductsService } from "../../src/products/products.service";
 import { WalletService } from "../../src/wallet/wallet.service";
 
 describe("Coupon checkout and payment lifecycle (MySQL integration)", () => {
@@ -33,6 +34,7 @@ describe("Coupon checkout and payment lifecycle (MySQL integration)", () => {
     verifyWebhook: jest.fn(async (body: any) => body.verifiedData),
   };
   const couponsService = new CouponsService(prisma);
+  const productsService = new ProductsService(prisma, couponsService);
   const cartService = new CartService(prisma, couponsService);
   const ordersService = new OrdersService(prisma, couponsService);
   const walletService = new WalletService(prisma, mailService as any);
@@ -162,6 +164,7 @@ describe("Coupon checkout and payment lifecycle (MySQL integration)", () => {
       startsAt: Date | null;
       endsAt: Date | null;
       isActive: boolean;
+      isPublic: boolean;
     }> = {},
   ) {
     const suffix = ++fixtureSequence;
@@ -178,7 +181,7 @@ describe("Coupon checkout and payment lifecycle (MySQL integration)", () => {
         startsAt: overrides.startsAt,
         endsAt: overrides.endsAt,
         isActive: overrides.isActive ?? true,
-        isPublic: true,
+        isPublic: overrides.isPublic ?? true,
       },
     });
   }
@@ -524,6 +527,229 @@ describe("Coupon checkout and payment lifecycle (MySQL integration)", () => {
       minOrderAmount: null,
       maxDiscount: null,
     });
+  });
+
+  it("should include an eligible public coupon in the public product payload", async () => {
+    const { product } = await createCatalog();
+    const coupon = await createCoupon(product.id, { isPublic: true });
+
+    const detail = await productsService.findBySlug(product.slug);
+
+    expect(detail.coupons).toEqual([
+      expect.objectContaining({ id: coupon.id, code: coupon.code }),
+    ]);
+  });
+
+  it("should keep a private coupon code out of the public product payload", async () => {
+    const { product } = await createCatalog();
+    const coupon = await createCoupon(product.id, {
+      code: "HIDDEN20",
+      isPublic: false,
+    });
+
+    const detail = await productsService.findBySlug(product.slug);
+
+    expect(detail.coupons).toEqual([]);
+    expect(JSON.stringify(detail)).not.toContain(coupon.code);
+  });
+
+  it("should apply and consume a private coupon when the buyer knows its exact code", async () => {
+    const catalog = await createCatalog();
+    const coupon = await createCoupon(catalog.product.id, {
+      code: "SECRET20",
+      isPublic: false,
+    });
+    const buyer = await createUser();
+    const cart = await addProductToCart(
+      buyer.id,
+      catalog.product.id,
+      " secret20 ",
+    );
+
+    expect(cart.items[0].coupon).toMatchObject({
+      id: coupon.id,
+      code: coupon.code,
+      isPublic: false,
+    });
+    const order = await createOrder(buyer.id, "private-lifecycle-order-0001");
+    expect(order.items[0]).toMatchObject({
+      couponId: coupon.id,
+      couponCode: coupon.code,
+      discountAmount: 20_000,
+    });
+
+    await paymentsService.payMock(buyer.id, {
+      orderId: order.id,
+      shouldSucceed: true,
+    });
+    const redemption = await prisma.couponRedemption.findFirstOrThrow({
+      where: { orderId: order.id },
+    });
+    expect(redemption.status).toBe(CouponRedemptionStatus.consumed);
+    expect(
+      await prisma.sellerTransaction.count({ where: { orderId: order.id } }),
+    ).toBe(1);
+  });
+
+  it("should reject a private coupon on a different product without revealing it exists", async () => {
+    const catalog = await createCatalog();
+    const secondProduct = await createProduct(
+      { sellerId: catalog.seller.id, categoryId: catalog.category.id },
+      50_000,
+    );
+    const coupon = await createCoupon(catalog.product.id, {
+      code: "PRIVATEA",
+      isPublic: false,
+    });
+    const buyer = await createUser();
+    const cart = await cartService.addItem(buyer.id, {
+      productId: secondProduct.id,
+    });
+
+    await expect(
+      cartService.applyCoupon(buyer.id, cart.items[0].id, coupon.code),
+    ).rejects.toThrow(
+      "Mã giảm giá không hợp lệ hoặc không thể áp dụng cho sản phẩm này.",
+    );
+  });
+
+  it("should hide and reject a disabled private coupon", async () => {
+    const { product } = await createCatalog();
+    const coupon = await createCoupon(product.id, {
+      isPublic: false,
+      isActive: false,
+    });
+    const buyer = await createUser();
+    const cart = await cartService.addItem(buyer.id, { productId: product.id });
+
+    expect((await productsService.findBySlug(product.slug)).coupons).toEqual([]);
+    await expect(
+      cartService.applyCoupon(buyer.id, cart.items[0].id, coupon.code),
+    ).rejects.toThrow("tạm dừng");
+  });
+
+  it("should not advertise or apply a disabled public coupon", async () => {
+    const { product } = await createCatalog();
+    const coupon = await createCoupon(product.id, {
+      isPublic: true,
+      isActive: false,
+    });
+    const buyer = await createUser();
+    const cart = await cartService.addItem(buyer.id, { productId: product.id });
+
+    expect((await productsService.findBySlug(product.slug)).coupons).toEqual([]);
+    await expect(
+      cartService.applyCoupon(buyer.id, cart.items[0].id, coupon.code),
+    ).rejects.toThrow("tạm dừng");
+  });
+
+  it("should hide a coupon changed from public to private while keeping exact-code apply", async () => {
+    const { sellerUser, product } = await createCatalog();
+    const coupon = await createCoupon(product.id, {
+      code: "TOPRIVATE",
+      isPublic: true,
+    });
+    expect(
+      (await productsService.findBySlug(product.slug)).coupons.map(
+        (item: any) => item.code,
+      ),
+    ).toContain(coupon.code);
+
+    await couponsService.updateSellerCoupon(
+      sellerUser.id,
+      product.id,
+      coupon.id,
+      { isPublic: false },
+    );
+
+    expect((await productsService.findBySlug(product.slug)).coupons).toEqual([]);
+    await expect(
+      prepareBuyer(product.id, coupon.code),
+    ).resolves.toMatchObject({
+      cart: { items: [expect.objectContaining({ discountAmount: 20_000 })] },
+    });
+  });
+
+  it("should advertise an eligible coupon changed from private to public", async () => {
+    const { sellerUser, product } = await createCatalog();
+    const coupon = await createCoupon(product.id, {
+      code: "TOPUBLIC",
+      isPublic: false,
+    });
+    expect((await productsService.findBySlug(product.slug)).coupons).toEqual([]);
+
+    await couponsService.updateSellerCoupon(
+      sellerUser.id,
+      product.id,
+      coupon.id,
+      { isPublic: true },
+    );
+
+    expect(
+      (await productsService.findBySlug(product.slug)).coupons.map(
+        (item: any) => item.code,
+      ),
+    ).toContain(coupon.code);
+  });
+
+  it("should persist false visibility and preserve it in product creation data", async () => {
+    const { sellerUser, product } = await createCatalog();
+    const created = await couponsService.createSellerCoupon(
+      sellerUser.id,
+      product.id,
+      {
+        code: "hiddencreate",
+        type: CouponType.percent,
+        value: 20,
+        usageLimit: 10,
+        isPublic: false,
+      },
+    );
+    const stored = await prisma.coupon.findUniqueOrThrow({
+      where: { id: created.id },
+    });
+    const initialCoupon = couponsService.prepareCouponData(
+      {
+        code: "initialprivate",
+        type: CouponType.percent,
+        value: 10,
+        usageLimit: 10,
+        isPublic: false,
+      },
+      100_000,
+    );
+    const sellerCoupons = await couponsService.listSellerCoupons(
+      sellerUser.id,
+      product.id,
+    );
+
+    expect(created).toMatchObject({ code: "HIDDENCREATE", isPublic: false });
+    expect(stored.isPublic).toBe(false);
+    expect(initialCoupon.isPublic).toBe(false);
+    expect(sellerCoupons).toEqual([
+      expect.objectContaining({ id: created.id, isPublic: false }),
+    ]);
+  });
+
+  it("should enforce normal usage limits for a private coupon", async () => {
+    const { product } = await createCatalog();
+    const coupon = await createCoupon(product.id, {
+      isPublic: false,
+      usageLimit: 1,
+    });
+    const first = await prepareBuyer(product.id, coupon.code);
+    const firstOrder = await createOrder(
+      first.buyer.id,
+      "private-limit-first-order-0001",
+    );
+    await paymentsService.payMock(first.buyer.id, {
+      orderId: firstOrder.id,
+      shouldSucceed: true,
+    });
+
+    await expect(prepareBuyer(product.id, coupon.code)).rejects.toThrow(
+      "hết lượt",
+    );
   });
 
   it("should reject global usage beyond the consumed coupon limit", async () => {

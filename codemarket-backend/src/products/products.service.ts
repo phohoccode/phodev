@@ -197,6 +197,7 @@ export class ProductsService {
         ? product.coupons
             .filter(
               (coupon: any) =>
+                coupon.isPublic &&
                 !this.couponsService.availabilityError(coupon),
             )
             .map((coupon: any) =>

@@ -342,18 +342,9 @@ export class CouponsService {
     });
 
     if (!coupon) {
-      if (normalizedCode) {
-        const sameCode = await client.coupon.findFirst({
-          where: { code: normalizedCode, deletedAt: null, productId: { not: null } },
-          select: { id: true },
-        });
-        if (sameCode) {
-          throw new BadRequestException(
-            'Mã giảm giá không áp dụng cho sản phẩm này.',
-          );
-        }
-      }
-      throw new NotFoundException('Mã giảm giá không tồn tại.');
+      throw new BadRequestException(
+        'Mã giảm giá không hợp lệ hoặc không thể áp dụng cho sản phẩm này.',
+      );
     }
 
     await this.expireCouponReservations(client, coupon.id);
