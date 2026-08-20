@@ -32,7 +32,7 @@ export class PaymentsService {
   ) {}
 
   async payMock(userId: string, dto: MockPaymentDto) {
-    await this.couponsService.releaseExpiredReservations();
+    await this.couponsService.expireReservations();
     const order = await this.prisma.order.findUnique({
       where: { id: dto.orderId },
       include: { items: true },
@@ -122,6 +122,8 @@ export class PaymentsService {
         await tx.cartItem.deleteMany({
           where: { cart: { userId: order.userId } },
         });
+      } else {
+        await this.couponsService.releaseOrderRedemptions(tx, order.id);
       }
 
       return payment;
@@ -174,7 +176,7 @@ export class PaymentsService {
   }
 
   async createPayosPayment(userId: string, dto: CreatePayosPaymentDto) {
-    await this.couponsService.releaseExpiredReservations();
+    await this.couponsService.expireReservations();
     const order = await this.prisma.order.findUnique({
       where: { id: dto.orderId },
       include: { items: true, payments: { orderBy: { createdAt: "desc" } } },
@@ -314,18 +316,35 @@ export class PaymentsService {
 
     const isPaid = data.code === "00";
     if (!isPaid) {
-      await this.prisma.payment.update({
-        where: { id: payment.id },
-        data: {
-          status: PaymentStatus.failed,
-          failedReason: data.desc,
-          rawWebhook: webhookSnapshot,
-        },
+      await this.prisma.$transaction(async (tx) => {
+        const currentOrder = await tx.order.findUnique({
+          where: { id: payment.orderId },
+          select: { status: true },
+        });
+        if (!currentOrder || currentOrder.status === OrderStatus.paid) return;
+
+        const failed = await tx.payment.updateMany({
+          where: { id: payment.id, status: { not: PaymentStatus.success } },
+          data: {
+            status: PaymentStatus.failed,
+            failedReason: data.desc,
+            rawWebhook: webhookSnapshot,
+          },
+        });
+        if (failed.count > 0) {
+          await this.couponsService.releaseOrderRedemptions(
+            tx,
+            payment.orderId,
+          );
+        }
       });
       return { success: true };
     }
 
     let paidOrderId: string | null = null;
+    let couponReconciliationIssues: Awaited<
+      ReturnType<CouponsService["reconcilePaidOrderRedemptions"]>
+    > = [];
 
     await this.prisma.$transaction(async (tx) => {
       await tx.payment.update({
@@ -346,10 +365,11 @@ export class PaymentsService {
 
       if (updatedOrder.count > 0) {
         paidOrderId = payment.orderId;
-        await this.couponsService.consumeOrderRedemptions(
-          tx,
-          payment.orderId,
-        );
+        couponReconciliationIssues =
+          await this.couponsService.reconcilePaidOrderRedemptions(
+            tx,
+            payment.orderId,
+          );
         await Promise.all(
           payment.order.items.map((item) =>
             tx.product.update({
@@ -374,6 +394,16 @@ export class PaymentsService {
         });
       }
     });
+
+    for (const issue of couponReconciliationIssues) {
+      this.logger.warn(
+        JSON.stringify({
+          event: "coupon.redemption.late_payment_reconciled",
+          paymentId: payment.id,
+          ...issue,
+        }),
+      );
+    }
 
     if (paidOrderId) {
       void this.notifySellerSaleSuccess(paidOrderId).catch((error) => {

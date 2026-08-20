@@ -365,7 +365,7 @@ export class AdminService {
     id: string,
     dto: ManualApproveOrderDto,
   ) {
-    await this.couponsService.releaseExpiredReservations();
+    await this.couponsService.expireReservations();
     const existingOrder = await this.prisma.order.findUnique({
       where: { id },
       select: { id: true, status: true, deletedAt: true },

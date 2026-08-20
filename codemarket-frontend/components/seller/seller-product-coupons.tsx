@@ -4,12 +4,10 @@ import { useEffect, useState } from "react";
 import { Pause, Pencil, Play, Plus, TicketPercent, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Switch } from "@/components/ui/switch";
 import { sellerApi } from "@/lib/seller";
 import { formatCurrency } from "@/lib/utils";
-import type {
-  ProductCoupon,
-  ProductCouponPayload,
-} from "@/types/product";
+import type { ProductCoupon, ProductCouponPayload } from "@/types/product";
 
 const blankCoupon = (): ProductCouponPayload => ({
   code: "",
@@ -79,35 +77,23 @@ export function InitialCouponSection({
             Tạo ưu đãi đầu tiên cùng lúc với sản phẩm.
           </p>
         </div>
-        <button
-          type="button"
-          role="switch"
-          aria-checked={Boolean(value)}
+        <Switch
+          checked={Boolean(value)}
           aria-label="Mã giảm giá"
-          onClick={() => onChange(value ? null : blankCoupon())}
-          className="inline-flex min-h-11 shrink-0 self-start items-center gap-2 text-xs font-black uppercase focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-acid focus-visible:ring-offset-2 focus-visible:ring-offset-canvas sm:self-auto"
-        >
-          <span
-            aria-hidden="true"
-            className={`relative h-[30px] w-14 shrink-0 border-2 border-black shadow-brutal-sm transition-colors duration-150 motion-reduce:transition-none ${
-              value ? "bg-grass" : "bg-acid"
-            }`}
-          >
-            <span
-              className={`absolute left-[3px] top-[3px] h-5 w-5 border-2 border-black bg-white transition-transform duration-150 motion-reduce:transition-none ${
-                value ? "translate-x-[26px]" : "translate-x-0"
-              }`}
-            />
-          </span>
-          <span className="w-8 text-left sm:inline-block hidden">{value ? "Bật" : "Tắt"}</span>
-        </button>
+          onCheckedChange={(checked) => {
+            onChange(checked ? blankCoupon() : null);
+          }}
+        />
       </div>
 
       {value ? (
         <div className="mt-5">
           <CouponFields value={value} onChange={onChange} />
           {error ? (
-            <p className="mt-3 border-2 border-black bg-punch p-3 text-sm font-black" role="alert">
+            <p
+              className="mt-3 border-2 border-black bg-punch p-3 text-sm font-black"
+              role="alert"
+            >
               {error}
             </p>
           ) : null}
@@ -136,7 +122,9 @@ export function SellerCouponManager({
     try {
       setCoupons(await sellerApi.getCoupons(productId));
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Không thể tải mã giảm giá.");
+      setMessage(
+        error instanceof Error ? error.message : "Không thể tải mã giảm giá.",
+      );
     } finally {
       setLoading(false);
     }
@@ -183,7 +171,9 @@ export function SellerCouponManager({
       setDraft(null);
       setEditingId(null);
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Không thể lưu mã giảm giá.");
+      setMessage(
+        error instanceof Error ? error.message : "Không thể lưu mã giảm giá.",
+      );
     } finally {
       setSaving(false);
     }
@@ -194,12 +184,16 @@ export function SellerCouponManager({
     try {
       const saved = coupon.isActive
         ? await sellerApi.disableCoupon(productId, coupon.id)
-        : await sellerApi.updateCoupon(productId, coupon.id, { isActive: true });
+        : await sellerApi.updateCoupon(productId, coupon.id, {
+            isActive: true,
+          });
       setCoupons((current) =>
         current.map((item) => (item.id === saved.id ? saved : item)),
       );
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Không thể đổi trạng thái mã.");
+      setMessage(
+        error instanceof Error ? error.message : "Không thể đổi trạng thái mã.",
+      );
     }
   }
 
@@ -226,7 +220,10 @@ export function SellerCouponManager({
       </div>
 
       {message ? (
-        <p className="mt-4 border-2 border-black bg-punch p-3 text-sm font-black" role="alert">
+        <p
+          className="mt-4 border-2 border-black bg-punch p-3 text-sm font-black"
+          role="alert"
+        >
           {message}
         </p>
       ) : null}
@@ -253,13 +250,21 @@ export function SellerCouponManager({
             <CouponFields value={draft} onChange={setDraft} />
             <CouponPreview coupon={draft} />
           </div>
-          <Button type="button" variant="pink" className="mt-4 w-full" disabled={saving} onClick={save}>
+          <Button
+            type="button"
+            variant="pink"
+            className="mt-4 w-full"
+            disabled={saving}
+            onClick={save}
+          >
             {saving ? "Đang lưu..." : editingId ? "Lưu thay đổi" : "Tạo mã"}
           </Button>
         </div>
       ) : null}
 
-      {loading ? <p className="mt-4 font-black uppercase">Đang tải...</p> : null}
+      {loading ? (
+        <p className="mt-4 font-black uppercase">Đang tải...</p>
+      ) : null}
       {!loading && coupons.length === 0 ? (
         <p className="mt-4 border-2 border-dashed border-black bg-white p-4 text-sm font-bold text-muted">
           Sản phẩm chưa có mã giảm giá.
@@ -282,15 +287,28 @@ export function SellerCouponManager({
               </thead>
               <tbody>
                 {coupons.map((coupon) => (
-                  <tr key={coupon.id} className="border-b-2 border-black last:border-b-0">
+                  <tr
+                    key={coupon.id}
+                    className="border-b-2 border-black last:border-b-0"
+                  >
                     <td className="p-3 font-black">{coupon.code}</td>
                     <td className="p-3 font-bold">{discountLabel(coupon)}</td>
-                    <td className="p-3 font-bold tabular-nums">{coupon.usedCount} / {coupon.usageLimit}</td>
-                    <td className="p-3 font-bold">{formatDate(coupon.endsAt)}</td>
-                    <td className="p-3"><CouponStatus coupon={coupon} /></td>
+                    <td className="p-3 font-bold tabular-nums">
+                      {coupon.usedCount} / {coupon.usageLimit}
+                    </td>
+                    <td className="p-3 font-bold">
+                      {formatDate(coupon.endsAt)}
+                    </td>
+                    <td className="p-3">
+                      <CouponStatus coupon={coupon} />
+                    </td>
                     <td className="p-3">
                       <div className="flex justify-end gap-2">
-                        <ActionButtons coupon={coupon} onEdit={edit} onToggle={toggle} />
+                        <ActionButtons
+                          coupon={coupon}
+                          onEdit={edit}
+                          onToggle={toggle}
+                        />
                       </div>
                     </td>
                   </tr>
@@ -301,19 +319,38 @@ export function SellerCouponManager({
 
           <div className="mt-4 grid gap-3 md:hidden">
             {coupons.map((coupon) => (
-              <article key={coupon.id} className="border-2 border-black bg-white p-4 shadow-brutal-sm">
+              <article
+                key={coupon.id}
+                className="border-2 border-black bg-white p-4 shadow-brutal-sm"
+              >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <p className="break-all text-lg font-black">{coupon.code}</p>
                   <CouponStatus coupon={coupon} />
                 </div>
                 <dl className="mt-3 grid grid-cols-2 gap-3 text-sm">
-                  <div><dt className="font-black uppercase text-muted">Giảm</dt><dd className="font-black">{discountLabel(coupon)}</dd></div>
-                  <div><dt className="font-black uppercase text-muted">Đã dùng</dt><dd className="font-black">{coupon.usedCount} / {coupon.usageLimit}</dd></div>
-                  <div className="col-span-2"><dt className="font-black uppercase text-muted">Hết hạn</dt><dd className="font-bold">{formatDate(coupon.endsAt)}</dd></div>
+                  <div>
+                    <dt className="font-black uppercase text-muted">Giảm</dt>
+                    <dd className="font-black">{discountLabel(coupon)}</dd>
+                  </div>
+                  <div>
+                    <dt className="font-black uppercase text-muted">Đã dùng</dt>
+                    <dd className="font-black">
+                      {coupon.usedCount} / {coupon.usageLimit}
+                    </dd>
+                  </div>
+                  <div className="col-span-2">
+                    <dt className="font-black uppercase text-muted">Hết hạn</dt>
+                    <dd className="font-bold">{formatDate(coupon.endsAt)}</dd>
+                  </div>
                 </dl>
                 <UsageProgress coupon={coupon} />
                 <div className="mt-4 grid grid-cols-2 gap-2">
-                  <ActionButtons coupon={coupon} onEdit={edit} onToggle={toggle} mobile />
+                  <ActionButtons
+                    coupon={coupon}
+                    onEdit={edit}
+                    onToggle={toggle}
+                    mobile
+                  />
                 </div>
               </article>
             ))}
@@ -331,42 +368,89 @@ function CouponFields({
   value: ProductCouponPayload;
   onChange: (value: ProductCouponPayload) => void;
 }) {
-  const set = <K extends keyof ProductCouponPayload>(key: K, next: ProductCouponPayload[K]) =>
-    onChange({ ...value, [key]: next });
+  const set = <K extends keyof ProductCouponPayload>(
+    key: K,
+    next: ProductCouponPayload[K],
+  ) => onChange({ ...value, [key]: next });
 
   return (
-    <div className="grid min-w-0 gap-4 sm:grid-cols-2">
-      <label className="grid min-w-0 gap-2">
+    <div className="grid min-w-0 gap-4 sm:grid-cols-6">
+      <label className="grid min-w-0 gap-2 sm:col-span-3">
         <span className="neo-label">Mã giảm giá</span>
-        <Input required value={value.code} maxLength={30} placeholder="PHODEV20" onChange={(event) => set("code", event.target.value.toUpperCase())} />
+        <Input
+          required
+          value={value.code}
+          maxLength={30}
+          placeholder="PHODEV20"
+          onChange={(event) => set("code", event.target.value.toUpperCase())}
+        />
       </label>
-      <label className="grid min-w-0 gap-2">
+
+      <label className="grid min-w-0 gap-2 sm:col-span-3">
         <span className="neo-label">Loại giảm</span>
-        <select value={value.type} onChange={(event) => set("type", event.target.value as ProductCouponPayload["type"])} className="h-12 min-w-0 border-2 border-black bg-white px-3 font-black uppercase shadow-brutal-sm outline-none focus:bg-acid">
+        <select
+          value={value.type}
+          onChange={(event) =>
+            set("type", event.target.value as ProductCouponPayload["type"])
+          }
+          className="h-12 min-w-0 border-2 border-black bg-white px-3 font-black uppercase shadow-brutal-sm outline-none focus:bg-acid"
+        >
           <option value="percent">Giảm theo %</option>
           <option value="fixed">Giảm số tiền cố định</option>
         </select>
       </label>
-      <label className="grid min-w-0 gap-2">
-        <span className="neo-label">Mức giảm ({value.type === "percent" ? "%" : "VNĐ"})</span>
-        <Input type="number" min={value.type === "percent" ? 0.01 : 1} step={value.type === "percent" ? 0.01 : 1000} value={value.value} onChange={(event) => set("value", Number(event.target.value))} />
+
+      <label className="grid min-w-0 gap-2 sm:col-span-2">
+        <span className="neo-label">
+          Mức giảm ({value.type === "percent" ? "%" : "VNĐ"})
+        </span>
+        <Input
+          type="number"
+          min={value.type === "percent" ? 0.01 : 1}
+          step={value.type === "percent" ? 0.01 : 1000}
+          value={value.value}
+          onChange={(event) => set("value", Number(event.target.value))}
+        />
       </label>
-      <label className="grid min-w-0 gap-2">
+
+      <label className="grid min-w-0 gap-2 sm:col-span-2">
         <span className="neo-label">Giới hạn lượt sử dụng</span>
-        <Input type="number" min={1} step={1} value={value.usageLimit} onChange={(event) => set("usageLimit", Number(event.target.value))} />
+        <Input
+          type="number"
+          min={1}
+          step={1}
+          value={value.usageLimit}
+          onChange={(event) => set("usageLimit", Number(event.target.value))}
+        />
       </label>
-      <label className="grid min-w-0 gap-2">
+
+      <label className="grid min-w-0 gap-2 sm:col-span-2">
         <span className="neo-label">Giới hạn mỗi tài khoản</span>
-        <Input type="number" min={1} step={1} value={value.perUserLimit} onChange={(event) => set("perUserLimit", Number(event.target.value))} />
+        <Input
+          type="number"
+          min={1}
+          step={1}
+          value={value.perUserLimit}
+          onChange={(event) => set("perUserLimit", Number(event.target.value))}
+        />
       </label>
-      <div className="hidden sm:block" aria-hidden="true" />
-      <label className="grid min-w-0 gap-2">
+
+      <label className="grid min-w-0 gap-2 sm:col-span-3">
         <span className="neo-label">Bắt đầu</span>
-        <Input type="datetime-local" value={toLocalDateTime(value.startsAt)} onChange={(event) => set("startsAt", toIso(event.target.value))} />
+        <Input
+          type="datetime-local"
+          value={toLocalDateTime(value.startsAt)}
+          onChange={(event) => set("startsAt", toIso(event.target.value))}
+        />
       </label>
-      <label className="grid min-w-0 gap-2">
+
+      <label className="grid min-w-0 gap-2 sm:col-span-3">
         <span className="neo-label">Hết hạn</span>
-        <Input type="datetime-local" value={toLocalDateTime(value.endsAt)} onChange={(event) => set("endsAt", toIso(event.target.value))} />
+        <Input
+          type="datetime-local"
+          value={toLocalDateTime(value.endsAt)}
+          onChange={(event) => set("endsAt", toIso(event.target.value))}
+        />
       </label>
     </div>
   );
@@ -379,10 +463,19 @@ function CouponPreview({ coupon }: { coupon: ProductCouponPayload }) {
       <div className="mt-2 flex items-start gap-3">
         <TicketPercent className="h-6 w-6 shrink-0" />
         <div className="min-w-0">
-          <p className="break-all text-xl font-black">{coupon.code || "MÃ CỦA BẠN"}</p>
+          <p className="break-all text-xl font-black">
+            {coupon.code || "MÃ CỦA BẠN"}
+          </p>
           <p className="mt-1 font-bold">{discountLabel(coupon)}</p>
-          <p className="text-sm font-semibold">Giới hạn {coupon.usageLimit || 0} lượt · {coupon.perUserLimit || 0} lần/tài khoản</p>
-          {coupon.endsAt ? <p className="text-sm font-semibold">Hết hạn {formatDate(coupon.endsAt)}</p> : null}
+          <p className="text-sm font-semibold">
+            Giới hạn {coupon.usageLimit || 0} lượt · {coupon.perUserLimit || 0}{" "}
+            lần/tài khoản
+          </p>
+          {coupon.endsAt ? (
+            <p className="text-sm font-semibold">
+              Hết hạn {formatDate(coupon.endsAt)}
+            </p>
+          ) : null}
         </div>
       </div>
     </div>
@@ -397,20 +490,75 @@ function CouponStatus({ coupon }: { coupon: ProductCoupon }) {
     EXPIRED: "Hết hạn",
     SOLD_OUT: "Hết lượt",
   };
-  return <span className={`inline-flex border-2 border-black px-2 py-1 text-xs font-black uppercase ${coupon.status === "ACTIVE" ? "bg-grass" : coupon.status === "SCHEDULED" ? "bg-cyber" : "bg-paper"}`}>{labels[coupon.status]}</span>;
+  return (
+    <span
+      className={`inline-flex border-2 border-black px-2 py-1 text-xs font-black uppercase ${coupon.status === "ACTIVE" ? "bg-grass" : coupon.status === "SCHEDULED" ? "bg-cyber" : "bg-paper"}`}
+    >
+      {labels[coupon.status]}
+    </span>
+  );
 }
 
 function UsageProgress({ coupon }: { coupon: ProductCoupon }) {
-  const percent = coupon.usageLimit > 0 ? Math.min(100, Math.round((coupon.usedCount / coupon.usageLimit) * 100)) : 0;
-  return <div className="mt-3" aria-label={`Đã dùng ${percent}%`}><div className="h-3 overflow-hidden border-2 border-black bg-paper"><div className="h-full bg-punch" style={{ width: `${percent}%` }} /></div><p className="mt-1 text-xs font-black">{percent}% đã dùng</p></div>;
+  const percent =
+    coupon.usageLimit > 0
+      ? Math.min(100, Math.round((coupon.usedCount / coupon.usageLimit) * 100))
+      : 0;
+  return (
+    <div className="mt-3" aria-label={`Đã dùng ${percent}%`}>
+      <div className="h-3 overflow-hidden border-2 border-black bg-paper">
+        <div className="h-full bg-punch" style={{ width: `${percent}%` }} />
+      </div>
+      <p className="mt-1 text-xs font-black">{percent}% đã dùng</p>
+    </div>
+  );
 }
 
-function ActionButtons({ coupon, onEdit, onToggle, mobile = false }: { coupon: ProductCoupon; onEdit: (coupon: ProductCoupon) => void; onToggle: (coupon: ProductCoupon) => void; mobile?: boolean }) {
-  return <><Button type="button" variant="secondary" className={mobile ? "w-full !h-10" : "!h-10 px-2"} onClick={() => onEdit(coupon)} aria-label={`Chỉnh sửa mã ${coupon.code}`}><Pencil className="h-4 w-4" />{mobile ? "Chỉnh sửa" : null}</Button><Button type="button" variant={coupon.isActive ? "ghost" : "yellow"} className={mobile ? "w-full !h-10" : "!h-10 px-2"} onClick={() => onToggle(coupon)} aria-label={`${coupon.isActive ? "Tạm dừng" : "Kích hoạt"} mã ${coupon.code}`}>{coupon.isActive ? <Pause className="h-4 w-4" /> : <Play className="h-4 w-4" />}{mobile ? coupon.isActive ? "Tạm dừng" : "Kích hoạt" : null}</Button></>;
+function ActionButtons({
+  coupon,
+  onEdit,
+  onToggle,
+  mobile = false,
+}: {
+  coupon: ProductCoupon;
+  onEdit: (coupon: ProductCoupon) => void;
+  onToggle: (coupon: ProductCoupon) => void;
+  mobile?: boolean;
+}) {
+  return (
+    <>
+      <Button
+        type="button"
+        variant="secondary"
+        className={mobile ? "w-full !h-10" : "!h-10 px-2"}
+        onClick={() => onEdit(coupon)}
+        aria-label={`Chỉnh sửa mã ${coupon.code}`}
+      >
+        <Pencil className="h-4 w-4" />
+        {mobile ? "Chỉnh sửa" : null}
+      </Button>
+      <Button
+        type="button"
+        variant={coupon.isActive ? "ghost" : "yellow"}
+        className={mobile ? "w-full !h-10" : "!h-10 px-2"}
+        onClick={() => onToggle(coupon)}
+        aria-label={`${coupon.isActive ? "Tạm dừng" : "Kích hoạt"} mã ${coupon.code}`}
+      >
+        {coupon.isActive ? (
+          <Pause className="h-4 w-4" />
+        ) : (
+          <Play className="h-4 w-4" />
+        )}
+        {mobile ? (coupon.isActive ? "Tạm dừng" : "Kích hoạt") : null}
+      </Button>
+    </>
+  );
 }
 
 function discountLabel(coupon: Pick<ProductCouponPayload, "type" | "value">) {
-  return coupon.type === "percent" ? `Giảm ${coupon.value}%` : `Giảm ${formatCurrency(coupon.value)}`;
+  return coupon.type === "percent"
+    ? `Giảm ${coupon.value}%`
+    : `Giảm ${formatCurrency(coupon.value)}`;
 }
 
 function formatDate(value?: string | null) {

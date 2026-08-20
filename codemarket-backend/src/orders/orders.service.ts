@@ -36,7 +36,7 @@ export class OrdersService {
   ) {}
 
   async createFromCart(userId: string, _dto: CreateOrderDto) {
-    await this.couponsService.releaseExpiredReservations();
+    await this.couponsService.expireReservations();
     const orderId = await this.prisma.$transaction(
       async (tx) => {
         const cart = await tx.cart.findUnique({

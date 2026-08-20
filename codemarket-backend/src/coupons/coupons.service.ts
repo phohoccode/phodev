@@ -3,6 +3,7 @@ import {
   ConflictException,
   ForbiddenException,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import {
@@ -19,12 +20,30 @@ import { UpdateProductCouponDto } from './dto/update-product-coupon.dto';
 
 type DbClient = PrismaService | Prisma.TransactionClient;
 
+export interface CouponPaidReconciliationIssue {
+  orderId: string;
+  couponId: string;
+  redemptionId: string | null;
+  previousStatus: CouponRedemptionStatus | 'missing';
+  resultingStatus: CouponRedemptionStatus | 'missing';
+  expiresAt: Date | null;
+  observedAt: Date;
+}
+
+interface ExpireReservationOptions {
+  couponId?: string;
+  orderId?: string;
+  batchSize?: number;
+}
+
 @Injectable()
 export class CouponsService {
+  private readonly logger = new Logger(CouponsService.name);
+
   constructor(private readonly prisma: PrismaService) {}
 
   async listSellerCoupons(userId: string, productId: string) {
-    await this.releaseExpiredReservations();
+    await this.expireReservations();
     await this.requireOwnedProduct(userId, productId);
     const coupons = await this.prisma.coupon.findMany({
       where: { productId, deletedAt: null },
@@ -57,7 +76,7 @@ export class CouponsService {
     couponId: string,
     dto: UpdateProductCouponDto,
   ) {
-    await this.releaseExpiredReservations();
+    await this.expireReservations();
     const product = await this.requireOwnedProduct(userId, productId);
     const existing = await this.prisma.coupon.findFirst({
       where: { id: couponId, productId, deletedAt: null },
@@ -214,7 +233,7 @@ export class CouponsService {
     },
   ) {
     const normalizedCode = params.code?.trim().toUpperCase();
-    const coupon = await client.coupon.findFirst({
+    let coupon = await client.coupon.findFirst({
       where: {
         productId: params.productId,
         deletedAt: null,
@@ -237,6 +256,16 @@ export class CouponsService {
       }
       throw new NotFoundException('Mã giảm giá không tồn tại.');
     }
+
+    await this.expireCouponReservations(client, coupon.id);
+    coupon = await client.coupon.findFirst({
+      where: {
+        id: coupon.id,
+        productId: params.productId,
+        deletedAt: null,
+      },
+    });
+    if (!coupon) throw new NotFoundException('Mã giảm giá không tồn tại.');
 
     const availabilityError = this.availabilityError(coupon);
     if (availabilityError) throw new BadRequestException(availabilityError);
@@ -281,6 +310,10 @@ export class CouponsService {
       perUserLimit: number;
     },
   ) {
+    await this.expireReservationsInTransaction(tx, {
+      couponId: params.couponId,
+    });
+
     const globalReserved = await tx.$executeRaw`
       UPDATE coupons
       SET reserved_count = reserved_count + 1, updated_at = NOW(3)
@@ -330,6 +363,7 @@ export class CouponsService {
     tx: Prisma.TransactionClient,
     orderId: string,
   ) {
+    const now = new Date();
     const items = await tx.orderItem.findMany({
       where: { orderId, couponId: { not: null } },
       select: { id: true },
@@ -339,12 +373,13 @@ export class CouponsService {
       where: {
         orderId,
         orderItemId: { in: items.map((item) => item.id) },
-        status: {
-          in: [
-            CouponRedemptionStatus.reserved,
-            CouponRedemptionStatus.consumed,
-          ],
-        },
+        OR: [
+          { status: CouponRedemptionStatus.consumed },
+          {
+            status: CouponRedemptionStatus.reserved,
+            expiresAt: { gt: now },
+          },
+        ],
       },
     });
     if (valid !== items.length) {
@@ -377,89 +412,212 @@ export class CouponsService {
     const consumedAt = new Date();
 
     for (const redemption of redemptions) {
-      if (redemption.status === CouponRedemptionStatus.consumed) continue;
+      if (redemption.status === CouponRedemptionStatus.consumed) {
+        this.logLifecycle('debug', 'coupon.redemption.consume_duplicate', {
+          orderId,
+          couponId: redemption.couponId,
+          redemptionId: redemption.id,
+          status: redemption.status,
+        });
+        continue;
+      }
       if (redemption.status !== CouponRedemptionStatus.reserved) {
+        this.logLifecycle('warn', 'coupon.redemption.consume_terminal_rejected', {
+          orderId,
+          couponId: redemption.couponId,
+          redemptionId: redemption.id,
+          status: redemption.status,
+        });
         throw new BadRequestException(
           'Mã giảm giá của đơn hàng không còn giữ chỗ hợp lệ.',
         );
       }
-      const consumed = await tx.couponRedemption.updateMany({
-        where: {
-          id: redemption.id,
-          status: CouponRedemptionStatus.reserved,
-        },
-        data: {
-          status: CouponRedemptionStatus.consumed,
-          consumedAt,
-        },
-      });
-      if (consumed.count !== 1) {
+      if (redemption.expiresAt <= consumedAt) {
+        this.logLifecycle('warn', 'coupon.redemption.consume_expired_rejected', {
+          orderId,
+          couponId: redemption.couponId,
+          redemptionId: redemption.id,
+          status: redemption.status,
+          expiresAt: redemption.expiresAt,
+          observedAt: consumedAt,
+        });
+        throw new BadRequestException(
+          'Mã giảm giá của đơn hàng đã hết thời gian giữ chỗ. Vui lòng tạo đơn hàng mới.',
+        );
+      }
+
+      const consumed = await this.consumeOne(tx, redemption, consumedAt);
+      if (!consumed) {
+        const current = await tx.couponRedemption.findUnique({
+          where: { id: redemption.id },
+          select: { status: true },
+        });
+        if (current?.status === CouponRedemptionStatus.consumed) continue;
         throw new ConflictException(
           'Mã giảm giá vừa hết thời gian giữ chỗ. Vui lòng tạo đơn hàng mới.',
         );
       }
-      await tx.$executeRaw`
-        UPDATE coupons
-        SET reserved_count = GREATEST(reserved_count - 1, 0),
-            used_count = used_count + 1,
-            updated_at = NOW(3)
-        WHERE id = ${redemption.couponId}
-      `;
-      await tx.$executeRaw`
-        UPDATE coupon_user_usages
-        SET reserved_count = GREATEST(reserved_count - 1, 0),
-            used_count = used_count + 1,
-            updated_at = NOW(3)
-        WHERE coupon_id = ${redemption.couponId}
-          AND user_id = ${redemption.userId}
-      `;
     }
   }
 
-  async releaseOrderReservations(
+  async reconcilePaidOrderRedemptions(
     tx: Prisma.TransactionClient,
     orderId: string,
-    status: CouponRedemptionStatus = CouponRedemptionStatus.released,
   ) {
+    const couponItems = await tx.orderItem.findMany({
+      where: { orderId, couponId: { not: null } },
+      select: { id: true, couponId: true },
+    });
+    if (!couponItems.length) return [];
+
     const redemptions = await tx.couponRedemption.findMany({
-      where: { orderId, status: CouponRedemptionStatus.reserved },
+      where: { orderId },
     });
-    for (const redemption of redemptions) {
-      await this.releaseOne(tx, redemption, status);
-    }
-  }
+    const byOrderItemId = new Map(
+      redemptions.map((redemption) => [redemption.orderItemId, redemption]),
+    );
+    const observedAt = new Date();
+    const issues: CouponPaidReconciliationIssue[] = [];
 
-  async releaseExpiredReservations() {
-    const expired = await this.prisma.couponRedemption.findMany({
-      where: {
-        status: CouponRedemptionStatus.reserved,
-        expiresAt: { lte: new Date() },
-      },
-      select: { id: true, couponId: true, userId: true, orderId: true },
-      orderBy: { expiresAt: 'asc' },
-      take: 100,
-    });
+    for (const item of couponItems) {
+      const redemption = byOrderItemId.get(item.id);
+      if (!redemption) {
+        issues.push({
+          orderId,
+          couponId: item.couponId!,
+          redemptionId: null,
+          previousStatus: 'missing',
+          resultingStatus: 'missing',
+          expiresAt: null,
+          observedAt,
+        });
+        continue;
+      }
 
-    for (const redemption of expired) {
-      await this.prisma.$transaction(async (tx) => {
-        await this.releaseOne(
+      if (redemption.status === CouponRedemptionStatus.consumed) continue;
+
+      if (
+        redemption.status === CouponRedemptionStatus.reserved &&
+        redemption.expiresAt > observedAt
+      ) {
+        const consumed = await this.consumeOne(tx, redemption, observedAt);
+        if (consumed) continue;
+
+        const current = await tx.couponRedemption.findUnique({
+          where: { id: redemption.id },
+        });
+        if (current?.status === CouponRedemptionStatus.consumed) continue;
+        issues.push({
+          orderId,
+          couponId: redemption.couponId,
+          redemptionId: redemption.id,
+          previousStatus: redemption.status,
+          resultingStatus: current?.status ?? redemption.status,
+          expiresAt: redemption.expiresAt,
+          observedAt,
+        });
+        continue;
+      }
+
+      if (redemption.status === CouponRedemptionStatus.reserved) {
+        const expired = await this.releaseOne(
           tx,
           redemption,
           CouponRedemptionStatus.expired,
         );
-        const remaining = await tx.couponRedemption.count({
-          where: {
-            orderId: redemption.orderId,
-            status: CouponRedemptionStatus.reserved,
-          },
-        });
-        if (remaining === 0) {
-          await tx.order.updateMany({
-            where: { id: redemption.orderId, status: OrderStatus.pending },
-            data: { status: OrderStatus.cancelled },
+        if (!expired) {
+          const current = await tx.couponRedemption.findUnique({
+            where: { id: redemption.id },
           });
+          if (current?.status === CouponRedemptionStatus.consumed) continue;
+          issues.push({
+            orderId,
+            couponId: redemption.couponId,
+            redemptionId: redemption.id,
+            previousStatus: redemption.status,
+            resultingStatus: current?.status ?? redemption.status,
+            expiresAt: redemption.expiresAt,
+            observedAt,
+          });
+          continue;
         }
+        issues.push({
+          orderId,
+          couponId: redemption.couponId,
+          redemptionId: redemption.id,
+          previousStatus: CouponRedemptionStatus.reserved,
+          resultingStatus: CouponRedemptionStatus.expired,
+          expiresAt: redemption.expiresAt,
+          observedAt,
+        });
+        continue;
+      }
+
+      issues.push({
+        orderId,
+        couponId: redemption.couponId,
+        redemptionId: redemption.id,
+        previousStatus: redemption.status,
+        resultingStatus: redemption.status,
+        expiresAt: redemption.expiresAt,
+        observedAt,
       });
+    }
+
+    return issues;
+  }
+
+  async releaseOrderRedemptions(
+    tx: Prisma.TransactionClient,
+    orderId: string,
+  ) {
+    const order = await tx.order.findUnique({
+      where: { id: orderId },
+      select: { status: true },
+    });
+    if (!order || order.status === OrderStatus.paid) return 0;
+
+    const redemptions = await tx.couponRedemption.findMany({
+      where: { orderId, status: CouponRedemptionStatus.reserved },
+    });
+    const observedAt = new Date();
+    let transitionedCount = 0;
+    for (const redemption of redemptions) {
+      const terminalStatus =
+        redemption.expiresAt <= observedAt
+          ? CouponRedemptionStatus.expired
+          : CouponRedemptionStatus.released;
+      if (
+        await this.releaseOne(
+          tx,
+          redemption,
+          terminalStatus,
+        )
+      ) {
+        transitionedCount += 1;
+      }
+    }
+    return transitionedCount;
+  }
+
+  async expireReservations() {
+    const batchSize = 100;
+    let expiredCount = 0;
+
+    try {
+      while (true) {
+        const result = await this.prisma.$transaction((tx) =>
+          this.expireReservationBatch(tx, { batchSize }),
+        );
+        expiredCount += result.expiredCount;
+        if (result.selectedCount < batchSize) break;
+      }
+      return expiredCount;
+    } catch (error) {
+      this.logLifecycle('error', 'coupon.redemption.expiration_cleanup_failed', {
+        error: error instanceof Error ? error.message : 'unknown error',
+      });
+      throw error;
     }
   }
 
@@ -522,6 +680,139 @@ export class CouponsService {
       createdAt: coupon.createdAt,
       updatedAt: coupon.updatedAt,
     };
+  }
+
+  private async expireCouponReservations(
+    client: DbClient,
+    couponId: string,
+  ) {
+    if (client instanceof PrismaService) {
+      const batchSize = 100;
+      while (true) {
+        const result = await client.$transaction((tx) =>
+          this.expireReservationBatch(tx, { couponId, batchSize }),
+        );
+        if (result.selectedCount < batchSize) return;
+      }
+    }
+
+    await this.expireReservationsInTransaction(client, { couponId });
+  }
+
+  private async expireReservationsInTransaction(
+    tx: Prisma.TransactionClient,
+    options: ExpireReservationOptions,
+  ) {
+    const batchSize = options.batchSize ?? 100;
+    let expiredCount = 0;
+    while (true) {
+      const result = await this.expireReservationBatch(tx, {
+        ...options,
+        batchSize,
+      });
+      expiredCount += result.expiredCount;
+      if (result.selectedCount < batchSize) return expiredCount;
+    }
+  }
+
+  private async expireReservationBatch(
+    tx: Prisma.TransactionClient,
+    options: ExpireReservationOptions,
+  ) {
+    const batchSize = Math.max(1, Math.min(options.batchSize ?? 100, 500));
+    const expired = await tx.couponRedemption.findMany({
+      where: {
+        status: CouponRedemptionStatus.reserved,
+        expiresAt: { lte: new Date() },
+        order: {
+          status: { in: [OrderStatus.pending, OrderStatus.cancelled] },
+        },
+        ...(options.couponId ? { couponId: options.couponId } : {}),
+        ...(options.orderId ? { orderId: options.orderId } : {}),
+      },
+      select: {
+        id: true,
+        couponId: true,
+        userId: true,
+        orderId: true,
+        expiresAt: true,
+      },
+      orderBy: { expiresAt: 'asc' },
+      take: batchSize,
+    });
+    const touchedOrderIds = new Set<string>();
+    let expiredCount = 0;
+
+    for (const redemption of expired) {
+      if (
+        await this.releaseOne(
+          tx,
+          redemption,
+          CouponRedemptionStatus.expired,
+        )
+      ) {
+        expiredCount += 1;
+        touchedOrderIds.add(redemption.orderId);
+      }
+    }
+
+    for (const orderId of touchedOrderIds) {
+      const remaining = await tx.couponRedemption.count({
+        where: { orderId, status: CouponRedemptionStatus.reserved },
+      });
+      if (remaining === 0) {
+        await tx.order.updateMany({
+          where: { id: orderId, status: OrderStatus.pending },
+          data: { status: OrderStatus.cancelled },
+        });
+      }
+    }
+
+    return { selectedCount: expired.length, expiredCount };
+  }
+
+  private async consumeOne(
+    tx: Prisma.TransactionClient,
+    redemption: { id: string; couponId: string; userId: string },
+    consumedAt: Date,
+  ) {
+    const consumed = await tx.couponRedemption.updateMany({
+      where: {
+        id: redemption.id,
+        status: CouponRedemptionStatus.reserved,
+        expiresAt: { gt: consumedAt },
+      },
+      data: {
+        status: CouponRedemptionStatus.consumed,
+        consumedAt,
+      },
+    });
+    if (consumed.count !== 1) return false;
+
+    await tx.$executeRaw`
+      UPDATE coupons
+      SET reserved_count = GREATEST(reserved_count - 1, 0),
+          used_count = used_count + 1,
+          updated_at = NOW(3)
+      WHERE id = ${redemption.couponId}
+    `;
+    await tx.$executeRaw`
+      UPDATE coupon_user_usages
+      SET reserved_count = GREATEST(reserved_count - 1, 0),
+          used_count = used_count + 1,
+          updated_at = NOW(3)
+      WHERE coupon_id = ${redemption.couponId}
+        AND user_id = ${redemption.userId}
+    `;
+    return true;
+  }
+
+  private logLifecycle(
+    level: 'debug' | 'warn' | 'error',
+    event: string,
+    metadata: Record<string, unknown>,
+  ) {
+    this.logger[level](JSON.stringify({ event, ...metadata }));
   }
 
   private async releaseOne(

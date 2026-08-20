@@ -39,7 +39,7 @@ export class CartService {
   ) {}
 
   async getCart(userId: string) {
-    await this.couponsService.releaseExpiredReservations();
+    await this.couponsService.expireReservations();
     const cart = await this.getOrCreateCart(userId);
     return this.serializeCart(cart);
   }
@@ -106,7 +106,7 @@ export class CartService {
   }
 
   async applyCoupon(userId: string, itemId: string, code: string) {
-    await this.couponsService.releaseExpiredReservations();
+    await this.couponsService.expireReservations();
     const cart = await this.getOrCreateCart(userId);
     const item = cart.items.find((cartItem) => cartItem.id === itemId);
     if (!item) throw new NotFoundException('Không tìm thấy sản phẩm trong giỏ hàng.');

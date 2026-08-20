@@ -87,7 +87,7 @@ export class ProductsService {
   }
 
   async findBySlug(slug: string) {
-    await this.couponsService.releaseExpiredReservations();
+    await this.couponsService.expireReservations();
     const product = await this.prisma.product.findFirst({
       where: { slug, deletedAt: null, status: ProductStatus.approved },
       include: {
