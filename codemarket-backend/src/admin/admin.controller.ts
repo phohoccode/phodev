@@ -39,6 +39,12 @@ import { UpdateUserStatusDto } from "./dto/update-user-status.dto";
 export class AdminController {
   constructor(private readonly adminService: AdminService) {}
 
+  @Get("action-counts")
+  @ApiOperation({ summary: "Số lượng công việc quản trị đang cần xử lý" })
+  actionCounts() {
+    return this.adminService.actionCounts();
+  }
+
   @Get("users") users(@Query() query: AdminQueryDto) {
     return this.adminService.users(query);
   }

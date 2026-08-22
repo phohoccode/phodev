@@ -1,5 +1,6 @@
 import type {
   AdminCategory,
+  AdminActionCounts,
   AdminChatConversation,
   AdminChatReport,
   AdminChatReportsResult,
@@ -14,6 +15,7 @@ import type {
   AuditLog,
   PageResult,
 } from "@/types/admin";
+import { notifyAdminActionCountsChanged } from "./admin-action-counts";
 import type { UserRole } from "@/types/user";
 import type { PayoutRequest, SellerTransaction } from "@/types/seller";
 import { apiRequest } from "./api";
@@ -28,6 +30,9 @@ function qs(params: Record<string, string | number | undefined>) {
 }
 
 export const adminApi = {
+  actionCounts() {
+    return apiRequest<AdminActionCounts>("/admin/action-counts");
+  },
   users(params: { q?: string; page?: number } = {}) {
     return apiRequest<PageResult<AdminUser>>(`/admin/users${qs(params)}`, {});
   },
@@ -46,31 +51,41 @@ export const adminApi = {
   products(params: { q?: string; page?: number } = {}) {
     return apiRequest<PageResult<AdminProduct>>(`/admin/products${qs(params)}`);
   },
-  approveProduct(id: string) {
-    return apiRequest<AdminProduct>(`/admin/products/${id}/approve`, {
+  async approveProduct(id: string) {
+    const result = await apiRequest<AdminProduct>(`/admin/products/${id}/approve`, {
       method: "PATCH",
     });
+    notifyAdminActionCountsChanged();
+    return result;
   },
-  rejectProduct(id: string, reason?: string) {
-    return apiRequest<AdminProduct>(`/admin/products/${id}/reject`, {
+  async rejectProduct(id: string, reason?: string) {
+    const result = await apiRequest<AdminProduct>(`/admin/products/${id}/reject`, {
       method: "PATCH",
       body: JSON.stringify({ reason }),
     });
+    notifyAdminActionCountsChanged();
+    return result;
   },
-  hideProduct(id: string) {
-    return apiRequest<AdminProduct>(`/admin/products/${id}/hide`, {
+  async hideProduct(id: string) {
+    const result = await apiRequest<AdminProduct>(`/admin/products/${id}/hide`, {
       method: "PATCH",
     });
+    notifyAdminActionCountsChanged();
+    return result;
   },
-  showProduct(id: string) {
-    return apiRequest<AdminProduct>(`/admin/products/${id}/show`, {
+  async showProduct(id: string) {
+    const result = await apiRequest<AdminProduct>(`/admin/products/${id}/show`, {
       method: "PATCH",
     });
+    notifyAdminActionCountsChanged();
+    return result;
   },
-  deleteProduct(id: string) {
-    return apiRequest<{ message: string }>(`/admin/products/${id}`, {
+  async deleteProduct(id: string) {
+    const result = await apiRequest<{ message: string }>(`/admin/products/${id}`, {
       method: "DELETE",
     });
+    notifyAdminActionCountsChanged();
+    return result;
   },
   categories(params: { q?: string; page?: number } = {}) {
     return apiRequest<PageResult<AdminCategory>>(
@@ -160,14 +175,16 @@ export const adminApi = {
       })}`,
     );
   },
-  updateChatReportStatus(
+  async updateChatReportStatus(
     id: string,
     payload: { status: AdminChatReportStatus; adminNote?: string },
   ) {
-    return apiRequest<AdminChatReport>(`/admin/chat-reports/${id}/status`, {
+    const result = await apiRequest<AdminChatReport>(`/admin/chat-reports/${id}/status`, {
       method: "PATCH",
       body: JSON.stringify(payload),
     });
+    notifyAdminActionCountsChanged();
+    return result;
   },
   lockChatConversation(id: string, reason?: string) {
     return apiRequest<AdminChatConversation>(
@@ -255,18 +272,22 @@ export const adminApi = {
   payout(id: string) {
     return apiRequest<PayoutRequest>(`/admin/payouts/${id}`);
   },
-  approvePayout(id: string) {
-    return apiRequest<PayoutRequest>(`/admin/payouts/${id}/approve`, {
+  async approvePayout(id: string) {
+    const result = await apiRequest<PayoutRequest>(`/admin/payouts/${id}/approve`, {
       method: "PATCH",
     });
+    notifyAdminActionCountsChanged();
+    return result;
   },
-  rejectPayout(id: string, adminNote?: string) {
-    return apiRequest<PayoutRequest>(`/admin/payouts/${id}/reject`, {
+  async rejectPayout(id: string, adminNote?: string) {
+    const result = await apiRequest<PayoutRequest>(`/admin/payouts/${id}/reject`, {
       method: "PATCH",
       body: JSON.stringify({ adminNote }),
     });
+    notifyAdminActionCountsChanged();
+    return result;
   },
-  markPayoutPaid(
+  async markPayoutPaid(
     id: string,
     payload: {
       payoutProvider?: string;
@@ -274,10 +295,12 @@ export const adminApi = {
       adminNote?: string;
     },
   ) {
-    return apiRequest<PayoutRequest>(`/admin/payouts/${id}/mark-paid`, {
+    const result = await apiRequest<PayoutRequest>(`/admin/payouts/${id}/mark-paid`, {
       method: "PATCH",
       body: JSON.stringify(payload),
     });
+    notifyAdminActionCountsChanged();
+    return result;
   },
   releaseWalletTransaction(id: string) {
     return apiRequest<SellerTransaction>(

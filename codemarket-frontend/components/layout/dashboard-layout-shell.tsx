@@ -9,6 +9,8 @@ export interface DashboardNavigationItem {
   href: string;
   label: string;
   icon: LucideIcon;
+  badge?: string;
+  badgeLabel?: string;
 }
 
 interface DashboardLayoutShellProps {
@@ -123,7 +125,7 @@ export function DashboardLayoutShell({
   }, [open]);
 
   return (
-    <div className="mx-auto grid max-w-[90rem] gap-4 px-3 py-4 sm:gap-6 sm:px-6 sm:py-6 lg:grid-cols-[260px_1fr] lg:px-8 lg:py-8">
+    <div className="mx-auto grid max-w-[90rem] gap-4 px-3 py-4 sm:gap-6 sm:px-6 sm:py-6 lg:grid-cols-[280px_1fr] lg:px-8 lg:py-8">
       <div className="lg:hidden">
         <button
           ref={openButtonRef}
@@ -200,6 +202,14 @@ export function DashboardLayoutShell({
               >
                 <Icon className="h-4 w-4 shrink-0" />
                 <span className="min-w-0 truncate">{item.label}</span>
+                {item.badge ? (
+                  <span
+                    className="ml-auto inline-flex min-w-7 shrink-0 items-center justify-center border-2 border-black bg-punch px-1.5 py-0.5 text-[11px] font-black leading-none tabular-nums shadow-[2px_2px_0_#000]"
+                    aria-label={item.badgeLabel}
+                  >
+                    {item.badge}
+                  </span>
+                ) : null}
               </Link>
             );
           })}

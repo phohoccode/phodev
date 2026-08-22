@@ -19,9 +19,14 @@ import {
   DashboardLayoutShell,
   type DashboardNavigationItem,
 } from "@/components/layout/dashboard-layout-shell";
+import {
+  AdminActionCountsProvider,
+  useAdminActionCounts,
+} from "@/components/admin/admin-action-counts-context";
+import { formatAdminBadgeCount } from "@/lib/admin-action-counts";
 import { VI } from "@/lib/i18n/vi";
 
-const navItems = [
+const baseNavItems = [
   { href: "/admin", label: VI.SELLER.OVERVIEW, icon: Shield },
   { href: "/admin/users", label: VI.ADMIN.MANAGE_USERS, icon: Users },
   { href: "/admin/products", label: VI.ADMIN.MANAGE_PRODUCTS, icon: Boxes },
@@ -53,7 +58,28 @@ const navItems = [
   { href: "/admin/audit-logs", label: "Nhật ký hệ thống", icon: ListChecks },
 ] satisfies DashboardNavigationItem[];
 
-export function AdminLayoutShell({ children }: { children: ReactNode }) {
+function AdminLayoutContent({ children }: { children: ReactNode }) {
+  const { counts } = useAdminActionCounts();
+  const badgeByHref: Partial<Record<string, number>> = counts
+    ? {
+        "/admin/products": counts.pendingProducts,
+        "/admin/reports": counts.productReports,
+        "/admin/chat-reports": counts.chatReports,
+        "/admin/disputes": counts.disputes,
+        "/admin/payouts": counts.payouts.totalActionable,
+      }
+    : {};
+  const navItems = baseNavItems.map((item) => {
+    const count = badgeByHref[item.href];
+    return count && count > 0
+      ? {
+          ...item,
+          badge: formatAdminBadgeCount(count),
+          badgeLabel: `${count} việc cần xử lý`,
+        }
+      : item;
+  });
+
   return (
     <DashboardLayoutShell
       drawerId="admin-mobile-sidebar"
@@ -68,5 +94,13 @@ export function AdminLayoutShell({ children }: { children: ReactNode }) {
     >
       {children}
     </DashboardLayoutShell>
+  );
+}
+
+export function AdminLayoutShell({ children }: { children: ReactNode }) {
+  return (
+    <AdminActionCountsProvider>
+      <AdminLayoutContent>{children}</AdminLayoutContent>
+    </AdminActionCountsProvider>
   );
 }

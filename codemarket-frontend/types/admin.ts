@@ -54,6 +54,19 @@ export interface AdminReport {
   monthlyRevenue: Array<{ month: string; revenue: number }>;
 }
 
+export interface AdminActionCounts {
+  disputes: number;
+  payouts: {
+    pendingReview: number;
+    approvedAwaitingPayment: number;
+    totalActionable: number;
+  };
+  productReports: number;
+  chatReports: number;
+  pendingProducts: number;
+  total: number;
+}
+
 export interface AuditLog {
   id: string;
   actorId?: string | null;

@@ -61,7 +61,7 @@ export function Dialog({
 
         <Button
           type="button"
-          variant="yellow"
+          variant="secondary"
           className="w-full"
           onClick={onClose}
         >

@@ -1,4 +1,5 @@
 import { apiRequest } from './api';
+import { notifyAdminActionCountsChanged } from './admin-action-counts';
 import type {
   Dispute,
   DisputePage,
@@ -40,16 +41,20 @@ export const productReportApi = {
   adminDetail(id: string) {
     return apiRequest<ProductReport>(`/reports/admin/${id}`);
   },
-  adminUpdate(id: string, payload: { status: ProductReportStatus; adminNote?: string }) {
-    return apiRequest<ProductReport>(`/reports/admin/${id}`, {
+  async adminUpdate(id: string, payload: { status: ProductReportStatus; adminNote?: string }) {
+    const result = await apiRequest<ProductReport>(`/reports/admin/${id}`, {
       method: 'PATCH',
       body: JSON.stringify(payload),
     });
+    notifyAdminActionCountsChanged();
+    return result;
   },
-  hideProduct(id: string) {
-    return apiRequest<ProductReport>(`/reports/admin/${id}/hide-product`, {
+  async hideProduct(id: string) {
+    const result = await apiRequest<ProductReport>(`/reports/admin/${id}/hide-product`, {
       method: 'PATCH',
     });
+    notifyAdminActionCountsChanged();
+    return result;
   },
 };
 
@@ -78,10 +83,12 @@ export const disputeApi = {
       body: JSON.stringify({ message }),
     });
   },
-  adminUpdate(id: string, payload: { status: DisputeStatus; adminNote?: string; resolution?: string }) {
-    return apiRequest<Dispute>(`/admin/disputes/${id}/status`, {
+  async adminUpdate(id: string, payload: { status: DisputeStatus; adminNote?: string; resolution?: string }) {
+    const result = await apiRequest<Dispute>(`/admin/disputes/${id}/status`, {
       method: 'PATCH',
       body: JSON.stringify(payload),
     });
+    notifyAdminActionCountsChanged();
+    return result;
   },
 };

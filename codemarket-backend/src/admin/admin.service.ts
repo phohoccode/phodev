@@ -10,6 +10,7 @@ import {
   OrderStatus,
   PaymentMethod,
   PaymentStatus,
+  PayoutRequestStatus,
   ProductStatus,
   ReviewStatus,
   RoleName,
@@ -35,6 +36,11 @@ import { RejectProductDto } from "./dto/reject-product.dto";
 import { UpdateChatReportStatusDto } from "./dto/update-chat-report-status.dto";
 import { UpdateUserRoleDto } from "./dto/update-user-role.dto";
 import { UpdateUserStatusDto } from "./dto/update-user-status.dto";
+import {
+  ACTIONABLE_CHAT_REPORT_STATUSES,
+  ACTIONABLE_DISPUTE_STATUSES,
+  ACTIONABLE_PRODUCT_REPORT_STATUSES,
+} from "./admin-action-counts.constants";
 
 @Injectable()
 export class AdminService {
@@ -651,6 +657,55 @@ export class AdminService {
       monthlyRevenue: Array.from(monthly.entries())
         .map(([month, revenue]) => ({ month, revenue }))
         .sort((a, b) => a.month.localeCompare(b.month)),
+    };
+  }
+
+  async actionCounts() {
+    const [
+      disputes,
+      pendingReview,
+      approvedAwaitingPayment,
+      productReports,
+      chatReports,
+      pendingProducts,
+    ] = await Promise.all([
+      this.prisma.dispute.count({
+        where: { status: { in: [...ACTIONABLE_DISPUTE_STATUSES] } },
+      }),
+      this.prisma.payoutRequest.count({
+        where: { status: PayoutRequestStatus.pending },
+      }),
+      this.prisma.payoutRequest.count({
+        where: { status: PayoutRequestStatus.approved },
+      }),
+      this.prisma.productReport.count({
+        where: { status: { in: [...ACTIONABLE_PRODUCT_REPORT_STATUSES] } },
+      }),
+      this.prisma.conversationReport.count({
+        where: { status: { in: [...ACTIONABLE_CHAT_REPORT_STATUSES] } },
+      }),
+      this.prisma.product.count({
+        where: { status: ProductStatus.pending, deletedAt: null },
+      }),
+    ]);
+    const payouts = pendingReview + approvedAwaitingPayment;
+
+    return {
+      disputes,
+      payouts: {
+        pendingReview,
+        approvedAwaitingPayment,
+        totalActionable: payouts,
+      },
+      productReports,
+      chatReports,
+      pendingProducts,
+      total:
+        disputes +
+        payouts +
+        productReports +
+        chatReports +
+        pendingProducts,
     };
   }
 
