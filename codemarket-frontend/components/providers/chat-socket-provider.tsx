@@ -5,6 +5,11 @@ import { io, type Socket } from "socket.io-client";
 import { useAuth } from "@/components/auth/auth-provider";
 import { emitChatUnreadChanged } from "@/lib/chat-state";
 import { API_ORIGIN } from "@/lib/constants";
+import {
+  isMaintenanceErrorPayload,
+  MAINTENANCE_PATH,
+  shouldRedirectToMaintenance,
+} from "@/lib/maintenance-paths";
 import type { ChatUnreadSummary } from "@/types/chat";
 
 type ChatSocketContextValue = {
@@ -26,7 +31,7 @@ export function ChatSocketProvider({
   const [reconnecting, setReconnecting] = useState(false);
 
   useEffect(() => {
-    if (loading || !user) {
+    if (loading || !user?.id) {
       setSocket(null);
       setConnected(false);
       setReconnecting(false);
@@ -62,11 +67,23 @@ export function ChatSocketProvider({
     };
 
     nextSocket.on("conversation:updated", syncUnread);
+    const handleSocketError = (payload: unknown) => {
+      if (
+        isMaintenanceErrorPayload(payload) &&
+        shouldRedirectToMaintenance(window.location.pathname)
+      ) {
+        nextSocket.disconnect();
+        window.location.assign(MAINTENANCE_PATH);
+      }
+    };
+
+    nextSocket.on("socketError", handleSocketError);
 
     setSocket(nextSocket);
 
     return () => {
       nextSocket.off("conversation:updated", syncUnread);
+      nextSocket.off("socketError", handleSocketError);
       nextSocket.disconnect();
       setSocket(null);
       setConnected(false);

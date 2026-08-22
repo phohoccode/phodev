@@ -9,10 +9,13 @@ import {
   WebSocketGateway,
   WebSocketServer,
 } from "@nestjs/websockets";
-import { UserStatus } from "@prisma/client";
+import { RoleName, UserStatus } from "@prisma/client";
 import { Server, Socket } from "socket.io";
 import { JwtPayload } from "../auth/interfaces/jwt-payload.interface";
 import { PrismaService } from "../prisma/prisma.service";
+import { DEFAULT_MAINTENANCE_MESSAGE } from "../maintenance/maintenance.constants";
+import { MaintenanceModeException } from "../maintenance/maintenance-mode.exception";
+import { MaintenanceService } from "../maintenance/maintenance.service";
 import { ChatService } from "./chat.service";
 import { Logger } from "@nestjs/common";
 
@@ -79,6 +82,7 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
     private readonly configService: ConfigService,
     private readonly jwtService: JwtService,
     private readonly prisma: PrismaService,
+    private readonly maintenanceService: MaintenanceService,
   ) {}
 
   emitMessageRevoked(payload: {
@@ -158,6 +162,7 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
   async handleConnection(client: AuthenticatedSocket) {
     try {
       const user = await this.authenticate(client);
+      await this.assertMaintenanceAccess(user);
       client.data.user = user;
       client.join(this.userRoom(user.id));
 
@@ -167,10 +172,13 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
       void this.emitPresenceToRelatedUsers(user.id, "online", {
         userId: user.id,
       });
-    } catch {
-      client.emit("socketError", {
-        message: "Phiên đăng nhập không hợp lệ. Vui lòng đăng nhập lại.",
-      });
+    } catch (error) {
+      this.emitError(
+        client,
+        error instanceof MaintenanceModeException
+          ? error
+          : new Error("Phiên đăng nhập không hợp lệ. Vui lòng đăng nhập lại."),
+      );
       client.disconnect(true);
     }
   }
@@ -208,6 +216,7 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
     const conversationId = String(payload?.conversationId ?? "");
 
     try {
+      await this.assertMaintenanceAccess(user);
       const conversation = await this.chatService.getRealtimeConversation(
         user.id,
         conversationId,
@@ -239,6 +248,7 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
     const conversationId = String(payload?.conversationId ?? "");
 
     try {
+      await this.assertMaintenanceAccess(user);
       this.assertSocketLimit(user.id, "markRead", 60, 60000);
       const result = await this.chatService.markRealtimeRead(user.id, {
         conversationId,
@@ -264,6 +274,7 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
     const conversationId = String(payload?.conversationId ?? "");
 
     try {
+      await this.assertMaintenanceAccess(user);
       this.assertSocketLimit(user.id, "typing", 30, 60000);
       await this.chatService.getRealtimeConversation(user.id, conversationId);
       client.to(this.conversationRoom(conversationId)).emit("userTyping", {
@@ -318,6 +329,27 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
       throw new Error("Unauthenticated socket");
     }
     return user;
+  }
+
+  private async assertMaintenanceAccess(user: { role: string }) {
+    if (user.role === RoleName.admin) return;
+
+    try {
+      const status = await this.maintenanceService.getStatus();
+      if (status.enabled) {
+        throw new MaintenanceModeException(
+          status.message ?? DEFAULT_MAINTENANCE_MESSAGE,
+        );
+      }
+    } catch (error) {
+      if (error instanceof MaintenanceModeException) throw error;
+      this.logger.error(
+        JSON.stringify({
+          event: "maintenance_socket_check_failed_open",
+          reason: error instanceof Error ? error.message : "unknown error",
+        }),
+      );
+    }
   }
 
   private readCookie(cookieHeader: string | undefined, name: string) {
@@ -459,6 +491,18 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
   }
 
   private emitError(client: Socket, error: unknown) {
+    if (error instanceof MaintenanceModeException) {
+      const response = error.getResponse() as {
+        code: string;
+        message: string;
+      };
+      client.emit("socketError", {
+        code: response.code,
+        message: response.message,
+      });
+      return;
+    }
+
     const message =
       error instanceof Error ? error.message : "Không thể xử lý realtime chat.";
     client.emit("socketError", { message });

@@ -77,6 +77,7 @@ describe("Coupon checkout and payment lifecycle (MySQL integration)", () => {
 
   async function resetDatabase() {
     await prisma.auditLog.deleteMany();
+    await prisma.maintenanceSetting.deleteMany();
     await prisma.sellerTransaction.deleteMany();
     await prisma.payment.deleteMany();
     await prisma.couponRedemption.deleteMany();
@@ -312,6 +313,54 @@ describe("Coupon checkout and payment lifecycle (MySQL integration)", () => {
     expect(Number(wallet.pendingBalance)).toBe(72_000);
     expect(product.salesCount).toBe(1);
     await expectCouponCounters(coupon.id, { reserved: 0, used: 1 });
+  });
+
+  it("should reconcile a payment created before maintenance through a verified payOS webhook", async () => {
+    const catalog = await createCatalog();
+    const { buyer } = await prepareBuyer(catalog.product.id);
+    const order = await createOrder(
+      buyer.id,
+      "pre-maintenance-payment-order-0001",
+    );
+    const payment = await createPayosPayment(order.id, buyer.id);
+
+    await prisma.maintenanceSetting.create({
+      data: {
+        key: "global",
+        enabled: true,
+        message: "Integration maintenance",
+      },
+    });
+
+    await paymentsService.handlePayosWebhook(webhookBody(payment));
+
+    const [updatedOrder, updatedPayment, sellerTransaction] =
+      await Promise.all([
+        prisma.order.findUniqueOrThrow({ where: { id: order.id } }),
+        prisma.payment.findUniqueOrThrow({ where: { id: payment.id } }),
+        prisma.sellerTransaction.findFirstOrThrow({
+          where: { orderId: order.id },
+        }),
+      ]);
+    expect(updatedOrder.status).toBe(OrderStatus.paid);
+    expect(updatedPayment.status).toBe(PaymentStatus.success);
+    expect(sellerTransaction.orderId).toBe(order.id);
+  });
+
+  it("should still reject an invalid payOS signature while maintenance is enabled", async () => {
+    await prisma.maintenanceSetting.create({
+      data: { key: "global", enabled: true },
+    });
+    payosService.verifyWebhook.mockRejectedValueOnce(
+      new BadRequestException("Invalid webhook signature"),
+    );
+
+    await expect(
+      paymentsService.handlePayosWebhook({
+        data: { orderCode: nextProviderCode++ },
+        signature: "invalid",
+      }),
+    ).rejects.toThrow("Invalid webhook signature");
   });
 
   it("should preserve legacy percentage behavior when minimum and cap are null", async () => {

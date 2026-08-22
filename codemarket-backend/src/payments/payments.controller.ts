@@ -57,6 +57,7 @@ export class PaymentsController {
   }
 
   @Get("payments/orders/:orderId/status")
+  @AllowDuringMaintenance()
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
   @ApiOperation({ summary: "Get order payment status" })

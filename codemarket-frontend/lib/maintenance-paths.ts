@@ -32,3 +32,7 @@ export function isMaintenanceErrorPayload(payload: unknown) {
     (payload as { code?: unknown }).code === MAINTENANCE_MODE_CODE
   );
 }
+
+export function isMaintenanceErrorResponse(status: number, payload: unknown) {
+  return status === 503 && isMaintenanceErrorPayload(payload);
+}

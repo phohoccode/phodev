@@ -1,6 +1,6 @@
 import { API_BASE_URL } from './constants';
 import {
-  isMaintenanceErrorPayload,
+  isMaintenanceErrorResponse,
   MAINTENANCE_MODE_CODE,
   MAINTENANCE_PATH,
   shouldRedirectToMaintenance,
@@ -34,7 +34,7 @@ export function getMaintenanceModeError(
   fallbackMessage = 'Hệ thống đang bảo trì. Vui lòng thử lại sau.',
   skipRedirect = false,
 ) {
-  if (status !== 503 || !isMaintenanceErrorPayload(payload)) return null;
+  if (!isMaintenanceErrorResponse(status, payload)) return null;
   const message =
     payload &&
     typeof payload === 'object' &&

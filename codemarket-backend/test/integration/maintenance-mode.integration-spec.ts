@@ -1,8 +1,13 @@
 import {
   BadRequestException,
   Controller,
+  Delete,
   Get,
+  Head,
+  Options,
+  Patch,
   Post,
+  Put,
   UseGuards,
   ValidationPipe,
   type INestApplication,
@@ -59,6 +64,31 @@ class MaintenanceProbeController {
   adminProbe() {
     return { kind: "admin" };
   }
+
+  @Put("maintenance-methods/put")
+  putProbe() {
+    return { method: "PUT" };
+  }
+
+  @Patch("maintenance-methods/patch")
+  patchProbe() {
+    return { method: "PATCH" };
+  }
+
+  @Delete("maintenance-methods/delete")
+  deleteProbe() {
+    return { method: "DELETE" };
+  }
+
+  @Options("maintenance-methods/options")
+  optionsProbe() {
+    return { method: "OPTIONS" };
+  }
+
+  @Head("maintenance-methods/head")
+  headProbe() {
+    return;
+  }
 }
 
 describe("Maintenance mode (MySQL integration)", () => {
@@ -68,6 +98,7 @@ describe("Maintenance mode (MySQL integration)", () => {
   const paymentsService = {
     createPayosPayment: jest.fn(),
     handlePayosWebhook: jest.fn(),
+    getOrderPaymentStatus: jest.fn(),
   };
   const healthService = {
     health: jest.fn().mockResolvedValue({ status: "ok" }),
@@ -238,6 +269,7 @@ describe("Maintenance mode (MySQL integration)", () => {
   it("blocks direct public, buyer, seller and payment-create APIs immediately while ON", async () => {
     const enabled = await setMaintenance(true, {
       message: "  Hệ thống đang nâng cấp.  ",
+      endsAt: new Date(Date.now() + 60_000).toISOString(),
     });
     expect(enabled.status).toBe(200);
 
@@ -262,11 +294,60 @@ describe("Maintenance mode (MySQL integration)", () => {
       expect(result.status).toBe(503);
       expect(body.code).toBe("MAINTENANCE_MODE");
       expect(body.message).toBe("Hệ thống đang nâng cấp.");
+      expect(result.headers.get("retry-after")).toMatch(/^\d+$/);
     }
 
     const disabled = await setMaintenance(false);
     expect(disabled.status).toBe(200);
     expect((await fetch(`${baseUrl}/api/products`)).status).toBe(200);
+  });
+
+  it("cannot be bypassed by fake headers, query parameters or HTTP methods", async () => {
+    await setMaintenance(true);
+
+    for (const url of [
+      `${baseUrl}/api/products?maintenance=false`,
+      `${baseUrl}/api/products?admin=true`,
+      `${baseUrl}/api/products?skipMaintenance=true`,
+    ]) {
+      const response = await fetch(url, {
+        headers: {
+          "x-admin": "true",
+          "x-role": "admin",
+          "x-maintenance-bypass": "true",
+        },
+      });
+      expect(response.status).toBe(503);
+      expect((await response.json()).code).toBe("MAINTENANCE_MODE");
+    }
+
+    for (const [method, path] of [
+      ["PUT", "put"],
+      ["PATCH", "patch"],
+      ["DELETE", "delete"],
+    ]) {
+      const response = await fetch(
+        `${baseUrl}/api/maintenance-methods/${path}`,
+        { method },
+      );
+      expect(response.status).toBe(503);
+      expect((await response.json()).code).toBe("MAINTENANCE_MODE");
+    }
+
+    expect(
+      (
+        await fetch(`${baseUrl}/api/maintenance-methods/head`, {
+          method: "HEAD",
+        })
+      ).status,
+    ).toBe(503);
+    expect(
+      (
+        await fetch(`${baseUrl}/api/maintenance-methods/options`, {
+          method: "OPTIONS",
+        })
+      ).status,
+    ).not.toBe(503);
   });
 
   it("keeps Admin operations available without weakening JWT or role checks", async () => {
@@ -292,6 +373,7 @@ describe("Maintenance mode (MySQL integration)", () => {
       headers: headersFor(adminId),
     });
     expect(getAsAdmin.status).toBe(200);
+    expect(getAsAdmin.headers.get("cache-control")).toBe("no-store");
 
     const userToggle = await fetch(`${baseUrl}/api/admin/system/maintenance`, {
       method: "PUT",
@@ -358,6 +440,34 @@ describe("Maintenance mode (MySQL integration)", () => {
     }
   });
 
+  it("allows the owned payment status callback without bypassing authentication", async () => {
+    await setMaintenance(true);
+    paymentsService.getOrderPaymentStatus.mockResolvedValueOnce({
+      orderId: "order-before-maintenance",
+      status: "paid",
+    });
+
+    const anonymous = await fetch(
+      `${baseUrl}/api/payments/orders/order-before-maintenance/status`,
+    );
+    expect(anonymous.status).toBe(401);
+
+    const authenticated = await fetch(
+      `${baseUrl}/api/payments/orders/order-before-maintenance/status`,
+      { headers: headersFor(userId) },
+    );
+    expect(authenticated.status).toBe(200);
+    expect(await authenticated.json()).toMatchObject({
+      orderId: "order-before-maintenance",
+      status: "paid",
+    });
+    expect(paymentsService.getOrderPaymentStatus).toHaveBeenCalledWith(
+      userId,
+      RoleName.user,
+      "order-before-maintenance",
+    );
+  });
+
   it("persists state, validates dates, normalizes message and avoids duplicate audit noise", async () => {
     const badRange = await setMaintenance(true, {
       startsAt: "2026-08-23T10:00:00.000Z",
@@ -405,6 +515,25 @@ describe("Maintenance mode (MySQL integration)", () => {
     getStatus.mockRestore();
   });
 
+  it("keeps per-instance cache stale only until the configured TTL", async () => {
+    const config = new ConfigService({ MAINTENANCE_CACHE_TTL_MS: "30" });
+    const firstInstance = new MaintenanceService(prisma, config);
+    const secondInstance = new MaintenanceService(prisma, config);
+
+    expect((await firstInstance.getStatus()).enabled).toBe(false);
+    expect((await secondInstance.getStatus()).enabled).toBe(false);
+
+    await firstInstance.enable(adminId);
+    expect((await secondInstance.getStatus()).enabled).toBe(false);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect((await secondInstance.getStatus()).enabled).toBe(true);
+
+    await firstInstance.disable(adminId);
+    expect((await secondInstance.getStatus()).enabled).toBe(true);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect((await secondInstance.getStatus()).enabled).toBe(false);
+  });
+
   it("marks only the required auth recovery routes as maintenance-safe", () => {
     for (const method of [
       "login",
@@ -427,5 +556,11 @@ describe("Maintenance mode (MySQL integration)", () => {
         AuthController.prototype.register,
       ),
     ).toBeUndefined();
+    expect(
+      Reflect.getMetadata(
+        ALLOW_DURING_MAINTENANCE_KEY,
+        PaymentsController.prototype.getOrderPaymentStatus,
+      ),
+    ).toBe(true);
   });
 });

@@ -40,6 +40,7 @@ export class MaintenanceAdminController {
   constructor(private readonly maintenanceService: MaintenanceService) {}
 
   @Get()
+  @Header("Cache-Control", "no-store")
   @ApiOperation({ summary: "Get maintenance settings" })
   @ApiOkResponse({ description: "Current maintenance settings" })
   getStatus() {

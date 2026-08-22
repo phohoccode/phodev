@@ -38,7 +38,16 @@ export class HttpExceptionFilter implements ExceptionFilter {
           : undefined,
     };
 
-    if (status >= HttpStatus.INTERNAL_SERVER_ERROR) {
+    if (code === 'MAINTENANCE_MODE') {
+      this.logger.debug(
+        JSON.stringify({
+          event: 'maintenance_request_blocked',
+          status,
+          method: request.method,
+          path: request.url,
+        }),
+      );
+    } else if (status >= HttpStatus.INTERNAL_SERVER_ERROR) {
       this.logger.error(JSON.stringify(errorLog));
     } else {
       this.logger.warn(JSON.stringify(errorLog));
