@@ -36,3 +36,25 @@ export function isMaintenanceErrorPayload(payload: unknown) {
 export function isMaintenanceErrorResponse(status: number, payload: unknown) {
   return status === 503 && isMaintenanceErrorPayload(payload);
 }
+
+export function getMaintenanceErrorContext(
+  payload: unknown,
+): {
+  mode: "HARD" | "READ_ONLY" | "PARTIAL" | "OFF";
+  scope: string | undefined;
+} | null {
+  if (!isMaintenanceErrorPayload(payload)) return null;
+  const maintenance = (payload as { maintenance?: unknown }).maintenance;
+  if (!maintenance || typeof maintenance !== "object") {
+    return { mode: "HARD" as const, scope: undefined };
+  }
+  const mode = (maintenance as { mode?: unknown }).mode;
+  const scope = (maintenance as { scope?: unknown }).scope;
+  return {
+    mode:
+      mode === "READ_ONLY" || mode === "PARTIAL" || mode === "OFF"
+        ? mode
+        : ("HARD" as const),
+    scope: typeof scope === "string" ? scope : undefined,
+  };
+}

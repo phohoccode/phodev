@@ -10,10 +10,12 @@ import {
 } from "@nestjs/common";
 import { ApiBearerAuth, ApiOperation, ApiTags } from "@nestjs/swagger";
 import { RoleName } from "@prisma/client";
+import { MaintenanceScope } from "@prisma/client";
 import { CurrentUser } from "../common/decorators/current-user.decorator";
 import { Roles } from "../common/decorators/roles.decorator";
 import { JwtAuthGuard } from "../common/guards/jwt-auth.guard";
 import { RolesGuard } from "../common/guards/roles.guard";
+import { MaintenanceScopes } from "../maintenance/maintenance-scope.decorator";
 import { CreateProductReportDto } from "./dto/create-product-report.dto";
 import { ReportQueryDto } from "./dto/report-query.dto";
 import { UpdateProductReportDto } from "./dto/update-product-report.dto";
@@ -28,6 +30,7 @@ export class ReportsController {
   @ApiOperation({ summary: "Report a product" })
   @UseGuards(JwtAuthGuard)
   @Post("products/:productId/reports")
+  @MaintenanceScopes(MaintenanceScope.REVIEWS_REPORTS, MaintenanceScope.UPLOADS)
   create(
     @CurrentUser("id") userId: string,
     @Param("productId") productId: string,

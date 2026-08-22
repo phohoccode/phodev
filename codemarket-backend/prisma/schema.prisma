@@ -162,6 +162,22 @@ enum AdminNotificationDeliveryStatus {
   SKIPPED
 }
 
+enum MaintenanceMode {
+  OFF
+  HARD
+  READ_ONLY
+  PARTIAL
+}
+
+enum MaintenanceScope {
+  CHECKOUT
+  CHAT
+  UPLOADS
+  SELLER_OPERATIONS
+  REVIEWS_REPORTS
+  DOWNLOADS
+}
+
 model Role {
   id          String   @id @default(cuid())
   name        RoleName @unique
@@ -963,11 +979,13 @@ model AuditLog {
 }
 
 model MaintenanceSetting {
-  key      String  @id @default("global") @db.VarChar(32)
-  enabled  Boolean @default(false)
-  message  String? @db.VarChar(1000)
-  startsAt DateTime? @map("starts_at")
-  endsAt   DateTime? @map("ends_at")
+  key           String          @id @default("global") @db.VarChar(32)
+  enabled       Boolean         @default(false)
+  mode          MaintenanceMode @default(OFF)
+  message       String?         @db.VarChar(1000)
+  startsAt      DateTime?       @map("starts_at")
+  endsAt        DateTime?       @map("ends_at")
+  blockedScopes Json?           @map("blocked_scopes")
 
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")

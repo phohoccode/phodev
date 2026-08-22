@@ -9,11 +9,20 @@ import {
   WebSocketGateway,
   WebSocketServer,
 } from "@nestjs/websockets";
-import { RoleName, UserStatus } from "@prisma/client";
+import {
+  MaintenanceMode,
+  MaintenanceScope,
+  RoleName,
+  UserStatus,
+} from "@prisma/client";
 import { Server, Socket } from "socket.io";
 import { JwtPayload } from "../auth/interfaces/jwt-payload.interface";
 import { PrismaService } from "../prisma/prisma.service";
-import { DEFAULT_MAINTENANCE_MESSAGE } from "../maintenance/maintenance.constants";
+import {
+  DEFAULT_MAINTENANCE_MESSAGE,
+  DEFAULT_READ_ONLY_MESSAGE,
+  DEFAULT_SCOPE_MESSAGES,
+} from "../maintenance/maintenance.constants";
 import { MaintenanceModeException } from "../maintenance/maintenance-mode.exception";
 import { MaintenanceService } from "../maintenance/maintenance.service";
 import { ChatService } from "./chat.service";
@@ -162,7 +171,7 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
   async handleConnection(client: AuthenticatedSocket) {
     try {
       const user = await this.authenticate(client);
-      await this.assertMaintenanceAccess(user);
+      await this.assertMaintenanceAccess(user, "CONNECT");
       client.data.user = user;
       client.join(this.userRoom(user.id));
 
@@ -216,7 +225,7 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
     const conversationId = String(payload?.conversationId ?? "");
 
     try {
-      await this.assertMaintenanceAccess(user);
+      await this.assertMaintenanceAccess(user, "READ");
       const conversation = await this.chatService.getRealtimeConversation(
         user.id,
         conversationId,
@@ -248,7 +257,7 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
     const conversationId = String(payload?.conversationId ?? "");
 
     try {
-      await this.assertMaintenanceAccess(user);
+      await this.assertMaintenanceAccess(user, "WRITE");
       this.assertSocketLimit(user.id, "markRead", 60, 60000);
       const result = await this.chatService.markRealtimeRead(user.id, {
         conversationId,
@@ -274,7 +283,7 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
     const conversationId = String(payload?.conversationId ?? "");
 
     try {
-      await this.assertMaintenanceAccess(user);
+      await this.assertMaintenanceAccess(user, "INTERACTIVE");
       this.assertSocketLimit(user.id, "typing", 30, 60000);
       await this.chatService.getRealtimeConversation(user.id, conversationId);
       client.to(this.conversationRoom(conversationId)).emit("userTyping", {
@@ -331,14 +340,33 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
     return user;
   }
 
-  private async assertMaintenanceAccess(user: { role: string }) {
+  private async assertMaintenanceAccess(
+    user: { role: string },
+    action: "CONNECT" | "READ" | "WRITE" | "INTERACTIVE",
+  ) {
     if (user.role === RoleName.admin) return;
 
     try {
       const status = await this.maintenanceService.getStatus();
-      if (status.enabled) {
+      const hardBlocked = status.mode === MaintenanceMode.HARD;
+      const readOnlyBlocked =
+        status.mode === MaintenanceMode.READ_ONLY && action === "WRITE";
+      const partialChatBlocked =
+        status.mode === MaintenanceMode.PARTIAL &&
+        action !== "CONNECT" &&
+        action !== "READ" &&
+        status.blockedScopes.includes(MaintenanceScope.CHAT);
+      if (hardBlocked || readOnlyBlocked || partialChatBlocked) {
+        const scope = partialChatBlocked ? MaintenanceScope.CHAT : undefined;
+        const fallbackMessage = readOnlyBlocked
+          ? DEFAULT_READ_ONLY_MESSAGE
+          : scope
+            ? DEFAULT_SCOPE_MESSAGES[scope]
+            : DEFAULT_MAINTENANCE_MESSAGE;
         throw new MaintenanceModeException(
-          status.message ?? DEFAULT_MAINTENANCE_MESSAGE,
+          status.message ?? fallbackMessage,
+          status.mode,
+          scope,
         );
       }
     } catch (error) {
@@ -495,10 +523,12 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
       const response = error.getResponse() as {
         code: string;
         message: string;
+        maintenance?: { mode?: MaintenanceMode; scope?: MaintenanceScope };
       };
       client.emit("socketError", {
         code: response.code,
         message: response.message,
+        maintenance: response.maintenance,
       });
       return;
     }

@@ -2,6 +2,8 @@ import { BadRequestException } from "@nestjs/common";
 import {
   CouponRedemptionStatus,
   CouponType,
+  MaintenanceMode,
+  MaintenanceScope,
   OrderStatus,
   PaymentStatus,
   ProductStatus,
@@ -315,7 +317,16 @@ describe("Coupon checkout and payment lifecycle (MySQL integration)", () => {
     await expectCouponCounters(coupon.id, { reserved: 0, used: 1 });
   });
 
-  it("should reconcile a payment created before maintenance through a verified payOS webhook", async () => {
+  it.each([
+    { mode: MaintenanceMode.HARD, blockedScopes: [] },
+    { mode: MaintenanceMode.READ_ONLY, blockedScopes: [] },
+    {
+      mode: MaintenanceMode.PARTIAL,
+      blockedScopes: [MaintenanceScope.CHECKOUT],
+    },
+  ])(
+    "should reconcile a payment created before $mode maintenance through a verified payOS webhook",
+    async ({ mode, blockedScopes }) => {
     const catalog = await createCatalog();
     const { buyer } = await prepareBuyer(catalog.product.id);
     const order = await createOrder(
@@ -328,7 +339,9 @@ describe("Coupon checkout and payment lifecycle (MySQL integration)", () => {
       data: {
         key: "global",
         enabled: true,
+        mode,
         message: "Integration maintenance",
+        blockedScopes,
       },
     });
 
@@ -345,11 +358,16 @@ describe("Coupon checkout and payment lifecycle (MySQL integration)", () => {
     expect(updatedOrder.status).toBe(OrderStatus.paid);
     expect(updatedPayment.status).toBe(PaymentStatus.success);
     expect(sellerTransaction.orderId).toBe(order.id);
-  });
+    },
+  );
 
   it("should still reject an invalid payOS signature while maintenance is enabled", async () => {
     await prisma.maintenanceSetting.create({
-      data: { key: "global", enabled: true },
+      data: {
+        key: "global",
+        enabled: true,
+        mode: MaintenanceMode.HARD,
+      },
     });
     payosService.verifyWebhook.mockRejectedValueOnce(
       new BadRequestException("Invalid webhook signature"),

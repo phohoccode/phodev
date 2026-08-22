@@ -6,7 +6,7 @@ import { useAuth } from "@/components/auth/auth-provider";
 import { emitChatUnreadChanged } from "@/lib/chat-state";
 import { API_ORIGIN } from "@/lib/constants";
 import {
-  isMaintenanceErrorPayload,
+  getMaintenanceErrorContext,
   MAINTENANCE_PATH,
   shouldRedirectToMaintenance,
 } from "@/lib/maintenance-paths";
@@ -68,8 +68,9 @@ export function ChatSocketProvider({
 
     nextSocket.on("conversation:updated", syncUnread);
     const handleSocketError = (payload: unknown) => {
+      const maintenance = getMaintenanceErrorContext(payload);
       if (
-        isMaintenanceErrorPayload(payload) &&
+        maintenance?.mode === "HARD" &&
         shouldRedirectToMaintenance(window.location.pathname)
       ) {
         nextSocket.disconnect();

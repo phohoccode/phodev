@@ -1,6 +1,10 @@
 import { VI } from "./i18n/vi";
 
 export const APP_NAME = process.env.NEXT_PUBLIC_APP_NAME ?? "CodeMarket";
+export const TELEGRAM_SUPPORT_URL =
+  process.env.NEXT_PUBLIC_TELEGRAM_SUPPORT_URL ?? "https://t.me/phodev_support";
+export const TELEGRAM_SUPPORT_USERNAME =
+  process.env.NEXT_PUBLIC_TELEGRAM_SUPPORT_USERNAME ?? "@Kênh hỗ trợ | PHODEV";
 export const SITE_NAME =
   process.env.NEXT_PUBLIC_SITE_NAME ?? process.env.NEXT_PUBLIC_APP_NAME ?? "PHODEV.STORE";
 export const SITE_DESCRIPTION =

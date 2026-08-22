@@ -6,6 +6,7 @@ import { AuthProvider } from "@/components/auth/auth-provider";
 import { ChatSocketProvider } from "@/components/providers/chat-socket-provider";
 import { Footer } from "@/components/layout/footer";
 import { Header } from "@/components/layout/header";
+import { MaintenanceBanner } from "@/components/maintenance/maintenance-banner";
 
 export function ApplicationShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -19,6 +20,7 @@ export function ApplicationShell({ children }: { children: React.ReactNode }) {
       <ChatSocketProvider>
         <AnnouncementPopup />
         <Header />
+        <MaintenanceBanner />
         <main>{children}</main>
         <Footer />
       </ChatSocketProvider>

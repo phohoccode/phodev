@@ -1,10 +1,11 @@
 import { Body, Controller, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
-import { RoleName } from '@prisma/client';
+import { MaintenanceScope, RoleName } from '@prisma/client';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { Roles } from '../common/decorators/roles.decorator';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../common/guards/roles.guard';
+import { MaintenanceScopes } from '../maintenance/maintenance-scope.decorator';
 import { AuthenticatedUser } from '../auth/interfaces/jwt-payload.interface';
 import { CreateDisputeCommentDto } from './dto/create-dispute-comment.dto';
 import { CreateDisputeDto } from './dto/create-dispute.dto';
@@ -21,6 +22,7 @@ export class DisputesController {
 
   @ApiOperation({ summary: 'Buyer creates dispute for paid order item' })
   @Post()
+  @MaintenanceScopes(MaintenanceScope.REVIEWS_REPORTS)
   create(@CurrentUser('id') userId: string, @Body() dto: CreateDisputeDto) {
     return this.disputesService.create(userId, dto);
   }
@@ -50,6 +52,7 @@ export class DisputesController {
   }
 
   @Post(':id/comments')
+  @MaintenanceScopes(MaintenanceScope.REVIEWS_REPORTS)
   comment(
     @CurrentUser() user: AuthenticatedUser,
     @Param('id') id: string,
@@ -88,6 +91,7 @@ export class MyDisputesController {
   }
 
   @Post(':id/messages')
+  @MaintenanceScopes(MaintenanceScope.REVIEWS_REPORTS)
   comment(
     @CurrentUser() user: AuthenticatedUser,
     @Param('id') id: string,
@@ -116,6 +120,7 @@ export class SellerDisputesController {
   }
 
   @Post(':id/messages')
+  @MaintenanceScopes(MaintenanceScope.REVIEWS_REPORTS)
   comment(
     @CurrentUser() user: AuthenticatedUser,
     @Param('id') id: string,

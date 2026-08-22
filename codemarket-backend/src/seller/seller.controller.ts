@@ -22,11 +22,12 @@ import {
   ApiOperation,
   ApiTags,
 } from "@nestjs/swagger";
-import { RoleName } from "@prisma/client";
+import { MaintenanceScope, RoleName } from "@prisma/client";
 import { CurrentUser } from "../common/decorators/current-user.decorator";
 import { Roles } from "../common/decorators/roles.decorator";
 import { JwtAuthGuard } from "../common/guards/jwt-auth.guard";
 import { RolesGuard } from "../common/guards/roles.guard";
+import { MaintenanceScopes } from "../maintenance/maintenance-scope.decorator";
 import { AuthenticatedUser } from "../auth/interfaces/jwt-payload.interface";
 import { CreateSellerProductDto } from "./dto/create-seller-product.dto";
 import { UpdateSellerProductDto } from "./dto/update-seller-product.dto";
@@ -50,6 +51,7 @@ export class SellerController {
   }
 
   @Patch("profile")
+  @MaintenanceScopes(MaintenanceScope.SELLER_OPERATIONS)
   @ApiOperation({ summary: "Create or update seller profile" })
   upsertProfile(
     @CurrentUser("id") userId: string,
@@ -59,6 +61,10 @@ export class SellerController {
   }
 
   @Post("profile/avatar")
+  @MaintenanceScopes(
+    MaintenanceScope.SELLER_OPERATIONS,
+    MaintenanceScope.UPLOADS,
+  )
   @UseInterceptors(FileInterceptor("file"))
   @ApiConsumes("multipart/form-data")
   @ApiBody({
@@ -76,6 +82,10 @@ export class SellerController {
   }
 
   @Post("become")
+  @MaintenanceScopes(
+    MaintenanceScope.SELLER_OPERATIONS,
+    MaintenanceScope.UPLOADS,
+  )
   @Roles(RoleName.user, RoleName.seller, RoleName.admin)
   @UseInterceptors(FileInterceptor("avatar"))
   @ApiConsumes("multipart/form-data")
@@ -111,6 +121,10 @@ export class SellerController {
   }
 
   @Post("products")
+  @MaintenanceScopes(
+    MaintenanceScope.SELLER_OPERATIONS,
+    MaintenanceScope.UPLOADS,
+  )
   @UseInterceptors(
     FileFieldsInterceptor([
       { name: "sourceFile", maxCount: 1 },
@@ -140,6 +154,10 @@ export class SellerController {
   }
 
   @Patch("products/:id")
+  @MaintenanceScopes(
+    MaintenanceScope.SELLER_OPERATIONS,
+    MaintenanceScope.UPLOADS,
+  )
   @UseInterceptors(
     FileFieldsInterceptor([
       { name: "sourceFile", maxCount: 1 },
@@ -167,6 +185,7 @@ export class SellerController {
   }
 
   @Patch("products/:id/submit")
+  @MaintenanceScopes(MaintenanceScope.SELLER_OPERATIONS)
   @ApiOperation({ summary: "Submit product for admin approval" })
   submitProduct(
     @CurrentUser() user: AuthenticatedUser,
@@ -176,6 +195,7 @@ export class SellerController {
   }
 
   @Patch("products/:id/hide")
+  @MaintenanceScopes(MaintenanceScope.SELLER_OPERATIONS)
   @ApiOperation({ summary: "Hide product" })
   hideProduct(
     @CurrentUser() user: AuthenticatedUser,
@@ -185,6 +205,7 @@ export class SellerController {
   }
 
   @Patch("products/:id/show")
+  @MaintenanceScopes(MaintenanceScope.SELLER_OPERATIONS)
   @ApiOperation({
     summary: "Show product by moving it back to pending approval",
   })
@@ -196,6 +217,7 @@ export class SellerController {
   }
 
   @Delete("products/:id")
+  @MaintenanceScopes(MaintenanceScope.SELLER_OPERATIONS)
   @ApiOperation({ summary: "Soft delete seller product" })
   softDeleteProduct(
     @CurrentUser() user: AuthenticatedUser,
@@ -205,6 +227,10 @@ export class SellerController {
   }
 
   @Post("products/:id/images")
+  @MaintenanceScopes(
+    MaintenanceScope.SELLER_OPERATIONS,
+    MaintenanceScope.UPLOADS,
+  )
   @UseInterceptors(FilesInterceptor("demoImages", MAX_PRODUCT_IMAGES))
   @ApiConsumes("multipart/form-data")
   @ApiBody({
@@ -233,6 +259,10 @@ export class SellerController {
   }
 
   @Delete("products/:productId/images/:imageId")
+  @MaintenanceScopes(
+    MaintenanceScope.SELLER_OPERATIONS,
+    MaintenanceScope.UPLOADS,
+  )
   @ApiOperation({ summary: "Delete product demo image" })
   deleteImage(
     @CurrentUser() user: AuthenticatedUser,
@@ -248,6 +278,10 @@ export class SellerController {
   }
 
   @Patch("products/:productId/images/reorder")
+  @MaintenanceScopes(
+    MaintenanceScope.SELLER_OPERATIONS,
+    MaintenanceScope.UPLOADS,
+  )
   @ApiOperation({ summary: "Reorder product demo images" })
   reorderImages(
     @CurrentUser() user: AuthenticatedUser,
@@ -263,6 +297,10 @@ export class SellerController {
   }
 
   @Post("products/:id/files")
+  @MaintenanceScopes(
+    MaintenanceScope.SELLER_OPERATIONS,
+    MaintenanceScope.UPLOADS,
+  )
   @UseInterceptors(FileInterceptor("file"))
   @ApiConsumes("multipart/form-data")
   @ApiBody({

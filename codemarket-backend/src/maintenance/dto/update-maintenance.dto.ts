@@ -1,19 +1,27 @@
 import { Transform } from "class-transformer";
 import {
+  ArrayUnique,
+  IsArray,
   IsBoolean,
-  IsDefined,
+  IsEnum,
   IsISO8601,
   IsOptional,
   IsString,
   MaxLength,
 } from "class-validator";
 import { ApiProperty, ApiPropertyOptional } from "@nestjs/swagger";
+import { MaintenanceMode, MaintenanceScope } from "@prisma/client";
 
 export class UpdateMaintenanceDto {
-  @ApiProperty({ example: true })
-  @IsDefined()
+  @ApiPropertyOptional({ example: true })
+  @IsOptional()
   @IsBoolean()
-  enabled: boolean;
+  enabled?: boolean;
+
+  @ApiPropertyOptional({ enum: MaintenanceMode, example: MaintenanceMode.HARD })
+  @IsOptional()
+  @IsEnum(MaintenanceMode)
+  mode?: MaintenanceMode;
 
   @ApiPropertyOptional({
     example: "Hệ thống đang được nâng cấp.",
@@ -39,4 +47,15 @@ export class UpdateMaintenanceDto {
   @IsOptional()
   @IsISO8601({ strict: true })
   endsAt?: string | null;
+
+  @ApiPropertyOptional({
+    enum: MaintenanceScope,
+    isArray: true,
+    example: [MaintenanceScope.CHECKOUT, MaintenanceScope.CHAT],
+  })
+  @IsOptional()
+  @IsArray()
+  @ArrayUnique()
+  @IsEnum(MaintenanceScope, { each: true })
+  blockedScopes?: MaintenanceScope[];
 }

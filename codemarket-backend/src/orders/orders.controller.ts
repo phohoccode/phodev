@@ -1,11 +1,12 @@
 import { Body, Controller, Get, Param, Post, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
-import { RoleName } from '@prisma/client';
+import { MaintenanceScope, RoleName } from '@prisma/client';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { Roles } from '../common/decorators/roles.decorator';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../common/guards/roles.guard';
 import { AuthenticatedUser } from '../auth/interfaces/jwt-payload.interface';
+import { MaintenanceScopes } from '../maintenance/maintenance-scope.decorator';
 import { CreateOrderDto } from './dto/create-order.dto';
 import { OrdersService } from './orders.service';
 
@@ -17,6 +18,7 @@ export class OrdersController {
   constructor(private readonly ordersService: OrdersService) {}
 
   @Post()
+  @MaintenanceScopes(MaintenanceScope.CHECKOUT)
   @ApiOperation({ summary: 'Create order from current cart' })
   createOrder(@CurrentUser('id') userId: string, @Body() dto: CreateOrderDto) {
     return this.ordersService.createFromCart(userId, dto);

@@ -41,7 +41,7 @@ export async function middleware(request: NextRequest) {
   const hasRefreshToken = Boolean(request.cookies.get("refresh_token")?.value);
   const role = readRole(token);
 
-  if (!isMaintenanceExemptPath(pathname) && (await maintenanceIsEnabled())) {
+  if (!isMaintenanceExemptPath(pathname) && (await hardMaintenanceIsActive())) {
     const response = NextResponse.redirect(
       new URL(MAINTENANCE_PATH, request.url),
     );
@@ -86,7 +86,7 @@ export async function middleware(request: NextRequest) {
   return withNoIndex(NextResponse.next(), pathname);
 }
 
-async function maintenanceIsEnabled() {
+async function hardMaintenanceIsActive() {
   const controller = new AbortController();
   const timeout = setTimeout(
     () => controller.abort(),
@@ -101,8 +101,14 @@ async function maintenanceIsEnabled() {
     });
     if (!response.ok) return false;
     const payload = (await response.json()) as {
-      maintenance?: { enabled?: unknown };
+      maintenance?: { enabled?: unknown; mode?: unknown; active?: unknown };
     };
+    if (payload.maintenance?.mode !== undefined) {
+      return (
+        payload.maintenance.mode === "HARD" &&
+        payload.maintenance.active === true
+      );
+    }
     return payload.maintenance?.enabled === true;
   } catch {
     return false;

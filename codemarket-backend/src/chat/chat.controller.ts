@@ -14,6 +14,7 @@ import {
 } from "@nestjs/common";
 import { FileFieldsInterceptor } from "@nestjs/platform-express";
 import { Throttle } from "@nestjs/throttler";
+import { MaintenanceScope } from "@prisma/client";
 import {
   ApiBearerAuth,
   ApiBody,
@@ -24,6 +25,7 @@ import {
 import { AuthenticatedUser } from "../auth/interfaces/jwt-payload.interface";
 import { CurrentUser } from "../common/decorators/current-user.decorator";
 import { JwtAuthGuard } from "../common/guards/jwt-auth.guard";
+import { MaintenanceScopes } from "../maintenance/maintenance-scope.decorator";
 import { ChatGateway } from "./chat.gateway";
 import { ChatService } from "./chat.service";
 import { CreateConversationDto } from "./dto/create-conversation.dto";
@@ -53,6 +55,7 @@ export class ChatController {
   ) {}
 
   @Post("conversations")
+  @MaintenanceScopes(MaintenanceScope.CHAT)
   @ApiOperation({ summary: "Create or get a product conversation" })
   createConversation(
     @CurrentUser() user: AuthenticatedUser,
@@ -102,6 +105,7 @@ export class ChatController {
   }
 
   @Post("quick-replies")
+  @MaintenanceScopes(MaintenanceScope.CHAT)
   @Throttle({ default: { ttl: 60000, limit: 20 } })
   @ApiOperation({ summary: "Create a seller quick reply" })
   createQuickReply(
@@ -112,6 +116,7 @@ export class ChatController {
   }
 
   @Patch("quick-replies/reorder")
+  @MaintenanceScopes(MaintenanceScope.CHAT)
   @Throttle({ default: { ttl: 60000, limit: 20 } })
   @ApiOperation({ summary: "Reorder seller quick replies" })
   reorderQuickReplies(
@@ -122,6 +127,7 @@ export class ChatController {
   }
 
   @Patch("quick-replies/:id")
+  @MaintenanceScopes(MaintenanceScope.CHAT)
   @Throttle({ default: { ttl: 60000, limit: 30 } })
   @ApiOperation({ summary: "Update a seller quick reply" })
   updateQuickReply(
@@ -133,6 +139,7 @@ export class ChatController {
   }
 
   @Delete("quick-replies/:id")
+  @MaintenanceScopes(MaintenanceScope.CHAT)
   @Throttle({ default: { ttl: 60000, limit: 20 } })
   @ApiOperation({ summary: "Delete a seller quick reply" })
   deleteQuickReply(
@@ -143,6 +150,7 @@ export class ChatController {
   }
 
   @Post("messages")
+  @MaintenanceScopes(MaintenanceScope.CHAT, MaintenanceScope.UPLOADS)
   @Throttle({ default: { ttl: 60000, limit: 30 } })
   @UseInterceptors(
     FileFieldsInterceptor(
@@ -207,6 +215,7 @@ export class ChatController {
   }
 
   @Patch("messages/read")
+  @MaintenanceScopes(MaintenanceScope.CHAT)
   @ApiOperation({ summary: "Mark conversation messages as read" })
   markAsRead(
     @CurrentUser() user: AuthenticatedUser,
@@ -216,6 +225,7 @@ export class ChatController {
   }
 
   @Patch("messages/:messageId/revoke")
+  @MaintenanceScopes(MaintenanceScope.CHAT)
   @Throttle({ default: { ttl: 60000, limit: 20 } })
   @ApiOperation({ summary: "Recall a message within 10 minutes" })
   async revokeMessage(
@@ -234,6 +244,7 @@ export class ChatController {
   }
 
   @Patch("messages/:messageId/pin")
+  @MaintenanceScopes(MaintenanceScope.CHAT)
   @Throttle({ default: { ttl: 60000, limit: 30 } })
   @ApiOperation({ summary: "Pin a message in the current conversation" })
   async pinMessage(
@@ -251,6 +262,7 @@ export class ChatController {
   }
 
   @Patch("messages/:messageId/unpin")
+  @MaintenanceScopes(MaintenanceScope.CHAT)
   @Throttle({ default: { ttl: 60000, limit: 30 } })
   @ApiOperation({ summary: "Unpin a message in the current conversation" })
   async unpinMessage(
@@ -267,6 +279,10 @@ export class ChatController {
   }
 
   @Post("report")
+  @MaintenanceScopes(
+    MaintenanceScope.CHAT,
+    MaintenanceScope.REVIEWS_REPORTS,
+  )
   @Throttle({ default: { ttl: 60000, limit: 10 } })
   @ApiOperation({ summary: "Report a conversation" })
   reportConversation(

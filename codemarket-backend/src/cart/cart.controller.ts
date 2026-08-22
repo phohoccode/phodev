@@ -5,6 +5,8 @@ import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { CartService } from './cart.service';
 import { AddCartItemDto } from './dto/add-cart-item.dto';
 import { ApplyCouponDto } from '../coupons/dto/apply-coupon.dto';
+import { MaintenanceScope } from '@prisma/client';
+import { MaintenanceScopes } from '../maintenance/maintenance-scope.decorator';
 
 @ApiTags('Cart')
 @ApiBearerAuth()
@@ -21,18 +23,21 @@ export class CartController {
   }
 
   @Post('items')
+  @MaintenanceScopes(MaintenanceScope.CHECKOUT)
   @ApiOperation({ summary: 'Add product to cart' })
   addItem(@CurrentUser('id') userId: string, @Body() dto: AddCartItemDto) {
     return this.cartService.addItem(userId, dto);
   }
 
   @Delete('items/:itemId')
+  @MaintenanceScopes(MaintenanceScope.CHECKOUT)
   @ApiOperation({ summary: 'Remove product from cart' })
   removeItem(@CurrentUser('id') userId: string, @Param('itemId') itemId: string) {
     return this.cartService.removeItem(userId, itemId);
   }
 
   @Post('items/:itemId/coupon')
+  @MaintenanceScopes(MaintenanceScope.CHECKOUT)
   @ApiOperation({ summary: 'Apply a product coupon to a cart item' })
   applyCoupon(
     @CurrentUser('id') userId: string,
@@ -43,6 +48,7 @@ export class CartController {
   }
 
   @Delete('items/:itemId/coupon')
+  @MaintenanceScopes(MaintenanceScope.CHECKOUT)
   @ApiOperation({ summary: 'Remove a product coupon from a cart item' })
   removeCoupon(
     @CurrentUser('id') userId: string,
@@ -52,6 +58,7 @@ export class CartController {
   }
 
   @Delete()
+  @MaintenanceScopes(MaintenanceScope.CHECKOUT)
   @ApiOperation({ summary: 'Clear current cart' })
   clearCart(@CurrentUser('id') userId: string) {
     return this.cartService.clearCart(userId);

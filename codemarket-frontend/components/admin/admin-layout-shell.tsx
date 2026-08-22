@@ -16,6 +16,7 @@ import {
   Shield,
   Settings,
   Users,
+  AlertTriangle,
 } from "lucide-react";
 import {
   DashboardLayoutShell,
@@ -31,6 +32,10 @@ import {
 } from "@/components/admin/admin-maintenance-context";
 import { formatAdminBadgeCount } from "@/lib/admin-action-counts";
 import { VI } from "@/lib/i18n/vi";
+import {
+  getMaintenanceModeBannerLabel,
+  getMaintenanceModeLabel,
+} from "@/lib/maintenance-labels";
 
 const baseNavItems = [
   { href: "/admin", label: VI.SELLER.OVERVIEW, icon: Shield },
@@ -101,15 +106,16 @@ function AdminLayoutContent({ children }: { children: ReactNode }) {
       navItems={navItems}
       highlightActiveRoute
     >
-      {maintenanceStatus?.enabled ? (
+      {maintenanceStatus && maintenanceStatus.configuredMode !== "OFF" ? (
         <Link
           href="/admin/system"
           className="mb-6 flex items-center gap-3 border-2 border-black bg-punch p-4 text-sm font-black uppercase text-black shadow-brutal transition hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-brutal-lg focus:outline-none focus:ring-4 focus:ring-acid"
         >
-          <span aria-hidden="true" className="text-xl">
-            ⚠
-          </span>
-          Website đang ở chế độ bảo trì
+          {maintenanceStatus.active
+            ? getMaintenanceModeBannerLabel(maintenanceStatus.mode)
+            : maintenanceStatus.state === "SCHEDULE_EXPIRED"
+              ? `Lịch ${getMaintenanceModeLabel(maintenanceStatus.configuredMode).toLocaleLowerCase("vi-VN")} đã kết thúc`
+              : `Đã lên lịch: ${getMaintenanceModeLabel(maintenanceStatus.configuredMode)}`}
         </Link>
       ) : null}
       {children}

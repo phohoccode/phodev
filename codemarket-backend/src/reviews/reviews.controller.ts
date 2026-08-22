@@ -3,6 +3,8 @@ import { ApiBearerAuth, ApiTags } from "@nestjs/swagger";
 import { CurrentUser } from "../common/decorators/current-user.decorator";
 import { JwtAuthGuard } from "../common/guards/jwt-auth.guard";
 import { CreateReviewDto } from "./dto/create-review.dto";
+import { MaintenanceScope } from "@prisma/client";
+import { MaintenanceScopes } from "../maintenance/maintenance-scope.decorator";
 import { ReviewsService } from "./reviews.service";
 
 @ApiTags("Reviews")
@@ -28,6 +30,7 @@ export class ReviewsController {
   @ApiBearerAuth()
   @UseGuards(JwtAuthGuard)
   @Post("products/:productId/reviews")
+  @MaintenanceScopes(MaintenanceScope.REVIEWS_REPORTS)
   create(
     @CurrentUser("id") userId: string,
     @Param("productId") productId: string,

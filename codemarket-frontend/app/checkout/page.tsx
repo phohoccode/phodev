@@ -16,6 +16,7 @@ import type {
 } from "@/types/order";
 import QRCode from "react-qr-code";
 import { StatusBadge } from "@/components/admin/status-badge";
+import { TELEGRAM_SUPPORT_URL, TELEGRAM_SUPPORT_USERNAME } from "@/lib/constants";
 
 const labelStatusMap: Record<string, string> = {
   pending: "Chờ thanh toán",
@@ -320,7 +321,8 @@ function CheckoutContent() {
                     </p>
                     {item.coupon && !item.couponError ? (
                       <p className="mt-1 text-xs font-black uppercase text-muted">
-                        {item.coupon.code} · Giảm {formatCurrency(item.discountAmount)}
+                        {item.coupon.code} · Giảm{" "}
+                        {formatCurrency(item.discountAmount)}
                       </p>
                     ) : null}
                   </div>
@@ -355,7 +357,10 @@ function CheckoutContent() {
             </div>
             <div className="mt-3 flex min-w-0 justify-between gap-3 border-t-2 border-black pt-3 text-lg font-black sm:text-xl">
               <span>Tổng cộng</span>
-              <span className="text-right tabular-nums" title={formatCurrency(cart.total)}>
+              <span
+                className="text-right tabular-nums"
+                title={formatCurrency(cart.total)}
+              >
                 {formatCurrency(cart.total)}
               </span>
             </div>
@@ -385,13 +390,13 @@ function CheckoutContent() {
               Nếu bạn đã thanh toán thành công nhưng trạng thái vẫn chưa cập
               nhật, vui lòng đợi trong giây lát hoặc liên hệ qua Telegram
               <Link
-                href="https://t.me/codemarket888"
+                href={TELEGRAM_SUPPORT_URL}
                 className="inline-block mx-0.5 hover:underline text-[#ff7a70] font-semibold"
                 target="_blank"
                 rel="noreferrer"
               >
-                @https://t.me/codemarket888
-              </Link>{" "}
+                {TELEGRAM_SUPPORT_USERNAME}
+              </Link>
               để được hỗ trợ nhanh chóng.
             </p>
             {currentPayment?.qrCode ? (

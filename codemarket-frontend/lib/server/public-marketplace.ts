@@ -2,7 +2,10 @@ import "server-only";
 import { cache } from "react";
 import { redirect } from "next/navigation";
 import { API_BASE_URL } from "@/lib/constants";
-import { isMaintenanceErrorResponse } from "@/lib/maintenance-paths";
+import {
+  getMaintenanceErrorContext,
+  isMaintenanceErrorResponse,
+} from "@/lib/maintenance-paths";
 import { buildProductListQuery } from "@/lib/product-filters";
 import type {
   Category,
@@ -39,7 +42,10 @@ async function publicMarketplaceRequest<T>(endpoint: string): Promise<T> {
   const payload: unknown = await response.json().catch(() => undefined);
 
   if (!response.ok) {
-    if (isMaintenanceErrorResponse(response.status, payload)) {
+    if (
+      isMaintenanceErrorResponse(response.status, payload) &&
+      getMaintenanceErrorContext(payload)?.mode === "HARD"
+    ) {
       redirect("/maintenance");
     }
     throw new PublicMarketplaceApiError(

@@ -1,6 +1,7 @@
 import { API_BASE_URL } from './constants';
 import {
   isMaintenanceErrorResponse,
+  getMaintenanceErrorContext,
   MAINTENANCE_MODE_CODE,
   MAINTENANCE_PATH,
   shouldRedirectToMaintenance,
@@ -22,7 +23,11 @@ export class ApiError extends Error {
 }
 
 export class MaintenanceModeError extends ApiError {
-  constructor(message: string) {
+  constructor(
+    message: string,
+    public readonly mode: "HARD" | "READ_ONLY" | "PARTIAL" | "OFF",
+    public readonly scope?: string,
+  ) {
     super(message, 503, MAINTENANCE_MODE_CODE);
     this.name = 'MaintenanceModeError';
   }
@@ -41,16 +46,21 @@ export function getMaintenanceModeError(
     typeof (payload as { message?: unknown }).message === 'string'
       ? (payload as { message: string }).message
       : fallbackMessage;
+  const context = getMaintenanceErrorContext(payload) ?? {
+    mode: "HARD" as const,
+    scope: undefined,
+  };
 
   if (
     typeof window !== 'undefined' &&
     !skipRedirect &&
+    context.mode === 'HARD' &&
     shouldRedirectToMaintenance(window.location.pathname)
   ) {
     window.location.assign(MAINTENANCE_PATH);
   }
 
-  return new MaintenanceModeError(message);
+  return new MaintenanceModeError(message, context.mode, context.scope);
 }
 
 export async function apiRequestOrNullOnNotFound<T>(

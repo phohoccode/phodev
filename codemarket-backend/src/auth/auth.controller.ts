@@ -23,6 +23,7 @@ import { ConfigService } from "@nestjs/config";
 import { CurrentUser } from "../common/decorators/current-user.decorator";
 import { JwtAuthGuard } from "../common/guards/jwt-auth.guard";
 import { AllowDuringMaintenance } from "../maintenance/allow-during-maintenance.decorator";
+import { AllowDuringReadOnly } from "../maintenance/allow-during-read-only.decorator";
 import { AuthResponseDto, MessageResponseDto } from "./dto/auth-response.dto";
 import { ChangePasswordDto } from "./dto/change-password.dto";
 import { ForgotPasswordDto } from "./dto/forgot-password.dto";
@@ -130,6 +131,7 @@ export class AuthController {
   }
 
   @Post("forgot-password")
+  @AllowDuringReadOnly()
   @Throttle({ default: { ttl: 60000, limit: 5 } })
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: "Send password reset instructions" })
@@ -139,6 +141,7 @@ export class AuthController {
   }
 
   @Post("reset-password")
+  @AllowDuringReadOnly()
   @Throttle({ default: { ttl: 60000, limit: 5 } })
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: "Reset password using reset token" })
@@ -148,6 +151,7 @@ export class AuthController {
   }
 
   @Post("verify-email")
+  @AllowDuringReadOnly()
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: "Verify email by token" })
   @ApiOkResponse({ type: MessageResponseDto })
@@ -156,6 +160,7 @@ export class AuthController {
   }
 
   @Post("resend-verification-email")
+  @AllowDuringReadOnly()
   @Throttle({ default: { ttl: 60000, limit: 5 } })
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: "Resend verification email" })

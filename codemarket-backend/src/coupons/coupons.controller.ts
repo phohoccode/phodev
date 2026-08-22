@@ -1,10 +1,11 @@
 import { Body, Controller, Delete, Get, Param, Patch, Post, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
-import { RoleName } from '@prisma/client';
+import { MaintenanceScope, RoleName } from '@prisma/client';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { Roles } from '../common/decorators/roles.decorator';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../common/guards/roles.guard';
+import { MaintenanceScopes } from '../maintenance/maintenance-scope.decorator';
 import { CreateProductCouponDto } from './dto/create-product-coupon.dto';
 import { UpdateProductCouponDto } from './dto/update-product-coupon.dto';
 import { CouponsService } from './coupons.service';
@@ -27,6 +28,7 @@ export class CouponsController {
   }
 
   @Post()
+  @MaintenanceScopes(MaintenanceScope.SELLER_OPERATIONS)
   @ApiOperation({ summary: 'Create a coupon for an owned product' })
   create(
     @CurrentUser('id') userId: string,
@@ -37,6 +39,7 @@ export class CouponsController {
   }
 
   @Patch(':couponId')
+  @MaintenanceScopes(MaintenanceScope.SELLER_OPERATIONS)
   @ApiOperation({ summary: 'Update a coupon for an owned product' })
   update(
     @CurrentUser('id') userId: string,
@@ -53,6 +56,7 @@ export class CouponsController {
   }
 
   @Delete(':couponId')
+  @MaintenanceScopes(MaintenanceScope.SELLER_OPERATIONS)
   @ApiOperation({ summary: 'Disable a coupon without deleting history' })
   disable(
     @CurrentUser('id') userId: string,

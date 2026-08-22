@@ -1,21 +1,29 @@
-import { BadRequestException, Injectable } from "@nestjs/common";
+import { BadRequestException, Injectable, Logger } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
+import { MaintenanceMode, MaintenanceScope, Prisma } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
 import { UpdateMaintenanceDto } from "./dto/update-maintenance.dto";
 import {
   DEFAULT_MAINTENANCE_CACHE_TTL_MS,
   MAINTENANCE_SETTING_KEY,
 } from "./maintenance.constants";
-import type { MaintenanceStatus } from "./maintenance.types";
+import type {
+  ConfiguredMaintenanceState,
+  MaintenanceLifecycleState,
+  MaintenanceStatus,
+} from "./maintenance.types";
 
-type CachedStatus = {
-  status: MaintenanceStatus;
+type CachedSetting = {
+  setting: ConfiguredMaintenanceState;
   expiresAt: number;
 };
 
+const VALID_SCOPES = new Set<MaintenanceScope>(Object.values(MaintenanceScope));
+
 @Injectable()
 export class MaintenanceService {
-  private cache: CachedStatus | null = null;
+  private readonly logger = new Logger(MaintenanceService.name);
+  private cache: CachedSetting | null = null;
 
   constructor(
     private readonly prisma: PrismaService,
@@ -23,16 +31,7 @@ export class MaintenanceService {
   ) {}
 
   async getStatus(): Promise<MaintenanceStatus> {
-    if (this.cache && this.cache.expiresAt > Date.now()) {
-      return this.cache.status;
-    }
-
-    const setting = await this.prisma.maintenanceSetting.findUnique({
-      where: { key: MAINTENANCE_SETTING_KEY },
-    });
-    const status = setting ? this.serialize(setting) : this.defaultStatus();
-    this.setCache(status);
-    return status;
+    return this.resolveEffectiveState(await this.getConfiguredState());
   }
 
   async isEnabled() {
@@ -51,102 +50,238 @@ export class MaintenanceService {
   }
 
   async update(actorId: string, dto: UpdateMaintenanceDto) {
-    const status = await this.prisma.$transaction(async (tx) => {
+    const next = await this.prisma.$transaction(async (tx) => {
       const existing = await tx.maintenanceSetting.findUnique({
         where: { key: MAINTENANCE_SETTING_KEY },
       });
       const current = existing
-        ? this.serialize(existing)
-        : this.defaultStatus();
-      const next: MaintenanceStatus = {
-        enabled: dto.enabled,
-        message:
-          dto.message === undefined
-            ? current.message
-            : this.normalizeMessage(dto.message),
-        startsAt:
-          dto.startsAt === undefined
-            ? current.startsAt
-            : this.normalizeDate(dto.startsAt),
-        endsAt:
-          dto.endsAt === undefined
-            ? current.endsAt
-            : this.normalizeDate(dto.endsAt),
-      };
-
-      this.validateSchedule(next.startsAt, next.endsAt);
+        ? this.normalizeStoredSetting(existing)
+        : this.defaultSetting();
+      const setting = this.buildNextSetting(current, dto);
 
       await tx.maintenanceSetting.upsert({
         where: { key: MAINTENANCE_SETTING_KEY },
         create: {
           key: MAINTENANCE_SETTING_KEY,
-          enabled: next.enabled,
-          message: next.message,
-          startsAt: next.startsAt ? new Date(next.startsAt) : null,
-          endsAt: next.endsAt ? new Date(next.endsAt) : null,
+          enabled: setting.mode !== MaintenanceMode.OFF,
+          mode: setting.mode,
+          message: setting.message,
+          startsAt: setting.startsAt ? new Date(setting.startsAt) : null,
+          endsAt: setting.endsAt ? new Date(setting.endsAt) : null,
+          blockedScopes: setting.blockedScopes,
         },
         update: {
-          enabled: next.enabled,
-          message: next.message,
-          startsAt: next.startsAt ? new Date(next.startsAt) : null,
-          endsAt: next.endsAt ? new Date(next.endsAt) : null,
+          enabled: setting.mode !== MaintenanceMode.OFF,
+          mode: setting.mode,
+          message: setting.message,
+          startsAt: setting.startsAt ? new Date(setting.startsAt) : null,
+          endsAt: setting.endsAt ? new Date(setting.endsAt) : null,
+          blockedScopes: setting.blockedScopes,
         },
       });
 
-      if (!this.sameStatus(current, next)) {
-        const action =
-          current.enabled !== next.enabled
-            ? next.enabled
-              ? "admin.maintenance.enabled"
-              : "admin.maintenance.disabled"
-            : "admin.maintenance.updated";
+      if (!this.sameSetting(current, setting)) {
         await tx.auditLog.create({
           data: {
             actorId,
-            action,
+            action: this.auditAction(current, setting),
             entityType: "maintenance_setting",
             entityId: MAINTENANCE_SETTING_KEY,
             metadata: {
-              enabled: next.enabled,
-              hasMessage: Boolean(next.message),
-              startsAt: next.startsAt,
-              endsAt: next.endsAt,
+              previousMode: current.mode,
+              mode: setting.mode,
+              hasMessage: Boolean(setting.message),
+              startsAt: setting.startsAt,
+              endsAt: setting.endsAt,
+              blockedScopes: setting.blockedScopes,
             },
           },
         });
       }
 
-      return next;
+      return setting;
     });
 
-    this.setCache(status);
-    return status;
+    this.setCache(next);
+    return this.resolveEffectiveState(next);
   }
 
   invalidateCache() {
     this.cache = null;
   }
 
-  private defaultStatus(): MaintenanceStatus {
+  resolveEffectiveState(
+    configured: ConfiguredMaintenanceState,
+    now = new Date(),
+  ): MaintenanceStatus {
+    const nowMs = now.getTime();
+    const startMs = configured.startsAt
+      ? new Date(configured.startsAt).getTime()
+      : null;
+    const endMs = configured.endsAt
+      ? new Date(configured.endsAt).getTime()
+      : null;
+
+    let mode = configured.mode;
+    let state: MaintenanceLifecycleState;
+    let nextTransitionAt: string | null = null;
+
+    if (configured.mode === MaintenanceMode.OFF) {
+      mode = MaintenanceMode.OFF;
+      state = "OFF";
+    } else if (startMs !== null && nowMs < startMs) {
+      mode = MaintenanceMode.OFF;
+      state = "SCHEDULED_NOT_STARTED";
+      nextTransitionAt = configured.startsAt;
+    } else if (endMs !== null && nowMs >= endMs) {
+      mode = MaintenanceMode.OFF;
+      state = "SCHEDULE_EXPIRED";
+    } else {
+      state = `ACTIVE_${configured.mode}` as MaintenanceLifecycleState;
+      nextTransitionAt = configured.endsAt;
+    }
+
     return {
-      enabled: false,
-      message: null,
-      startsAt: null,
-      endsAt: null,
+      enabled: mode === MaintenanceMode.HARD,
+      active: mode !== MaintenanceMode.OFF,
+      mode,
+      configuredMode: configured.mode,
+      state,
+      message: configured.message,
+      startsAt: configured.startsAt,
+      endsAt: configured.endsAt,
+      blockedScopes: configured.blockedScopes,
+      nextTransitionAt,
     };
   }
 
-  private serialize(setting: {
+  private async getConfiguredState() {
+    if (this.cache && this.cache.expiresAt > Date.now()) {
+      return this.cache.setting;
+    }
+
+    const stored = await this.prisma.maintenanceSetting.findUnique({
+      where: { key: MAINTENANCE_SETTING_KEY },
+    });
+    const setting = stored
+      ? this.normalizeStoredSetting(stored)
+      : this.defaultSetting();
+    this.setCache(setting);
+    return setting;
+  }
+
+  private buildNextSetting(
+    current: ConfiguredMaintenanceState,
+    dto: UpdateMaintenanceDto,
+  ): ConfiguredMaintenanceState {
+    if (dto.mode === undefined && dto.enabled === undefined) {
+      throw new BadRequestException(
+        "Cần cung cấp mode hoặc enabled để cập nhật chế độ bảo trì.",
+      );
+    }
+
+    if (
+      dto.mode !== undefined &&
+      dto.enabled !== undefined &&
+      dto.enabled !== (dto.mode !== MaintenanceMode.OFF)
+    ) {
+      throw new BadRequestException("mode và enabled không nhất quán.");
+    }
+
+    const mode =
+      dto.mode ??
+      (dto.enabled
+        ? current.mode === MaintenanceMode.OFF
+          ? MaintenanceMode.HARD
+          : current.mode
+        : MaintenanceMode.OFF);
+
+    if (mode === MaintenanceMode.OFF) {
+      return {
+        mode,
+        message:
+          dto.message === undefined
+            ? current.message
+            : this.normalizeMessage(dto.message),
+        startsAt: null,
+        endsAt: null,
+        blockedScopes: [],
+      };
+    }
+
+    const startsAt =
+      dto.startsAt === undefined
+        ? current.startsAt
+        : this.normalizeDate(dto.startsAt);
+    const endsAt =
+      dto.endsAt === undefined ? current.endsAt : this.normalizeDate(dto.endsAt);
+    this.validateSchedule(startsAt, endsAt);
+
+    const requestedScopes = dto.blockedScopes ?? current.blockedScopes;
+    const blockedScopes =
+      mode === MaintenanceMode.PARTIAL
+        ? [...new Set(requestedScopes)]
+        : [];
+    if (mode === MaintenanceMode.PARTIAL && blockedScopes.length === 0) {
+      throw new BadRequestException(
+        "Chế độ PARTIAL cần ít nhất một module bị chặn.",
+      );
+    }
+
+    return {
+      mode,
+      message:
+        dto.message === undefined
+          ? current.message
+          : this.normalizeMessage(dto.message),
+      startsAt,
+      endsAt,
+      blockedScopes,
+    };
+  }
+
+  private defaultSetting(): ConfiguredMaintenanceState {
+    return {
+      mode: MaintenanceMode.OFF,
+      message: null,
+      startsAt: null,
+      endsAt: null,
+      blockedScopes: [],
+    };
+  }
+
+  private normalizeStoredSetting(setting: {
     enabled: boolean;
+    mode: MaintenanceMode;
     message: string | null;
     startsAt: Date | null;
     endsAt: Date | null;
-  }): MaintenanceStatus {
+    blockedScopes: Prisma.JsonValue | null;
+  }): ConfiguredMaintenanceState {
+    const mode = setting.enabled ? setting.mode : MaintenanceMode.OFF;
+    const scopes = Array.isArray(setting.blockedScopes)
+      ? setting.blockedScopes.filter(
+          (scope): scope is MaintenanceScope =>
+            typeof scope === "string" && VALID_SCOPES.has(scope as MaintenanceScope),
+        )
+      : [];
+
+    if (mode === MaintenanceMode.PARTIAL && scopes.length === 0) {
+      this.logger.error(
+        JSON.stringify({
+          event: "maintenance_invalid_stored_config",
+          reason: "PARTIAL_WITHOUT_VALID_SCOPE",
+        }),
+      );
+      return this.defaultSetting();
+    }
+
     return {
-      enabled: setting.enabled,
+      mode,
       message: setting.message,
       startsAt: setting.startsAt?.toISOString() ?? null,
       endsAt: setting.endsAt?.toISOString() ?? null,
+      blockedScopes: mode === MaintenanceMode.PARTIAL ? scopes : [],
     };
   }
 
@@ -167,18 +302,38 @@ export class MaintenanceService {
     }
   }
 
-  private sameStatus(a: MaintenanceStatus, b: MaintenanceStatus) {
+  private sameSetting(
+    a: ConfiguredMaintenanceState,
+    b: ConfiguredMaintenanceState,
+  ) {
     return (
-      a.enabled === b.enabled &&
+      a.mode === b.mode &&
       a.message === b.message &&
       a.startsAt === b.startsAt &&
-      a.endsAt === b.endsAt
+      a.endsAt === b.endsAt &&
+      a.blockedScopes.join("|") === b.blockedScopes.join("|")
     );
   }
 
-  private setCache(status: MaintenanceStatus) {
+  private auditAction(
+    current: ConfiguredMaintenanceState,
+    next: ConfiguredMaintenanceState,
+  ) {
+    if (next.mode === MaintenanceMode.OFF) {
+      return current.startsAt && new Date(current.startsAt) > new Date()
+        ? "admin.maintenance.cancelled"
+        : "admin.maintenance.disabled";
+    }
+    if (next.startsAt && new Date(next.startsAt) > new Date()) {
+      return "admin.maintenance.scheduled";
+    }
+    if (current.mode !== next.mode) return "admin.maintenance.mode_changed";
+    return "admin.maintenance.updated";
+  }
+
+  private setCache(setting: ConfiguredMaintenanceState) {
     this.cache = {
-      status,
+      setting,
       expiresAt: Date.now() + this.cacheTtlMs(),
     };
   }

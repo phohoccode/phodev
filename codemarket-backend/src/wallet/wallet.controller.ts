@@ -1,10 +1,11 @@
 import { Body, Controller, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
-import { RoleName } from '@prisma/client';
+import { MaintenanceScope, RoleName } from '@prisma/client';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { Roles } from '../common/decorators/roles.decorator';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../common/guards/roles.guard';
+import { MaintenanceScopes } from '../maintenance/maintenance-scope.decorator';
 import { CreatePayoutRequestDto } from './dto/create-payout-request.dto';
 import { MarkPayoutPaidDto } from './dto/mark-payout-paid.dto';
 import { RejectPayoutDto } from './dto/reject-payout.dto';
@@ -41,6 +42,7 @@ export class WalletController {
 
   @Roles(RoleName.seller, RoleName.admin)
   @Patch('seller/payout-method')
+  @MaintenanceScopes(MaintenanceScope.SELLER_OPERATIONS)
   updatePayoutMethod(@CurrentUser('id') userId: string, @Body() dto: UpdatePayoutMethodDto) {
     return this.walletService.updatePayoutMethod(userId, dto);
   }
@@ -60,6 +62,7 @@ export class WalletController {
 
   @Roles(RoleName.seller, RoleName.admin)
   @Post('seller/payouts')
+  @MaintenanceScopes(MaintenanceScope.SELLER_OPERATIONS)
   createSellerPayout(@CurrentUser('id') userId: string, @Body() dto: CreatePayoutRequestDto) {
     return this.walletService.createPayoutRequest(userId, dto);
   }

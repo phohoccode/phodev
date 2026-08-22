@@ -4,6 +4,8 @@ import type { Request, Response } from 'express';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { DownloadsService } from './downloads.service';
+import { MaintenanceScope } from '@prisma/client';
+import { MaintenanceScopes } from '../maintenance/maintenance-scope.decorator';
 
 @ApiTags('Downloads')
 @ApiBearerAuth()
@@ -26,6 +28,7 @@ export class DownloadsController {
   }
 
   @Get('files/:productFileId')
+  @MaintenanceScopes(MaintenanceScope.DOWNLOADS)
   @ApiOperation({ summary: 'Download source file after paid-order permission check' })
   async downloadFile(
     @CurrentUser('id') userId: string,

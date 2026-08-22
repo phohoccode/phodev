@@ -14,9 +14,15 @@ export const metadata: Metadata = {
 
 const fallbackStatus: MaintenanceStatus = {
   enabled: true,
+  active: true,
+  mode: "HARD",
+  configuredMode: "HARD",
+  state: "ACTIVE_HARD",
   message: null,
   startsAt: null,
   endsAt: null,
+  blockedScopes: [],
+  nextTransitionAt: null,
 };
 
 async function getMaintenanceStatus() {

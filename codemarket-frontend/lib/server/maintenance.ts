@@ -6,7 +6,9 @@ export async function redirectOnMaintenance<T>(request: Promise<T>) {
   try {
     return await request;
   } catch (error) {
-    if (error instanceof MaintenanceModeError) redirect("/maintenance");
+    if (error instanceof MaintenanceModeError && error.mode === "HARD") {
+      redirect("/maintenance");
+    }
     throw error;
   }
 }
@@ -18,7 +20,9 @@ export async function fallbackUnlessMaintenance<T>(
   try {
     return await request;
   } catch (error) {
-    if (error instanceof MaintenanceModeError) redirect("/maintenance");
+    if (error instanceof MaintenanceModeError && error.mode === "HARD") {
+      redirect("/maintenance");
+    }
     return fallback;
   }
 }

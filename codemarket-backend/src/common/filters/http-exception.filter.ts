@@ -26,6 +26,14 @@ export class HttpExceptionFilter implements ExceptionFilter {
       typeof (body as { code?: unknown }).code === 'string'
         ? (body as { code: string }).code
         : undefined;
+    const maintenance =
+      code === 'MAINTENANCE_MODE' &&
+      typeof body === 'object' &&
+      body &&
+      'maintenance' in body &&
+      typeof (body as { maintenance?: unknown }).maintenance === 'object'
+        ? (body as { maintenance: Record<string, unknown> }).maintenance
+        : undefined;
     const errorLog = {
       requestId: request.header('x-request-id'),
       status,
@@ -57,6 +65,7 @@ export class HttpExceptionFilter implements ExceptionFilter {
       success: false,
       statusCode: status,
       ...(code ? { code } : {}),
+      ...(maintenance ? { maintenance } : {}),
       message,
       path: request.url,
       timestamp: new Date().toISOString(),

@@ -17,25 +17,39 @@ import { APP_GUARD } from "@nestjs/core";
 import { JwtModule, JwtService } from "@nestjs/jwt";
 import { PassportModule } from "@nestjs/passport";
 import { Test } from "@nestjs/testing";
-import { RoleName } from "@prisma/client";
+import { MaintenanceMode, MaintenanceScope, RoleName } from "@prisma/client";
 import { AuthController } from "../../src/auth/auth.controller";
 import { JwtStrategy } from "../../src/auth/strategies/jwt.strategy";
+import { CartController } from "../../src/cart/cart.controller";
+import { ChatController } from "../../src/chat/chat.controller";
 import { Roles } from "../../src/common/decorators/roles.decorator";
 import { HttpExceptionFilter } from "../../src/common/filters/http-exception.filter";
 import { JwtAuthGuard } from "../../src/common/guards/jwt-auth.guard";
 import { RolesGuard } from "../../src/common/guards/roles.guard";
 import { HealthController } from "../../src/health/health.controller";
 import { HealthService } from "../../src/health/health.service";
+import { ALLOW_DURING_READ_ONLY_KEY } from "../../src/maintenance/allow-during-read-only.decorator";
 import { ALLOW_DURING_MAINTENANCE_KEY } from "../../src/maintenance/allow-during-maintenance.decorator";
 import {
   MaintenanceAdminController,
   SystemStatusController,
 } from "../../src/maintenance/maintenance.controller";
 import { MaintenanceGuard } from "../../src/maintenance/maintenance.guard";
+import {
+  MAINTENANCE_SCOPES_KEY,
+  MaintenanceScopes,
+} from "../../src/maintenance/maintenance-scope.decorator";
 import { MaintenanceService } from "../../src/maintenance/maintenance.service";
+import type { ConfiguredMaintenanceState } from "../../src/maintenance/maintenance.types";
+import { DownloadsController } from "../../src/downloads/downloads.controller";
+import { OrdersController } from "../../src/orders/orders.controller";
 import { PaymentsController } from "../../src/payments/payments.controller";
 import { PaymentsService } from "../../src/payments/payments.service";
 import { PrismaService } from "../../src/prisma/prisma.service";
+import { ReportsController } from "../../src/reports/reports.controller";
+import { ReviewsController } from "../../src/reviews/reviews.controller";
+import { SellerController } from "../../src/seller/seller.controller";
+import { WalletController } from "../../src/wallet/wallet.controller";
 
 @Controller()
 class MaintenanceProbeController {
@@ -52,6 +66,7 @@ class MaintenanceProbeController {
   }
 
   @Post("seller/products")
+  @MaintenanceScopes(MaintenanceScope.SELLER_OPERATIONS)
   @Roles(RoleName.seller, RoleName.admin)
   @UseGuards(JwtAuthGuard, RolesGuard)
   sellerProducts() {
@@ -63,6 +78,29 @@ class MaintenanceProbeController {
   @UseGuards(JwtAuthGuard, RolesGuard)
   adminProbe() {
     return { kind: "admin" };
+  }
+
+  @Post("advanced/checkout")
+  @MaintenanceScopes(MaintenanceScope.CHECKOUT)
+  checkoutProbe() {
+    return { scope: MaintenanceScope.CHECKOUT };
+  }
+
+  @Post("advanced/chat")
+  @MaintenanceScopes(MaintenanceScope.CHAT)
+  chatProbe() {
+    return { scope: MaintenanceScope.CHAT };
+  }
+
+  @Post("advanced/unscoped")
+  unscopedMutationProbe() {
+    return { scope: null };
+  }
+
+  @Get("advanced/download")
+  @MaintenanceScopes(MaintenanceScope.DOWNLOADS)
+  downloadProbe() {
+    return { scope: MaintenanceScope.DOWNLOADS };
   }
 
   @Put("maintenance-methods/put")
@@ -237,9 +275,15 @@ describe("Maintenance mode (MySQL integration)", () => {
     expect(body).toEqual({
       maintenance: {
         enabled: false,
+        active: false,
+        mode: MaintenanceMode.OFF,
+        configuredMode: MaintenanceMode.OFF,
+        state: "OFF",
         message: null,
         startsAt: null,
         endsAt: null,
+        blockedScopes: [],
+        nextTransitionAt: null,
       },
     });
     expect(body.maintenance).not.toHaveProperty("key");
@@ -468,6 +512,287 @@ describe("Maintenance mode (MySQL integration)", () => {
     );
   });
 
+  it("resolves schedule boundaries in UTC without a cron job", () => {
+    const configured: ConfiguredMaintenanceState = {
+      mode: MaintenanceMode.HARD,
+      message: "Scheduled",
+      startsAt: "2026-08-23T10:00:00.000Z",
+      endsAt: "2026-08-23T11:00:00.000Z",
+      blockedScopes: [],
+    };
+
+    expect(
+      maintenanceService.resolveEffectiveState(
+        configured,
+        new Date("2026-08-23T09:59:59.999Z"),
+      ),
+    ).toMatchObject({
+      active: false,
+      mode: MaintenanceMode.OFF,
+      configuredMode: MaintenanceMode.HARD,
+      state: "SCHEDULED_NOT_STARTED",
+      nextTransitionAt: configured.startsAt,
+    });
+    expect(
+      maintenanceService.resolveEffectiveState(
+        configured,
+        new Date("2026-08-23T10:00:00.000Z"),
+      ),
+    ).toMatchObject({
+      active: true,
+      mode: MaintenanceMode.HARD,
+      state: "ACTIVE_HARD",
+    });
+    expect(
+      maintenanceService.resolveEffectiveState(
+        configured,
+        new Date("2026-08-23T10:59:59.999Z"),
+      ),
+    ).toMatchObject({ active: true, mode: MaintenanceMode.HARD });
+    expect(
+      maintenanceService.resolveEffectiveState(
+        configured,
+        new Date("2026-08-23T11:00:00.000Z"),
+      ),
+    ).toMatchObject({
+      active: false,
+      mode: MaintenanceMode.OFF,
+      configuredMode: MaintenanceMode.HARD,
+      state: "SCHEDULE_EXPIRED",
+    });
+  });
+
+  it("keeps future schedules inactive and cancels them authoritatively", async () => {
+    const startsAt = new Date(Date.now() + 60_000).toISOString();
+    const endsAt = new Date(Date.now() + 120_000).toISOString();
+    const scheduled = await setMaintenance(true, {
+      mode: MaintenanceMode.HARD,
+      startsAt,
+      endsAt,
+    });
+    expect(scheduled.status).toBe(200);
+    expect(await scheduled.json()).toMatchObject({
+      active: false,
+      mode: MaintenanceMode.OFF,
+      configuredMode: MaintenanceMode.HARD,
+      state: "SCHEDULED_NOT_STARTED",
+    });
+    expect((await fetch(`${baseUrl}/api/products`)).status).toBe(200);
+
+    const cancelled = await setMaintenance(false, {
+      mode: MaintenanceMode.OFF,
+    });
+    expect(cancelled.status).toBe(200);
+    expect(await cancelled.json()).toMatchObject({
+      active: false,
+      mode: MaintenanceMode.OFF,
+      configuredMode: MaintenanceMode.OFF,
+      startsAt: null,
+      endsAt: null,
+    });
+  });
+
+  it("expires historical schedules instead of reactivating them", async () => {
+    const response = await setMaintenance(true, {
+      mode: MaintenanceMode.HARD,
+      startsAt: new Date(Date.now() - 120_000).toISOString(),
+      endsAt: new Date(Date.now() - 60_000).toISOString(),
+    });
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      active: false,
+      mode: MaintenanceMode.OFF,
+      configuredMode: MaintenanceMode.HARD,
+      state: "SCHEDULE_EXPIRED",
+    });
+    expect((await fetch(`${baseUrl}/api/products`)).status).toBe(200);
+  });
+
+  it("allows reads and recovery paths but blocks business writes in READ_ONLY", async () => {
+    expect(
+      (
+        await setMaintenance(true, {
+          mode: MaintenanceMode.READ_ONLY,
+          message: "Read only",
+        })
+      ).status,
+    ).toBe(200);
+
+    expect((await fetch(`${baseUrl}/api/products`)).status).toBe(200);
+    expect(
+      (
+        await fetch(`${baseUrl}/api/orders`, {
+          headers: headersFor(userId),
+        })
+      ).status,
+    ).toBe(200);
+    expect(
+      (
+        await fetch(`${baseUrl}/api/admin/probe`, {
+          headers: headersFor(adminId),
+        })
+      ).status,
+    ).toBe(200);
+
+    for (const [path, options] of [
+      ["advanced/unscoped", { method: "POST" }],
+      [
+        "seller/products",
+        { method: "POST", headers: headersFor(sellerId) },
+      ],
+      [
+        "payments/payos/create",
+        {
+          method: "POST",
+          headers: headersFor(userId),
+          body: JSON.stringify({}),
+        },
+      ],
+    ] as const) {
+      const result = await fetch(`${baseUrl}/api/${path}`, options);
+      expect(result.status).toBe(503);
+      expect(await result.json()).toMatchObject({
+        code: "MAINTENANCE_MODE",
+        maintenance: { mode: MaintenanceMode.READ_ONLY },
+      });
+    }
+
+    paymentsService.handlePayosWebhook.mockResolvedValueOnce({ verified: true });
+    expect(
+      (
+        await fetch(`${baseUrl}/api/payments/payos/webhook`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ signature: "mock-valid" }),
+        })
+      ).status,
+    ).toBe(200);
+  });
+
+  it("blocks only configured scopes in PARTIAL mode", async () => {
+    expect(
+      (
+        await setMaintenance(true, {
+          mode: MaintenanceMode.PARTIAL,
+          blockedScopes: [MaintenanceScope.CHECKOUT],
+        })
+      ).status,
+    ).toBe(200);
+
+    const blockedCheckout = await fetch(
+      `${baseUrl}/api/advanced/checkout`,
+      { method: "POST" },
+    );
+    expect(blockedCheckout.status).toBe(503);
+    expect(await blockedCheckout.json()).toMatchObject({
+      maintenance: {
+        mode: MaintenanceMode.PARTIAL,
+        scope: MaintenanceScope.CHECKOUT,
+      },
+    });
+    expect(
+      (
+        await fetch(`${baseUrl}/api/payments/payos/create`, {
+          method: "POST",
+          headers: headersFor(userId),
+          body: JSON.stringify({}),
+        })
+      ).status,
+    ).toBe(503);
+    expect(
+      (
+        await fetch(`${baseUrl}/api/advanced/chat`, { method: "POST" })
+      ).status,
+    ).toBe(201);
+    expect(
+      (
+        await fetch(`${baseUrl}/api/advanced/unscoped`, { method: "POST" })
+      ).status,
+    ).toBe(201);
+    expect(
+      (await fetch(`${baseUrl}/api/advanced/download`)).status,
+    ).toBe(200);
+
+    expect(
+      (
+        await setMaintenance(true, {
+          mode: MaintenanceMode.PARTIAL,
+          blockedScopes: [
+            MaintenanceScope.CHECKOUT,
+            MaintenanceScope.CHAT,
+            MaintenanceScope.DOWNLOADS,
+          ],
+        })
+      ).status,
+    ).toBe(200);
+    expect(
+      (
+        await fetch(`${baseUrl}/api/advanced/chat`, { method: "POST" })
+      ).status,
+    ).toBe(503);
+    expect(
+      (await fetch(`${baseUrl}/api/advanced/download`)).status,
+    ).toBe(503);
+  });
+
+  it("rejects invalid advanced maintenance configurations", async () => {
+    for (const body of [
+      {
+        enabled: true,
+        mode: MaintenanceMode.PARTIAL,
+        blockedScopes: [],
+      },
+      {
+        enabled: true,
+        mode: MaintenanceMode.PARTIAL,
+        blockedScopes: ["UNKNOWN_SCOPE"],
+      },
+      { enabled: false, mode: MaintenanceMode.HARD },
+    ]) {
+      const response = await fetch(
+        `${baseUrl}/api/admin/system/maintenance`,
+        {
+          method: "PUT",
+          headers: headersFor(adminId),
+          body: JSON.stringify(body),
+        },
+      );
+      expect(response.status).toBe(400);
+    }
+  });
+
+  it("switches HARD to READ_ONLY to OFF without stale same-instance state", async () => {
+    expect(
+      (
+        await setMaintenance(true, { mode: MaintenanceMode.HARD })
+      ).status,
+    ).toBe(200);
+    expect((await fetch(`${baseUrl}/api/products`)).status).toBe(503);
+
+    expect(
+      (
+        await setMaintenance(true, { mode: MaintenanceMode.READ_ONLY })
+      ).status,
+    ).toBe(200);
+    expect((await fetch(`${baseUrl}/api/products`)).status).toBe(200);
+    expect(
+      (
+        await fetch(`${baseUrl}/api/advanced/unscoped`, { method: "POST" })
+      ).status,
+    ).toBe(503);
+
+    expect(
+      (
+        await setMaintenance(false, { mode: MaintenanceMode.OFF })
+      ).status,
+    ).toBe(200);
+    expect(
+      (
+        await fetch(`${baseUrl}/api/advanced/unscoped`, { method: "POST" })
+      ).status,
+    ).toBe(201);
+  });
+
   it("persists state, validates dates, normalizes message and avoids duplicate audit noise", async () => {
     const badRange = await setMaintenance(true, {
       startsAt: "2026-08-23T10:00:00.000Z",
@@ -562,5 +887,55 @@ describe("Maintenance mode (MySQL integration)", () => {
         PaymentsController.prototype.getOrderPaymentStatus,
       ),
     ).toBe(true);
+  });
+
+  it("maps advanced scopes onto the real business endpoints", () => {
+    for (const [target, scopes] of [
+      [OrdersController.prototype.createOrder, [MaintenanceScope.CHECKOUT]],
+      [CartController.prototype.addItem, [MaintenanceScope.CHECKOUT]],
+      [
+        PaymentsController.prototype.createPayosPayment,
+        [MaintenanceScope.CHECKOUT],
+      ],
+      [
+        ChatController.prototype.sendMessage,
+        [MaintenanceScope.CHAT, MaintenanceScope.UPLOADS],
+      ],
+      [
+        SellerController.prototype.updateProduct,
+        [MaintenanceScope.SELLER_OPERATIONS, MaintenanceScope.UPLOADS],
+      ],
+      [
+        WalletController.prototype.createSellerPayout,
+        [MaintenanceScope.SELLER_OPERATIONS],
+      ],
+      [
+        ReviewsController.prototype.create,
+        [MaintenanceScope.REVIEWS_REPORTS],
+      ],
+      [
+        ReportsController.prototype.create,
+        [MaintenanceScope.REVIEWS_REPORTS, MaintenanceScope.UPLOADS],
+      ],
+      [
+        DownloadsController.prototype.downloadFile,
+        [MaintenanceScope.DOWNLOADS],
+      ],
+    ] as const) {
+      expect(Reflect.getMetadata(MAINTENANCE_SCOPES_KEY, target)).toEqual(
+        scopes,
+      );
+    }
+
+    for (const target of [
+      AuthController.prototype.forgotPassword,
+      AuthController.prototype.resetPassword,
+      AuthController.prototype.verifyEmail,
+      AuthController.prototype.resendVerificationEmail,
+    ]) {
+      expect(Reflect.getMetadata(ALLOW_DURING_READ_ONLY_KEY, target)).toBe(
+        true,
+      );
+    }
   });
 });
