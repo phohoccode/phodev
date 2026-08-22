@@ -18,7 +18,13 @@ function AuthCallbackContent() {
       }
 
       const user = await refreshUser();
-      router.replace(user ? "/dashboard" : "/login");
+      router.replace(
+        user
+          ? user.role.name === "admin"
+            ? "/admin"
+            : "/dashboard"
+          : "/login",
+      );
     }
 
     void run();

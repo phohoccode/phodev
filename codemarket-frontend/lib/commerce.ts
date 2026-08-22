@@ -8,7 +8,7 @@ import type {
   PurchasedProduct,
 } from '@/types/order';
 import { API_BASE_URL } from './constants';
-import { apiRequest } from './api';
+import { apiRequest, getMaintenanceModeError } from './api';
 
 export const cartApi = {
   getCart() {
@@ -90,6 +90,12 @@ export const downloadApi = {
 
     if (!response.ok) {
       const data = await response.json().catch(() => null);
+      const maintenanceError = getMaintenanceModeError(
+        response.status,
+        data,
+        'Download failed',
+      );
+      if (maintenanceError) throw maintenanceError;
       throw new Error(data?.message ?? 'Download failed');
     }
 

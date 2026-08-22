@@ -41,8 +41,15 @@ export function LoginForm() {
 
     try {
       await login({ email, password });
-      await refreshUser();
-      router.push(searchParams.get("next") ?? "/dashboard");
+      const user = await refreshUser();
+      const requestedPath = searchParams.get("next");
+      router.push(
+        user?.role.name === "admin"
+          ? requestedPath?.startsWith("/admin")
+            ? requestedPath
+            : "/admin"
+          : (requestedPath ?? "/dashboard"),
+      );
     } catch (err) {
       setError(
         err instanceof Error ? err.message : VI.AUTH.INVALID_CREDENTIALS,

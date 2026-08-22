@@ -12,6 +12,7 @@ import { buildMetadata } from "@/lib/seo";
 import { sellersApi } from "@/lib/sellers";
 import FilterBars from "@/components/seller/filter-bars";
 import type { SellerPublicProfile } from "@/types/product";
+import { redirectOnMaintenance } from "@/lib/server/maintenance";
 
 type SellerPageProps = {
   params: Promise<{ slug: string }>;
@@ -26,7 +27,9 @@ type SellerPageProps = {
 export const dynamic = "force-dynamic";
 
 const getSeller = cache(async function getSeller(slug: string) {
-  return apiRequestOrNullOnNotFound(() => sellersApi.profile(slug));
+  return redirectOnMaintenance(
+    apiRequestOrNullOnNotFound(() => sellersApi.profile(slug)),
+  );
 });
 
 function sellerDescription(seller: SellerPublicProfile) {
@@ -72,17 +75,18 @@ export default async function SellerPublicPage({
 
   if (!seller) notFound();
 
-  const [products, categories] = await Promise.all([
-    sellersApi
-      .products(slug, {
+  const [products, categories] = await redirectOnMaintenance(
+    Promise.all([
+      sellersApi.products(slug, {
         page,
         limit: 12,
         search: query.q,
         categoryId: query.categoryId,
         sortBy: query.sortBy ?? "latest",
       }),
-    productsApi.categories(),
-  ]);
+      productsApi.categories(),
+    ]),
+  );
 
   return (
     <main className="mx-auto max-w-7xl px-3 py-4 sm:px-6 sm:py-6 lg:px-8 lg:py-8">

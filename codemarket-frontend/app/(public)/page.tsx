@@ -8,6 +8,7 @@ import { buildMetadata } from "@/lib/seo";
 import {
   getPublicCategories,
   getPublicProducts,
+  PublicMarketplaceApiError,
 } from "@/lib/server/public-marketplace";
 
 export const metadata: Metadata = buildMetadata({
@@ -43,7 +44,8 @@ async function getHomePageData(): Promise<HomePageInitialData> {
       total: latest.total,
       error: "",
     };
-  } catch {
+  } catch (error) {
+    if (!(error instanceof PublicMarketplaceApiError)) throw error;
     return {
       categories: [],
       latest: [],

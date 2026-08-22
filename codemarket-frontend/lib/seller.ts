@@ -16,7 +16,21 @@ import type {
 } from "@/types/product";
 import type { PageResult } from "@/types/admin";
 import { API_BASE_URL } from "./constants";
-import { apiRequest } from "./api";
+import { apiRequest, getMaintenanceModeError } from "./api";
+
+async function responseError(response: Response, fallback: string) {
+  const data = await response.json().catch(() => null);
+  const maintenanceError = getMaintenanceModeError(
+    response.status,
+    data,
+    fallback,
+  );
+  if (maintenanceError) return maintenanceError;
+  const message = Array.isArray(data?.message)
+    ? data.message.join(" ")
+    : data?.message;
+  return new Error(message ?? fallback);
+}
 
 async function upload(endpoint: string, file: File) {
   const formData = new FormData();
@@ -29,8 +43,7 @@ async function upload(endpoint: string, file: File) {
   });
 
   if (!response.ok) {
-    const data = await response.json().catch(() => null);
-    throw new Error(data?.message ?? "Upload failed");
+    throw await responseError(response, "Upload failed");
   }
 
   return response.json();
@@ -66,11 +79,7 @@ async function submitProductForm<T>(
   });
 
   if (!response.ok) {
-    const data = await response.json().catch(() => null);
-    const message = Array.isArray(data?.message)
-      ? data.message.join(" ")
-      : data?.message;
-    throw new Error(message ?? "Không thể lưu sản phẩm");
+    throw await responseError(response, "Không thể lưu sản phẩm");
   }
 
   return response.json() as Promise<T>;
@@ -102,8 +111,7 @@ export const sellerApi = {
     });
 
     if (!response.ok) {
-      const data = await response.json().catch(() => null);
-      throw new Error(data?.message ?? "Không thể tạo hồ sơ người bán");
+      throw await responseError(response, "Không thể tạo hồ sơ người bán");
     }
 
     return response.json() as Promise<{ profile: SellerProfile; message: string }>;
@@ -177,8 +185,7 @@ export const sellerApi = {
       body: formData,
     }).then(async (response) => {
       if (!response.ok) {
-        const data = await response.json().catch(() => null);
-        throw new Error(data?.message ?? "Upload failed");
+        throw await responseError(response, "Upload failed");
       }
       return response.json();
     });

@@ -1,6 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
+import Link from "next/link";
 import {
   Boxes,
   CreditCard,
@@ -13,6 +14,7 @@ import {
   MessageSquareWarning,
   ReceiptText,
   Shield,
+  Settings,
   Users,
 } from "lucide-react";
 import {
@@ -23,11 +25,16 @@ import {
   AdminActionCountsProvider,
   useAdminActionCounts,
 } from "@/components/admin/admin-action-counts-context";
+import {
+  AdminMaintenanceProvider,
+  useAdminMaintenance,
+} from "@/components/admin/admin-maintenance-context";
 import { formatAdminBadgeCount } from "@/lib/admin-action-counts";
 import { VI } from "@/lib/i18n/vi";
 
 const baseNavItems = [
   { href: "/admin", label: VI.SELLER.OVERVIEW, icon: Shield },
+  { href: "/admin/system", label: "Hệ thống", icon: Settings },
   { href: "/admin/users", label: VI.ADMIN.MANAGE_USERS, icon: Users },
   { href: "/admin/products", label: VI.ADMIN.MANAGE_PRODUCTS, icon: Boxes },
   {
@@ -60,6 +67,7 @@ const baseNavItems = [
 
 function AdminLayoutContent({ children }: { children: ReactNode }) {
   const { counts } = useAdminActionCounts();
+  const { status: maintenanceStatus } = useAdminMaintenance();
   const badgeByHref: Partial<Record<string, number>> = counts
     ? {
         "/admin/products": counts.pendingProducts,
@@ -93,6 +101,17 @@ function AdminLayoutContent({ children }: { children: ReactNode }) {
       navItems={navItems}
       highlightActiveRoute
     >
+      {maintenanceStatus?.enabled ? (
+        <Link
+          href="/admin/system"
+          className="mb-6 flex items-center gap-3 border-2 border-black bg-punch p-4 text-sm font-black uppercase text-black shadow-brutal transition hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-brutal-lg focus:outline-none focus:ring-4 focus:ring-acid"
+        >
+          <span aria-hidden="true" className="text-xl">
+            ⚠
+          </span>
+          Website đang ở chế độ bảo trì
+        </Link>
+      ) : null}
       {children}
     </DashboardLayoutShell>
   );
@@ -100,8 +119,10 @@ function AdminLayoutContent({ children }: { children: ReactNode }) {
 
 export function AdminLayoutShell({ children }: { children: ReactNode }) {
   return (
-    <AdminActionCountsProvider>
-      <AdminLayoutContent>{children}</AdminLayoutContent>
-    </AdminActionCountsProvider>
+    <AdminMaintenanceProvider>
+      <AdminActionCountsProvider>
+        <AdminLayoutContent>{children}</AdminLayoutContent>
+      </AdminActionCountsProvider>
+    </AdminMaintenanceProvider>
   );
 }

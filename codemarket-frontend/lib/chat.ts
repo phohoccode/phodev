@@ -1,5 +1,5 @@
 import { API_BASE_URL } from "./constants";
-import { apiRequest } from "./api";
+import { apiRequest, getMaintenanceModeError } from "./api";
 import type {
   ChatConversation,
   ChatConversationDetail,
@@ -59,6 +59,15 @@ function uploadFormData<T>(
       if (xhr.status >= 200 && xhr.status < 300) {
         onUploadProgress?.(100);
         resolve(data as T);
+        return;
+      }
+      const maintenanceError = getMaintenanceModeError(
+        xhr.status,
+        data,
+        "Không thể xử lý yêu cầu chat.",
+      );
+      if (maintenanceError) {
+        reject(maintenanceError);
         return;
       }
       reject(

@@ -20,6 +20,10 @@ import { absoluteUrl, buildMetadata } from "@/lib/seo";
 import { VI } from "@/lib/i18n/vi";
 import type { Product } from "@/types/product";
 import { sellersApi } from "@/lib/sellers";
+import {
+  fallbackUnlessMaintenance,
+  redirectOnMaintenance,
+} from "@/lib/server/maintenance";
 
 type ProductDetailPageProps = {
   params: Promise<{ slug: string }>;
@@ -30,11 +34,15 @@ export const dynamic = "force-dynamic";
 const getProduct = cache(async function getProduct(
   slug: string,
 ): Promise<Product | null> {
-  return apiRequestOrNullOnNotFound(() => productsApi.detail(slug));
+  return redirectOnMaintenance(
+    apiRequestOrNullOnNotFound(() => productsApi.detail(slug)),
+  );
 });
 
 const getSellerProfile = cache(async function getSellerProfile(slug: string) {
-  return apiRequestOrNullOnNotFound(() => sellersApi.profile(slug));
+  return redirectOnMaintenance(
+    apiRequestOrNullOnNotFound(() => sellersApi.profile(slug)),
+  );
 });
 
 export async function generateMetadata({
@@ -70,10 +78,18 @@ export default async function ProductDetailPage({
 
   const [sellerProfile, relatedProducts] = await Promise.all([
     getSellerProfile(product.seller.slug),
-    productsApi
-      .list({ ...defaultProductFilters, category: product.category.slug }, 1, 3)
-      .then((result) => result.items.filter((item) => item.id !== product.id))
-      .catch(() => []),
+    fallbackUnlessMaintenance(
+      productsApi
+        .list(
+          { ...defaultProductFilters, category: product.category.slug },
+          1,
+          3,
+        )
+        .then((result) =>
+          result.items.filter((item) => item.id !== product.id),
+        ),
+      [],
+    ),
   ]);
   const productJsonLd = {
     "@context": "https://schema.org",

@@ -1,6 +1,14 @@
 import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
 import type { UserRole } from "./types/user";
+import {
+  isMaintenanceExemptPath,
+  MAINTENANCE_PATH,
+} from "./lib/maintenance-paths";
+
+const API_BASE_URL =
+  process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001/api";
+const MAINTENANCE_STATUS_TIMEOUT_MS = 1500;
 
 function readRole(token?: string): UserRole | null {
   if (!token) return null;
@@ -27,11 +35,19 @@ function readRole(token?: string): UserRole | null {
   }
 }
 
-export function middleware(request: NextRequest) {
+export async function middleware(request: NextRequest) {
   const { pathname } = request.nextUrl;
   const token = request.cookies.get("access_token")?.value;
   const hasRefreshToken = Boolean(request.cookies.get("refresh_token")?.value);
   const role = readRole(token);
+
+  if (!isMaintenanceExemptPath(pathname) && (await maintenanceIsEnabled())) {
+    const response = NextResponse.redirect(
+      new URL(MAINTENANCE_PATH, request.url),
+    );
+    response.headers.set("X-Robots-Tag", "noindex, nofollow");
+    return response;
+  }
 
   if (pathname.startsWith("/dashboard") && !role) {
     if (hasRefreshToken) return withNoIndex(NextResponse.next(), pathname);
@@ -70,6 +86,31 @@ export function middleware(request: NextRequest) {
   return withNoIndex(NextResponse.next(), pathname);
 }
 
+async function maintenanceIsEnabled() {
+  const controller = new AbortController();
+  const timeout = setTimeout(
+    () => controller.abort(),
+    MAINTENANCE_STATUS_TIMEOUT_MS,
+  );
+
+  try {
+    const response = await fetch(`${API_BASE_URL}/system/status`, {
+      headers: { Accept: "application/json" },
+      cache: "no-store",
+      signal: controller.signal,
+    });
+    if (!response.ok) return false;
+    const payload = (await response.json()) as {
+      maintenance?: { enabled?: unknown };
+    };
+    return payload.maintenance?.enabled === true;
+  } catch {
+    return false;
+  } finally {
+    clearTimeout(timeout);
+  }
+}
+
 function redirectLogin(request: NextRequest) {
   const url = new URL("/login", request.url);
   url.searchParams.set("next", request.nextUrl.pathname);
@@ -85,6 +126,7 @@ const NO_INDEX_PATHS = [
   "/forgot-password",
   "/login",
   "/messages",
+  "/maintenance",
   "/register",
   "/resend-verification-email",
   "/reset-password",
