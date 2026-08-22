@@ -6,41 +6,14 @@ import type {
   ProductReview,
 } from "@/types/product";
 import { apiRequest } from "./api";
+import { buildProductListQuery } from "./product-filters";
 
-export const defaultProductFilters: ProductFilters = {
-  keyword: "",
-  category: "all",
-  technology: "all",
-  minPrice: "",
-  maxPrice: "",
-  rating: "",
-  sort: "latest",
-};
-
-function qs(params: Record<string, string | number | undefined>) {
-  const search = new URLSearchParams();
-  Object.entries(params).forEach(([key, value]) => {
-    if (value !== undefined && value !== "" && value !== "all")
-      search.set(key, String(value));
-  });
-  const value = search.toString();
-  return value ? `?${value}` : "";
-}
+export { defaultProductFilters } from "./product-filters";
 
 export const productsApi = {
   list(filters: ProductFilters, page: number, limit = 6, signal?: AbortSignal) {
     return apiRequest<PaginatedProducts>(
-      `/products${qs({
-        q: filters.keyword,
-        category: filters.category,
-        technology: filters.technology,
-        minPrice: filters.minPrice,
-        maxPrice: filters.maxPrice,
-        rating: filters.rating,
-        sort: filters.sort,
-        page,
-        limit,
-      })}`,
+      `/products?${buildProductListQuery(filters, page, limit)}`,
       { signal },
     );
   },

@@ -1,76 +1,29 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowRight, Box, Code2, Plug, Star, TrendingUp } from "lucide-react";
 import { EmptyState } from "@/components/common/empty-state";
 import { ErrorState } from "@/components/common/error-state";
-import { LoadingSkeleton } from "@/components/common/loading-skeleton";
 import { Badge } from "@/components/ui/badge";
 import { buttonClassName } from "@/components/ui/button";
 import { ImageWithLoading } from "@/components/ui/image-with-loading";
 import { HeroSearch } from "@/components/product/hero-search";
 import { ProductCard } from "@/components/product/product-card";
-import { defaultProductFilters, productsApi } from "@/lib/products";
 import { VI } from "@/lib/i18n/vi";
 import type { Category, Product } from "@/types/product";
 import { cn } from "@/lib/utils";
 
-export function HomePageClient() {
-  const [categories, setCategories] = useState<Category[]>([]);
-  const [latest, setLatest] = useState<Product[]>([]);
-  const [bestSellers, setBestSellers] = useState<Product[]>([]);
-  const [topRated, setTopRated] = useState<Product[]>([]);
-  const [total, setTotal] = useState(0);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
+export interface HomePageInitialData {
+  categories: Category[];
+  latest: Product[];
+  bestSellers: Product[];
+  topRated: Product[];
+  total: number;
+  error: string;
+}
 
-  useEffect(() => {
-    const controller = new AbortController();
-    Promise.all([
-      productsApi.categories(controller.signal),
-      productsApi.list(
-        { ...defaultProductFilters, sort: "latest" },
-        1,
-        3,
-        controller.signal,
-      ),
-      productsApi.list(
-        { ...defaultProductFilters, sort: "best_selling" },
-        1,
-        3,
-        controller.signal,
-      ),
-      productsApi.list(
-        { ...defaultProductFilters, sort: "highest_rating" },
-        1,
-        3,
-        controller.signal,
-      ),
-    ])
-      .then(
-        ([nextCategories, latestResult, bestSellerResult, topRatedResult]) => {
-          setCategories(nextCategories);
-          setLatest(latestResult.items);
-          setBestSellers(bestSellerResult.items);
-          setTopRated(topRatedResult.items);
-          setTotal(latestResult.total);
-        },
-      )
-      .catch((caught) => {
-        if (caught instanceof Error && caught.name === "AbortError") return;
-        setError(
-          caught instanceof Error
-            ? caught.message
-            : "Không thể tải dữ liệu chợ mã nguồn",
-        );
-      })
-      .finally(() => {
-        if (!controller.signal.aborted) setLoading(false);
-      });
-
-    return () => controller.abort();
-  }, []);
+export function HomePageClient({ data }: { data: HomePageInitialData }) {
+  const { categories, latest, bestSellers, topRated, total, error } = data;
 
   const featured = latest[0];
   const icons = [Code2, Box, Plug, TrendingUp];
@@ -162,13 +115,7 @@ export function HomePageClient() {
           <ErrorState message={error} />
         </div>
       ) : null}
-      {loading ? (
-        <div className="mt-8">
-          <LoadingSkeleton />
-        </div>
-      ) : null}
-
-      {!loading && !error ? (
+      {!error ? (
         <>
           <section className="mt-12">
             <div className="mb-5 flex items-end justify-between gap-4">

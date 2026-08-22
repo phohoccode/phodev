@@ -1,6 +1,14 @@
 import type { Metadata } from "next";
-import { HomePageClient } from '@/components/home/home-page-client';
+import {
+  HomePageClient,
+  type HomePageInitialData,
+} from "@/components/home/home-page-client";
+import { defaultProductFilters } from "@/lib/product-filters";
 import { buildMetadata } from "@/lib/seo";
+import {
+  getPublicCategories,
+  getPublicProducts,
+} from "@/lib/server/public-marketplace";
 
 export const metadata: Metadata = buildMetadata({
   title: "Marketplace mã nguồn và template",
@@ -10,6 +18,43 @@ export const metadata: Metadata = buildMetadata({
   keywords: ["mã nguồn", "template", "plugin", "marketplace"],
 });
 
-export default function HomePage() {
-  return <HomePageClient />;
+async function getHomePageData(): Promise<HomePageInitialData> {
+  try {
+    const [categories, latest, bestSellers, topRated] = await Promise.all([
+      getPublicCategories(),
+      getPublicProducts({ ...defaultProductFilters, sort: "latest" }, 1, 3),
+      getPublicProducts(
+        { ...defaultProductFilters, sort: "best_selling" },
+        1,
+        3,
+      ),
+      getPublicProducts(
+        { ...defaultProductFilters, sort: "highest_rating" },
+        1,
+        3,
+      ),
+    ]);
+
+    return {
+      categories,
+      latest: latest.items,
+      bestSellers: bestSellers.items,
+      topRated: topRated.items,
+      total: latest.total,
+      error: "",
+    };
+  } catch {
+    return {
+      categories: [],
+      latest: [],
+      bestSellers: [],
+      topRated: [],
+      total: 0,
+      error: "Không thể tải dữ liệu chợ mã nguồn",
+    };
+  }
+}
+
+export default async function HomePage() {
+  return <HomePageClient data={await getHomePageData()} />;
 }
