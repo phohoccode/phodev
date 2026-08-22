@@ -22,6 +22,7 @@ import type { Request, Response } from "express";
 import { ConfigService } from "@nestjs/config";
 import { CurrentUser } from "../common/decorators/current-user.decorator";
 import { JwtAuthGuard } from "../common/guards/jwt-auth.guard";
+import { AllowDuringMaintenance } from "../maintenance/allow-during-maintenance.decorator";
 import { AuthResponseDto, MessageResponseDto } from "./dto/auth-response.dto";
 import { ChangePasswordDto } from "./dto/change-password.dto";
 import { ForgotPasswordDto } from "./dto/forgot-password.dto";
@@ -56,6 +57,7 @@ export class AuthController {
   }
 
   @Post("login")
+  @AllowDuringMaintenance()
   @Throttle({ default: { ttl: 60000, limit: 5 } })
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: "Login and receive access/refresh tokens" })
@@ -70,6 +72,7 @@ export class AuthController {
   }
 
   @Post("logout")
+  @AllowDuringMaintenance()
   @HttpCode(HttpStatus.OK)
   @ApiBearerAuth()
   @ApiOperation({ summary: "Logout and revoke refresh token" })
@@ -89,6 +92,7 @@ export class AuthController {
   }
 
   @Post("refresh")
+  @AllowDuringMaintenance()
   @HttpCode(HttpStatus.OK)
   @ApiOperation({ summary: "Rotate refresh token and issue new tokens" })
   @ApiOkResponse({ type: AuthResponseDto })
@@ -105,6 +109,7 @@ export class AuthController {
   }
 
   @Get("me")
+  @AllowDuringMaintenance()
   @UseGuards(JwtAuthGuard)
   @ApiBearerAuth()
   @ApiOperation({ summary: "Get current authenticated user" })
@@ -160,12 +165,14 @@ export class AuthController {
   }
 
   @Get("google")
+  @AllowDuringMaintenance()
   @ApiOperation({ summary: "Redirect to Google login" })
   google(@Res() response: Response) {
     response.redirect(this.authService.getGoogleAuthUrl());
   }
 
   @Get("google/callback")
+  @AllowDuringMaintenance()
   @ApiOperation({ summary: "Handle Google login callback" })
   async googleCallback(@Req() request: Request, @Res() response: Response) {
     const code = String(request.query.code ?? "");

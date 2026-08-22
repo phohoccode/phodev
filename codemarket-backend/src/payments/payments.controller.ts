@@ -16,6 +16,7 @@ import {
 import { CurrentUser } from "../common/decorators/current-user.decorator";
 import { JwtAuthGuard } from "../common/guards/jwt-auth.guard";
 import { AuthenticatedUser } from "../auth/interfaces/jwt-payload.interface";
+import { AllowDuringMaintenance } from "../maintenance/allow-during-maintenance.decorator";
 import { CreatePayosPaymentDto } from "./dto/create-payos-payment.dto";
 import { MockPaymentDto } from "./dto/mock-payment.dto";
 import { PaymentsService } from "./payments.service";
@@ -48,6 +49,7 @@ export class PaymentsController {
   }
 
   @Post("payments/payos/webhook")
+  @AllowDuringMaintenance()
   @ApiOperation({ summary: "payOS payment webhook" })
   @HttpCode(200)
   handlePayosWebhook(@Body() dto: any) {

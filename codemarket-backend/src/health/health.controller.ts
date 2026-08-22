@@ -1,8 +1,10 @@
 import { Controller, Get } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
+import { AllowDuringMaintenance } from '../maintenance/allow-during-maintenance.decorator';
 import { HealthService } from './health.service';
 
 @ApiTags('health')
+@AllowDuringMaintenance()
 @Controller('health')
 export class HealthController {
   constructor(private readonly healthService: HealthService) {}

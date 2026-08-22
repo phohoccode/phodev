@@ -19,6 +19,13 @@ export class HttpExceptionFilter implements ExceptionFilter {
           ? exception.message
           : 'Internal server error';
     const message = translateErrorMessage(rawMessage, status);
+    const code =
+      typeof body === 'object' &&
+      body &&
+      'code' in body &&
+      typeof (body as { code?: unknown }).code === 'string'
+        ? (body as { code: string }).code
+        : undefined;
     const errorLog = {
       requestId: request.header('x-request-id'),
       status,
@@ -40,6 +47,7 @@ export class HttpExceptionFilter implements ExceptionFilter {
     response.status(status).json({
       success: false,
       statusCode: status,
+      ...(code ? { code } : {}),
       message,
       path: request.url,
       timestamp: new Date().toISOString(),

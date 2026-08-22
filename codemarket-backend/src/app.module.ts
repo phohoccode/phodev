@@ -25,6 +25,8 @@ import { SellersModule } from "./sellers/sellers.module";
 import { UsersModule } from "./users/users.module";
 import { WalletModule } from "./wallet/wallet.module";
 import { AppController } from "./app.controller";
+import { MaintenanceGuard } from "./maintenance/maintenance.guard";
+import { MaintenanceModule } from "./maintenance/maintenance.module";
 
 @Module({
   imports: [
@@ -59,9 +61,13 @@ import { AppController } from "./app.controller";
     AdminModule,
     AnnouncementsModule,
     WalletModule,
+    MaintenanceModule,
   ],
   controllers: [AppController],
-  providers: [{ provide: APP_GUARD, useClass: ThrottlerGuard }],
+  providers: [
+    { provide: APP_GUARD, useClass: ThrottlerGuard },
+    { provide: APP_GUARD, useClass: MaintenanceGuard },
+  ],
 })
 export class AppModule implements NestModule {
   configure(consumer: MiddlewareConsumer) {

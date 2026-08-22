@@ -962,6 +962,19 @@ model AuditLog {
   @@map("audit_logs")
 }
 
+model MaintenanceSetting {
+  key      String  @id @default("global") @db.VarChar(32)
+  enabled  Boolean @default(false)
+  message  String? @db.VarChar(1000)
+  startsAt DateTime? @map("starts_at")
+  endsAt   DateTime? @map("ends_at")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("maintenance_settings")
+}
+
 model AdminNotificationDelivery {
   id             String                          @id @default(cuid())
   eventType      String                          @map("event_type") @db.VarChar(100)
