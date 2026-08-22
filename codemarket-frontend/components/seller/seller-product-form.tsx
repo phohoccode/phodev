@@ -380,14 +380,6 @@ export function SellerProductForm({ productId }: SellerProductFormProps) {
           </label>
         </div>
 
-        {!productId ? (
-          <InitialCouponSection
-            value={initialCoupon}
-            onChange={setInitialCoupon}
-            productPrice={Number(price) || 0}
-          />
-        ) : null}
-
         <label className="mt-4 grid gap-2">
           <span className="neo-label">{VI.SELLER.PRODUCT_DESCRIPTION}</span>
           <Input
@@ -413,6 +405,14 @@ export function SellerProductForm({ productId }: SellerProductFormProps) {
             onChange={(event) => setTechnologies(event.target.value)}
           />
         </label>
+
+        {!productId ? (
+          <InitialCouponSection
+            value={initialCoupon}
+            onChange={setInitialCoupon}
+            productPrice={Number(price) || 0}
+          />
+        ) : null}
 
         <div className="mt-4 grid items-start gap-4 md:grid-cols-2">
           <div className="grid gap-2">

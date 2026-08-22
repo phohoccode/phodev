@@ -3,13 +3,13 @@ import { PaymentsController } from './payments.controller';
 import { PaymentsService } from './payments.service';
 import { PayosService } from './payos.service';
 import { WalletModule } from '../wallet/wallet.module';
-import { MailService } from '../auth/mail.service';
+import { MailModule } from '../mail/mail.module';
 import { CouponsModule } from '../coupons/coupons.module';
 
 @Module({
-  imports: [WalletModule, CouponsModule],
+  imports: [WalletModule, CouponsModule, MailModule],
   controllers: [PaymentsController],
-  providers: [PaymentsService, PayosService, MailService],
+  providers: [PaymentsService, PayosService],
   exports: [PaymentsService],
 })
 export class PaymentsModule {}

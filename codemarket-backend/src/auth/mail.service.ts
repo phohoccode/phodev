@@ -80,6 +80,14 @@ export class MailService {
 
   constructor(private readonly configService: ConfigService) {}
 
+  isConfigured() {
+    return Boolean(
+      this.configService.get<string>('SMTP_HOST')?.trim() &&
+        this.configService.get<string>('SMTP_USER')?.trim() &&
+        this.configService.get<string>('SMTP_PASS')?.trim(),
+    );
+  }
+
   async sendPasswordResetEmail(payload: ResetPasswordEmailPayload) {
     await this.send({
       to: payload.to,
@@ -203,12 +211,7 @@ export class MailService {
   }
 
   private async send(payload: MailPayload) {
-    const hasSmtp =
-      this.configService.get<string>('SMTP_HOST') &&
-      this.configService.get<string>('SMTP_USER') &&
-      this.configService.get<string>('SMTP_PASS');
-
-    if (!hasSmtp) {
+    if (!this.isConfigured()) {
       if (this.configService.get<string>('NODE_ENV') !== 'production') {
         this.logger.debug(`[mail:dev] ${payload.subject} -> ${payload.to}`);
       }

@@ -153,6 +153,13 @@ enum ConversationReportStatus {
   REJECTED
 }
 
+enum AdminNotificationDeliveryStatus {
+  PENDING
+  SENT
+  FAILED
+  SKIPPED
+}
+
 model Role {
   id          String   @id @default(cuid())
   name        RoleName @unique
@@ -926,6 +933,27 @@ model AuditLog {
 
   @@index([actorId])
   @@map("audit_logs")
+}
+
+model AdminNotificationDelivery {
+  id             String                          @id @default(cuid())
+  eventType      String                          @map("event_type") @db.VarChar(100)
+  entityId       String                          @map("entity_id") @db.VarChar(191)
+  idempotencyKey String                          @unique @map("idempotency_key") @db.VarChar(191)
+  recipient      String?                         @db.VarChar(320)
+  subject        String                          @db.VarChar(255)
+  status         AdminNotificationDeliveryStatus @default(PENDING)
+  attempts       Int                             @default(0)
+  sentAt         DateTime?                       @map("sent_at")
+  lastError      String?                         @map("last_error") @db.VarChar(1000)
+  metadata       Json?
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@index([eventType, entityId])
+  @@index([status, createdAt])
+  @@map("admin_notification_deliveries")
 }
 
 model Announcement {

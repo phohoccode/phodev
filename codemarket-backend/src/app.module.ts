@@ -13,6 +13,7 @@ import { DisputesModule } from "./disputes/disputes.module";
 import { RequestLoggingMiddleware } from "./common/middleware/request-logging.middleware";
 import { HealthModule } from "./health/health.module";
 import { OrdersModule } from "./orders/orders.module";
+import { NotificationsModule } from "./notifications/notifications.module";
 import { PaymentsModule } from "./payments/payments.module";
 import { PrismaModule } from "./prisma/prisma.module";
 import { ProductsModule } from "./products/products.module";
@@ -45,6 +46,7 @@ import { AppController } from "./app.controller";
     CouponsModule,
     ChatModule,
     OrdersModule,
+    NotificationsModule,
     PaymentsModule,
     DownloadsModule,
     DisputesModule,
