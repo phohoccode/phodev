@@ -1,7 +1,13 @@
 import type { Product, ProductCouponPayload } from './product';
 
 export type SellerStatus = 'pending' | 'approved' | 'rejected' | 'suspended';
-export type ProductStatus = 'draft' | 'pending' | 'approved' | 'rejected' | 'hidden';
+export type ProductStatus =
+  | 'draft'
+  | 'pending'
+  | 'approved'
+  | 'rejected'
+  | 'hidden'
+  | 'admin_hidden';
 
 export interface SellerProfile {
   id: string;

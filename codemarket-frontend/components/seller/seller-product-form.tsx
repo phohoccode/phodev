@@ -517,9 +517,19 @@ export function SellerProductForm({ productId }: SellerProductFormProps) {
         </div>
 
         {product ? (
-          <p className="mt-4 border-2 border-black bg-paper p-3 text-sm font-black shadow-brutal-sm">
-            Trạng thái hiện tại: {formatStatus(product.status)}
-          </p>
+          <div
+            className={`mt-4 border-2 border-black p-3 text-sm font-black shadow-brutal-sm ${
+              product.status === "admin_hidden" ? "bg-punch" : "bg-paper"
+            }`}
+          >
+            <p>Trạng thái hiện tại: {formatStatus(product.status)}</p>
+            {product.status === "admin_hidden" ? (
+              <p className="mt-1">
+                Bạn có thể lưu nội dung đã chỉnh sửa, nhưng chỉ quản trị viên
+                mới có thể khôi phục sản phẩm này.
+              </p>
+            ) : null}
+          </div>
         ) : null}
 
         <Button

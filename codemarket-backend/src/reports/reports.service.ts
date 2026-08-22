@@ -285,7 +285,7 @@ export class ReportsService {
 
       await tx.product.update({
         where: { id: report.productId },
-        data: { status: ProductStatus.hidden },
+        data: { status: ProductStatus.admin_hidden },
       });
       await tx.productReport.update({
         where: { id },

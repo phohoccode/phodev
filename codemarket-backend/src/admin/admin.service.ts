@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   Logger,
   NotFoundException,
@@ -233,16 +234,30 @@ export class AdminService {
   async hideProduct(actorId: string, id: string) {
     const product = await this.prisma.product.update({
       where: { id },
-      data: { status: ProductStatus.hidden },
+      data: { status: ProductStatus.admin_hidden },
     });
     await this.audit(actorId, "admin.product.hide", "product", id);
     return this.product(product);
   }
 
   async showProduct(actorId: string, id: string) {
-    const product = await this.prisma.product.update({
-      where: { id },
+    const transition = await this.prisma.product.updateMany({
+      where: {
+        id,
+        deletedAt: null,
+        status: { in: [ProductStatus.hidden, ProductStatus.admin_hidden] },
+      },
       data: { status: ProductStatus.approved },
+    });
+
+    if (transition.count !== 1) {
+      throw new ConflictException(
+        "Sản phẩm không ở trạng thái có thể khôi phục.",
+      );
+    }
+
+    const product = await this.prisma.product.findUniqueOrThrow({
+      where: { id },
     });
     await this.audit(actorId, "admin.product.show", "product", id);
     return this.product(product);

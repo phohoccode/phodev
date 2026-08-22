@@ -25,7 +25,13 @@ export interface AdminUser {
 }
 
 export interface AdminProduct extends Product {
-  status: "draft" | "pending" | "approved" | "rejected" | "hidden";
+  status:
+    | "draft"
+    | "pending"
+    | "approved"
+    | "rejected"
+    | "hidden"
+    | "admin_hidden";
   rejectReason?: string | null;
 }
 

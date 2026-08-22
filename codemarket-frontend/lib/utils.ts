@@ -47,6 +47,7 @@ export function formatStatus(value?: string | null) {
     blocked: "Đã khóa",
     visible: "Hiển thị",
     hidden: "Đã ẩn",
+    admin_hidden: "Bị Admin ẩn",
     draft: "Bản nháp",
     pending: "Chờ duyệt",
     available: "Đã khả dụng",

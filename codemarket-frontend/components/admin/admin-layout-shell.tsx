@@ -91,6 +91,7 @@ function AdminLayoutContent({ children }: { children: ReactNode }) {
       openMenuLabel="Mở menu quản trị"
       closeMenuLabel="Đóng menu quản trị"
       navItems={navItems}
+      highlightActiveRoute
     >
       {children}
     </DashboardLayoutShell>

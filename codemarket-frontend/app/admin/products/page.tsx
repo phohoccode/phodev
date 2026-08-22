@@ -73,17 +73,16 @@ export default function AdminProductsPage() {
     title: string,
     status: AdminProduct["status"],
   ) => {
+    const isHidden = status === "hidden" || status === "admin_hidden";
     setPendingAction({
       id: id,
-      title: status === "hidden" ? "Hiện sản phẩm" : "Ẩn sản phẩm",
-      description: `${status === "hidden" ? "Hiện" : "Ẩn"} sản phẩm "${title}" trong marketplace?`,
-      confirmText: status === "hidden" ? "Hiện" : "Ẩn",
-      variant: status === "hidden" ? "default" : "danger",
+      title: isHidden ? "Khôi phục sản phẩm" : "Ẩn sản phẩm",
+      description: `${isHidden ? "Khôi phục" : "Ẩn"} sản phẩm "${title}" trong marketplace?`,
+      confirmText: isHidden ? "Khôi phục" : "Ẩn",
+      variant: isHidden ? "default" : "danger",
       fn: () =>
-        status === "hidden"
-          ? adminApi.showProduct(id)
-          : adminApi.hideProduct(id),
-      ok: status === "hidden" ? "Đã hiện" : "Đã ẩn",
+        isHidden ? adminApi.showProduct(id) : adminApi.hideProduct(id),
+      ok: isHidden ? "Đã khôi phục" : "Đã ẩn",
     });
   };
 
@@ -228,7 +227,10 @@ export default function AdminProductsPage() {
                           <Button
                             type="button"
                             variant={
-                              p.status === "hidden" ? "primary" : "secondary"
+                              p.status === "hidden" ||
+                              p.status === "admin_hidden"
+                                ? "primary"
+                                : "secondary"
                             }
                             className="h-10"
                             disabled={actionId === p.id}
@@ -240,7 +242,10 @@ export default function AdminProductsPage() {
                               )
                             }
                           >
-                            {p.status === "hidden" ? "Hiện" : "Ẩn"}
+                            {p.status === "hidden" ||
+                            p.status === "admin_hidden"
+                              ? "Khôi phục"
+                              : "Ẩn"}
                           </Button>
                           <Button
                             type="button"

@@ -39,6 +39,7 @@ const STATUS_CONFIG: Record<string, StatusConfig> = {
   hold: { bg: "bg-acid", icon: AlertTriangle },
 
   hidden: { bg: "bg-paper", icon: EyeOff },
+  admin_hidden: { bg: "bg-punch", icon: EyeOff },
   inactive: { bg: "bg-paper", icon: EyeOff },
 
   blocked: { bg: "bg-punch", icon: XCircle },

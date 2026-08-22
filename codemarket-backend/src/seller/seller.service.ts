@@ -25,6 +25,9 @@ type ProductAssetFiles = {
   demoImages?: any[];
 };
 
+const ADMIN_HIDDEN_PRODUCT_MESSAGE =
+  'Sản phẩm đã bị quản trị viên ẩn và không thể tự hiển thị hoặc gửi duyệt lại.';
+
 @Injectable()
 export class SellerService {
   constructor(
@@ -335,7 +338,6 @@ export class SellerService {
               dto.technologies === undefined
                 ? undefined
                 : this.normalizeTechnologies(dto.technologies),
-            status: existingProduct.status,
           },
           include: {
             category: { select: { id: true, name: true, slug: true } },
@@ -353,38 +355,62 @@ export class SellerService {
   }
 
   async submitProduct(userId: string, role: RoleName, productId: string) {
-    await this.findOwnedProduct(userId, role, productId);
+    const existingProduct = await this.findOwnedProduct(
+      userId,
+      role,
+      productId,
+    );
+    this.assertSellerTransitionAllowed(
+      existingProduct.status,
+      [ProductStatus.draft, ProductStatus.rejected],
+      'Chỉ có thể gửi duyệt sản phẩm ở trạng thái bản nháp hoặc đã bị từ chối.',
+    );
     await this.assertProductHasActiveSourceFile(productId);
 
-    const product = await this.prisma.product.update({
-      where: { id: productId },
-      data: { status: ProductStatus.pending },
-      include: { category: true, images: true, files: true },
-    });
+    const product = await this.transitionOwnedProduct(
+      existingProduct,
+      [ProductStatus.draft, ProductStatus.rejected],
+      ProductStatus.pending,
+      'Sản phẩm không còn ở trạng thái có thể gửi duyệt.',
+    );
 
     return this.serializeProduct(product);
   }
 
   async hideProduct(userId: string, role: RoleName, productId: string) {
-    await this.findOwnedProduct(userId, role, productId);
+    const existingProduct = await this.findOwnedProduct(
+      userId,
+      role,
+      productId,
+    );
 
-    const product = await this.prisma.product.update({
-      where: { id: productId },
-      data: { status: ProductStatus.hidden },
-      include: { category: true, images: true, files: true },
-    });
+    const product = await this.transitionOwnedProduct(
+      existingProduct,
+      [
+        ProductStatus.pending,
+        ProductStatus.approved,
+        ProductStatus.rejected,
+      ],
+      ProductStatus.hidden,
+      'Sản phẩm không còn ở trạng thái có thể ẩn.',
+    );
 
     return this.serializeProduct(product);
   }
 
   async showProduct(userId: string, role: RoleName, productId: string) {
-    await this.findOwnedProduct(userId, role, productId);
+    const existingProduct = await this.findOwnedProduct(
+      userId,
+      role,
+      productId,
+    );
 
-    const product = await this.prisma.product.update({
-      where: { id: productId },
-      data: { status: ProductStatus.pending },
-      include: { category: true, images: true, files: true },
-    });
+    const product = await this.transitionOwnedProduct(
+      existingProduct,
+      [ProductStatus.hidden],
+      ProductStatus.pending,
+      'Sản phẩm không còn ở trạng thái có thể hiển thị lại.',
+    );
 
     return this.serializeProduct(product);
   }
@@ -664,6 +690,69 @@ export class SellerService {
     }
 
     return product;
+  }
+
+  private assertSellerTransitionAllowed(
+    currentStatus: ProductStatus,
+    allowedStatuses: ProductStatus[],
+    invalidTransitionMessage: string,
+  ) {
+    if (currentStatus === ProductStatus.admin_hidden) {
+      throw new ConflictException(ADMIN_HIDDEN_PRODUCT_MESSAGE);
+    }
+
+    if (!allowedStatuses.includes(currentStatus)) {
+      throw new ConflictException(invalidTransitionMessage);
+    }
+  }
+
+  private async transitionOwnedProduct(
+    existingProduct: { id: string; sellerId: string; status: ProductStatus },
+    allowedStatuses: ProductStatus[],
+    nextStatus: ProductStatus,
+    invalidTransitionMessage: string,
+  ) {
+    this.assertSellerTransitionAllowed(
+      existingProduct.status,
+      allowedStatuses,
+      invalidTransitionMessage,
+    );
+
+    const transition = await this.prisma.product.updateMany({
+      where: {
+        id: existingProduct.id,
+        sellerId: existingProduct.sellerId,
+        deletedAt: null,
+        status: { in: allowedStatuses },
+      },
+      data: { status: nextStatus },
+    });
+
+    if (transition.count !== 1) {
+      const current = await this.prisma.product.findFirst({
+        where: {
+          id: existingProduct.id,
+          sellerId: existingProduct.sellerId,
+          deletedAt: null,
+        },
+        select: { status: true },
+      });
+
+      if (current?.status === ProductStatus.admin_hidden) {
+        throw new ConflictException(ADMIN_HIDDEN_PRODUCT_MESSAGE);
+      }
+
+      throw new ConflictException(invalidTransitionMessage);
+    }
+
+    return this.prisma.product.findUniqueOrThrow({
+      where: { id: existingProduct.id },
+      include: {
+        category: { select: { id: true, name: true, slug: true } },
+        images: { orderBy: { sortOrder: 'asc' } },
+        files: { where: { deletedAt: null }, orderBy: { createdAt: 'desc' } },
+      },
+    });
   }
 
   private async assertProductHasActiveSourceFile(productId: string) {

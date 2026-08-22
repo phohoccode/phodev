@@ -154,6 +154,12 @@ export default function SellerProductsPage() {
                     >
                       {product.category?.name}
                     </p>
+                    {product.status === "admin_hidden" ? (
+                      <p className="mt-1 text-xs font-black text-punch">
+                        Quản trị viên đã ẩn sản phẩm. Bạn có thể chỉnh sửa nhưng
+                        không thể tự gửi duyệt hoặc hiển thị lại.
+                      </p>
+                    ) : null}
                   </td>
                   <td className="p-3">
                     <StatusBadge
@@ -173,7 +179,8 @@ export default function SellerProductsPage() {
                   </td>
                   <td className="p-3">
                     <div className="flex flex-wrap gap-2">
-                      {product.status === "draft" && (
+                      {(product.status === "draft" ||
+                        product.status === "rejected") && (
                         <Button
                           type="button"
                           title="Gửi sản phẩm cho quản trị viên phê duyệt"
@@ -191,7 +198,9 @@ export default function SellerProductsPage() {
                           <Send className="h-4 w-4" />
                         </Button>
                       )}
-                      {product.status !== "draft" && (
+                      {(product.status === "pending" ||
+                        product.status === "approved" ||
+                        product.status === "hidden") && (
                         <Button
                           type="button"
                           variant={
