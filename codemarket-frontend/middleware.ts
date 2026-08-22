@@ -43,6 +43,17 @@ export function middleware(request: NextRequest) {
     return redirectLogin(request);
   }
 
+  if (
+    (pathname === "/cart" ||
+      pathname.startsWith("/cart/") ||
+      pathname === "/checkout" ||
+      pathname.startsWith("/checkout/")) &&
+    !role
+  ) {
+    if (hasRefreshToken) return withNoIndex(NextResponse.next(), pathname);
+    return redirectLogin(request);
+  }
+
   if ((pathname === "/seller" || pathname.startsWith("/seller/")) && !role) {
     if (hasRefreshToken) return withNoIndex(NextResponse.next(), pathname);
     return redirectLogin(request);
