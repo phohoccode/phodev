@@ -302,6 +302,7 @@ model Product {
   reviews            Review[]
   downloads          Download[]
   reports            ProductReport[]
+  reportIncidents    ProductReportIncident[]
   disputes           Dispute[]
   sellerTransactions SellerTransaction[]
   conversations      Conversation[]
@@ -629,11 +630,13 @@ model ProductReport {
   adminNote    String?             @map("admin_note") @db.Text
   resolvedById String?             @map("resolved_by_id")
   resolvedAt   DateTime?           @map("resolved_at")
+  incidentId   String?             @map("incident_id")
 
   reporter   User          @relation("ProductReportReporter", fields: [reporterId], references: [id])
   product    Product       @relation(fields: [productId], references: [id])
   seller     SellerProfile @relation(fields: [sellerId], references: [id])
   resolvedBy User?         @relation("ProductReportResolver", fields: [resolvedById], references: [id])
+  incident   ProductReportIncident? @relation(fields: [incidentId], references: [id], onDelete: SetNull)
 
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
@@ -642,7 +645,29 @@ model ProductReport {
   @@index([productId])
   @@index([sellerId])
   @@index([status])
+  @@index([incidentId, status])
   @@map("product_reports")
+}
+
+model ProductReportIncident {
+  id                String    @id @default(cuid())
+  productId         String    @map("product_id")
+  activeKey         String?   @unique @map("active_key") @db.VarChar(191)
+  firstReportId     String?   @map("first_report_id") @db.VarChar(191)
+  activeReportCount Int       @default(0) @map("active_report_count")
+  highRiskDetected  Boolean   @default(false) @map("high_risk_detected")
+  firstReportedAt   DateTime  @map("first_reported_at")
+  lastReportedAt    DateTime  @map("last_reported_at")
+  closedAt          DateTime? @map("closed_at")
+
+  product Product         @relation(fields: [productId], references: [id], onDelete: Cascade)
+  reports ProductReport[]
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@index([productId, closedAt])
+  @@map("product_report_incidents")
 }
 
 model Conversation {

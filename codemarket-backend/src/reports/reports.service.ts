@@ -1,40 +1,133 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import { ProductReportStatus, ProductStatus } from '@prisma/client';
-import { PrismaService } from '../prisma/prisma.service';
-import { CreateProductReportDto } from './dto/create-product-report.dto';
-import { ReportQueryDto } from './dto/report-query.dto';
-import { UpdateProductReportDto } from './dto/update-product-report.dto';
+import {
+  BadRequestException,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from "@nestjs/common";
+import { Prisma, ProductReportStatus, ProductStatus } from "@prisma/client";
+import {
+  HIGH_RISK_PRODUCT_REPORT_REASONS,
+  ProductReportNotificationService,
+} from "../notifications/product-report-notification.service";
+import { PrismaService } from "../prisma/prisma.service";
+import { CreateProductReportDto } from "./dto/create-product-report.dto";
+import { ReportQueryDto } from "./dto/report-query.dto";
+import { UpdateProductReportDto } from "./dto/update-product-report.dto";
 
 @Injectable()
 export class ReportsService {
-  constructor(private readonly prisma: PrismaService) {}
+  private readonly logger = new Logger(ReportsService.name);
 
-  async create(reporterId: string, productId: string, dto: CreateProductReportDto) {
-    const product = await this.prisma.product.findFirst({
-      where: { id: productId, deletedAt: null },
-      select: { id: true, sellerId: true },
-    });
-    if (!product) throw new NotFoundException('Product not found');
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly productReportNotifications: ProductReportNotificationService,
+  ) {}
 
-    const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
-    const recent = await this.prisma.productReport.findFirst({
-      where: { reporterId, productId, createdAt: { gte: since } },
-      select: { id: true },
+  async create(
+    reporterId: string,
+    productId: string,
+    dto: CreateProductReportDto,
+  ) {
+    const report = await this.prisma.$transaction(async (tx) => {
+      await this.lockProduct(tx, productId);
+      const product = await tx.product.findFirst({
+        where: { id: productId, deletedAt: null },
+        select: { id: true, sellerId: true },
+      });
+      if (!product) throw new NotFoundException("Product not found");
+
+      const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
+      const recent = await tx.productReport.findFirst({
+        where: { reporterId, productId, createdAt: { gte: since } },
+        select: { id: true },
+      });
+      if (recent) {
+        throw new BadRequestException(
+          "You already reported this product recently",
+        );
+      }
+
+      const now = new Date();
+      const highRisk = HIGH_RISK_PRODUCT_REPORT_REASONS.has(dto.reason);
+      let incident = await tx.productReportIncident.findUnique({
+        where: { activeKey: productId },
+      });
+
+      if (!incident) {
+        const legacyActiveReports = await tx.productReport.findMany({
+          where: {
+            productId,
+            incidentId: null,
+            status: { in: this.activeReportStatuses() },
+          },
+          orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+          select: { id: true, reason: true, createdAt: true },
+        });
+        incident = await tx.productReportIncident.create({
+          data: {
+            productId,
+            activeKey: productId,
+            firstReportId: legacyActiveReports[0]?.id,
+            activeReportCount: legacyActiveReports.length + 1,
+            highRiskDetected:
+              highRisk ||
+              legacyActiveReports.some((item) =>
+                HIGH_RISK_PRODUCT_REPORT_REASONS.has(item.reason),
+              ),
+            firstReportedAt: legacyActiveReports[0]?.createdAt ?? now,
+            lastReportedAt: now,
+          },
+        });
+        if (legacyActiveReports.length) {
+          await tx.productReport.updateMany({
+            where: { id: { in: legacyActiveReports.map((item) => item.id) } },
+            data: { incidentId: incident.id },
+          });
+        }
+      } else {
+        incident = await tx.productReportIncident.update({
+          where: { id: incident.id },
+          data: {
+            activeReportCount: { increment: 1 },
+            highRiskDetected: incident.highRiskDetected || highRisk,
+            lastReportedAt: now,
+          },
+        });
+      }
+
+      const created = await tx.productReport.create({
+        data: {
+          reporterId,
+          productId,
+          sellerId: product.sellerId,
+          incidentId: incident.id,
+          reason: dto.reason,
+          description: dto.description,
+        },
+        include: this.include(),
+      });
+
+      if (!incident.firstReportId) {
+        await tx.productReportIncident.update({
+          where: { id: incident.id },
+          data: { firstReportId: created.id },
+        });
+      }
+      return created;
     });
-    if (recent) {
-      throw new BadRequestException('You already reported this product recently');
+
+    try {
+      await this.productReportNotifications.handleNewReport(report.id);
+    } catch (error) {
+      this.logger.error({
+        event: "product_report_notification_failed",
+        reportId: report.id,
+        productId,
+        reason: error instanceof Error ? error.message : "Unknown error",
+      });
     }
 
-    return this.prisma.productReport.create({
-      data: {
-        reporterId,
-        productId,
-        sellerId: product.sellerId,
-        reason: dto.reason,
-        description: dto.description,
-      },
-      include: this.include(),
-    });
+    return report;
   }
 
   async listAdmin(query: ReportQueryDto) {
@@ -59,7 +152,7 @@ export class ReportsService {
       this.prisma.productReport.findMany({
         where,
         include: this.include(),
-        orderBy: { createdAt: 'desc' },
+        orderBy: { createdAt: "desc" },
         skip,
         take: limit,
       }),
@@ -82,14 +175,19 @@ export class ReportsService {
       this.prisma.productReport.findMany({
         where,
         include: this.userInclude(),
-        orderBy: { createdAt: 'desc' },
+        orderBy: { createdAt: "desc" },
         skip,
         take: limit,
       }),
       this.prisma.productReport.count({ where }),
     ]);
 
-    return this.paginate(items.map((item) => this.serializeUserReport(item)), total, page, limit);
+    return this.paginate(
+      items.map((item) => this.serializeUserReport(item)),
+      total,
+      page,
+      limit,
+    );
   }
 
   async getMine(reporterId: string, id: string) {
@@ -97,7 +195,7 @@ export class ReportsService {
       where: { id, reporterId },
       include: this.userInclude(),
     });
-    if (!report) throw new NotFoundException('Report not found');
+    if (!report) throw new NotFoundException("Report not found");
     return this.serializeUserReport(report);
   }
 
@@ -106,30 +204,68 @@ export class ReportsService {
       where: { id },
       include: this.include(),
     });
-    if (!report) throw new NotFoundException('Report not found');
+    if (!report) throw new NotFoundException("Report not found");
     return report;
   }
 
   async updateAdmin(actorId: string, id: string, dto: UpdateProductReportDto) {
-    const report = await this.prisma.productReport.update({
+    const initial = await this.prisma.productReport.findUnique({
       where: { id },
-      data: {
-        status: dto.status,
-        adminNote: dto.adminNote,
-        resolvedById:
-          dto.status === ProductReportStatus.resolved || dto.status === ProductReportStatus.rejected
-            ? actorId
-            : undefined,
-        resolvedAt:
-          dto.status === ProductReportStatus.resolved || dto.status === ProductReportStatus.rejected
-            ? new Date()
-            : undefined,
-      },
-      include: this.include(),
+      select: { productId: true },
     });
+    if (!initial) throw new NotFoundException("Report not found");
 
-    await this.audit(actorId, `admin.product_report.${dto.status}`, 'product_report', id, dto);
-    return report;
+    return this.prisma.$transaction(async (tx) => {
+      await this.lockProduct(tx, initial.productId);
+      const current = await tx.productReport.findUnique({
+        where: { id },
+        select: { incidentId: true, productId: true },
+      });
+      if (!current) throw new NotFoundException("Report not found");
+
+      await tx.productReport.update({
+        where: { id },
+        data: {
+          status: dto.status,
+          adminNote: dto.adminNote,
+          resolvedById:
+            dto.status === ProductReportStatus.resolved ||
+            dto.status === ProductReportStatus.rejected
+              ? actorId
+              : undefined,
+          resolvedAt:
+            dto.status === ProductReportStatus.resolved ||
+            dto.status === ProductReportStatus.rejected
+              ? new Date()
+              : undefined,
+        },
+      });
+
+      await this.reconcileActiveIncident(
+        tx,
+        current.productId,
+        current.incidentId,
+      );
+      await tx.auditLog.create({
+        data: {
+          actorId,
+          action: `admin.product_report.${dto.status}`,
+          entityType: "product_report",
+          entityId: id,
+          metadata: {
+            status: dto.status,
+            ...(dto.adminNote !== undefined
+              ? { adminNote: dto.adminNote }
+              : {}),
+          },
+        },
+      });
+
+      return tx.productReport.findUniqueOrThrow({
+        where: { id },
+        include: this.include(),
+      });
+    });
   }
 
   async hideProductFromReport(actorId: string, id: string) {
@@ -137,38 +273,52 @@ export class ReportsService {
       where: { id },
       select: { productId: true },
     });
-    if (!report) throw new NotFoundException('Report not found');
+    if (!report) throw new NotFoundException("Report not found");
 
-    await this.prisma.$transaction([
-      this.prisma.product.update({
+    await this.prisma.$transaction(async (tx) => {
+      await this.lockProduct(tx, report.productId);
+      const current = await tx.productReport.findUnique({
+        where: { id },
+        select: { incidentId: true },
+      });
+      if (!current) throw new NotFoundException("Report not found");
+
+      await tx.product.update({
         where: { id: report.productId },
         data: { status: ProductStatus.hidden },
-      }),
-      this.prisma.productReport.update({
+      });
+      await tx.productReport.update({
         where: { id },
         data: {
           status: ProductReportStatus.resolved,
           resolvedById: actorId,
           resolvedAt: new Date(),
         },
-      }),
-      this.prisma.auditLog.create({
+      });
+      await this.reconcileActiveIncident(
+        tx,
+        report.productId,
+        current.incidentId,
+      );
+      await tx.auditLog.create({
         data: {
           actorId,
-          action: 'admin.product_report.hide_product',
-          entityType: 'product_report',
+          action: "admin.product_report.hide_product",
+          entityType: "product_report",
           entityId: id,
           metadata: { productId: report.productId },
         },
-      }),
-    ]);
+      });
+    });
 
     return this.getAdmin(id);
   }
 
   private include() {
     return {
-      reporter: { select: { id: true, email: true, fullName: true, username: true } },
+      reporter: {
+        select: { id: true, email: true, fullName: true, username: true },
+      },
       product: { select: { id: true, title: true, slug: true, status: true } },
       seller: { select: { id: true, shopName: true, slug: true } },
       resolvedBy: { select: { id: true, email: true, fullName: true } },
@@ -184,7 +334,10 @@ export class ReportsService {
           slug: true,
           status: true,
           images: {
-            orderBy: [{ isThumbnail: 'desc' as const }, { sortOrder: 'asc' as const }],
+            orderBy: [
+              { isThumbnail: "desc" as const },
+              { sortOrder: "asc" as const },
+            ],
             take: 1,
             select: { url: true },
           },
@@ -224,14 +377,119 @@ export class ReportsService {
     };
   }
 
-  private paginate(items: unknown[], total: number, page: number, limit: number) {
+  private paginate(
+    items: unknown[],
+    total: number,
+    page: number,
+    limit: number,
+  ) {
     const totalPages = Math.max(1, Math.ceil(total / limit));
-    return { items, total, page, limit, totalPages, hasNext: page < totalPages, hasPrev: page > 1 };
+    return {
+      items,
+      total,
+      page,
+      limit,
+      totalPages,
+      hasNext: page < totalPages,
+      hasPrev: page > 1,
+    };
   }
 
-  private async audit(actorId: string, action: string, entityType: string, entityId: string, metadata?: unknown) {
-    await this.prisma.auditLog.create({
-      data: { actorId, action, entityType, entityId, metadata: metadata as any },
+  private activeReportStatuses(): ProductReportStatus[] {
+    return [ProductReportStatus.pending, ProductReportStatus.reviewing];
+  }
+
+  private async lockProduct(tx: Prisma.TransactionClient, productId: string) {
+    const rows = await tx.$queryRaw<Array<{ id: string }>>(Prisma.sql`
+      SELECT id
+      FROM products
+      WHERE id = ${productId}
+      FOR UPDATE
+    `);
+    if (!rows.length) throw new NotFoundException("Product not found");
+  }
+
+  private async reconcileActiveIncident(
+    tx: Prisma.TransactionClient,
+    productId: string,
+    preferredIncidentId: string | null,
+  ) {
+    const activeReports = await tx.productReport.findMany({
+      where: {
+        productId,
+        status: { in: this.activeReportStatuses() },
+      },
+      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+      select: { id: true, incidentId: true, reason: true, createdAt: true },
+    });
+    const activeIncident = await tx.productReportIncident.findUnique({
+      where: { activeKey: productId },
+    });
+
+    if (!activeReports.length) {
+      if (activeIncident) {
+        await tx.productReportIncident.update({
+          where: { id: activeIncident.id },
+          data: {
+            activeKey: null,
+            activeReportCount: 0,
+            closedAt: new Date(),
+          },
+        });
+      }
+      return;
+    }
+
+    let incident = activeIncident;
+    if (!incident && preferredIncidentId) {
+      const preferred = await tx.productReportIncident.findUnique({
+        where: { id: preferredIncidentId },
+      });
+      if (preferred) {
+        incident = await tx.productReportIncident.update({
+          where: { id: preferred.id },
+          data: { activeKey: productId, closedAt: null },
+        });
+      }
+    }
+
+    if (!incident) {
+      const first = activeReports[0];
+      incident = await tx.productReportIncident.create({
+        data: {
+          productId,
+          activeKey: productId,
+          firstReportId: first.id,
+          activeReportCount: activeReports.length,
+          highRiskDetected: activeReports.some((item) =>
+            HIGH_RISK_PRODUCT_REPORT_REASONS.has(item.reason),
+          ),
+          firstReportedAt: first.createdAt,
+          lastReportedAt: activeReports[activeReports.length - 1].createdAt,
+        },
+      });
+    }
+
+    const reportIdsToAttach = activeReports
+      .filter((item) => item.incidentId !== incident!.id)
+      .map((item) => item.id);
+    if (reportIdsToAttach.length) {
+      await tx.productReport.updateMany({
+        where: { id: { in: reportIdsToAttach } },
+        data: { incidentId: incident.id },
+      });
+    }
+
+    await tx.productReportIncident.update({
+      where: { id: incident.id },
+      data: {
+        activeReportCount: activeReports.length,
+        highRiskDetected: activeReports.some((item) =>
+          HIGH_RISK_PRODUCT_REPORT_REASONS.has(item.reason),
+        ),
+        lastReportedAt: activeReports[activeReports.length - 1].createdAt,
+        closedAt: null,
+      },
     });
   }
 }
