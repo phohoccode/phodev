@@ -408,6 +408,7 @@ export class ProductReportNotificationService {
       escalationReason,
       deliveryId: "deliveryId" in result ? result.deliveryId : undefined,
       status: result.status,
+      reason: "reason" in result ? result.reason : undefined,
     };
     if (outcome === "FAILED" || outcome === "SKIPPED") {
       this.logger.warn(payload);

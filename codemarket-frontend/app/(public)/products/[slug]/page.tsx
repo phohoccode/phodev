@@ -13,6 +13,8 @@ import { ProductCoupons } from "@/components/product/product-coupons";
 import { Badge } from "@/components/ui/badge";
 import { buttonClassName } from "@/components/ui/button";
 import { ExpandableText } from "@/components/ui/expandable-text";
+import { apiRequestOrNullOnNotFound } from "@/lib/api";
+import { serializeJsonLd } from "@/lib/json-ld";
 import { defaultProductFilters, productsApi } from "@/lib/products";
 import { absoluteUrl, buildMetadata, noIndexMetadata } from "@/lib/seo";
 import { VI } from "@/lib/i18n/vi";
@@ -28,19 +30,11 @@ export const dynamic = "force-dynamic";
 const getProduct = cache(async function getProduct(
   slug: string,
 ): Promise<Product | null> {
-  try {
-    return await productsApi.detail(slug);
-  } catch {
-    return null;
-  }
+  return apiRequestOrNullOnNotFound(() => productsApi.detail(slug));
 });
 
 const getSellerProfile = cache(async function getSellerProfile(slug: string) {
-  try {
-    return await sellersApi.profile(slug);
-  } catch {
-    return null;
-  }
+  return apiRequestOrNullOnNotFound(() => sellersApi.profile(slug));
 });
 
 export async function generateMetadata({
@@ -73,16 +67,16 @@ export default async function ProductDetailPage({
 }: ProductDetailPageProps) {
   const { slug } = await params;
   const product = await getProduct(slug);
-  const sellerProfile = product
-    ? await getSellerProfile(product.seller.slug)
-    : null;
 
   if (!product) notFound();
 
-  const relatedProducts = await productsApi
-    .list({ ...defaultProductFilters, category: product.category.slug }, 1, 3)
-    .then((result) => result.items.filter((item) => item.id !== product.id))
-    .catch(() => []);
+  const [sellerProfile, relatedProducts] = await Promise.all([
+    getSellerProfile(product.seller.slug),
+    productsApi
+      .list({ ...defaultProductFilters, category: product.category.slug }, 1, 3)
+      .then((result) => result.items.filter((item) => item.id !== product.id))
+      .catch(() => []),
+  ]);
   const productJsonLd = {
     "@context": "https://schema.org",
     "@type": "Product",
@@ -115,7 +109,7 @@ export default async function ProductDetailPage({
     <div className="mx-auto max-w-[90rem] px-3 py-4 sm:px-6 sm:py-6 lg:px-8 lg:py-8">
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(productJsonLd) }}
+        dangerouslySetInnerHTML={{ __html: serializeJsonLd(productJsonLd) }}
       />
       <Link
         href="/products"

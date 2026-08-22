@@ -143,7 +143,7 @@ export default function AdminProductReportDetailPage() {
               </Button>
               <Button
                 type="button"
-                variant="pink"
+                variant="secondary"
                 disabled={saving}
                 onClick={() => update("rejected")}
               >

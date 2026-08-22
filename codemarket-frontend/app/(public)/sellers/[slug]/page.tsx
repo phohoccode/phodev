@@ -1,9 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { cache } from "react";
 import { ProductGrid } from "@/components/product/product-grid";
 import { Button } from "@/components/ui/button";
 import { ShopAvatar } from "@/components/seller/shop-avatar";
+import { apiRequestOrNullOnNotFound } from "@/lib/api";
 import { productsApi } from "@/lib/products";
 import { sellersApi } from "@/lib/sellers";
 import FilterBars from "@/components/seller/filter-bars";
@@ -20,11 +22,15 @@ type SellerPageProps = {
 
 export const dynamic = "force-dynamic";
 
+const getSeller = cache(async function getSeller(slug: string) {
+  return apiRequestOrNullOnNotFound(() => sellersApi.profile(slug));
+});
+
 export async function generateMetadata({
   params,
 }: SellerPageProps): Promise<Metadata> {
   const { slug } = await params;
-  const seller = await sellersApi.profile(slug).catch(() => null);
+  const seller = await getSeller(slug);
   return { title: seller ? `Gian hàng của ${seller.shopName}` : "Gian hàng" };
 }
 
@@ -37,7 +43,7 @@ export default async function SellerPublicPage({
   const page = Number(query.page ?? 1);
 
   const [seller, products, categories] = await Promise.all([
-    sellersApi.profile(slug).catch(() => null),
+    getSeller(slug),
     sellersApi
       .products(slug, {
         page,

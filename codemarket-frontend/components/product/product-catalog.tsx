@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { EmptyState } from "@/components/common/empty-state";
 import { ErrorState } from "@/components/common/error-state";
@@ -36,16 +36,21 @@ interface ProductCatalogProps {
   products?: Product[];
   categories?: Category[];
   initialCategory?: string;
+  routeContext?: "products" | "category";
 }
 
 function readFilters(
   searchParams: URLSearchParams,
   initialCategory: string,
+  routeContext: "products" | "category",
 ): ProductFilters {
   return {
     ...defaultProductFilters,
     keyword: searchParams.get("q") ?? defaultProductFilters.keyword,
-    category: searchParams.get("category") ?? initialCategory,
+    category:
+      routeContext === "category"
+        ? initialCategory
+        : searchParams.get("category") ?? initialCategory,
     technology:
       searchParams.get("technology") && searchParams.get("technology") !== "all"
         ? normalizeTechnology(searchParams.get("technology") ?? "")
@@ -57,16 +62,37 @@ function readFilters(
   };
 }
 
+function readPage(searchParams: URLSearchParams) {
+  const value = Number(searchParams.get("page") ?? 1);
+  return Number.isInteger(value) && value > 0 ? value : 1;
+}
+
+function filtersEqual(left: ProductFilters, right: ProductFilters) {
+  return (
+    left.keyword === right.keyword &&
+    left.category === right.category &&
+    left.technology === right.technology &&
+    left.minPrice === right.minPrice &&
+    left.maxPrice === right.maxPrice &&
+    left.rating === right.rating &&
+    left.sort === right.sort
+  );
+}
+
 export function ProductCatalog({
   products: fallbackProducts = [],
   categories: fallbackCategories = [],
   initialCategory = "all",
+  routeContext = "products",
 }: ProductCatalogProps) {
   const router = useRouter();
+  const pathname = usePathname();
   const searchParams = useSearchParams();
+  const searchParamsString = searchParams.toString();
   const fallbackCategoriesRef = useRef(fallbackCategories);
   const fallbackProductsRef = useRef(fallbackProducts);
-  const [page, setPage] = useState(Number(searchParams.get("page") ?? 1));
+  const isApplyingUrlStateRef = useRef(false);
+  const [page, setPage] = useState(() => readPage(searchParams));
   const [error, setError] = useState("");
   const [isLoading, setIsLoading] = useState(true);
   const [products, setProducts] = useState<Product[]>(fallbackProducts);
@@ -76,13 +102,15 @@ export function ProductCatalog({
     Math.max(1, Math.ceil(fallbackProducts.length / PAGE_SIZE)),
   );
   const [filters, setFilters] = useState<ProductFilters>(() =>
-    readFilters(searchParams, initialCategory),
+    readFilters(searchParams, initialCategory, routeContext),
   );
   const [keywordDraft, setKeywordDraft] = useState(filters.keyword);
   const [priceDraft, setPriceDraft] = useState({
     minPrice: filters.minPrice,
     maxPrice: filters.maxPrice,
   });
+  const urlStateRef = useRef({ filters, keywordDraft, page, priceDraft });
+  urlStateRef.current = { filters, keywordDraft, page, priceDraft };
 
   const technologies = useMemo(
     () => {
@@ -93,6 +121,38 @@ export function ProductCatalog({
     },
     [],
   );
+
+  useEffect(() => {
+    const params = new URLSearchParams(searchParamsString);
+    const nextFilters = readFilters(params, initialCategory, routeContext);
+    const nextPage = readPage(params);
+    const current = urlStateRef.current;
+    const filtersChanged = !filtersEqual(current.filters, nextFilters);
+    const keywordDraftChanged = current.keywordDraft !== nextFilters.keyword;
+    const priceDraftChanged =
+      current.priceDraft.minPrice !== nextFilters.minPrice ||
+      current.priceDraft.maxPrice !== nextFilters.maxPrice;
+
+    if (
+      !filtersChanged &&
+      !keywordDraftChanged &&
+      !priceDraftChanged &&
+      current.page === nextPage
+    ) {
+      return;
+    }
+
+    isApplyingUrlStateRef.current = true;
+    if (filtersChanged) setFilters(nextFilters);
+    if (keywordDraftChanged) setKeywordDraft(nextFilters.keyword);
+    if (priceDraftChanged) {
+      setPriceDraft({
+        minPrice: nextFilters.minPrice,
+        maxPrice: nextFilters.maxPrice,
+      });
+    }
+    if (current.page !== nextPage) setPage(nextPage);
+  }, [initialCategory, routeContext, searchParamsString]);
 
   useEffect(() => {
     const timer = window.setTimeout(() => {
@@ -126,9 +186,16 @@ export function ProductCatalog({
   }, [priceDraft.maxPrice, priceDraft.minPrice]);
 
   useEffect(() => {
+    if (isApplyingUrlStateRef.current) {
+      isApplyingUrlStateRef.current = false;
+      return;
+    }
+
     const params = new URLSearchParams();
     if (filters.keyword) params.set("q", filters.keyword);
-    if (filters.category !== "all") params.set("category", filters.category);
+    if (routeContext === "products" && filters.category !== "all") {
+      params.set("category", filters.category);
+    }
     if (filters.technology !== "all")
       params.set("technology", filters.technology);
     if (filters.minPrice) params.set("minPrice", filters.minPrice);
@@ -136,7 +203,17 @@ export function ProductCatalog({
     if (filters.rating) params.set("rating", filters.rating);
     if (filters.sort !== "latest") params.set("sort", filters.sort);
     if (page > 1) params.set("page", String(page));
-    router.replace(`/products${params.toString() ? `?${params}` : ""}`, {
+    const nextPathname =
+      routeContext === "category" && filters.category !== "all"
+        ? `/categories/${encodeURIComponent(filters.category)}`
+        : "/products";
+    const nextSearchParams = params.toString();
+
+    if (pathname === nextPathname && searchParamsString === nextSearchParams) {
+      return;
+    }
+
+    router.replace(`${nextPathname}${nextSearchParams ? `?${nextSearchParams}` : ""}`, {
       scroll: false,
     });
   }, [
@@ -148,7 +225,10 @@ export function ProductCatalog({
     filters.rating,
     filters.sort,
     page,
+    pathname,
+    routeContext,
     router,
+    searchParamsString,
   ]);
 
   useEffect(() => {

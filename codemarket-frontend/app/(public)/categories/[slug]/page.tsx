@@ -46,7 +46,7 @@ export default async function CategoryPage({ params }: CategoryPageProps) {
           </div>
         }
       >
-        <ProductCatalog initialCategory={slug} />
+        <ProductCatalog initialCategory={slug} routeContext="category" />
       </Suspense>
     </div>
   );

@@ -3,6 +3,27 @@ import { API_BASE_URL } from './constants';
 type RequestOptions = RequestInit & {
 };
 
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    public readonly status: number,
+  ) {
+    super(message);
+    this.name = 'ApiError';
+  }
+}
+
+export async function apiRequestOrNullOnNotFound<T>(
+  request: () => Promise<T>,
+): Promise<T | null> {
+  try {
+    return await request();
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) return null;
+    throw error;
+  }
+}
+
 const ACCOUNT_BLOCKED_MESSAGE =
   'Tài khoản của bạn đã bị khóa. Vui lòng liên hệ quản trị viên.';
 
@@ -70,7 +91,7 @@ export async function apiRequest<T>(
     if (response.status === 401 && isAccountBlockedMessage(message)) {
       handleBlockedSession();
     }
-    throw new Error(message);
+    throw new ApiError(message, response.status);
   }
 
   return response.json() as Promise<T>;
