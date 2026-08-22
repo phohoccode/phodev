@@ -46,7 +46,7 @@ export function ProductImageGallery({
       </h2>
       <div className="relative">
         {galleryImages.length > 1 ? (
-          <>
+          <div className="lg:block hidden">
             <button
               type="button"
               className="gallery-prev absolute left-5 top-1/2 z-10 grid h-10 w-10 -translate-y-1/2 place-items-center border-2 border-black bg-white shadow-brutal-sm transition hover:bg-acid"
@@ -61,7 +61,7 @@ export function ProductImageGallery({
             >
               <ChevronRight className="h-5 w-5" />
             </button>
-          </>
+          </div>
         ) : null}
 
         <Swiper
