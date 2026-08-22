@@ -16,7 +16,7 @@ import { ExpandableText } from "@/components/ui/expandable-text";
 import { apiRequestOrNullOnNotFound } from "@/lib/api";
 import { serializeJsonLd } from "@/lib/json-ld";
 import { defaultProductFilters, productsApi } from "@/lib/products";
-import { absoluteUrl, buildMetadata, noIndexMetadata } from "@/lib/seo";
+import { absoluteUrl, buildMetadata } from "@/lib/seo";
 import { VI } from "@/lib/i18n/vi";
 import type { Product } from "@/types/product";
 import { sellersApi } from "@/lib/sellers";
@@ -43,9 +43,7 @@ export async function generateMetadata({
   const { slug } = await params;
   const product = await getProduct(slug);
 
-  if (!product) {
-    return noIndexMetadata("Không tìm thấy sản phẩm");
-  }
+  if (!product) notFound();
 
   return buildMetadata({
     title: product.title,

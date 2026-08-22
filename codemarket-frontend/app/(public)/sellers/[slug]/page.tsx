@@ -6,9 +6,12 @@ import { ProductGrid } from "@/components/product/product-grid";
 import { Button } from "@/components/ui/button";
 import { ShopAvatar } from "@/components/seller/shop-avatar";
 import { apiRequestOrNullOnNotFound } from "@/lib/api";
+import { mediaUrl } from "@/lib/constants";
 import { productsApi } from "@/lib/products";
+import { buildMetadata } from "@/lib/seo";
 import { sellersApi } from "@/lib/sellers";
 import FilterBars from "@/components/seller/filter-bars";
+import type { SellerPublicProfile } from "@/types/product";
 
 type SellerPageProps = {
   params: Promise<{ slug: string }>;
@@ -26,12 +29,36 @@ const getSeller = cache(async function getSeller(slug: string) {
   return apiRequestOrNullOnNotFound(() => sellersApi.profile(slug));
 });
 
+function sellerDescription(seller: SellerPublicProfile) {
+  const fallback = `Khám phá ${seller.totalProducts} sản phẩm số từ gian hàng ${seller.shopName} trên PHODEV.STORE.`;
+  const value = seller.bio?.replace(/\s+/g, " ").trim() || fallback;
+  const characters = Array.from(value);
+
+  return characters.length > 160
+    ? `${characters.slice(0, 157).join("").trimEnd()}...`
+    : value;
+}
+
+function positivePage(value?: string) {
+  const page = Number(value ?? 1);
+  return Number.isInteger(page) && page > 0 ? page : 1;
+}
+
 export async function generateMetadata({
   params,
 }: SellerPageProps): Promise<Metadata> {
   const { slug } = await params;
   const seller = await getSeller(slug);
-  return { title: seller ? `Gian hàng của ${seller.shopName}` : "Gian hàng" };
+
+  if (!seller) notFound();
+
+  return buildMetadata({
+    title: `Gian hàng ${seller.shopName}`,
+    description: sellerDescription(seller),
+    path: `/sellers/${seller.slug}`,
+    image: seller.avatarUrl ? mediaUrl(seller.avatarUrl) : undefined,
+    keywords: [seller.shopName, "gian hàng", "sản phẩm số", "source code"],
+  });
 }
 
 export default async function SellerPublicPage({
@@ -40,10 +67,12 @@ export default async function SellerPublicPage({
 }: SellerPageProps) {
   const { slug } = await params;
   const query = await searchParams;
-  const page = Number(query.page ?? 1);
+  const page = positivePage(query.page);
+  const seller = await getSeller(slug);
 
-  const [seller, products, categories] = await Promise.all([
-    getSeller(slug),
+  if (!seller) notFound();
+
+  const [products, categories] = await Promise.all([
     sellersApi
       .products(slug, {
         page,
@@ -51,12 +80,9 @@ export default async function SellerPublicPage({
         search: query.q,
         categoryId: query.categoryId,
         sortBy: query.sortBy ?? "latest",
-      })
-      .catch(() => null),
-    productsApi.categories().catch(() => []),
+      }),
+    productsApi.categories(),
   ]);
-
-  if (!seller) notFound();
 
   return (
     <main className="mx-auto max-w-7xl px-3 py-4 sm:px-6 sm:py-6 lg:px-8 lg:py-8">
@@ -92,11 +118,7 @@ export default async function SellerPublicPage({
       <FilterBars query={query} categories={categories} />
 
       <section className="mt-6">
-        {!products ? (
-          <div className="neo-card bg-white p-6 font-black uppercase text-punch">
-            Không thể tải thông tin người bán.
-          </div>
-        ) : products.items.length === 0 ? (
+        {products.items.length === 0 ? (
           <div className="neo-card bg-white p-8 text-center font-black uppercase text-muted">
             Người bán này chưa có sản phẩm nào.
           </div>

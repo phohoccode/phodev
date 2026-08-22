@@ -43,7 +43,7 @@ export function middleware(request: NextRequest) {
     return redirectLogin(request);
   }
 
-  if (pathname.startsWith("/seller") && !role) {
+  if ((pathname === "/seller" || pathname.startsWith("/seller/")) && !role) {
     if (hasRefreshToken) return withNoIndex(NextResponse.next(), pathname);
     return redirectLogin(request);
   }
