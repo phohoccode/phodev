@@ -807,18 +807,25 @@ export class ChatService {
 
     let report;
     try {
-      report = await this.prisma.conversationReport.create({
-        data: {
-          conversationId: conversation.id,
-          reporterId: userId,
-          reason: dto.reason.trim(),
-          openKey: conversation.id,
-        },
-        include: {
-          reporter: {
-            select: { id: true, email: true, fullName: true, username: true },
+      report = await this.prisma.$transaction(async (tx) => {
+        const created = await tx.conversationReport.create({
+          data: {
+            conversationId: conversation.id,
+            reporterId: userId,
+            reason: dto.reason.trim(),
+            openKey: conversation.id,
           },
-        },
+          include: {
+            reporter: {
+              select: { id: true, email: true, fullName: true, username: true },
+            },
+          },
+        });
+        await this.adminNotificationService.conversationReported(created.id, {
+          prisma: tx,
+          required: true,
+        });
+        return created;
       });
     } catch (error) {
       if (this.isUniqueConstraintError(error)) {
@@ -838,8 +845,6 @@ export class ChatService {
         conversationId: conversation.id,
       },
     );
-
-    await this.adminNotificationService.conversationReported(report.id);
 
     return report;
   }

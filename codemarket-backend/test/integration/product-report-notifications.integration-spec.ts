@@ -6,6 +6,7 @@ import {
   RoleName,
   SellerStatus,
 } from "@prisma/client";
+import { AdminNotificationDeliveryWorker } from "../../src/notifications/admin-notification-delivery.worker";
 import { AdminNotificationService } from "../../src/notifications/admin-notification.service";
 import { ProductReportNotificationService } from "../../src/notifications/product-report-notification.service";
 import { PrismaService } from "../../src/prisma/prisma.service";
@@ -14,7 +15,9 @@ import { ReportsService } from "../../src/reports/reports.service";
 describe("Product report Admin notification policy (MySQL integration)", () => {
   const prisma = new PrismaService();
   const config: Record<string, string | undefined> = {
+    NODE_ENV: "test",
     ADMIN_NOTIFICATION_EMAIL: "admin@integration.test",
+    ADMIN_NOTIFICATION_MAX_ATTEMPTS: "1",
     ADMIN_PRODUCT_REPORT_COOLDOWN_MINUTES: "360",
     ADMIN_PRODUCT_REPORT_ESCALATION_THRESHOLD: "5",
     FRONTEND_URL: "http://localhost:3000",
@@ -35,6 +38,11 @@ describe("Product report Admin notification policy (MySQL integration)", () => {
     prisma,
     configService as any,
     adminNotifications,
+  );
+  const worker = new AdminNotificationDeliveryWorker(
+    prisma,
+    configService as any,
+    mailService as any,
   );
   const reportsService = new ReportsService(prisma, productReportNotifications);
   let sequence = 0;
@@ -136,19 +144,35 @@ describe("Product report Admin notification policy (MySQL integration)", () => {
     });
   }
 
-  it("sends one FIRST email for the first active report", async () => {
+  function mockFiveSecondSmtp() {
+    mailService.sendNotificationEmail.mockImplementation(
+      () => new Promise((resolve) => setTimeout(resolve, 5_000)),
+    );
+  }
+
+  function restoreFastSmtp() {
+    mailService.sendNotificationEmail.mockReset().mockResolvedValue(undefined);
+  }
+
+  it("queues the FIRST email without waiting for five-second SMTP", async () => {
     const fixture = await createFixture();
+    mockFiveSecondSmtp();
+    const startedAt = Date.now();
     const report = await reportProduct(fixture.product.id);
-    const stored = await deliveries();
+    expect(Date.now() - startedAt).toBeLessThan(4_500);
+    expect(mailService.sendNotificationEmail).not.toHaveBeenCalled();
+    const pending = await deliveries();
 
     expect(await prisma.productReport.count()).toBe(1);
-    expect(stored).toHaveLength(1);
-    expect(stored[0]).toMatchObject({
+    expect(pending).toHaveLength(1);
+    expect(pending[0]).toMatchObject({
       eventType: "PRODUCT_REPORT_FIRST",
       entityId: report.incidentId,
-      status: AdminNotificationDeliveryStatus.SENT,
-      attempts: 1,
+      status: AdminNotificationDeliveryStatus.PENDING,
+      attempts: 0,
     });
+    restoreFastSmtp();
+    await worker.processOnce();
     expect(mailService.sendNotificationEmail).toHaveBeenCalledTimes(1);
     expect(mailService.sendNotificationEmail).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -166,7 +190,7 @@ describe("Product report Admin notification policy (MySQL integration)", () => {
 
     expect(await prisma.productReport.count()).toBe(2);
     expect(await prisma.adminNotificationDelivery.count()).toBe(1);
-    expect(mailService.sendNotificationEmail).toHaveBeenCalledTimes(1);
+    expect(mailService.sendNotificationEmail).not.toHaveBeenCalled();
     expect(
       await prisma.productReportIncident.findUniqueOrThrow({
         where: { activeKey: fixture.product.id },
@@ -182,7 +206,7 @@ describe("Product report Admin notification policy (MySQL integration)", () => {
 
     expect(await prisma.productReport.count()).toBe(20);
     expect(await prisma.adminNotificationDelivery.count()).toBe(2);
-    expect(mailService.sendNotificationEmail).toHaveBeenCalledTimes(2);
+    expect(mailService.sendNotificationEmail).not.toHaveBeenCalled();
     expect((await deliveries()).map((item) => item.eventType)).toEqual([
       "PRODUCT_REPORT_FIRST",
       "PRODUCT_REPORT_ESCALATED",
@@ -194,11 +218,11 @@ describe("Product report Admin notification policy (MySQL integration)", () => {
     for (let index = 0; index < 4; index += 1) {
       await reportProduct(fixture.product.id);
     }
-    expect(mailService.sendNotificationEmail).toHaveBeenCalledTimes(1);
+    expect(mailService.sendNotificationEmail).not.toHaveBeenCalled();
 
     await reportProduct(fixture.product.id);
 
-    expect(mailService.sendNotificationEmail).toHaveBeenCalledTimes(2);
+    expect(mailService.sendNotificationEmail).not.toHaveBeenCalled();
     const escalation = (await deliveries())[1];
     expect(escalation.eventType).toBe("PRODUCT_REPORT_ESCALATED");
     expect(escalation.metadata).toMatchObject({
@@ -217,7 +241,7 @@ describe("Product report Admin notification policy (MySQL integration)", () => {
       await reportProduct(fixture.product.id);
     }
 
-    expect(mailService.sendNotificationEmail).toHaveBeenCalledTimes(2);
+    expect(mailService.sendNotificationEmail).not.toHaveBeenCalled();
     expect((await deliveries())[1].metadata).toMatchObject({
       escalationReason: "THRESHOLD",
       activeReportCount: 5,
@@ -234,7 +258,7 @@ describe("Product report Admin notification policy (MySQL integration)", () => {
 
     expect(await prisma.productReport.count()).toBe(7);
     expect(await prisma.adminNotificationDelivery.count()).toBe(2);
-    expect(mailService.sendNotificationEmail).toHaveBeenCalledTimes(2);
+    expect(mailService.sendNotificationEmail).not.toHaveBeenCalled();
   });
 
   it("lets a high-risk report trigger one escalation before threshold", async () => {
@@ -243,7 +267,7 @@ describe("Product report Admin notification policy (MySQL integration)", () => {
     await reportProduct(fixture.product.id, ProductReportReason.copyright);
 
     expect(await prisma.productReport.count()).toBe(2);
-    expect(mailService.sendNotificationEmail).toHaveBeenCalledTimes(2);
+    expect(mailService.sendNotificationEmail).not.toHaveBeenCalled();
     expect((await deliveries())[1].metadata).toMatchObject({
       escalationReason: "HIGH_RISK",
       highRiskReason: ProductReportReason.copyright,
@@ -255,13 +279,10 @@ describe("Product report Admin notification policy (MySQL integration)", () => {
     await reportProduct(fixture.product.id, ProductReportReason.spam_or_scam);
 
     expect(await prisma.adminNotificationDelivery.count()).toBe(1);
-    expect(mailService.sendNotificationEmail).toHaveBeenCalledTimes(1);
-    expect(mailService.sendNotificationEmail).toHaveBeenCalledWith(
-      expect.objectContaining({
-        subject: expect.stringContaining("Cảnh báo nghiêm trọng"),
-        body: expect.stringContaining("Phân loại: HIGH RISK"),
-      }),
-    );
+    const [delivery] = await deliveries();
+    expect(delivery.subject).toContain("Cảnh báo nghiêm trọng");
+    expect(delivery.message).toContain("Phân loại: HIGH RISK");
+    expect(mailService.sendNotificationEmail).not.toHaveBeenCalled();
   });
 
   it("dedupes repeated high-risk reports within the same incident", async () => {
@@ -273,7 +294,7 @@ describe("Product report Admin notification policy (MySQL integration)", () => {
 
     expect(await prisma.productReport.count()).toBe(4);
     expect(await prisma.adminNotificationDelivery.count()).toBe(2);
-    expect(mailService.sendNotificationEmail).toHaveBeenCalledTimes(2);
+    expect(mailService.sendNotificationEmail).not.toHaveBeenCalled();
   });
 
   it("combines high-risk and threshold into one escalation email", async () => {
@@ -284,7 +305,7 @@ describe("Product report Admin notification policy (MySQL integration)", () => {
     await reportProduct(fixture.product.id, ProductReportReason.copyright);
 
     expect(await prisma.adminNotificationDelivery.count()).toBe(2);
-    expect(mailService.sendNotificationEmail).toHaveBeenCalledTimes(2);
+    expect(mailService.sendNotificationEmail).not.toHaveBeenCalled();
     expect((await deliveries())[1].metadata).toMatchObject({
       escalationReason: "HIGH_RISK_AND_THRESHOLD",
       activeReportCount: 5,
@@ -307,7 +328,7 @@ describe("Product report Admin notification policy (MySQL integration)", () => {
     expect(await prisma.productReport.count()).toBe(2);
     expect(await prisma.productReportIncident.count()).toBe(1);
     expect(await prisma.adminNotificationDelivery.count()).toBe(1);
-    expect(mailService.sendNotificationEmail).toHaveBeenCalledTimes(1);
+    expect(mailService.sendNotificationEmail).not.toHaveBeenCalled();
   });
 
   it("claims concurrent threshold crossing once", async () => {
@@ -328,7 +349,7 @@ describe("Product report Admin notification policy (MySQL integration)", () => {
 
     expect(await prisma.productReport.count()).toBe(6);
     expect(await prisma.adminNotificationDelivery.count()).toBe(2);
-    expect(mailService.sendNotificationEmail).toHaveBeenCalledTimes(2);
+    expect(mailService.sendNotificationEmail).not.toHaveBeenCalled();
     expect(
       await prisma.adminNotificationDelivery.count({
         where: { eventType: "PRODUCT_REPORT_ESCALATED" },
@@ -366,7 +387,7 @@ describe("Product report Admin notification policy (MySQL integration)", () => {
         where: { eventType: "PRODUCT_REPORT_FIRST" },
       }),
     ).toBe(2);
-    expect(mailService.sendNotificationEmail).toHaveBeenCalledTimes(2);
+    expect(mailService.sendNotificationEmail).not.toHaveBeenCalled();
   });
 
   it("persists the report and records FAILED when SMTP fails", async () => {
@@ -376,6 +397,8 @@ describe("Product report Admin notification policy (MySQL integration)", () => {
     );
 
     const report = await reportProduct(fixture.product.id);
+    expect(mailService.sendNotificationEmail).not.toHaveBeenCalled();
+    await worker.processOnce();
     const stored = (await deliveries())[0];
 
     expect(await prisma.productReport.count({ where: { id: report.id } })).toBe(

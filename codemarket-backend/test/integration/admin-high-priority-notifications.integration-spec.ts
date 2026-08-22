@@ -9,6 +9,7 @@ import {
 } from "@prisma/client";
 import { ChatService } from "../../src/chat/chat.service";
 import { DisputesService } from "../../src/disputes/disputes.service";
+import { AdminNotificationDeliveryWorker } from "../../src/notifications/admin-notification-delivery.worker";
 import { AdminNotificationService } from "../../src/notifications/admin-notification.service";
 import { PrismaService } from "../../src/prisma/prisma.service";
 import { WalletService } from "../../src/wallet/wallet.service";
@@ -16,7 +17,9 @@ import { WalletService } from "../../src/wallet/wallet.service";
 describe("Admin high-priority notification wiring (MySQL integration)", () => {
   const prisma = new PrismaService();
   const config: Record<string, string | undefined> = {
+    NODE_ENV: "test",
     ADMIN_NOTIFICATION_EMAIL: "admin@integration.test",
+    ADMIN_NOTIFICATION_MAX_ATTEMPTS: "1",
     FRONTEND_URL: "http://localhost:3000",
   };
   const configService = {
@@ -28,6 +31,11 @@ describe("Admin high-priority notification wiring (MySQL integration)", () => {
     sendSellerPayoutPaidEmail: jest.fn(async (_payload: any) => undefined),
   };
   const adminNotifications = new AdminNotificationService(
+    prisma,
+    configService as any,
+    mailService as any,
+  );
+  const worker = new AdminNotificationDeliveryWorker(
     prisma,
     configService as any,
     mailService as any,
@@ -206,6 +214,16 @@ describe("Admin high-priority notification wiring (MySQL integration)", () => {
     });
   }
 
+  function mockFiveSecondSmtp() {
+    mailService.sendNotificationEmail.mockImplementation(
+      () => new Promise((resolve) => setTimeout(resolve, 5_000)),
+    );
+  }
+
+  function restoreFastSmtp() {
+    mailService.sendNotificationEmail.mockReset().mockResolvedValue(undefined);
+  }
+
   const disputeInput = (
     fixture: Awaited<ReturnType<typeof createFixture>>,
   ) => ({
@@ -215,24 +233,32 @@ describe("Admin high-priority notification wiring (MySQL integration)", () => {
     description: "The purchased source archive cannot be downloaded.",
   });
 
-  it("creates a dispute, sends one notification, and dedupes repeated notification calls", async () => {
+  it("creates a dispute and queues notification without waiting for five-second SMTP", async () => {
     const fixture = await createFixture();
+    mockFiveSecondSmtp();
+    const startedAt = Date.now();
     const dispute = await disputesService.create(
       fixture.buyer.id,
       disputeInput(fixture),
     );
+    expect(Date.now() - startedAt).toBeLessThan(4_500);
+    expect(mailService.sendNotificationEmail).not.toHaveBeenCalled();
 
     const duplicate = await adminNotifications.disputeOpened(dispute.id);
-    const stored = await delivery(`admin:dispute-opened:${dispute.id}`);
+    const pending = await delivery(`admin:dispute-opened:${dispute.id}`);
 
     expect(duplicate.status).toBe("DUPLICATE");
-    expect(stored).toMatchObject({
+    expect(pending).toMatchObject({
       eventType: "DISPUTE_OPENED",
       entityId: dispute.id,
-      status: AdminNotificationDeliveryStatus.SENT,
-      attempts: 1,
+      status: AdminNotificationDeliveryStatus.PENDING,
+      attempts: 0,
     });
-    expect(stored.sentAt).toBeInstanceOf(Date);
+    restoreFastSmtp();
+    await worker.processOnce();
+    const sent = await delivery(`admin:dispute-opened:${dispute.id}`);
+    expect(sent.status).toBe(AdminNotificationDeliveryStatus.SENT);
+    expect(sent.sentAt).toBeInstanceOf(Date);
     expect(mailService.sendNotificationEmail).toHaveBeenCalledTimes(1);
     expect(mailService.sendNotificationEmail).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -251,7 +277,7 @@ describe("Admin high-priority notification wiring (MySQL integration)", () => {
     ).rejects.toThrow();
     expect(await prisma.dispute.count()).toBe(1);
     expect(await prisma.adminNotificationDelivery.count()).toBe(1);
-    expect(mailService.sendNotificationEmail).toHaveBeenCalledTimes(1);
+    expect(mailService.sendNotificationEmail).not.toHaveBeenCalled();
   });
 
   it("keeps a created dispute when SMTP fails", async () => {
@@ -264,6 +290,8 @@ describe("Admin high-priority notification wiring (MySQL integration)", () => {
       fixture.buyer.id,
       disputeInput(fixture),
     );
+    expect(mailService.sendNotificationEmail).not.toHaveBeenCalled();
+    await worker.processOnce();
     const stored = await delivery(`admin:dispute-opened:${dispute.id}`);
 
     expect(await prisma.dispute.count({ where: { id: dispute.id } })).toBe(1);
@@ -287,23 +315,29 @@ describe("Admin high-priority notification wiring (MySQL integration)", () => {
     expect(mailService.sendNotificationEmail).not.toHaveBeenCalled();
   });
 
-  it("creates a payout, sends one notification, and dedupes repeated notification calls", async () => {
+  it("creates a payout and queues notification without waiting for five-second SMTP", async () => {
     const fixture = await createFixture();
+    mockFiveSecondSmtp();
+    const startedAt = Date.now();
     const payout = await walletService.createPayoutRequest(
       fixture.sellerUser.id,
       { amount: 50_000, idempotencyKey: "payout-attempt-00000001" },
     );
+    expect(Date.now() - startedAt).toBeLessThan(4_500);
+    expect(mailService.sendNotificationEmail).not.toHaveBeenCalled();
 
     const duplicate = await adminNotifications.payoutRequested(payout.id);
-    const stored = await delivery(`admin:payout-requested:${payout.id}`);
+    const pending = await delivery(`admin:payout-requested:${payout.id}`);
 
     expect(duplicate.status).toBe("DUPLICATE");
-    expect(stored).toMatchObject({
+    expect(pending).toMatchObject({
       eventType: "PAYOUT_REQUESTED",
       entityId: payout.id,
-      status: AdminNotificationDeliveryStatus.SENT,
-      attempts: 1,
+      status: AdminNotificationDeliveryStatus.PENDING,
+      attempts: 0,
     });
+    restoreFastSmtp();
+    await worker.processOnce();
     expect(mailService.sendNotificationEmail).toHaveBeenCalledTimes(1);
     const mailPayload = mailService.sendNotificationEmail.mock.calls[0][0];
     expect(mailPayload.ctaUrl).toBe(
@@ -327,6 +361,8 @@ describe("Admin high-priority notification wiring (MySQL integration)", () => {
     expect(second.id).toBe(first.id);
     expect(await prisma.payoutRequest.count()).toBe(1);
     expect(await prisma.adminNotificationDelivery.count()).toBe(1);
+    expect(mailService.sendNotificationEmail).not.toHaveBeenCalled();
+    await worker.processOnce();
     expect(mailService.sendNotificationEmail).toHaveBeenCalledTimes(1);
   });
 
@@ -358,6 +394,8 @@ describe("Admin high-priority notification wiring (MySQL integration)", () => {
       fixture.sellerUser.id,
       { amount: 50_000, idempotencyKey: "payout-smtp-failure-0001" },
     );
+    expect(mailService.sendNotificationEmail).not.toHaveBeenCalled();
+    await worker.processOnce();
     const stored = await delivery(`admin:payout-requested:${payout.id}`);
     const persisted = await prisma.payoutRequest.findUniqueOrThrow({
       where: { id: payout.id },
@@ -368,7 +406,7 @@ describe("Admin high-priority notification wiring (MySQL integration)", () => {
     expect(stored.attempts).toBe(1);
   });
 
-  it("creates a chat report without leaking conversation history and dedupes notification calls", async () => {
+  it("creates a chat report and queues notification without waiting for five-second SMTP", async () => {
     const fixture = await createFixture();
     await prisma.message.create({
       data: {
@@ -378,20 +416,26 @@ describe("Admin high-priority notification wiring (MySQL integration)", () => {
       },
     });
 
+    mockFiveSecondSmtp();
+    const startedAt = Date.now();
     const report = await chatService.reportConversation(fixture.buyer.id, {
       conversationId: fixture.conversation.id,
       reason: "The seller requested contact outside the platform.",
     });
+    expect(Date.now() - startedAt).toBeLessThan(4_500);
+    expect(mailService.sendNotificationEmail).not.toHaveBeenCalled();
     const duplicate = await adminNotifications.conversationReported(report.id);
-    const stored = await delivery(`admin:conversation-reported:${report.id}`);
+    const pending = await delivery(`admin:conversation-reported:${report.id}`);
 
     expect(duplicate.status).toBe("DUPLICATE");
-    expect(stored).toMatchObject({
+    expect(pending).toMatchObject({
       eventType: "CONVERSATION_REPORTED",
       entityId: report.id,
-      status: AdminNotificationDeliveryStatus.SENT,
-      attempts: 1,
+      status: AdminNotificationDeliveryStatus.PENDING,
+      attempts: 0,
     });
+    restoreFastSmtp();
+    await worker.processOnce();
     expect(mailService.sendNotificationEmail).toHaveBeenCalledTimes(1);
     const mailPayload = mailService.sendNotificationEmail.mock.calls[0][0];
     expect(mailPayload.ctaUrl).toBe(
@@ -433,7 +477,7 @@ describe("Admin high-priority notification wiring (MySQL integration)", () => {
     ).rejects.toThrow();
     expect(await prisma.conversationReport.count()).toBe(1);
     expect(await prisma.adminNotificationDelivery.count()).toBe(1);
-    expect(mailService.sendNotificationEmail).toHaveBeenCalledTimes(1);
+    expect(mailService.sendNotificationEmail).not.toHaveBeenCalled();
   });
 
   it("keeps a conversation report when SMTP fails", async () => {
@@ -446,6 +490,8 @@ describe("Admin high-priority notification wiring (MySQL integration)", () => {
       conversationId: fixture.conversation.id,
       reason: "Conversation report with SMTP failure.",
     });
+    expect(mailService.sendNotificationEmail).not.toHaveBeenCalled();
+    await worker.processOnce();
     const stored = await delivery(`admin:conversation-reported:${report.id}`);
 
     expect(

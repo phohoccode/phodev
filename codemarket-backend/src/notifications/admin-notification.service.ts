@@ -21,7 +21,7 @@ export type AdminNotificationInput = {
 };
 
 export type AdminNotificationResult =
-  | { status: "SENT"; deliveryId: string }
+  | { status: "QUEUED"; deliveryId: string }
   | {
       status: "DUPLICATE";
       deliveryId: string;
@@ -34,6 +34,11 @@ export type AdminNotificationResult =
     }
   | { status: "FAILED"; deliveryId?: string; reason: string };
 
+type AdminNotificationOptions = {
+  prisma?: Prisma.TransactionClient;
+  required?: boolean;
+};
+
 @Injectable()
 export class AdminNotificationService {
   private readonly logger = new Logger(AdminNotificationService.name);
@@ -44,9 +49,13 @@ export class AdminNotificationService {
     private readonly mailService: MailService,
   ) {}
 
-  async disputeOpened(disputeId: string): Promise<AdminNotificationResult> {
+  async disputeOpened(
+    disputeId: string,
+    options: AdminNotificationOptions = {},
+  ): Promise<AdminNotificationResult> {
     try {
-      const dispute = await this.prisma.dispute.findUnique({
+      const prisma = options.prisma ?? this.prisma;
+      const dispute = await prisma.dispute.findUnique({
         where: { id: disputeId },
         select: {
           id: true,
@@ -66,6 +75,9 @@ export class AdminNotificationService {
       });
 
       if (!dispute) {
+        if (options.required) {
+          throw new Error("Dispute not found while enqueueing notification.");
+        }
         return this.preparationFailed(
           "DISPUTE_OPENED",
           disputeId,
@@ -73,48 +85,54 @@ export class AdminNotificationService {
         );
       }
 
-      return this.notify({
-        eventType: "DISPUTE_OPENED",
-        entityId: dispute.id,
-        idempotencyKey: `admin:dispute-opened:${dispute.id}`,
-        subject: "[PHODEV] Tranh chấp mới cần xử lý",
-        title: "Tranh chấp mới",
-        message: [
-          "Loại sự kiện: Tranh chấp mới",
-          `Dispute ID: ${dispute.id}`,
-          `Order ID: ${dispute.orderId}`,
-          `Order item: ${dispute.orderItem.id}`,
-          `Sản phẩm: ${dispute.product.title || dispute.orderItem.productTitle}`,
-          `Buyer: ${this.userLabel(dispute.buyer)}`,
-          `Seller: ${dispute.seller.shopName}`,
-          `Lý do: ${this.humanize(dispute.reason)}`,
-          `Mô tả: ${this.truncate(dispute.description, 500)}`,
-          `Thời gian tạo: ${this.formatTime(dispute.createdAt)}`,
-        ].join("\n"),
-        actionUrl: `/admin/disputes/${dispute.id}`,
-        actionLabel: "Xem trong Admin",
-        metadata: {
-          priority: "HIGH",
-          orderId: dispute.orderId,
-          orderItemId: dispute.orderItem.id,
-          productId: dispute.product.id,
+      return this.notify(
+        {
+          eventType: "DISPUTE_OPENED",
+          entityId: dispute.id,
+          idempotencyKey: `admin:dispute-opened:${dispute.id}`,
+          subject: "[PHODEV] Tranh chấp mới cần xử lý",
+          title: "Tranh chấp mới",
+          message: [
+            "Loại sự kiện: Tranh chấp mới",
+            `Dispute ID: ${dispute.id}`,
+            `Order ID: ${dispute.orderId}`,
+            `Order item: ${dispute.orderItem.id}`,
+            `Sản phẩm: ${dispute.product.title || dispute.orderItem.productTitle}`,
+            `Buyer: ${this.userLabel(dispute.buyer)}`,
+            `Seller: ${dispute.seller.shopName}`,
+            `Lý do: ${this.humanize(dispute.reason)}`,
+            `Mô tả: ${this.truncate(dispute.description, 500)}`,
+            `Thời gian tạo: ${this.formatTime(dispute.createdAt)}`,
+          ].join("\n"),
+          actionUrl: `/admin/disputes/${dispute.id}`,
+          actionLabel: "Xem trong Admin",
+          metadata: {
+            priority: "HIGH",
+            orderId: dispute.orderId,
+            orderItemId: dispute.orderItem.id,
+            productId: dispute.product.id,
+          },
         },
-      });
+        options,
+      );
     } catch (error) {
+      if (options.required) throw error;
       return this.preparationFailed("DISPUTE_OPENED", disputeId, error);
     }
   }
 
-  async payoutRequested(payoutId: string): Promise<AdminNotificationResult> {
+  async payoutRequested(
+    payoutId: string,
+    options: AdminNotificationOptions = {},
+  ): Promise<AdminNotificationResult> {
     try {
-      const payout = await this.prisma.payoutRequest.findUnique({
+      const prisma = options.prisma ?? this.prisma;
+      const payout = await prisma.payoutRequest.findUnique({
         where: { id: payoutId },
         select: {
           id: true,
           sellerId: true,
           amount: true,
-          bankName: true,
-          bankAccountName: true,
           status: true,
           requestedAt: true,
           seller: {
@@ -129,6 +147,11 @@ export class AdminNotificationService {
       });
 
       if (!payout) {
+        if (options.required) {
+          throw new Error(
+            "Payout request not found while enqueueing notification.",
+          );
+        }
         return this.preparationFailed(
           "PAYOUT_REQUESTED",
           payoutId,
@@ -136,39 +159,43 @@ export class AdminNotificationService {
         );
       }
 
-      return this.notify({
-        eventType: "PAYOUT_REQUESTED",
-        entityId: payout.id,
-        idempotencyKey: `admin:payout-requested:${payout.id}`,
-        subject: "[PHODEV] Có yêu cầu rút tiền mới",
-        title: "Yêu cầu rút tiền mới",
-        message: [
-          `Payout ID: ${payout.id}`,
-          `Seller: ${payout.seller.shopName} (${this.userLabel(payout.seller.user)})`,
-          `Số tiền: ${this.formatVnd(Number(payout.amount))}`,
-          `Ngân hàng: ${payout.bankName}`,
-          `Chủ tài khoản: ${payout.bankAccountName}`,
-          `Trạng thái: ${this.humanize(payout.status)}`,
-          `Thời gian tạo: ${this.formatTime(payout.requestedAt)}`,
-        ].join("\n"),
-        actionUrl: `/admin/payouts/${payout.id}`,
-        actionLabel: "Xem trong Admin",
-        metadata: {
-          priority: "HIGH",
-          sellerId: payout.sellerId,
-          status: payout.status,
+      return this.notify(
+        {
+          eventType: "PAYOUT_REQUESTED",
+          entityId: payout.id,
+          idempotencyKey: `admin:payout-requested:${payout.id}`,
+          subject: "[PHODEV] Có yêu cầu rút tiền mới",
+          title: "Yêu cầu rút tiền mới",
+          message: [
+            `Payout ID: ${payout.id}`,
+            `Seller: ${payout.seller.shopName} (${this.userLabel(payout.seller.user)})`,
+            `Số tiền: ${this.formatVnd(Number(payout.amount))}`,
+            `Trạng thái: ${this.humanize(payout.status)}`,
+            `Thời gian tạo: ${this.formatTime(payout.requestedAt)}`,
+          ].join("\n"),
+          actionUrl: `/admin/payouts/${payout.id}`,
+          actionLabel: "Xem trong Admin",
+          metadata: {
+            priority: "HIGH",
+            sellerId: payout.sellerId,
+            status: payout.status,
+          },
         },
-      });
+        options,
+      );
     } catch (error) {
+      if (options.required) throw error;
       return this.preparationFailed("PAYOUT_REQUESTED", payoutId, error);
     }
   }
 
   async conversationReported(
     reportId: string,
+    options: AdminNotificationOptions = {},
   ): Promise<AdminNotificationResult> {
     try {
-      const report = await this.prisma.conversationReport.findUnique({
+      const prisma = options.prisma ?? this.prisma;
+      const report = await prisma.conversationReport.findUnique({
         where: { id: reportId },
         select: {
           id: true,
@@ -205,6 +232,11 @@ export class AdminNotificationService {
       });
 
       if (!report) {
+        if (options.required) {
+          throw new Error(
+            "Conversation report not found while enqueueing notification.",
+          );
+        }
         return this.preparationFailed(
           "CONVERSATION_REPORTED",
           reportId,
@@ -212,49 +244,51 @@ export class AdminNotificationService {
         );
       }
 
-      return this.notify({
-        eventType: "CONVERSATION_REPORTED",
-        entityId: report.id,
-        idempotencyKey: `admin:conversation-reported:${report.id}`,
-        subject: "[PHODEV] Cuộc trò chuyện mới bị báo cáo",
-        title: "Báo cáo cuộc trò chuyện mới",
-        message: [
-          `Chat report ID: ${report.id}`,
-          `Conversation ID: ${report.conversationId}`,
-          `Reporter: ${this.userLabel(report.reporter)}`,
-          `Vai trò reporter: ${this.humanize(report.reporter.role.name)}`,
-          `Sản phẩm: ${report.conversation.product.title}`,
-          `Buyer: ${this.userLabel(report.conversation.buyer)}`,
-          `Seller: ${report.conversation.seller.shopName} (${this.userLabel(report.conversation.seller.user)})`,
-          `Lý do: ${this.truncate(report.reason, 500)}`,
-          `Thời gian tạo: ${this.formatTime(report.createdAt)}`,
-        ].join("\n"),
-        actionUrl: `/admin/chat-reports/${report.id}`,
-        actionLabel: "Xem trong Admin",
-        metadata: {
-          priority: "HIGH",
-          conversationId: report.conversationId,
-          reporterId: report.reporterId,
-          productId: report.conversation.product.id,
-          sellerId: report.conversation.seller.id,
+      return this.notify(
+        {
+          eventType: "CONVERSATION_REPORTED",
+          entityId: report.id,
+          idempotencyKey: `admin:conversation-reported:${report.id}`,
+          subject: "[PHODEV] Cuộc trò chuyện mới bị báo cáo",
+          title: "Báo cáo cuộc trò chuyện mới",
+          message: [
+            `Chat report ID: ${report.id}`,
+            `Conversation ID: ${report.conversationId}`,
+            `Reporter: ${this.userLabel(report.reporter)}`,
+            `Vai trò reporter: ${this.humanize(report.reporter.role.name)}`,
+            `Sản phẩm: ${report.conversation.product.title}`,
+            `Buyer: ${this.userLabel(report.conversation.buyer)}`,
+            `Seller: ${report.conversation.seller.shopName} (${this.userLabel(report.conversation.seller.user)})`,
+            `Lý do: ${this.truncate(report.reason, 500)}`,
+            `Thời gian tạo: ${this.formatTime(report.createdAt)}`,
+          ].join("\n"),
+          actionUrl: `/admin/chat-reports/${report.id}`,
+          actionLabel: "Xem trong Admin",
+          metadata: {
+            priority: "HIGH",
+            conversationId: report.conversationId,
+            reporterId: report.reporterId,
+            productId: report.conversation.product.id,
+            sellerId: report.conversation.seller.id,
+          },
         },
-      });
+        options,
+      );
     } catch (error) {
+      if (options.required) throw error;
       return this.preparationFailed("CONVERSATION_REPORTED", reportId, error);
     }
   }
 
-  /**
-   * Call only after the domain transaction has committed. This method owns its
-   * delivery record and never propagates mail/configuration failures to callers.
-   * A claimed key stays a duplicate after FAILED/SKIPPED; a future explicit retry
-   * operation may transition that record back through PENDING.
-   */
+  /** Persist a durable intent. SMTP is exclusively handled by the worker. */
   async notify(
     input: AdminNotificationInput,
+    options: AdminNotificationOptions = {},
   ): Promise<AdminNotificationResult> {
+    const startedAt = Date.now();
     const inputError = this.validateInput(input);
     if (inputError) {
+      if (options.required) throw new Error(inputError);
       this.logFailed(input, undefined, inputError);
       return { status: "FAILED", reason: inputError };
     }
@@ -263,6 +297,8 @@ export class AdminNotificationService {
       .get<string>("ADMIN_NOTIFICATION_EMAIL")
       ?.trim();
     const metadata = this.safeMetadata(input.metadata);
+    const skipped = this.skipReason(recipient);
+    const prisma = options.prisma ?? this.prisma;
 
     let delivery: {
       id: string;
@@ -270,126 +306,76 @@ export class AdminNotificationService {
     };
 
     try {
-      delivery = await this.prisma.adminNotificationDelivery.create({
+      delivery = await prisma.adminNotificationDelivery.create({
         data: {
           eventType: input.eventType.trim(),
           entityId: input.entityId.trim(),
           idempotencyKey: input.idempotencyKey.trim(),
           recipient: recipient || null,
           subject: input.subject.trim(),
+          title: input.title.trim(),
+          message: input.message.trim(),
+          actionUrl: this.safeActionUrl(input.actionUrl),
+          actionLabel: input.actionLabel?.trim() || null,
+          status: skipped
+            ? AdminNotificationDeliveryStatus.SKIPPED
+            : AdminNotificationDeliveryStatus.PENDING,
+          nextAttemptAt: new Date(),
+          lastError: skipped?.lastError,
           metadata,
         },
         select: { id: true, status: true },
       });
     } catch (error) {
       if (this.isUniqueConflict(error)) {
-        return this.duplicateResult(input);
+        return this.duplicateResult(input, prisma, options.required);
       }
 
+      if (options.required) throw error;
       const reason = this.safeErrorMessage(error);
       this.logFailed(input, undefined, reason);
       return { status: "FAILED", reason };
     }
 
-    if (!recipient) {
-      return this.skip(
-        delivery.id,
-        input,
-        "NO_RECIPIENT",
-        "ADMIN_NOTIFICATION_EMAIL is not configured.",
-        "admin_notification_skipped_no_recipient",
-      );
-    }
-
-    if (!isEmail(recipient, { allow_display_name: false })) {
-      return this.skip(
-        delivery.id,
-        input,
-        "INVALID_RECIPIENT",
-        "ADMIN_NOTIFICATION_EMAIL is invalid.",
-        "admin_notification_skipped_invalid_recipient",
-      );
-    }
-
-    if (!this.mailService.isConfigured()) {
-      return this.skip(
-        delivery.id,
-        input,
-        "MAIL_NOT_CONFIGURED",
-        "SMTP is not configured.",
-        "admin_notification_skipped_mail_not_configured",
-      );
-    }
-
-    try {
-      await this.prisma.adminNotificationDelivery.update({
-        where: { id: delivery.id },
-        data: { attempts: { increment: 1 } },
-      });
-
-      await this.mailService.sendNotificationEmail({
-        to: recipient,
-        subject: input.subject.trim(),
-        heading: input.title.trim(),
-        intro: "Có một sự kiện mới cần quản trị viên xem xét.",
-        body: input.message,
-        ctaUrl: this.safeActionUrl(input.actionUrl),
-        ctaLabel: input.actionLabel?.trim() || undefined,
-      });
-
-      await this.prisma.adminNotificationDelivery.update({
-        where: { id: delivery.id },
-        data: {
-          status: AdminNotificationDeliveryStatus.SENT,
-          sentAt: new Date(),
-          lastError: null,
-        },
-      });
-
-      this.logger.log({
-        event: "admin_notification_sent",
+    if (skipped) {
+      this.logger.warn({
+        event: skipped.event,
         deliveryId: delivery.id,
         eventType: input.eventType,
         entityId: input.entityId,
-        status: AdminNotificationDeliveryStatus.SENT,
+        status: AdminNotificationDeliveryStatus.SKIPPED,
+        durationMs: Date.now() - startedAt,
       });
-      return { status: "SENT", deliveryId: delivery.id };
-    } catch (error) {
-      const reason = this.safeErrorMessage(error);
-
-      try {
-        await this.prisma.adminNotificationDelivery.update({
-          where: { id: delivery.id },
-          data: {
-            status: AdminNotificationDeliveryStatus.FAILED,
-            lastError: reason,
-          },
-        });
-      } catch (trackingError) {
-        this.logger.error({
-          event: "admin_notification_tracking_failed",
-          deliveryId: delivery.id,
-          eventType: input.eventType,
-          entityId: input.entityId,
-          status: AdminNotificationDeliveryStatus.FAILED,
-          reason: this.safeErrorMessage(trackingError),
-        });
-      }
-
-      this.logFailed(input, delivery.id, reason);
-      return { status: "FAILED", deliveryId: delivery.id, reason };
+      return {
+        status: "SKIPPED",
+        deliveryId: delivery.id,
+        reason: skipped.reason,
+      };
     }
+
+    this.logger.log({
+      event: "admin_notification_queued",
+      deliveryId: delivery.id,
+      eventType: input.eventType,
+      entityId: input.entityId,
+      status: AdminNotificationDeliveryStatus.PENDING,
+      durationMs: Date.now() - startedAt,
+    });
+    return { status: "QUEUED", deliveryId: delivery.id };
   }
 
   private async duplicateResult(
     input: AdminNotificationInput,
+    prisma: Prisma.TransactionClient | PrismaService,
+    required = false,
   ): Promise<AdminNotificationResult> {
     try {
-      const existing =
-        await this.prisma.adminNotificationDelivery.findUniqueOrThrow({
+      const existing = await prisma.adminNotificationDelivery.findUniqueOrThrow(
+        {
           where: { idempotencyKey: input.idempotencyKey.trim() },
           select: { id: true, status: true },
-        });
+        },
+      );
 
       this.logger.log({
         event: "admin_notification_duplicate",
@@ -404,45 +390,36 @@ export class AdminNotificationService {
         deliveryStatus: existing.status,
       };
     } catch (error) {
+      if (required) throw error;
       const reason = this.safeErrorMessage(error);
       this.logFailed(input, undefined, reason);
       return { status: "FAILED", reason };
     }
   }
 
-  private async skip(
-    deliveryId: string,
-    input: AdminNotificationInput,
-    reason: "NO_RECIPIENT" | "INVALID_RECIPIENT" | "MAIL_NOT_CONFIGURED",
-    lastError: string,
-    event: string,
-  ): Promise<AdminNotificationResult> {
-    try {
-      await this.prisma.adminNotificationDelivery.update({
-        where: { id: deliveryId },
-        data: {
-          status: AdminNotificationDeliveryStatus.SKIPPED,
-          lastError,
-        },
-      });
-    } catch (error) {
-      const persistenceReason = this.safeErrorMessage(error);
-      this.logFailed(input, deliveryId, persistenceReason);
+  private skipReason(recipient?: string) {
+    if (!recipient) {
       return {
-        status: "FAILED",
-        deliveryId,
-        reason: persistenceReason,
+        reason: "NO_RECIPIENT" as const,
+        lastError: "ADMIN_NOTIFICATION_EMAIL is not configured.",
+        event: "admin_notification_skipped_no_recipient",
       };
     }
-
-    this.logger.warn({
-      event,
-      deliveryId,
-      eventType: input.eventType,
-      entityId: input.entityId,
-      status: AdminNotificationDeliveryStatus.SKIPPED,
-    });
-    return { status: "SKIPPED", deliveryId, reason };
+    if (!isEmail(recipient, { allow_display_name: false })) {
+      return {
+        reason: "INVALID_RECIPIENT" as const,
+        lastError: "ADMIN_NOTIFICATION_EMAIL is invalid.",
+        event: "admin_notification_skipped_invalid_recipient",
+      };
+    }
+    if (!this.mailService.isConfigured()) {
+      return {
+        reason: "MAIL_NOT_CONFIGURED" as const,
+        lastError: "SMTP is not configured.",
+        event: "admin_notification_skipped_mail_not_configured",
+      };
+    }
+    return null;
   }
 
   private validateInput(input: AdminNotificationInput) {

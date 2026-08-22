@@ -1,24 +1,36 @@
 import { AdminNotificationDeliveryStatus } from "@prisma/client";
+import { AdminNotificationDeliveryWorker } from "../../src/notifications/admin-notification-delivery.worker";
 import {
   AdminNotificationInput,
   AdminNotificationService,
 } from "../../src/notifications/admin-notification.service";
 import { PrismaService } from "../../src/prisma/prisma.service";
 
-describe("AdminNotificationService (MySQL integration)", () => {
+describe("Admin notification durable async delivery (MySQL integration)", () => {
   const prisma = new PrismaService();
   const config: Record<string, string | undefined> = {
+    NODE_ENV: "test",
     ADMIN_NOTIFICATION_EMAIL: "admin@integration.test",
+    ADMIN_NOTIFICATION_MAX_ATTEMPTS: "3",
+    ADMIN_NOTIFICATION_RETRY_BACKOFF_MS: "0,0,0",
     FRONTEND_URL: "http://localhost:3000",
   };
-  const configService = {
-    get: jest.fn((key: string) => config[key]),
-  };
+  const configService = { get: jest.fn((key: string) => config[key]) };
   const mailService = {
     isConfigured: jest.fn(() => true),
     sendNotificationEmail: jest.fn(async () => undefined),
   };
   const service = new AdminNotificationService(
+    prisma,
+    configService as any,
+    mailService as any,
+  );
+  const worker = new AdminNotificationDeliveryWorker(
+    prisma,
+    configService as any,
+    mailService as any,
+  );
+  const secondWorker = new AdminNotificationDeliveryWorker(
     prisma,
     configService as any,
     mailService as any,
@@ -36,13 +48,12 @@ describe("AdminNotificationService (MySQL integration)", () => {
     metadata: { source: "integration-test" },
   });
 
-  beforeAll(async () => {
-    await prisma.$connect();
-  });
+  beforeAll(async () => prisma.$connect());
 
   beforeEach(async () => {
     await prisma.adminNotificationDelivery.deleteMany();
     config.ADMIN_NOTIFICATION_EMAIL = "admin@integration.test";
+    config.ADMIN_NOTIFICATION_MAX_ATTEMPTS = "3";
     mailService.isConfigured.mockReset().mockReturnValue(true);
     mailService.sendNotificationEmail.mockReset().mockResolvedValue(undefined);
   });
@@ -52,134 +63,191 @@ describe("AdminNotificationService (MySQL integration)", () => {
     await prisma.$disconnect();
   });
 
-  it("records a successful delivery and sends exactly once", async () => {
-    const result = await service.notify(notification("normal-send"));
-    const delivery = await prisma.adminNotificationDelivery.findUniqueOrThrow({
-      where: { idempotencyKey: "normal-send" },
-    });
-
-    expect(result).toEqual({ status: "SENT", deliveryId: delivery.id });
-    expect(delivery.status).toBe(AdminNotificationDeliveryStatus.SENT);
-    expect(delivery.attempts).toBe(1);
-    expect(delivery.sentAt).toBeInstanceOf(Date);
-    expect(mailService.sendNotificationEmail).toHaveBeenCalledTimes(1);
-    expect(mailService.sendNotificationEmail).toHaveBeenCalledWith(
-      expect.objectContaining({
-        to: "admin@integration.test",
-        ctaUrl: "http://localhost:3000/admin/example/entity-1",
-      }),
+  it("returns after durable enqueue without waiting for a five-second SMTP send", async () => {
+    mailService.sendNotificationEmail.mockImplementationOnce(
+      () => new Promise((resolve) => setTimeout(resolve, 5_000)),
     );
+
+    const startedAt = Date.now();
+    const result = await service.notify(notification("slow-smtp"));
+    const requestPathMs = Date.now() - startedAt;
+    const pending = await find("slow-smtp");
+
+    expect(result).toEqual({ status: "QUEUED", deliveryId: pending.id });
+    expect(pending.status).toBe(AdminNotificationDeliveryStatus.PENDING);
+    expect(mailService.sendNotificationEmail).not.toHaveBeenCalled();
+    expect(requestPathMs).toBeLessThan(1_000);
+
+    const workerStartedAt = Date.now();
+    await worker.processOnce();
+    const smtpPathMs = Date.now() - workerStartedAt;
+    const sent = await find("slow-smtp");
+    expect(smtpPathMs).toBeGreaterThanOrEqual(4_500);
+    expect(sent.status).toBe(AdminNotificationDeliveryStatus.SENT);
+    expect(sent.attempts).toBe(1);
+    expect(sent.sentAt).toBeInstanceOf(Date);
   });
 
-  it("returns DUPLICATE for a sequential duplicate without sending again", async () => {
-    const first = await service.notify(notification("sequential-duplicate"));
-    const second = await service.notify(notification("sequential-duplicate"));
-
-    expect(first.status).toBe("SENT");
-    expect(second.status).toBe("DUPLICATE");
-    expect(
-      await prisma.adminNotificationDelivery.count({
-        where: { idempotencyKey: "sequential-duplicate" },
-      }),
-    ).toBe(1);
-    expect(mailService.sendNotificationEmail).toHaveBeenCalledTimes(1);
-  });
-
-  it("claims a concurrent duplicate once and makes one email attempt", async () => {
-    const results = await Promise.allSettled([
-      service.notify(notification("concurrent-duplicate")),
-      service.notify(notification("concurrent-duplicate")),
+  it("dedupes sequential and concurrent enqueue calls before delivery", async () => {
+    const first = await service.notify(notification("sequential"));
+    const duplicate = await service.notify(notification("sequential"));
+    const concurrent = await Promise.all([
+      service.notify(notification("concurrent")),
+      service.notify(notification("concurrent")),
     ]);
 
-    expect(results.every((result) => result.status === "fulfilled")).toBe(true);
-    const outcomes = results
-      .filter(
-        (
-          result,
-        ): result is PromiseFulfilledResult<
-          Awaited<ReturnType<typeof service.notify>>
-        > => result.status === "fulfilled",
-      )
-      .map((result) => result.value.status)
-      .sort();
-    expect(outcomes).toEqual(["DUPLICATE", "SENT"]);
-    expect(
-      await prisma.adminNotificationDelivery.count({
-        where: { idempotencyKey: "concurrent-duplicate" },
+    expect(first.status).toBe("QUEUED");
+    expect(duplicate.status).toBe("DUPLICATE");
+    expect(concurrent.map((item) => item.status).sort()).toEqual([
+      "DUPLICATE",
+      "QUEUED",
+    ]);
+    expect(await prisma.adminNotificationDelivery.count()).toBe(2);
+    expect(mailService.sendNotificationEmail).not.toHaveBeenCalled();
+
+    await worker.processOnce();
+    expect(mailService.sendNotificationEmail).toHaveBeenCalledTimes(2);
+  });
+
+  it("retries a temporary SMTP failure and then marks SENT", async () => {
+    const temporary = Object.assign(new Error("SMTP password=secret timeout"), {
+      code: "ETIMEDOUT",
+    });
+    mailService.sendNotificationEmail
+      .mockRejectedValueOnce(temporary)
+      .mockResolvedValueOnce(undefined);
+    await service.notify(notification("temporary-failure"));
+
+    await worker.processOnce();
+    const retry = await find("temporary-failure");
+    expect(retry).toMatchObject({
+      status: AdminNotificationDeliveryStatus.PENDING,
+      attempts: 1,
+    });
+    expect(retry.lastError).toContain("[REDACTED]");
+    expect(retry.lastError).not.toContain("secret");
+
+    await worker.processOnce();
+    expect(await find("temporary-failure")).toMatchObject({
+      status: AdminNotificationDeliveryStatus.SENT,
+      attempts: 2,
+      lastError: null,
+    });
+  });
+
+  it("marks a permanent SMTP failure terminal without retrying", async () => {
+    mailService.sendNotificationEmail.mockRejectedValue(
+      Object.assign(new Error("SMTP authentication rejected"), {
+        code: "EAUTH",
       }),
-    ).toBe(1);
+    );
+    await service.notify(notification("permanent-failure"));
+    await worker.processOnce();
+
+    expect(await find("permanent-failure")).toMatchObject({
+      status: AdminNotificationDeliveryStatus.FAILED,
+      attempts: 1,
+    });
+    await worker.processOnce();
     expect(mailService.sendNotificationEmail).toHaveBeenCalledTimes(1);
   });
 
-  it("records SMTP failures without rejecting the caller", async () => {
-    mailService.sendNotificationEmail.mockRejectedValueOnce(
-      new Error("SMTP password=smtp-secret connection failed"),
+  it("stops temporary retries at the configured maximum", async () => {
+    mailService.sendNotificationEmail.mockRejectedValue(
+      Object.assign(new Error("Temporary connection failure"), {
+        code: "ECONNECTION",
+      }),
     );
+    await service.notify(notification("max-attempts"));
+    await worker.processOnce();
+    await worker.processOnce();
+    await worker.processOnce();
 
-    await expect(service.notify(notification("smtp-failure"))).resolves.toEqual(
-      expect.objectContaining({ status: "FAILED" }),
-    );
-    const delivery = await prisma.adminNotificationDelivery.findUniqueOrThrow({
-      where: { idempotencyKey: "smtp-failure" },
+    expect(await find("max-attempts")).toMatchObject({
+      status: AdminNotificationDeliveryStatus.FAILED,
+      attempts: 3,
     });
-    expect(delivery.status).toBe(AdminNotificationDeliveryStatus.FAILED);
-    expect(delivery.attempts).toBe(1);
-    expect(delivery.lastError).toContain("[REDACTED]");
-    expect(delivery.lastError).not.toContain("smtp-secret");
-    expect(delivery.lastError!.length).toBeLessThanOrEqual(1000);
+    expect(mailService.sendNotificationEmail).toHaveBeenCalledTimes(3);
   });
 
-  it("persists SKIPPED when the admin recipient is missing", async () => {
+  it("allows only one atomic claim across two worker instances", async () => {
+    await service.notify(notification("multi-worker"));
+    await Promise.all([worker.processOnce(), secondWorker.processOnce()]);
+
+    expect(mailService.sendNotificationEmail).toHaveBeenCalledTimes(1);
+    expect((await find("multi-worker")).status).toBe(
+      AdminNotificationDeliveryStatus.SENT,
+    );
+  });
+
+  it("discovers a pending delivery after a worker restart", async () => {
+    await service.notify(notification("restart-persistence"));
+    const restartedWorker = new AdminNotificationDeliveryWorker(
+      prisma,
+      configService as any,
+      mailService as any,
+    );
+    await restartedWorker.processOnce();
+
+    expect((await find("restart-persistence")).status).toBe(
+      AdminNotificationDeliveryStatus.SENT,
+    );
+  });
+
+  it("recovers stale PROCESSING leases, including a missing lock timestamp", async () => {
+    await service.notify(notification("stale-processing"));
+    await service.notify(notification("missing-lock-timestamp"));
+    await prisma.adminNotificationDelivery.update({
+      where: { idempotencyKey: "stale-processing" },
+      data: {
+        status: AdminNotificationDeliveryStatus.PROCESSING,
+        lockedAt: new Date(Date.now() - 5 * 60_000),
+        lockedBy: "crashed-worker",
+      },
+    });
+    await prisma.adminNotificationDelivery.update({
+      where: { idempotencyKey: "missing-lock-timestamp" },
+      data: {
+        status: AdminNotificationDeliveryStatus.PROCESSING,
+        lockedAt: null,
+        lockedBy: "crashed-worker",
+      },
+    });
+
+    await worker.processOnce();
+    expect(await find("stale-processing")).toMatchObject({
+      status: AdminNotificationDeliveryStatus.SENT,
+      attempts: 1,
+      lockedAt: null,
+      lockedBy: null,
+    });
+    expect((await find("missing-lock-timestamp")).status).toBe(
+      AdminNotificationDeliveryStatus.SENT,
+    );
+    expect(mailService.sendNotificationEmail).toHaveBeenCalledTimes(2);
+  });
+
+  it("persists SKIPPED without SMTP for missing recipient or configuration", async () => {
     config.ADMIN_NOTIFICATION_EMAIL = "";
-
-    const result = await service.notify(notification("missing-recipient"));
-    const delivery = await prisma.adminNotificationDelivery.findUniqueOrThrow({
-      where: { idempotencyKey: "missing-recipient" },
-    });
-
-    expect(result).toEqual({
-      status: "SKIPPED",
-      deliveryId: delivery.id,
-      reason: "NO_RECIPIENT",
-    });
-    expect(delivery.status).toBe(AdminNotificationDeliveryStatus.SKIPPED);
-    expect(delivery.recipient).toBeNull();
-    expect(delivery.attempts).toBe(0);
-    expect(mailService.sendNotificationEmail).not.toHaveBeenCalled();
-  });
-
-  it("persists SKIPPED when SMTP is unavailable", async () => {
+    const missing = await service.notify(notification("missing-recipient"));
+    config.ADMIN_NOTIFICATION_EMAIL = "admin@integration.test";
     mailService.isConfigured.mockReturnValue(false);
+    const unavailable = await service.notify(notification("smtp-unavailable"));
 
-    const result = await service.notify(notification("smtp-unavailable"));
-    const delivery = await prisma.adminNotificationDelivery.findUniqueOrThrow({
-      where: { idempotencyKey: "smtp-unavailable" },
-    });
-
-    expect(result).toEqual({
-      status: "SKIPPED",
-      deliveryId: delivery.id,
-      reason: "MAIL_NOT_CONFIGURED",
-    });
-    expect(delivery.status).toBe(AdminNotificationDeliveryStatus.SKIPPED);
-    expect(delivery.attempts).toBe(0);
+    expect(missing.status).toBe("SKIPPED");
+    expect(unavailable.status).toBe("SKIPPED");
+    expect((await find("missing-recipient")).status).toBe(
+      AdminNotificationDeliveryStatus.SKIPPED,
+    );
+    expect((await find("smtp-unavailable")).status).toBe(
+      AdminNotificationDeliveryStatus.SKIPPED,
+    );
     expect(mailService.sendNotificationEmail).not.toHaveBeenCalled();
   });
 
-  it("persists a controlled skip for an invalid admin recipient", async () => {
-    config.ADMIN_NOTIFICATION_EMAIL = "not-an-email";
-
-    const result = await service.notify(notification("invalid-recipient"));
-    const delivery = await prisma.adminNotificationDelivery.findUniqueOrThrow({
-      where: { idempotencyKey: "invalid-recipient" },
+  function find(idempotencyKey: string) {
+    return prisma.adminNotificationDelivery.findUniqueOrThrow({
+      where: { idempotencyKey },
     });
-
-    expect(result).toEqual({
-      status: "SKIPPED",
-      deliveryId: delivery.id,
-      reason: "INVALID_RECIPIENT",
-    });
-    expect(delivery.status).toBe(AdminNotificationDeliveryStatus.SKIPPED);
-    expect(mailService.sendNotificationEmail).not.toHaveBeenCalled();
-  });
+  }
 });

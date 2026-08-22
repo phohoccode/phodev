@@ -263,17 +263,24 @@ export class WalletService {
 
     let payout;
     try {
-      payout = await this.prisma.payoutRequest.create({
-        data: {
-          sellerId: seller.id,
-          walletId: wallet.id,
-          amount,
-          bankName: method.bankName,
-          bankBin: method.bankBin,
-          bankAccountNumber: method.bankAccountNumber,
-          bankAccountName: method.bankAccountName,
-          idempotencyKey,
-        },
+      payout = await this.prisma.$transaction(async (tx) => {
+        const created = await tx.payoutRequest.create({
+          data: {
+            sellerId: seller.id,
+            walletId: wallet.id,
+            amount,
+            bankName: method.bankName,
+            bankBin: method.bankBin,
+            bankAccountNumber: method.bankAccountNumber,
+            bankAccountName: method.bankAccountName,
+            idempotencyKey,
+          },
+        });
+        await this.adminNotificationService.payoutRequested(created.id, {
+          prisma: tx,
+          required: true,
+        });
+        return created;
       });
     } catch (error) {
       if (
@@ -299,7 +306,6 @@ export class WalletService {
       payout.id,
       { amount },
     );
-    await this.adminNotificationService.payoutRequested(payout.id);
     return this.serializePayout(payout);
   }
 

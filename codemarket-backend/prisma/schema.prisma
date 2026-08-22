@@ -155,6 +155,7 @@ enum ConversationReportStatus {
 
 enum AdminNotificationDeliveryStatus {
   PENDING
+  PROCESSING
   SENT
   FAILED
   SKIPPED
@@ -967,8 +968,15 @@ model AdminNotificationDelivery {
   idempotencyKey String                          @unique @map("idempotency_key") @db.VarChar(191)
   recipient      String?                         @db.VarChar(320)
   subject        String                          @db.VarChar(255)
+  title          String?                         @db.VarChar(255)
+  message        String?                         @db.Text
+  actionUrl      String?                         @map("action_url") @db.VarChar(500)
+  actionLabel    String?                         @map("action_label") @db.VarChar(100)
   status         AdminNotificationDeliveryStatus @default(PENDING)
   attempts       Int                             @default(0)
+  nextAttemptAt  DateTime                        @default(now()) @map("next_attempt_at")
+  lockedAt       DateTime?                       @map("locked_at")
+  lockedBy       String?                         @map("locked_by") @db.VarChar(191)
   sentAt         DateTime?                       @map("sent_at")
   lastError      String?                         @map("last_error") @db.VarChar(1000)
   metadata       Json?
@@ -978,6 +986,7 @@ model AdminNotificationDelivery {
 
   @@index([eventType, entityId])
   @@index([status, createdAt])
+  @@index([status, nextAttemptAt, createdAt], map: "admin_notif_status_next_created_idx")
   @@map("admin_notification_deliveries")
 }
 

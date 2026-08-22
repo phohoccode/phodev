@@ -26,9 +26,9 @@ export const HIGH_RISK_PRODUCT_REPORT_REASONS = new Set<ProductReportReason>([
 ]);
 
 export type ProductReportNotificationOutcome =
-  | "FIRST_SENT"
+  | "FIRST_QUEUED"
   | "AGGREGATED"
-  | "ESCALATED"
+  | "ESCALATION_QUEUED"
   | "DUPLICATE"
   | "FAILED"
   | "SKIPPED";
@@ -86,7 +86,10 @@ export class ProductReportNotificationService {
           incident.activeReportCount,
           cooldownMinutes,
         );
-        const firstOutcome = this.outcomeForDelivery(firstResult, "FIRST_SENT");
+        const firstOutcome = this.outcomeForDelivery(
+          firstResult,
+          "FIRST_QUEUED",
+        );
         this.logDeliveryOutcome(
           firstOutcome,
           firstResult,
@@ -153,7 +156,7 @@ export class ProductReportNotificationService {
         );
         const escalationOutcome = this.outcomeForDelivery(
           escalationResult,
-          "ESCALATED",
+          "ESCALATION_QUEUED",
         );
         this.logDeliveryOutcome(
           escalationOutcome,
@@ -328,15 +331,20 @@ export class ProductReportNotificationService {
         eventType: {
           in: ["PRODUCT_REPORT_FIRST", "PRODUCT_REPORT_ESCALATED"],
         },
-        status: AdminNotificationDeliveryStatus.SENT,
-        sentAt: { not: null },
+        status: {
+          in: [
+            AdminNotificationDeliveryStatus.PENDING,
+            AdminNotificationDeliveryStatus.PROCESSING,
+            AdminNotificationDeliveryStatus.SENT,
+          ],
+        },
       },
-      orderBy: { sentAt: "desc" },
-      select: { sentAt: true },
+      orderBy: { createdAt: "desc" },
+      select: { createdAt: true },
     });
-    if (!latestSent?.sentAt) return false;
+    if (!latestSent) return false;
     return (
-      Date.now() - latestSent.sentAt.getTime() < cooldownMinutes * 60 * 1000
+      Date.now() - latestSent.createdAt.getTime() < cooldownMinutes * 60 * 1000
     );
   }
 
@@ -374,9 +382,9 @@ export class ProductReportNotificationService {
 
   private outcomeForDelivery(
     result: AdminNotificationResult,
-    sentOutcome: "FIRST_SENT" | "ESCALATED",
+    queuedOutcome: "FIRST_QUEUED" | "ESCALATION_QUEUED",
   ): ProductReportNotificationOutcome {
-    if (result.status === "SENT") return sentOutcome;
+    if (result.status === "QUEUED") return queuedOutcome;
     if (result.status === "DUPLICATE") return "DUPLICATE";
     if (result.status === "SKIPPED") return "SKIPPED";
     return "FAILED";
@@ -392,10 +400,10 @@ export class ProductReportNotificationService {
     escalationReason?: EscalationReason,
   ) {
     const event =
-      outcome === "FIRST_SENT"
-        ? "product_report_notification_first_sent"
-        : outcome === "ESCALATED"
-          ? "product_report_escalated"
+      outcome === "FIRST_QUEUED"
+        ? "product_report_notification_first_queued"
+        : outcome === "ESCALATION_QUEUED"
+          ? "product_report_escalation_queued"
           : outcome === "DUPLICATE"
             ? "product_report_notification_duplicate"
             : "product_report_notification_failed";

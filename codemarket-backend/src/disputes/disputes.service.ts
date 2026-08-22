@@ -29,28 +29,33 @@ export class DisputesService {
     });
     if (existing) throw new ConflictException('Bạn đã tạo tranh chấp cho sản phẩm này.');
 
-    const dispute = await this.prisma.dispute.create({
-      data: {
-        orderId: order.id,
-        orderItemId: item.id,
-        productId: item.productId,
-        buyerId,
-        sellerId: item.sellerId,
-        reason: dto.reason,
-        description: dto.description,
-        status: DisputeStatus.open,
-        comments: {
-          create: {
-            authorId: buyerId,
-            authorRole: DisputeAuthorRole.buyer,
-            message: dto.description,
+    const dispute = await this.prisma.$transaction(async (tx) => {
+      const created = await tx.dispute.create({
+        data: {
+          orderId: order.id,
+          orderItemId: item.id,
+          productId: item.productId,
+          buyerId,
+          sellerId: item.sellerId,
+          reason: dto.reason,
+          description: dto.description,
+          status: DisputeStatus.open,
+          comments: {
+            create: {
+              authorId: buyerId,
+              authorRole: DisputeAuthorRole.buyer,
+              message: dto.description,
+            },
           },
         },
-      },
-      include: this.include(),
+        include: this.include(),
+      });
+      await this.adminNotificationService.disputeOpened(created.id, {
+        prisma: tx,
+        required: true,
+      });
+      return created;
     });
-
-    await this.adminNotificationService.disputeOpened(dispute.id);
 
     return this.serialize(dispute);
   }
