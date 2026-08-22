@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { DisputeAuthorRole, DisputeStatus, OrderStatus, RoleName } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { AdminNotificationService } from '../notifications/admin-notification.service';
 import { CreateDisputeCommentDto } from './dto/create-dispute-comment.dto';
 import { CreateDisputeDto } from './dto/create-dispute.dto';
 import { DisputeQueryDto } from './dto/dispute-query.dto';
@@ -8,7 +9,10 @@ import { UpdateDisputeDto } from './dto/update-dispute.dto';
 
 @Injectable()
 export class DisputesService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly adminNotificationService: AdminNotificationService,
+  ) {}
 
   async create(buyerId: string, dto: CreateDisputeDto) {
     const order = await this.prisma.order.findFirst({
@@ -45,6 +49,8 @@ export class DisputesService {
       },
       include: this.include(),
     });
+
+    await this.adminNotificationService.disputeOpened(dispute.id);
 
     return this.serialize(dispute);
   }

@@ -742,7 +742,8 @@ export class AdminService {
           status: dto.status,
           adminNote: dto.adminNote?.trim() || null,
           openKey:
-            dto.status === ConversationReportStatus.OPEN
+            dto.status === ConversationReportStatus.OPEN ||
+            dto.status === ConversationReportStatus.PROCESSING
               ? existing.conversationId
               : null,
         },

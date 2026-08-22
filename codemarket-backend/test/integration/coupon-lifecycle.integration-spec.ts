@@ -22,6 +22,9 @@ describe("Coupon checkout and payment lifecycle (MySQL integration)", () => {
   const mailService = {
     sendSellerSaleSuccessEmail: jest.fn().mockResolvedValue(undefined),
   };
+  const adminNotificationService = {
+    payoutRequested: jest.fn().mockResolvedValue({ status: "SKIPPED" }),
+  };
   let nextProviderCode = 8_000_000_000_000;
   const payosService = {
     createPaymentLink: jest.fn(async (input: any) => ({
@@ -37,7 +40,11 @@ describe("Coupon checkout and payment lifecycle (MySQL integration)", () => {
   const productsService = new ProductsService(prisma, couponsService);
   const cartService = new CartService(prisma, couponsService);
   const ordersService = new OrdersService(prisma, couponsService);
-  const walletService = new WalletService(prisma, mailService as any);
+  const walletService = new WalletService(
+    prisma,
+    mailService as any,
+    adminNotificationService as any,
+  );
   const paymentsService = new PaymentsService(
     prisma,
     payosService as any,

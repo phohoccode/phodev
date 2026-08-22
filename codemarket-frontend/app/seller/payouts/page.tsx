@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Banknote, CreditCard, Landmark, Wallet } from "lucide-react";
 import { StatusBadge } from "@/components/admin/status-badge";
 import { Button } from "@/components/ui/button";
@@ -27,6 +27,7 @@ export default function SellerPayoutsPage() {
   const [submitting, setSubmitting] = useState(false);
   const [message, setMessage] = useState("");
   const [toastType, setToastType] = useState<"success" | "error">("success");
+  const payoutAttemptKeyRef = useRef<string | null>(null);
 
   async function load() {
     try {
@@ -71,7 +72,12 @@ export default function SellerPayoutsPage() {
 
     try {
       setSubmitting(true);
-      await sellerApi.createPayout({ amount: selectedAmount });
+      payoutAttemptKeyRef.current ??= window.crypto.randomUUID();
+      await sellerApi.createPayout({
+        amount: selectedAmount,
+        idempotencyKey: payoutAttemptKeyRef.current,
+      });
+      payoutAttemptKeyRef.current = null;
       setSelectedAmount(null);
       setToastType("success");
       setMessage("Tạo yêu cầu rút tiền thành công.");
@@ -219,7 +225,10 @@ export default function SellerPayoutsPage() {
                     key={amount}
                     type="button"
                     disabled={disabled}
-                    onClick={() => setSelectedAmount(amount)}
+                    onClick={() => {
+                      setSelectedAmount(amount);
+                      payoutAttemptKeyRef.current = window.crypto.randomUUID();
+                    }}
                     className={cn(
                       "border-2 border-black px-3 py-4 text-center font-black uppercase shadow-brutal-sm transition",
                       selected ? "bg-acid shadow-brutal" : "bg-white",

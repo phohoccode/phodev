@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { NotificationsModule } from '../notifications/notifications.module';
 import {
   AdminDisputesController,
   DisputesController,
@@ -8,6 +9,7 @@ import {
 import { DisputesService } from './disputes.service';
 
 @Module({
+  imports: [NotificationsModule],
   controllers: [
     DisputesController,
     MyDisputesController,

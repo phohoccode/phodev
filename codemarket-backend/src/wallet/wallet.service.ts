@@ -14,6 +14,7 @@ import {
 import { PrismaClientKnownRequestError } from "@prisma/client/runtime/library";
 import { PrismaService } from "../prisma/prisma.service";
 import { MailService } from "../auth/mail.service";
+import { AdminNotificationService } from "../notifications/admin-notification.service";
 import { CreatePayoutRequestDto } from "./dto/create-payout-request.dto";
 import { MarkPayoutPaidDto } from "./dto/mark-payout-paid.dto";
 import { RejectPayoutDto } from "./dto/reject-payout.dto";
@@ -33,6 +34,7 @@ export class WalletService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly mailService: MailService,
+    private readonly adminNotificationService: AdminNotificationService,
   ) {}
 
   async recordPayosSale(
@@ -214,6 +216,15 @@ export class WalletService {
 
   async createPayoutRequest(userId: string, dto: CreatePayoutRequestDto) {
     const seller = await this.requireSeller(userId);
+    const idempotencyKey = `seller:${seller.id}:${dto.idempotencyKey}`;
+    const existingPayout = await this.prisma.payoutRequest.findUnique({
+      where: { idempotencyKey },
+    });
+    if (existingPayout) {
+      await this.adminNotificationService.payoutRequested(existingPayout.id);
+      return this.serializePayout(existingPayout);
+    }
+
     const wallet = await this.ensureWallet(seller.id);
     const amount = Number(dto.amount);
     if (!ALLOWED_PAYOUT_AMOUNTS.includes(amount as any)) {
@@ -250,18 +261,37 @@ export class WalletService {
       );
     }
 
-    const payout = await this.prisma.payoutRequest.create({
-      data: {
-        sellerId: seller.id,
-        walletId: wallet.id,
-        amount,
-        bankName: method.bankName,
-        bankBin: method.bankBin,
-        bankAccountNumber: method.bankAccountNumber,
-        bankAccountName: method.bankAccountName,
-        idempotencyKey: `seller-${seller.id}-${Date.now()}`,
-      },
-    });
+    let payout;
+    try {
+      payout = await this.prisma.payoutRequest.create({
+        data: {
+          sellerId: seller.id,
+          walletId: wallet.id,
+          amount,
+          bankName: method.bankName,
+          bankBin: method.bankBin,
+          bankAccountNumber: method.bankAccountNumber,
+          bankAccountName: method.bankAccountName,
+          idempotencyKey,
+        },
+      });
+    } catch (error) {
+      if (
+        error instanceof PrismaClientKnownRequestError &&
+        error.code === "P2002"
+      ) {
+        const concurrentPayout = await this.prisma.payoutRequest.findUnique({
+          where: { idempotencyKey },
+        });
+        if (concurrentPayout) {
+          await this.adminNotificationService.payoutRequested(
+            concurrentPayout.id,
+          );
+          return this.serializePayout(concurrentPayout);
+        }
+      }
+      throw error;
+    }
     await this.audit(
       userId,
       "seller.payout.create",
@@ -269,6 +299,7 @@ export class WalletService {
       payout.id,
       { amount },
     );
+    await this.adminNotificationService.payoutRequested(payout.id);
     return this.serializePayout(payout);
   }
 

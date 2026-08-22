@@ -242,6 +242,7 @@ export const sellerApi = {
     return apiRequest<SellerPayoutLimits>("/seller/payouts/limits");
   },
   createPayout(payload: {
+    idempotencyKey: string;
     amount: number;
     bankName?: string;
     bankAccountNumber?: string;

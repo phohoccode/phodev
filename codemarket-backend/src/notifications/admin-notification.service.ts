@@ -44,6 +44,206 @@ export class AdminNotificationService {
     private readonly mailService: MailService,
   ) {}
 
+  async disputeOpened(disputeId: string): Promise<AdminNotificationResult> {
+    try {
+      const dispute = await this.prisma.dispute.findUnique({
+        where: { id: disputeId },
+        select: {
+          id: true,
+          orderId: true,
+          reason: true,
+          description: true,
+          createdAt: true,
+          orderItem: {
+            select: { id: true, productTitle: true },
+          },
+          product: { select: { id: true, title: true } },
+          buyer: {
+            select: { email: true, fullName: true, username: true },
+          },
+          seller: { select: { id: true, shopName: true } },
+        },
+      });
+
+      if (!dispute) {
+        return this.preparationFailed(
+          "DISPUTE_OPENED",
+          disputeId,
+          "Dispute not found after creation.",
+        );
+      }
+
+      return this.notify({
+        eventType: "DISPUTE_OPENED",
+        entityId: dispute.id,
+        idempotencyKey: `admin:dispute-opened:${dispute.id}`,
+        subject: "[PHODEV] Tranh chấp mới cần xử lý",
+        title: "Tranh chấp mới",
+        message: [
+          "Loại sự kiện: Tranh chấp mới",
+          `Dispute ID: ${dispute.id}`,
+          `Order ID: ${dispute.orderId}`,
+          `Order item: ${dispute.orderItem.id}`,
+          `Sản phẩm: ${dispute.product.title || dispute.orderItem.productTitle}`,
+          `Buyer: ${this.userLabel(dispute.buyer)}`,
+          `Seller: ${dispute.seller.shopName}`,
+          `Lý do: ${this.humanize(dispute.reason)}`,
+          `Mô tả: ${this.truncate(dispute.description, 500)}`,
+          `Thời gian tạo: ${this.formatTime(dispute.createdAt)}`,
+        ].join("\n"),
+        actionUrl: `/admin/disputes/${dispute.id}`,
+        actionLabel: "Xem trong Admin",
+        metadata: {
+          priority: "HIGH",
+          orderId: dispute.orderId,
+          orderItemId: dispute.orderItem.id,
+          productId: dispute.product.id,
+        },
+      });
+    } catch (error) {
+      return this.preparationFailed("DISPUTE_OPENED", disputeId, error);
+    }
+  }
+
+  async payoutRequested(payoutId: string): Promise<AdminNotificationResult> {
+    try {
+      const payout = await this.prisma.payoutRequest.findUnique({
+        where: { id: payoutId },
+        select: {
+          id: true,
+          sellerId: true,
+          amount: true,
+          bankName: true,
+          bankAccountName: true,
+          status: true,
+          requestedAt: true,
+          seller: {
+            select: {
+              shopName: true,
+              user: {
+                select: { email: true, fullName: true, username: true },
+              },
+            },
+          },
+        },
+      });
+
+      if (!payout) {
+        return this.preparationFailed(
+          "PAYOUT_REQUESTED",
+          payoutId,
+          "Payout request not found after creation.",
+        );
+      }
+
+      return this.notify({
+        eventType: "PAYOUT_REQUESTED",
+        entityId: payout.id,
+        idempotencyKey: `admin:payout-requested:${payout.id}`,
+        subject: "[PHODEV] Có yêu cầu rút tiền mới",
+        title: "Yêu cầu rút tiền mới",
+        message: [
+          `Payout ID: ${payout.id}`,
+          `Seller: ${payout.seller.shopName} (${this.userLabel(payout.seller.user)})`,
+          `Số tiền: ${this.formatVnd(Number(payout.amount))}`,
+          `Ngân hàng: ${payout.bankName}`,
+          `Chủ tài khoản: ${payout.bankAccountName}`,
+          `Trạng thái: ${this.humanize(payout.status)}`,
+          `Thời gian tạo: ${this.formatTime(payout.requestedAt)}`,
+        ].join("\n"),
+        actionUrl: `/admin/payouts/${payout.id}`,
+        actionLabel: "Xem trong Admin",
+        metadata: {
+          priority: "HIGH",
+          sellerId: payout.sellerId,
+          status: payout.status,
+        },
+      });
+    } catch (error) {
+      return this.preparationFailed("PAYOUT_REQUESTED", payoutId, error);
+    }
+  }
+
+  async conversationReported(
+    reportId: string,
+  ): Promise<AdminNotificationResult> {
+    try {
+      const report = await this.prisma.conversationReport.findUnique({
+        where: { id: reportId },
+        select: {
+          id: true,
+          conversationId: true,
+          reporterId: true,
+          reason: true,
+          createdAt: true,
+          reporter: {
+            select: {
+              email: true,
+              fullName: true,
+              username: true,
+              role: { select: { name: true } },
+            },
+          },
+          conversation: {
+            select: {
+              buyer: {
+                select: { email: true, fullName: true, username: true },
+              },
+              seller: {
+                select: {
+                  id: true,
+                  shopName: true,
+                  user: {
+                    select: { email: true, fullName: true, username: true },
+                  },
+                },
+              },
+              product: { select: { id: true, title: true } },
+            },
+          },
+        },
+      });
+
+      if (!report) {
+        return this.preparationFailed(
+          "CONVERSATION_REPORTED",
+          reportId,
+          "Conversation report not found after creation.",
+        );
+      }
+
+      return this.notify({
+        eventType: "CONVERSATION_REPORTED",
+        entityId: report.id,
+        idempotencyKey: `admin:conversation-reported:${report.id}`,
+        subject: "[PHODEV] Cuộc trò chuyện mới bị báo cáo",
+        title: "Báo cáo cuộc trò chuyện mới",
+        message: [
+          `Chat report ID: ${report.id}`,
+          `Conversation ID: ${report.conversationId}`,
+          `Reporter: ${this.userLabel(report.reporter)}`,
+          `Vai trò reporter: ${this.humanize(report.reporter.role.name)}`,
+          `Sản phẩm: ${report.conversation.product.title}`,
+          `Buyer: ${this.userLabel(report.conversation.buyer)}`,
+          `Seller: ${report.conversation.seller.shopName} (${this.userLabel(report.conversation.seller.user)})`,
+          `Lý do: ${this.truncate(report.reason, 500)}`,
+          `Thời gian tạo: ${this.formatTime(report.createdAt)}`,
+        ].join("\n"),
+        actionUrl: `/admin/chat-reports/${report.id}`,
+        actionLabel: "Xem trong Admin",
+        metadata: {
+          priority: "HIGH",
+          conversationId: report.conversationId,
+          reporterId: report.reporterId,
+          productId: report.conversation.product.id,
+          sellerId: report.conversation.seller.id,
+        },
+      });
+    } catch (error) {
+      return this.preparationFailed("CONVERSATION_REPORTED", reportId, error);
+    }
+  }
+
   /**
    * Call only after the domain transaction has committed. This method owns its
    * delivery record and never propagates mail/configuration failures to callers.
@@ -328,6 +528,49 @@ export class AdminNotificationService {
         "$1=[REDACTED]",
       )
       .slice(0, MAX_ERROR_LENGTH);
+  }
+
+  private preparationFailed(
+    eventType: string,
+    entityId: string,
+    error: unknown,
+  ): AdminNotificationResult {
+    const reason =
+      typeof error === "string" ? error : this.safeErrorMessage(error);
+    this.logFailed({ eventType, entityId }, undefined, reason);
+    return { status: "FAILED", reason };
+  }
+
+  private userLabel(user: {
+    email: string;
+    fullName?: string | null;
+    username?: string | null;
+  }) {
+    const name = user.fullName || user.username;
+    return name ? `${name} (${user.email})` : user.email;
+  }
+
+  private truncate(value: string, maxLength: number) {
+    const normalized = value.trim();
+    return normalized.length <= maxLength
+      ? normalized
+      : `${normalized.slice(0, maxLength - 1)}…`;
+  }
+
+  private humanize(value: string) {
+    return value.replace(/_/g, " ").toUpperCase();
+  }
+
+  private formatTime(value: Date) {
+    return value.toISOString();
+  }
+
+  private formatVnd(amount: number) {
+    return new Intl.NumberFormat("vi-VN", {
+      style: "currency",
+      currency: "VND",
+      maximumFractionDigits: 0,
+    }).format(amount);
   }
 
   private logFailed(

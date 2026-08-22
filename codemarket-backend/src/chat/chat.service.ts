@@ -8,6 +8,7 @@ import {
 import { ConversationReportStatus, MessageType, Prisma } from "@prisma/client";
 import { PrismaClientKnownRequestError } from "@prisma/client/runtime/library";
 import { PrismaService } from "../prisma/prisma.service";
+import { AdminNotificationService } from "../notifications/admin-notification.service";
 import { StorageService } from "../storage/storage.service";
 import { CreateConversationDto } from "./dto/create-conversation.dto";
 import { ListConversationsQueryDto } from "./dto/list-conversations-query.dto";
@@ -51,6 +52,7 @@ export class ChatService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly storageService: StorageService,
+    private readonly adminNotificationService: AdminNotificationService,
   ) {}
 
   async createConversation(buyerId: string, dto: CreateConversationDto) {
@@ -787,7 +789,12 @@ export class ChatService {
     const existingOpen = await this.prisma.conversationReport.findFirst({
       where: {
         conversationId: conversation.id,
-        status: ConversationReportStatus.OPEN,
+        status: {
+          in: [
+            ConversationReportStatus.OPEN,
+            ConversationReportStatus.PROCESSING,
+          ],
+        },
       },
       select: { id: true },
     });
@@ -831,6 +838,8 @@ export class ChatService {
         conversationId: conversation.id,
       },
     );
+
+    await this.adminNotificationService.conversationReported(report.id);
 
     return report;
   }

@@ -28,7 +28,7 @@ export function renderBaseEmailTemplate(params: BaseEmailTemplateParams) {
   const safePreheader = escapeHtml(params.preheader);
   const safeHeading = escapeHtml(params.heading);
   const safeIntro = escapeHtml(params.intro);
-  const safeBody = escapeHtml(params.body);
+  const safeBody = escapeHtml(params.body).replace(/\r?\n/g, "<br>");
   const bodyContent = params.bodyHtml ?? `<p style="margin:0 0 22px 0;font-family:${fontFamily};font-size:16px;line-height:1.6;color:#2b2b2b;">${safeBody}</p>`;
   const safeCtaLabel = escapeHtml(params.ctaLabel);
   const safeCtaUrl = escapeHtml(params.ctaUrl);
