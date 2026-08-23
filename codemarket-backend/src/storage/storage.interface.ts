@@ -34,8 +34,11 @@ export type PrivateFileStream = {
 export interface StorageDriver {
   uploadPublicImage(file: StorageUploadFile, options: UploadOptions): Promise<StorageObject>;
   uploadPrivateFile(file: StorageUploadFile, options: UploadOptions): Promise<StorageObject>;
+  uploadDisputeAttachment(file: StorageUploadFile, disputeId: string): Promise<StorageObject>;
   deleteObject(bucket: string, key: string): Promise<void>;
+  deleteDisputeAttachment(key: string): Promise<void>;
   getPublicImageUrl(key: string): string;
   getSignedDownloadUrl(key: string, expiresIn?: number): Promise<string>;
   streamPrivateFile(key: string): Promise<PrivateFileStream>;
+  streamDisputeAttachment(key: string): Promise<PrivateFileStream>;
 }

@@ -8,6 +8,7 @@ import { CreateDisputeCommentDto } from './dto/create-dispute-comment.dto';
 import { CreateDisputeDto } from './dto/create-dispute.dto';
 import { DisputeQueryDto } from './dto/dispute-query.dto';
 import { UpdateDisputeDto } from './dto/update-dispute.dto';
+import { toPublicDisputeAttachmentMetadata } from './attachments/dispute-attachment.metadata';
 
 @Injectable()
 export class DisputesService {
@@ -240,6 +241,7 @@ export class DisputesService {
         : null,
       comments: dispute.comments?.map((comment: any) => ({
         ...comment,
+        attachments: toPublicDisputeAttachmentMetadata(comment.attachments),
         senderRole: comment.authorRole,
         senderName:
           comment.author?.fullName ??

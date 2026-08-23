@@ -18,8 +18,16 @@ export class StorageService implements StorageDriver {
     return this.driver().uploadPrivateFile(file, options);
   }
 
+  uploadDisputeAttachment(file: StorageUploadFile, disputeId: string) {
+    return this.driver().uploadDisputeAttachment(file, disputeId);
+  }
+
   deleteObject(bucket: string, key: string) {
     return this.driver().deleteObject(bucket, key);
+  }
+
+  deleteDisputeAttachment(key: string) {
+    return this.driver().deleteDisputeAttachment(key);
   }
 
   getPublicImageUrl(key: string) {
@@ -32,6 +40,10 @@ export class StorageService implements StorageDriver {
 
   streamPrivateFile(key: string) {
     return this.driver().streamPrivateFile(key);
+  }
+
+  streamDisputeAttachment(key: string) {
+    return this.driver().streamDisputeAttachment(key);
   }
 
   private driver() {

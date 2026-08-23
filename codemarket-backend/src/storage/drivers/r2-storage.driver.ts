@@ -17,6 +17,18 @@ import type {
   StorageUploadFile,
   UploadOptions,
 } from "../storage.interface";
+import {
+  DISPUTE_ATTACHMENT_ALLOWED_EXTENSIONS,
+  DISPUTE_ATTACHMENT_ALLOWED_MIME_TYPES,
+} from "../../disputes/attachments/dispute-attachment.constants";
+import {
+  resolveDisputeAttachmentLimits,
+  validateDisputeAttachmentFile,
+} from "../../disputes/attachments/dispute-attachment.validation";
+import {
+  assertDisputeStorageKey,
+  buildDisputeStorageKeyPrefix,
+} from "../storage-key.util";
 
 @Injectable()
 export class R2StorageDriver implements StorageDriver {
@@ -32,10 +44,32 @@ export class R2StorageDriver implements StorageDriver {
     return this.upload(file, this.filesBucket(), options, false);
   }
 
+  async uploadDisputeAttachment(file: StorageUploadFile, disputeId: string) {
+    const limits = resolveDisputeAttachmentLimits(this.configService);
+    validateDisputeAttachmentFile(file, limits);
+
+    return this.upload(
+      file,
+      this.filesBucket(),
+      {
+        keyPrefix: buildDisputeStorageKeyPrefix(disputeId),
+        allowedExts: [...DISPUTE_ATTACHMENT_ALLOWED_EXTENSIONS],
+        allowedMimeTypes: [...DISPUTE_ATTACHMENT_ALLOWED_MIME_TYPES],
+        maxSizeBytes: limits.maxSizeBytes,
+      },
+      false,
+    );
+  }
+
   async deleteObject(bucket: string, key: string) {
     await this.getClient().send(
       new DeleteObjectCommand({ Bucket: bucket, Key: key }),
     );
+  }
+
+  async deleteDisputeAttachment(key: string) {
+    assertDisputeStorageKey(key);
+    await this.deleteObject(this.filesBucket(), key);
   }
 
   getPublicImageUrl(key: string) {
@@ -65,6 +99,15 @@ export class R2StorageDriver implements StorageDriver {
   }
 
   async streamPrivateFile(key: string): Promise<PrivateFileStream> {
+    return this.readPrivateFile(key);
+  }
+
+  async streamDisputeAttachment(key: string): Promise<PrivateFileStream> {
+    assertDisputeStorageKey(key);
+    return this.readPrivateFile(key);
+  }
+
+  private async readPrivateFile(key: string): Promise<PrivateFileStream> {
     const result = await this.getClient().send(
       new GetObjectCommand({ Bucket: this.filesBucket(), Key: key }),
     );
