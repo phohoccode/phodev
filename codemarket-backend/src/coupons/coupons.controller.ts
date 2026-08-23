@@ -6,13 +6,14 @@ import { Roles } from '../common/decorators/roles.decorator';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../common/guards/roles.guard';
 import { MaintenanceScopes } from '../maintenance/maintenance-scope.decorator';
+import { SellerApprovalGuard } from '../seller/seller-approval.guard';
 import { CreateProductCouponDto } from './dto/create-product-coupon.dto';
 import { UpdateProductCouponDto } from './dto/update-product-coupon.dto';
 import { CouponsService } from './coupons.service';
 
 @ApiTags('Product coupons')
 @ApiBearerAuth()
-@UseGuards(JwtAuthGuard, RolesGuard)
+@UseGuards(JwtAuthGuard, RolesGuard, SellerApprovalGuard)
 @Roles(RoleName.seller, RoleName.admin)
 @Controller('seller/products/:productId/coupons')
 export class CouponsController {

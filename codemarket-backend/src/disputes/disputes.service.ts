@@ -2,6 +2,7 @@ import { BadRequestException, ConflictException, ForbiddenException, Injectable,
 import { DisputeAuthorRole, DisputeStatus, OrderStatus, RoleName } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { AdminNotificationService } from '../notifications/admin-notification.service';
+import { SellerApprovalService } from '../seller/seller-approval.service';
 import { CreateDisputeCommentDto } from './dto/create-dispute-comment.dto';
 import { CreateDisputeDto } from './dto/create-dispute.dto';
 import { DisputeQueryDto } from './dto/dispute-query.dto';
@@ -12,6 +13,7 @@ export class DisputesService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly adminNotificationService: AdminNotificationService,
+    private readonly sellerApprovalService: SellerApprovalService,
   ) {}
 
   async create(buyerId: string, dto: CreateDisputeDto) {
@@ -176,7 +178,10 @@ export class DisputesService {
     if (role === RoleName.admin || dispute.buyerId === userId) return;
     if (role === RoleName.seller) {
       const seller = await this.requireSeller(userId);
-      if (seller.id === dispute.sellerId) return;
+      if (seller.id === dispute.sellerId) {
+        await this.sellerApprovalService.assertApproved(userId, role);
+        return;
+      }
     }
     throw new ForbiddenException('Bạn không có quyền xem tranh chấp này.');
   }
@@ -186,7 +191,10 @@ export class DisputesService {
     if (dispute.buyerId === userId) return DisputeAuthorRole.buyer;
     if (role === RoleName.seller) {
       const seller = await this.requireSeller(userId);
-      if (seller.id === dispute.sellerId) return DisputeAuthorRole.seller;
+      if (seller.id === dispute.sellerId) {
+        await this.sellerApprovalService.assertApproved(userId, role);
+        return DisputeAuthorRole.seller;
+      }
     }
     throw new ForbiddenException('Bạn không có quyền phản hồi tranh chấp này.');
   }

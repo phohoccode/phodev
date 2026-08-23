@@ -17,6 +17,7 @@ import { OrdersService } from "../../src/orders/orders.service";
 import { PaymentsService } from "../../src/payments/payments.service";
 import { PrismaService } from "../../src/prisma/prisma.service";
 import { ProductsService } from "../../src/products/products.service";
+import { SellerApprovalService } from "../../src/seller/seller-approval.service";
 import { WalletService } from "../../src/wallet/wallet.service";
 
 describe("Coupon checkout and payment lifecycle (MySQL integration)", () => {
@@ -41,7 +42,11 @@ describe("Coupon checkout and payment lifecycle (MySQL integration)", () => {
   const couponsService = new CouponsService(prisma);
   const productsService = new ProductsService(prisma, couponsService);
   const cartService = new CartService(prisma, couponsService);
-  const ordersService = new OrdersService(prisma, couponsService);
+  const ordersService = new OrdersService(
+    prisma,
+    couponsService,
+    new SellerApprovalService(prisma),
+  );
   const walletService = new WalletService(
     prisma,
     mailService as any,

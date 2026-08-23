@@ -43,6 +43,7 @@ const STATUS_CONFIG: Record<string, StatusConfig> = {
   inactive: { bg: "bg-paper", icon: EyeOff },
 
   blocked: { bg: "bg-punch", icon: XCircle },
+  suspended: { bg: "bg-punch", icon: AlertTriangle },
   rejected: { bg: "bg-punch", icon: XCircle },
   cancelled: { bg: "bg-punch", icon: XCircle },
   failed: { bg: "bg-punch", icon: XCircle },

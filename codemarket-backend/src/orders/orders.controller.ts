@@ -9,6 +9,7 @@ import { AuthenticatedUser } from '../auth/interfaces/jwt-payload.interface';
 import { MaintenanceScopes } from '../maintenance/maintenance-scope.decorator';
 import { CreateOrderDto } from './dto/create-order.dto';
 import { OrdersService } from './orders.service';
+import { SellerApprovalGuard } from '../seller/seller-approval.guard';
 
 @ApiTags('Orders')
 @ApiBearerAuth()
@@ -32,7 +33,7 @@ export class OrdersController {
   }
 
   @Get('seller')
-  @UseGuards(RolesGuard)
+  @UseGuards(RolesGuard, SellerApprovalGuard)
   @Roles(RoleName.seller, RoleName.admin)
   @ApiOperation({ summary: 'Seller orders containing seller products' })
   findSellerOrders(@CurrentUser('id') userId: string) {

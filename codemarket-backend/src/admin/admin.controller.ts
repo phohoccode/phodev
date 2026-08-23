@@ -21,6 +21,7 @@ import {
   AdminChatReportQueryDto,
 } from "./dto/admin-chat-report-query.dto";
 import { AdminQueryDto } from "./dto/admin-query.dto";
+import { AdminSellerQueryDto } from "./dto/admin-seller-query.dto";
 import { AuditLogQueryDto } from "./dto/audit-log-query.dto";
 import { CreateCategoryDto, UpdateCategoryDto } from "./dto/category.dto";
 import { LockChatConversationDto } from "./dto/lock-chat-conversation.dto";
@@ -30,6 +31,7 @@ import { RejectProductDto } from "./dto/reject-product.dto";
 import { UpdateChatReportStatusDto } from "./dto/update-chat-report-status.dto";
 import { UpdateUserRoleDto } from "./dto/update-user-role.dto";
 import { UpdateUserStatusDto } from "./dto/update-user-status.dto";
+import { UpdateSellerStatusDto } from "./dto/update-seller-status.dto";
 
 @ApiTags("Admin")
 @ApiBearerAuth()
@@ -64,6 +66,28 @@ export class AdminController {
     @Body() dto: UpdateUserRoleDto,
   ) {
     return this.adminService.updateUserRole(actorId, id, dto);
+  }
+
+  @Get("sellers")
+  @ApiOperation({ summary: "Danh sách hồ sơ người bán" })
+  sellers(@Query() query: AdminSellerQueryDto) {
+    return this.adminService.sellers(query);
+  }
+
+  @Get("sellers/:id")
+  @ApiOperation({ summary: "Chi tiết hồ sơ người bán" })
+  seller(@Param("id") id: string) {
+    return this.adminService.seller(id);
+  }
+
+  @Patch("sellers/:id/status")
+  @ApiOperation({ summary: "Cập nhật trạng thái xét duyệt người bán" })
+  updateSellerStatus(
+    @CurrentUser("id") actorId: string,
+    @Param("id") id: string,
+    @Body() dto: UpdateSellerStatusDto,
+  ) {
+    return this.adminService.updateSellerStatus(actorId, id, dto);
   }
 
   @Get("products") products(@Query() query: AdminQueryDto) {

@@ -15,6 +15,7 @@ import {
   ProductStatus,
   ReviewStatus,
   RoleName,
+  SellerStatus,
   SellerTransactionType,
   SellerTransactionStatus,
   UserStatus,
@@ -24,6 +25,7 @@ import { MailService } from "../auth/mail.service";
 import { PrismaService } from "../prisma/prisma.service";
 import { CouponsService } from "../coupons/coupons.service";
 import { AdminQueryDto } from "./dto/admin-query.dto";
+import { AdminSellerQueryDto } from "./dto/admin-seller-query.dto";
 import {
   AdminChatReportDetailQueryDto,
   AdminChatReportQueryDto,
@@ -37,6 +39,7 @@ import { RejectProductDto } from "./dto/reject-product.dto";
 import { UpdateChatReportStatusDto } from "./dto/update-chat-report-status.dto";
 import { UpdateUserRoleDto } from "./dto/update-user-role.dto";
 import { UpdateUserStatusDto } from "./dto/update-user-status.dto";
+import { UpdateSellerStatusDto } from "./dto/update-seller-status.dto";
 import {
   ACTIONABLE_CHAT_REPORT_STATUSES,
   ACTIONABLE_DISPUTE_STATUSES,
@@ -159,6 +162,101 @@ export class AdminService {
     });
     await this.audit(actorId, "admin.user.role", "user", id, dto);
     return user;
+  }
+
+  async sellers(query: AdminSellerQueryDto) {
+    const { page, limit, skip } = this.page(query);
+    const where = {
+      deletedAt: null,
+      ...(query.status ? { status: query.status } : {}),
+      ...(query.q
+        ? {
+            OR: [
+              { shopName: { contains: query.q } },
+              { slug: { contains: query.q } },
+              { user: { email: { contains: query.q } } },
+              { user: { username: { contains: query.q } } },
+              { user: { fullName: { contains: query.q } } },
+            ],
+          }
+        : {}),
+    };
+    const [items, total] = await Promise.all([
+      this.prisma.sellerProfile.findMany({
+        where,
+        include: this.sellerInclude(),
+        orderBy: { createdAt: "desc" },
+        skip,
+        take: limit,
+      }),
+      this.prisma.sellerProfile.count({ where }),
+    ]);
+
+    return this.paginate(items, total, page, limit);
+  }
+
+  async seller(id: string) {
+    const seller = await this.prisma.sellerProfile.findFirst({
+      where: { id, deletedAt: null },
+      include: this.sellerInclude(),
+    });
+    if (!seller) throw new NotFoundException("Seller profile not found");
+    return seller;
+  }
+
+  async updateSellerStatus(
+    actorId: string,
+    id: string,
+    dto: UpdateSellerStatusDto,
+  ) {
+    const seller = await this.prisma.sellerProfile.findFirst({
+      where: { id, deletedAt: null },
+      select: { id: true, userId: true, status: true },
+    });
+    if (!seller) throw new NotFoundException("Seller profile not found");
+
+    const allowedTransitions: Record<SellerStatus, SellerStatus[]> = {
+      [SellerStatus.pending]: [SellerStatus.approved, SellerStatus.rejected],
+      [SellerStatus.approved]: [SellerStatus.suspended],
+      [SellerStatus.rejected]: [SellerStatus.pending, SellerStatus.approved],
+      [SellerStatus.suspended]: [SellerStatus.approved],
+    };
+    if (!allowedTransitions[seller.status].includes(dto.status)) {
+      throw new ConflictException(
+        `Không thể chuyển trạng thái người bán từ ${seller.status} sang ${dto.status}.`,
+      );
+    }
+
+    const action = this.sellerStatusAuditAction(seller.status, dto.status);
+    await this.prisma.$transaction(async (tx) => {
+      const transition = await tx.sellerProfile.updateMany({
+        where: { id, deletedAt: null, status: seller.status },
+        data: { status: dto.status },
+      });
+      if (transition.count !== 1) {
+        throw new ConflictException(
+          "Trạng thái người bán đã thay đổi. Vui lòng tải lại và thử lại.",
+        );
+      }
+
+      await tx.auditLog.create({
+        data: {
+          actorId,
+          action,
+          entityType: "seller_profile",
+          entityId: id,
+          metadata: {
+            sellerProfileId: id,
+            userId: seller.userId,
+            previousStatus: seller.status,
+            newStatus: dto.status,
+            adminId: actorId,
+          },
+        },
+      });
+    });
+
+    return this.seller(id);
   }
 
   async products(query: AdminQueryDto) {
@@ -716,11 +814,7 @@ export class AdminService {
       chatReports,
       pendingProducts,
       total:
-        disputes +
-        payouts +
-        productReports +
-        chatReports +
-        pendingProducts,
+        disputes + payouts + productReports + chatReports + pendingProducts,
     };
   }
 
@@ -1772,6 +1866,43 @@ export class AdminService {
     const page = query.page ?? 1;
     const limit = query.limit ?? 20;
     return { page, limit, skip: (page - 1) * limit };
+  }
+
+  private sellerInclude() {
+    return {
+      user: {
+        select: {
+          id: true,
+          email: true,
+          username: true,
+          fullName: true,
+          status: true,
+          role: { select: { name: true } },
+        },
+      },
+      _count: {
+        select: {
+          products: true,
+          orderItems: true,
+          disputes: true,
+          payoutRequests: true,
+        },
+      },
+    };
+  }
+
+  private sellerStatusAuditAction(
+    previousStatus: SellerStatus,
+    newStatus: SellerStatus,
+  ) {
+    if (newStatus === SellerStatus.approved) {
+      return previousStatus === SellerStatus.pending
+        ? "admin.seller.approved"
+        : "admin.seller.restored";
+    }
+    if (newStatus === SellerStatus.rejected) return "admin.seller.rejected";
+    if (newStatus === SellerStatus.suspended) return "admin.seller.suspended";
+    return "admin.seller.reopened";
   }
 
   private auditLogWhere(query: AuditLogQueryDto) {

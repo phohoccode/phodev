@@ -5,11 +5,17 @@ import {
   Logger,
   NotFoundException,
 } from "@nestjs/common";
-import { ConversationReportStatus, MessageType, Prisma } from "@prisma/client";
+import {
+  ConversationReportStatus,
+  MessageType,
+  Prisma,
+  SellerStatus,
+} from "@prisma/client";
 import { PrismaClientKnownRequestError } from "@prisma/client/runtime/library";
 import { PrismaService } from "../prisma/prisma.service";
 import { AdminNotificationService } from "../notifications/admin-notification.service";
 import { StorageService } from "../storage/storage.service";
+import { SellerApprovalService } from "../seller/seller-approval.service";
 import { CreateConversationDto } from "./dto/create-conversation.dto";
 import { ListConversationsQueryDto } from "./dto/list-conversations-query.dto";
 import { MessageQueryDto } from "./dto/message-query.dto";
@@ -53,6 +59,7 @@ export class ChatService {
     private readonly prisma: PrismaService,
     private readonly storageService: StorageService,
     private readonly adminNotificationService: AdminNotificationService,
+    private readonly sellerApprovalService: SellerApprovalService,
   ) {}
 
   async createConversation(buyerId: string, dto: CreateConversationDto) {
@@ -122,14 +129,20 @@ export class ChatService {
   ) {
     const seller = await this.prisma.sellerProfile.findUnique({
       where: { userId },
-      select: { id: true },
+      select: { id: true, status: true },
     });
+    const approvedSeller =
+      seller?.status === SellerStatus.approved ? seller : null;
 
     const search = query.q?.trim();
     const page = query.page ?? 1;
     const limit = query.limit ?? 30;
     const cursor = query.cursor
-      ? await this.resolveConversationCursor(userId, seller?.id, query.cursor)
+      ? await this.resolveConversationCursor(
+          userId,
+          approvedSeller?.id,
+          query.cursor,
+        )
       : null;
     const cursorWhere = cursor ? this.conversationCursorWhere(cursor) : {};
     const where: Prisma.ConversationWhereInput = {
@@ -137,7 +150,7 @@ export class ChatService {
         {
           OR: [
             { buyerId: userId },
-            ...(seller ? [{ sellerId: seller.id }] : []),
+            ...(approvedSeller ? [{ sellerId: approvedSeller.id }] : []),
           ],
         },
         ...(search
@@ -208,8 +221,10 @@ export class ChatService {
   async getUnreadSummary(userId: string) {
     const seller = await this.prisma.sellerProfile.findUnique({
       where: { userId },
-      select: { id: true },
+      select: { id: true, status: true },
     });
+    const approvedSeller =
+      seller?.status === SellerStatus.approved ? seller : null;
 
     const [
       buyerUnreadConversations,
@@ -224,14 +239,17 @@ export class ChatService {
         where: { buyerId: userId },
         _sum: { buyerUnreadCount: true },
       }),
-      seller
+      approvedSeller
         ? this.prisma.conversation.count({
-            where: { sellerId: seller.id, sellerUnreadCount: { gt: 0 } },
+            where: {
+              sellerId: approvedSeller.id,
+              sellerUnreadCount: { gt: 0 },
+            },
           })
         : Promise.resolve(0),
-      seller
+      approvedSeller
         ? this.prisma.conversation.aggregate({
-            where: { sellerId: seller.id },
+            where: { sellerId: approvedSeller.id },
             _sum: { sellerUnreadCount: true },
           })
         : Promise.resolve({ _sum: { sellerUnreadCount: 0 } }),
@@ -1154,6 +1172,10 @@ export class ChatService {
       );
     }
 
+    if (isSeller) {
+      await this.sellerApprovalService.assertApproved(userId);
+    }
+
     return conversation;
   }
 
@@ -1169,6 +1191,8 @@ export class ChatService {
   }
 
   private async requireSellerProfile(userId: string) {
+    await this.sellerApprovalService.assertApproved(userId);
+
     const seller = await this.prisma.sellerProfile.findUnique({
       where: { userId },
       select: { id: true },

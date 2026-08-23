@@ -8,11 +8,9 @@ import { Input } from "@/components/ui/input";
 import { Toast } from "@/components/ui/toast";
 import { VI } from "@/lib/i18n/vi";
 import { sellerApi } from "@/lib/seller";
-import { formatStatus } from "@/lib/utils";
 import type { SellerProfile } from "@/types/seller";
 
 export default function SellerProfilePage() {
-  const [profile, setProfile] = useState<SellerProfile | null>(null);
   const [shopName, setShopName] = useState("");
   const [bio, setBio] = useState("");
   const [avatarUrl, setAvatarUrl] = useState("");
@@ -27,7 +25,6 @@ export default function SellerProfilePage() {
       try {
         const data = await sellerApi.getProfile();
         if (data) {
-          setProfile(data);
           setShopName(data.shopName);
           setBio(data.bio ?? "");
           setAvatarUrl(data.avatarUrl ?? "");
@@ -59,7 +56,6 @@ export default function SellerProfilePage() {
 
     try {
       const saved = await sellerApi.upsertProfile({ shopName, bio });
-      setProfile(saved);
       setAvatarUrl(saved.avatarUrl ?? "");
       showToast("success", VI.SELLER.PRODUCT_UPDATED);
     } catch (error) {
@@ -90,7 +86,6 @@ export default function SellerProfilePage() {
     setUploadingAvatar(true);
     try {
       const saved = await sellerApi.uploadProfileAvatar(file);
-      setProfile(saved);
       setAvatarUrl(saved.avatarUrl ?? "");
       showToast("success", "Đã cập nhật ảnh đại diện.");
     } catch (error) {
@@ -111,9 +106,7 @@ export default function SellerProfilePage() {
         <p className="text-sm font-black uppercase text-black">
           {VI.SELLER.SELLER_PROFILE}
         </p>
-        <h1 className="mt-2 neo-page-title">
-          {VI.NAV.PROFILE}
-        </h1>
+        <h1 className="mt-2 neo-page-title">{VI.NAV.PROFILE}</h1>
       </div>
 
       {loading ? (

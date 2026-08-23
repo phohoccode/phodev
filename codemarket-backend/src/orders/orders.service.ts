@@ -11,6 +11,7 @@ import { OrderStatus, Prisma, ProductStatus, RoleName } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { CouponsService } from '../coupons/coupons.service';
 import { CreateOrderDto } from './dto/create-order.dto';
+import { SellerApprovalService } from '../seller/seller-approval.service';
 
 const orderInclude = {
   items: {
@@ -43,6 +44,7 @@ export class OrdersService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly couponsService: CouponsService,
+    private readonly sellerApprovalService: SellerApprovalService,
   ) {}
 
   async createFromCart(
@@ -352,6 +354,7 @@ export class OrdersService {
       });
 
       if (seller && order.items.some((item) => item.sellerId === seller.id)) {
+        await this.sellerApprovalService.assertApproved(userId, role);
         return this.serializeOrder({
           ...order,
           items: order.items.filter((item) => item.sellerId === seller.id),

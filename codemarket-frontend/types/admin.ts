@@ -2,6 +2,7 @@ import type { Category, Product } from "./product";
 import type { Order } from "./order";
 import type { ChatMessage } from "./chat";
 import type { UserRole } from "./user";
+import type { SellerStatus } from "./seller";
 
 export interface PageResult<T> {
   items: T[];
@@ -22,6 +23,32 @@ export interface AdminUser {
   createdAt: string;
   role: { id: string; name: UserRole };
   sellerProfile?: { id: string; shopName: string; status: string } | null;
+}
+
+export interface AdminSeller {
+  id: string;
+  userId: string;
+  shopName: string;
+  slug: string;
+  bio?: string | null;
+  avatarUrl?: string | null;
+  status: SellerStatus;
+  createdAt: string;
+  updatedAt: string;
+  user: {
+    id: string;
+    email: string;
+    username?: string | null;
+    fullName?: string | null;
+    status: "active" | "blocked";
+    role: { name: UserRole };
+  };
+  _count: {
+    products: number;
+    orderItems: number;
+    disputes: number;
+    payoutRequests: number;
+  };
 }
 
 export interface AdminProduct extends Product {

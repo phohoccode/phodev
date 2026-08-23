@@ -9,6 +9,7 @@ import type {
   AdminProduct,
   AdminReport,
   AdminReview,
+  AdminSeller,
   AdminUser,
   Announcement,
   AnnouncementType,
@@ -18,6 +19,7 @@ import type {
 import { notifyAdminActionCountsChanged } from "./admin-action-counts";
 import type { UserRole } from "@/types/user";
 import type { PayoutRequest, SellerTransaction } from "@/types/seller";
+import type { SellerStatus } from "@/types/seller";
 import { apiRequest } from "./api";
 
 function qs(params: Record<string, string | number | undefined>) {
@@ -46,6 +48,22 @@ export const adminApi = {
     return apiRequest<AdminUser>(`/admin/users/${id}/role`, {
       method: "PATCH",
       body: JSON.stringify({ role }),
+    });
+  },
+  sellers(
+    params: { q?: string; status?: SellerStatus | ""; page?: number } = {},
+  ) {
+    return apiRequest<PageResult<AdminSeller>>(
+      `/admin/sellers${qs(params)}`,
+    );
+  },
+  seller(id: string) {
+    return apiRequest<AdminSeller>(`/admin/sellers/${id}`);
+  },
+  updateSellerStatus(id: string, status: SellerStatus) {
+    return apiRequest<AdminSeller>(`/admin/sellers/${id}/status`, {
+      method: "PATCH",
+      body: JSON.stringify({ status }),
     });
   },
   products(params: { q?: string; page?: number } = {}) {

@@ -14,7 +14,7 @@ import {
 } from "@nestjs/common";
 import { FileFieldsInterceptor } from "@nestjs/platform-express";
 import { Throttle } from "@nestjs/throttler";
-import { MaintenanceScope } from "@prisma/client";
+import { MaintenanceScope, RoleName } from "@prisma/client";
 import {
   ApiBearerAuth,
   ApiBody,
@@ -25,6 +25,8 @@ import {
 import { AuthenticatedUser } from "../auth/interfaces/jwt-payload.interface";
 import { CurrentUser } from "../common/decorators/current-user.decorator";
 import { JwtAuthGuard } from "../common/guards/jwt-auth.guard";
+import { Roles } from "../common/decorators/roles.decorator";
+import { RolesGuard } from "../common/guards/roles.guard";
 import { MaintenanceScopes } from "../maintenance/maintenance-scope.decorator";
 import { ChatGateway } from "./chat.gateway";
 import { ChatService } from "./chat.service";
@@ -39,6 +41,7 @@ import {
 import { ReadMessagesDto } from "./dto/read-messages.dto";
 import { ReportConversationDto } from "./dto/report-conversation.dto";
 import { SendMessageDto } from "./dto/send-message.dto";
+import { SellerApprovalGuard } from "../seller/seller-approval.guard";
 
 const CHAT_IMAGE_MIME_TYPES = ["image/jpeg", "image/png", "image/webp"];
 const CHAT_IMAGE_MAX_SIZE_BYTES = 5 * 1024 * 1024;
@@ -99,12 +102,16 @@ export class ChatController {
   }
 
   @Get("quick-replies")
+  @UseGuards(RolesGuard, SellerApprovalGuard)
+  @Roles(RoleName.seller, RoleName.admin)
   @ApiOperation({ summary: "List seller quick replies" })
   listQuickReplies(@CurrentUser() user: AuthenticatedUser) {
     return this.chatService.listQuickReplies(user.id);
   }
 
   @Post("quick-replies")
+  @UseGuards(RolesGuard, SellerApprovalGuard)
+  @Roles(RoleName.seller, RoleName.admin)
   @MaintenanceScopes(MaintenanceScope.CHAT)
   @Throttle({ default: { ttl: 60000, limit: 20 } })
   @ApiOperation({ summary: "Create a seller quick reply" })
@@ -116,6 +123,8 @@ export class ChatController {
   }
 
   @Patch("quick-replies/reorder")
+  @UseGuards(RolesGuard, SellerApprovalGuard)
+  @Roles(RoleName.seller, RoleName.admin)
   @MaintenanceScopes(MaintenanceScope.CHAT)
   @Throttle({ default: { ttl: 60000, limit: 20 } })
   @ApiOperation({ summary: "Reorder seller quick replies" })
@@ -127,6 +136,8 @@ export class ChatController {
   }
 
   @Patch("quick-replies/:id")
+  @UseGuards(RolesGuard, SellerApprovalGuard)
+  @Roles(RoleName.seller, RoleName.admin)
   @MaintenanceScopes(MaintenanceScope.CHAT)
   @Throttle({ default: { ttl: 60000, limit: 30 } })
   @ApiOperation({ summary: "Update a seller quick reply" })
@@ -139,6 +150,8 @@ export class ChatController {
   }
 
   @Delete("quick-replies/:id")
+  @UseGuards(RolesGuard, SellerApprovalGuard)
+  @Roles(RoleName.seller, RoleName.admin)
   @MaintenanceScopes(MaintenanceScope.CHAT)
   @Throttle({ default: { ttl: 60000, limit: 20 } })
   @ApiOperation({ summary: "Delete a seller quick reply" })
@@ -279,10 +292,7 @@ export class ChatController {
   }
 
   @Post("report")
-  @MaintenanceScopes(
-    MaintenanceScope.CHAT,
-    MaintenanceScope.REVIEWS_REPORTS,
-  )
+  @MaintenanceScopes(MaintenanceScope.CHAT, MaintenanceScope.REVIEWS_REPORTS)
   @Throttle({ default: { ttl: 60000, limit: 10 } })
   @ApiOperation({ summary: "Report a conversation" })
   reportConversation(

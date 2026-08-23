@@ -6,6 +6,7 @@ import { Roles } from '../common/decorators/roles.decorator';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { RolesGuard } from '../common/guards/roles.guard';
 import { MaintenanceScopes } from '../maintenance/maintenance-scope.decorator';
+import { SellerApprovalGuard } from '../seller/seller-approval.guard';
 import { CreatePayoutRequestDto } from './dto/create-payout-request.dto';
 import { MarkPayoutPaidDto } from './dto/mark-payout-paid.dto';
 import { RejectPayoutDto } from './dto/reject-payout.dto';
@@ -21,6 +22,7 @@ export class WalletController {
   constructor(private readonly walletService: WalletService) {}
 
   @Roles(RoleName.seller, RoleName.admin)
+  @UseGuards(SellerApprovalGuard)
   @Get('seller/wallet')
   @ApiOperation({ summary: 'Get current seller wallet' })
   getWallet(@CurrentUser('id') userId: string) {
@@ -28,6 +30,7 @@ export class WalletController {
   }
 
   @Roles(RoleName.seller, RoleName.admin)
+  @UseGuards(SellerApprovalGuard)
   @Get('seller/wallet/transactions')
   @ApiOperation({ summary: 'List current seller wallet transactions' })
   getTransactions(@CurrentUser('id') userId: string, @Query() query: WalletQueryDto) {
@@ -35,12 +38,14 @@ export class WalletController {
   }
 
   @Roles(RoleName.seller, RoleName.admin)
+  @UseGuards(SellerApprovalGuard)
   @Get('seller/payout-method')
   getPayoutMethod(@CurrentUser('id') userId: string) {
     return this.walletService.getPayoutMethod(userId);
   }
 
   @Roles(RoleName.seller, RoleName.admin)
+  @UseGuards(SellerApprovalGuard)
   @Patch('seller/payout-method')
   @MaintenanceScopes(MaintenanceScope.SELLER_OPERATIONS)
   updatePayoutMethod(@CurrentUser('id') userId: string, @Body() dto: UpdatePayoutMethodDto) {
@@ -48,12 +53,14 @@ export class WalletController {
   }
 
   @Roles(RoleName.seller, RoleName.admin)
+  @UseGuards(SellerApprovalGuard)
   @Get('seller/payouts')
   getSellerPayouts(@CurrentUser('id') userId: string, @Query() query: WalletQueryDto) {
     return this.walletService.listSellerPayouts(userId, query);
   }
 
   @Roles(RoleName.seller, RoleName.admin)
+  @UseGuards(SellerApprovalGuard)
   @Get('seller/payouts/limits')
   @ApiOperation({ summary: 'Get current seller payout limits' })
   getSellerPayoutLimits(@CurrentUser('id') userId: string) {
@@ -61,6 +68,7 @@ export class WalletController {
   }
 
   @Roles(RoleName.seller, RoleName.admin)
+  @UseGuards(SellerApprovalGuard)
   @Post('seller/payouts')
   @MaintenanceScopes(MaintenanceScope.SELLER_OPERATIONS)
   createSellerPayout(@CurrentUser('id') userId: string, @Body() dto: CreatePayoutRequestDto) {

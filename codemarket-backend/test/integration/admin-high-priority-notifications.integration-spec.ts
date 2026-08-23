@@ -12,6 +12,7 @@ import { DisputesService } from "../../src/disputes/disputes.service";
 import { AdminNotificationDeliveryWorker } from "../../src/notifications/admin-notification-delivery.worker";
 import { AdminNotificationService } from "../../src/notifications/admin-notification.service";
 import { PrismaService } from "../../src/prisma/prisma.service";
+import { SellerApprovalService } from "../../src/seller/seller-approval.service";
 import { WalletService } from "../../src/wallet/wallet.service";
 
 describe("Admin high-priority notification wiring (MySQL integration)", () => {
@@ -40,13 +41,23 @@ describe("Admin high-priority notification wiring (MySQL integration)", () => {
     configService as any,
     mailService as any,
   );
-  const disputesService = new DisputesService(prisma, adminNotifications);
+  const sellerApprovalService = new SellerApprovalService(prisma);
+  const disputesService = new DisputesService(
+    prisma,
+    adminNotifications,
+    sellerApprovalService,
+  );
   const walletService = new WalletService(
     prisma,
     mailService as any,
     adminNotifications,
   );
-  const chatService = new ChatService(prisma, {} as any, adminNotifications);
+  const chatService = new ChatService(
+    prisma,
+    {} as any,
+    adminNotifications,
+    sellerApprovalService,
+  );
   let sequence = 0;
 
   beforeAll(async () => {

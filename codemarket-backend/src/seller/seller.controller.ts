@@ -33,24 +33,28 @@ import { CreateSellerProductDto } from "./dto/create-seller-product.dto";
 import { UpdateSellerProductDto } from "./dto/update-seller-product.dto";
 import { UpsertSellerProfileDto } from "./dto/upsert-seller-profile.dto";
 import { SellerService } from "./seller.service";
+import { AllowUnapprovedSeller } from "./seller-approval.decorator";
+import { SellerApprovalGuard } from "./seller-approval.guard";
 
 const MAX_PRODUCT_IMAGES = Number(process.env.MAX_PRODUCT_IMAGES ?? 11);
 
 @ApiTags("Seller")
 @ApiBearerAuth()
-@UseGuards(JwtAuthGuard, RolesGuard)
+@UseGuards(JwtAuthGuard, RolesGuard, SellerApprovalGuard)
 @Roles(RoleName.seller, RoleName.admin)
 @Controller("seller")
 export class SellerController {
   constructor(private readonly sellerService: SellerService) {}
 
   @Get("profile")
+  @AllowUnapprovedSeller()
   @ApiOperation({ summary: "Get seller profile" })
   getProfile(@CurrentUser("id") userId: string) {
     return this.sellerService.getProfile(userId);
   }
 
   @Patch("profile")
+  @AllowUnapprovedSeller()
   @MaintenanceScopes(MaintenanceScope.SELLER_OPERATIONS)
   @ApiOperation({ summary: "Create or update seller profile" })
   upsertProfile(
@@ -61,6 +65,7 @@ export class SellerController {
   }
 
   @Post("profile/avatar")
+  @AllowUnapprovedSeller()
   @MaintenanceScopes(
     MaintenanceScope.SELLER_OPERATIONS,
     MaintenanceScope.UPLOADS,
@@ -82,6 +87,7 @@ export class SellerController {
   }
 
   @Post("become")
+  @AllowUnapprovedSeller()
   @MaintenanceScopes(
     MaintenanceScope.SELLER_OPERATIONS,
     MaintenanceScope.UPLOADS,

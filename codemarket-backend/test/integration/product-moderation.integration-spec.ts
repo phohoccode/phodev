@@ -28,6 +28,8 @@ import { ProductsService } from "../../src/products/products.service";
 import { ReportsService } from "../../src/reports/reports.service";
 import { SellerController } from "../../src/seller/seller.controller";
 import { SellerService } from "../../src/seller/seller.service";
+import { SellerApprovalGuard } from "../../src/seller/seller-approval.guard";
+import { SellerApprovalService } from "../../src/seller/seller-approval.service";
 import { StorageService } from "../../src/storage/storage.service";
 
 describe("Product moderation state machine (MySQL integration)", () => {
@@ -66,6 +68,8 @@ describe("Product moderation state machine (MySQL integration)", () => {
         JwtStrategy,
         JwtAuthGuard,
         RolesGuard,
+        SellerApprovalGuard,
+        SellerApprovalService,
         { provide: PrismaService, useValue: prisma },
         {
           provide: ConfigService,

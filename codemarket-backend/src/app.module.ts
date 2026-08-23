@@ -21,6 +21,7 @@ import { ReportsModule } from "./reports/reports.module";
 import { ReviewsModule } from "./reviews/reviews.module";
 import { RolesModule } from "./roles/roles.module";
 import { SellerModule } from "./seller/seller.module";
+import { SellerApprovalModule } from "./seller/seller-approval.module";
 import { SellersModule } from "./sellers/sellers.module";
 import { UsersModule } from "./users/users.module";
 import { WalletModule } from "./wallet/wallet.module";
@@ -56,6 +57,7 @@ import { MaintenanceModule } from "./maintenance/maintenance.module";
     ProductsModule,
     ReportsModule,
     ReviewsModule,
+    SellerApprovalModule,
     SellerModule,
     SellersModule,
     AdminModule,

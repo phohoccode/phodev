@@ -1,53 +1,121 @@
-"use client";
+  "use client";
 
-import type { ReactNode } from "react";
-import {
-  BarChart3,
-  Boxes,
-  CreditCard,
-  Home,
-  Landmark,
-  ReceiptText,
-  ShieldAlert,
-  Store,
-  UserRound,
-  Wallet,
-  Zap,
-} from "lucide-react";
-import {
-  DashboardLayoutShell,
-  type DashboardNavigationItem,
-} from "@/components/layout/dashboard-layout-shell";
-import { VI } from "@/lib/i18n/vi";
+  import { useCallback, useEffect, useState, type ReactNode } from "react";
+  import { usePathname } from "next/navigation";
+  import {
+    BarChart3,
+    Boxes,
+    CreditCard,
+    Home,
+    Landmark,
+    ReceiptText,
+    ShieldAlert,
+    Store,
+    UserRound,
+    Wallet,
+    Zap,
+  } from "lucide-react";
+  import {
+    DashboardLayoutShell,
+    type DashboardNavigationItem,
+  } from "@/components/layout/dashboard-layout-shell";
+  import { VI } from "@/lib/i18n/vi";
+  import { sellerApi } from "@/lib/seller";
+  import type { SellerProfile } from "@/types/seller";
+  import { SellerApprovalNotice } from "./seller-approval-notice";
+  import { Button } from "@/components/ui/button";
 
-const navItems = [
-  { href: "/seller", label: VI.SELLER.OVERVIEW, icon: Home },
-  { href: "/seller/products", label: VI.NAV.PRODUCTS, icon: Boxes },
-  { href: "/seller/orders", label: VI.NAV.ORDERS, icon: ReceiptText },
-  { href: "/seller/quick-replies", label: "Tin nhắn mẫu", icon: Zap },
-  { href: "/seller/disputes", label: "Tranh chấp", icon: ShieldAlert },
-  { href: "/seller/revenue", label: VI.NAV.REVENUE, icon: BarChart3 },
-  { href: "/seller/wallet", label: "Ví người bán", icon: Wallet },
-  { href: "/seller/payouts", label: "Rút tiền", icon: CreditCard },
-  { href: "/seller/payout-method", label: "Ngân hàng", icon: Landmark },
-  { href: "/seller/profile", label: VI.NAV.PROFILE, icon: UserRound },
-] satisfies DashboardNavigationItem[];
+  const navItems = [
+    { href: "/seller", label: VI.SELLER.OVERVIEW, icon: Home },
+    { href: "/seller/products", label: VI.NAV.PRODUCTS, icon: Boxes },
+    { href: "/seller/orders", label: VI.NAV.ORDERS, icon: ReceiptText },
+    { href: "/seller/quick-replies", label: "Tin nhắn mẫu", icon: Zap },
+    { href: "/seller/disputes", label: "Tranh chấp", icon: ShieldAlert },
+    { href: "/seller/revenue", label: VI.NAV.REVENUE, icon: BarChart3 },
+    { href: "/seller/wallet", label: "Ví người bán", icon: Wallet },
+    { href: "/seller/payouts", label: "Rút tiền", icon: CreditCard },
+    { href: "/seller/payout-method", label: "Ngân hàng", icon: Landmark },
+    { href: "/seller/profile", label: VI.NAV.PROFILE, icon: UserRound },
+  ] satisfies DashboardNavigationItem[];
 
-export function SellerLayoutShell({ children }: { children: ReactNode }) {
-  return (
-    <DashboardLayoutShell
-      drawerId="seller-mobile-sidebar"
-      triggerLabel="Người bán"
-      title="Trang người bán"
-      subtitle={VI.NAV.DASHBOARD}
-      icon={Store}
-      navigationLabel="Menu người bán"
-      openMenuLabel="Mở menu người bán"
-      closeMenuLabel="Đóng menu người bán"
-      navItems={navItems}
-      highlightActiveRoute
-    >
-      {children}
-    </DashboardLayoutShell>
-  );
-}
+  export function SellerLayoutShell({ children }: { children: ReactNode }) {
+    const pathname = usePathname();
+    const [profile, setProfile] = useState<SellerProfile | null>(null);
+    const [loading, setLoading] = useState(true);
+    const [error, setError] = useState("");
+
+    const loadProfile = useCallback(async () => {
+      setLoading(true);
+      setError("");
+      try {
+        setProfile(await sellerApi.getProfile());
+      } catch (loadError) {
+        setProfile(null);
+        setError(
+          loadError instanceof Error
+            ? loadError.message
+            : "Không thể tải trạng thái người bán.",
+        );
+      } finally {
+        setLoading(false);
+      }
+    }, []);
+
+    useEffect(() => {
+      void loadProfile();
+    }, [loadProfile]);
+
+    const approved = profile?.status === "approved";
+    const profilePage = pathname === "/seller/profile";
+    const visibleNavItems = approved
+      ? navItems
+      : navItems.filter((item) => item.href === "/seller/profile");
+
+    return (
+      <DashboardLayoutShell
+        drawerId="seller-mobile-sidebar"
+        triggerLabel="Người bán"
+        title="Trang người bán"
+        subtitle={VI.NAV.DASHBOARD}
+        icon={Store}
+        navigationLabel="Menu người bán"
+        openMenuLabel="Mở menu người bán"
+        closeMenuLabel="Đóng menu người bán"
+        navItems={visibleNavItems}
+        highlightActiveRoute
+      >
+        {loading ? (
+          <div className="neo-card bg-white p-6 font-black uppercase">
+            Đang kiểm tra trạng thái người bán...
+          </div>
+        ) : error || !profile ? (
+          <div className="neo-card bg-punch p-6">
+            <h2 className="text-xl font-black uppercase">
+              Không thể xác minh hồ sơ
+            </h2>
+            <p className="mt-2 font-semibold">
+              {error || "Không tìm thấy hồ sơ người bán."}
+            </p>
+            <Button
+              type="button"
+              variant="secondary"
+              className="mt-4"
+              onClick={() => void loadProfile()}
+            >
+              Thử lại
+            </Button>
+          </div>
+        ) : approved ? (
+          children
+        ) : (
+          <>
+            <SellerApprovalNotice
+              status={profile.status}
+              showProfileLink={!profilePage}
+            />
+            {profilePage ? children : null}
+          </>
+        )}
+      </DashboardLayoutShell>
+    );
+  }

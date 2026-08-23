@@ -12,6 +12,7 @@ import { CreateDisputeDto } from './dto/create-dispute.dto';
 import { DisputeQueryDto } from './dto/dispute-query.dto';
 import { UpdateDisputeDto } from './dto/update-dispute.dto';
 import { DisputesService } from './disputes.service';
+import { SellerApprovalGuard } from '../seller/seller-approval.guard';
 
 @ApiTags('Disputes')
 @ApiBearerAuth()
@@ -32,7 +33,7 @@ export class DisputesController {
     return this.disputesService.listForUser(user.id, user.role, 'buyer', query);
   }
 
-  @UseGuards(RolesGuard)
+  @UseGuards(RolesGuard, SellerApprovalGuard)
   @Roles(RoleName.seller, RoleName.admin)
   @Get('seller')
   seller(@CurrentUser() user: AuthenticatedUser, @Query() query: DisputeQueryDto) {
@@ -103,7 +104,7 @@ export class MyDisputesController {
 
 @ApiTags('Seller Disputes')
 @ApiBearerAuth()
-@UseGuards(JwtAuthGuard, RolesGuard)
+@UseGuards(JwtAuthGuard, RolesGuard, SellerApprovalGuard)
 @Roles(RoleName.seller, RoleName.admin)
 @Controller('seller/disputes')
 export class SellerDisputesController {

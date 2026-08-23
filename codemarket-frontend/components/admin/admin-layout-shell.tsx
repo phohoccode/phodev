@@ -15,6 +15,7 @@ import {
   ReceiptText,
   Shield,
   Settings,
+  Store,
   Users,
   AlertTriangle,
 } from "lucide-react";
@@ -41,6 +42,7 @@ const baseNavItems = [
   { href: "/admin", label: VI.SELLER.OVERVIEW, icon: Shield },
   { href: "/admin/system", label: "Hệ thống", icon: Settings },
   { href: "/admin/users", label: VI.ADMIN.MANAGE_USERS, icon: Users },
+  { href: "/admin/sellers", label: "Duyệt người bán", icon: Store },
   { href: "/admin/products", label: VI.ADMIN.MANAGE_PRODUCTS, icon: Boxes },
   {
     href: "/admin/categories",
