@@ -91,11 +91,11 @@ function formatDateTime(value: string) {
 }
 
 function formatAction(value: string) {
-  return actionLabels[value] ?? value;
+  return actionLabels[value] ?? "Hoạt động khác";
 }
 
 function formatEntity(value: string) {
-  return entityLabels[value] ?? value;
+  return entityLabels[value] ?? "Đối tượng khác";
 }
 
 function formatMetadata(value: unknown) {

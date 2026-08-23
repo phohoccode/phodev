@@ -127,11 +127,11 @@ export function DisputeListPage({ scope }: { scope: Scope }) {
               </div>
               <StatusBadge
                 value={item.status}
-                label={disputeStatusLabels[item.status]}
+                label={disputeStatusLabels[item.status] ?? "Chưa xác định"}
               />
             </div>
             <p className="mt-3 font-black uppercase text-muted">
-              {disputeReasonLabels[item.reason]}
+              {disputeReasonLabels[item.reason] ?? "Lý do khác"}
             </p>
             <p className="mt-2 line-clamp-3 break-words font-semibold text-black">
               {item.description}

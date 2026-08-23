@@ -587,7 +587,7 @@ function CouponStatus({ coupon }: { coupon: ProductCoupon }) {
     <span
       className={`inline-flex border-2 border-black px-2 py-1 text-xs font-black uppercase ${coupon.status === "ACTIVE" ? "bg-grass" : coupon.status === "SCHEDULED" ? "bg-cyber" : "bg-paper"}`}
     >
-      {labels[coupon.status]}
+      {labels[coupon.status] ?? "Chưa xác định"}
     </span>
   );
 }

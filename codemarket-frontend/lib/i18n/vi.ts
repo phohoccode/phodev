@@ -122,7 +122,7 @@ export const VI = {
     PROTECTED_DOWNLOAD: "Tải xuống được bảo vệ",
     PROTECTED_DOWNLOAD_DESC:
       "Các tệp mã nguồn được cung cấp cho người mua sau khi hệ thống xác nhận đơn hàng đã được thanh toán thành công.",
-    LIVE_PRODUCTS_FROM_API: "Sản phẩm trực tiếp từ API backend.",
+    LIVE_PRODUCTS_FROM_API: "Sản phẩm được cập nhật trực tiếp từ nền tảng.",
     SPECIFICATIONS: "Thông số kỹ thuật",
     SELLER: "Người bán",
     QUANTITY: "Số lượng",
@@ -161,7 +161,7 @@ export const VI = {
     REMOVED_FROM_CART: "Đã xóa khỏi giỏ hàng.",
     BUY_NOW: "Mua ngay",
     CHECKOUT_NOTICE:
-      "Vui lòng đăng nhập và đảm bảo sản phẩm đã tồn tại trong cơ sở dữ liệu backend trước khi thanh toán.",
+      "Vui lòng đăng nhập trước khi thanh toán và kiểm tra lại giỏ hàng của bạn.",
   },
 
   // Checkout
@@ -341,7 +341,7 @@ export const VI = {
     MOMO: "Ví MoMo",
     VNPAY: "VNPay",
     PAYPAL: "PayPal",
-    MOCK: "Thanh toán test",
+    MOCK: "Thanh toán mô phỏng",
     PAYMENT_METHOD: "Phương thức thanh toán",
     SELECT_PAYMENT_METHOD: "Chọn phương thức thanh toán",
   },
@@ -378,9 +378,9 @@ export const VI = {
     CANNOT_UPDATE_CART: "Không thể cập nhật giỏ hàng.",
     CANNOT_ADD_TO_CART: "Không thể thêm vào giỏ hàng.",
     NETWORK_ERROR: "Lỗi kết nối",
-    UNAUTHORIZED: "Không được phép",
-    FORBIDDEN: "Bị cấm",
-    SERVER_ERROR: "Lỗi máy chủ",
+    UNAUTHORIZED: "Vui lòng đăng nhập để tiếp tục.",
+    FORBIDDEN: "Bạn không có quyền thực hiện thao tác này.",
+    SERVER_ERROR: "Hệ thống đang gặp sự cố. Vui lòng thử lại sau.",
   },
 
   // Empty States
@@ -390,7 +390,7 @@ export const VI = {
     NO_DOWNLOADS: "Chưa có tệp tải xuống nào",
     NO_REVIEWS: "Chưa có đánh giá nào",
     NO_USERS: "Không có người dùng nào",
-    NO_DATA: "Không có dữ liệu",
+    NO_DATA: "Chưa có dữ liệu để hiển thị.",
     EMPTY_SEARCH: "Không tìm thấy kết quả phù hợp",
     CART_EMPTY: "Giỏ hàng của bạn đang trống",
   },
@@ -411,8 +411,8 @@ export const VI = {
 
   // Policies
   POLICIES: {
-    TERMS_CONDITIONS: "Điều khoản và điều kiện",
-    PRIVACY_POLICY: "Chính sách bảo mật",
+    TERMS_CONDITIONS: "Điều khoản sử dụng",
+    PRIVACY_POLICY: "Chính sách quyền riêng tư",
     REFUND_POLICY: "Chính sách hoàn tiền",
     SELLER_POLICY: "Chính sách người bán",
     COOKIE_POLICY: "Chính sách cookie",
@@ -434,8 +434,8 @@ export const VI = {
   FOOTER: {
     ABOUT: "Về CodeMarket",
     TERMS: "Điều khoản dịch vụ",
-    PRIVACY: "Chính sách bảo mật",
+    PRIVACY: "Chính sách quyền riêng tư",
     CONTACT: "Liên hệ",
-    BACKEND_SCRIPTS: "Script backend",
+    BACKEND_SCRIPTS: "Tài nguyên kỹ thuật",
   },
 } as const;

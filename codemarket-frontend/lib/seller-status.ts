@@ -18,10 +18,13 @@ export const SELLER_STATUS_DESCRIPTIONS: Record<SellerStatus, string> = {
     "Hoạt động bán hàng đang bị tạm ngưng. Vui lòng liên hệ Quản trị viên nếu bạn cần hỗ trợ.",
 };
 
-export function getSellerStatusLabel(status: SellerStatus) {
-  return SELLER_STATUS_LABELS[status];
+export function getSellerStatusLabel(status: SellerStatus | string) {
+  return SELLER_STATUS_LABELS[status as SellerStatus] ?? "Chưa xác định";
 }
 
-export function getSellerStatusDescription(status: SellerStatus) {
-  return SELLER_STATUS_DESCRIPTIONS[status];
+export function getSellerStatusDescription(status: SellerStatus | string) {
+  return (
+    SELLER_STATUS_DESCRIPTIONS[status as SellerStatus] ??
+    "Chưa có thông tin về trạng thái gian hàng."
+  );
 }

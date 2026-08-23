@@ -122,11 +122,11 @@ export function DisputeDetailPage({ admin = false }: { admin?: boolean }) {
         <div className="flex flex-wrap items-center gap-3">
           <StatusBadge
             value={dispute.status}
-            label={disputeStatusLabels[dispute.status]}
+            label={disputeStatusLabels[dispute.status] ?? "Chưa xác định"}
           />
           <StatusBadge
             value={dispute.reason}
-            label={disputeReasonLabels[dispute.reason]}
+            label={disputeReasonLabels[dispute.reason] ?? "Lý do khác"}
           />
         </div>
         <h1 className="mt-3 neo-page-title">

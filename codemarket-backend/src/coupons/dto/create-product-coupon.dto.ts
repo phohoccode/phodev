@@ -32,7 +32,8 @@ export class CreateProductCouponDto {
 
   @ApiProperty({ enum: CouponType })
   @IsEnum(CouponType, {
-    message: 'Loại giảm giá phải là percent hoặc fixed.',
+    message:
+      'Loại giảm giá chưa hợp lệ. Vui lòng chọn giảm theo phần trăm hoặc số tiền cố định.',
   })
   type: CouponType;
 
@@ -97,21 +98,21 @@ export class CreateProductCouponDto {
 
   @ApiPropertyOptional({ example: '2026-08-15T00:00:00.000Z' })
   @IsOptional()
-  @IsISO8601({}, { message: 'Ngày bắt đầu phải đúng định dạng ISO 8601.' })
+  @IsISO8601({}, { message: 'Ngày bắt đầu chưa đúng. Vui lòng nhập ngày giờ hợp lệ.' })
   startsAt?: string | null;
 
   @ApiPropertyOptional({ example: '2026-08-31T23:59:59.000Z' })
   @IsOptional()
-  @IsISO8601({}, { message: 'Ngày hết hạn phải đúng định dạng ISO 8601.' })
+  @IsISO8601({}, { message: 'Ngày hết hạn chưa đúng. Vui lòng nhập ngày giờ hợp lệ.' })
   endsAt?: string | null;
 
   @ApiPropertyOptional({ default: true })
   @IsOptional()
-  @IsBoolean({ message: 'Trạng thái hoạt động phải là boolean.' })
+  @IsBoolean({ message: 'Thông tin trạng thái hoạt động chưa hợp lệ.' })
   isActive?: boolean;
 
   @ApiPropertyOptional({ default: true })
   @IsOptional()
-  @IsBoolean({ message: 'Trạng thái công khai phải là boolean.' })
+  @IsBoolean({ message: 'Thông tin hiển thị công khai chưa hợp lệ.' })
   isPublic?: boolean;
 }

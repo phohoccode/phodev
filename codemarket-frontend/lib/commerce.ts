@@ -13,7 +13,11 @@ import type {
   RefundPage,
 } from '@/types/refund';
 import { API_BASE_URL } from './constants';
-import { apiRequest, getMaintenanceModeError } from './api';
+import {
+  apiRequest,
+  getMaintenanceModeError,
+  getUserFacingApiMessage,
+} from './api';
 
 export const cartApi = {
   getCart() {
@@ -132,10 +136,16 @@ export const downloadApi = {
       const maintenanceError = getMaintenanceModeError(
         response.status,
         data,
-        'Download failed',
+        'Không thể tải sản phẩm xuống. Vui lòng thử lại.',
       );
       if (maintenanceError) throw maintenanceError;
-      throw new Error(data?.message ?? 'Download failed');
+      throw new Error(
+        getUserFacingApiMessage(
+          response.status,
+          data,
+          'Không thể tải sản phẩm xuống. Vui lòng thử lại.',
+        ),
+      );
     }
 
     const blob = await response.blob();

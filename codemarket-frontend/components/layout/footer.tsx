@@ -15,7 +15,7 @@ export function Footer() {
             {APP_NAME}
           </div>
           <p className="mt-5 max-w-md text-sm font-semibold leading-6 text-muted">
-            Nơi mua bán mã nguồn, template, plugin, dashboard, script backend và
+            Nơi mua bán mã nguồn, template, plugin, dashboard, công cụ máy chủ và
             sản phẩm số cho lập trình viên.
           </p>
         </div>

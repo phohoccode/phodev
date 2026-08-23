@@ -32,7 +32,7 @@ export default function AdminPayoutDetailPage() {
       setAdminNote(next.adminNote ?? "");
     } catch (error) {
       setToastType("error");
-      setMessage(error instanceof Error ? error.message : "Không thể tải payout.");
+      setMessage(error instanceof Error ? error.message : "Không thể tải yêu cầu rút tiền.");
     } finally {
       setLoading(false);
     }
@@ -50,11 +50,11 @@ export default function AdminPayoutDetailPage() {
             : await adminApi.markPayoutPaid(id, { payoutProvider: "manual", payoutReference, adminNote });
       setPayout(next);
       setToastType("success");
-      setMessage("Đã cập nhật payout.");
+      setMessage("Đã cập nhật yêu cầu rút tiền.");
       setAction(null);
     } catch (error) {
       setToastType("error");
-      setMessage(error instanceof Error ? error.message : "Không thể cập nhật payout.");
+      setMessage(error instanceof Error ? error.message : "Không thể cập nhật yêu cầu rút tiền.");
     } finally {
       setSaving(false);
       window.setTimeout(() => setMessage(""), 2600);
@@ -66,7 +66,7 @@ export default function AdminPayoutDetailPage() {
   }, [id]);
 
   if (loading) return <AdminLoadingState label="ĐANG TẢI YÊU CẦU RÚT TIỀN..." />;
-  if (!payout) return <div className="neo-card bg-white p-6 font-black uppercase">Không tìm thấy payout.</div>;
+  if (!payout) return <div className="neo-card bg-white p-6 font-black uppercase">Không tìm thấy yêu cầu rút tiền.</div>;
 
   return (
     <div>
@@ -99,8 +99,8 @@ export default function AdminPayoutDetailPage() {
 
       <ConfirmDialog
         open={Boolean(action)}
-        title="Xác nhận payout"
-        description="Thao tác này sẽ cập nhật trạng thái payout và ghi audit log."
+        title="Xác nhận yêu cầu rút tiền"
+        description="Thao tác này sẽ cập nhật trạng thái yêu cầu và lưu lại lịch sử xử lý."
         confirmText="Xác nhận"
         cancelText="Hủy"
         variant={action === "reject" ? "danger" : "default"}

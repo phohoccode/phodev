@@ -2,6 +2,7 @@ import "server-only";
 import { cache } from "react";
 import { redirect } from "next/navigation";
 import { API_BASE_URL } from "@/lib/constants";
+import { getUserFacingApiMessage } from "@/lib/api";
 import {
   getMaintenanceErrorContext,
   isMaintenanceErrorResponse,
@@ -23,16 +24,6 @@ export class PublicMarketplaceApiError extends Error {
   }
 }
 
-function responseMessage(payload: unknown) {
-  if (!payload || typeof payload !== "object") return null;
-  const message = (payload as Record<string, unknown>).message;
-  if (typeof message === "string") return message;
-  if (Array.isArray(message) && message.every((item) => typeof item === "string")) {
-    return message.join(", ");
-  }
-  return null;
-}
-
 async function publicMarketplaceRequest<T>(endpoint: string): Promise<T> {
   const response = await fetch(`${API_BASE_URL}${endpoint}`, {
     method: "GET",
@@ -49,14 +40,18 @@ async function publicMarketplaceRequest<T>(endpoint: string): Promise<T> {
       redirect("/maintenance");
     }
     throw new PublicMarketplaceApiError(
-      responseMessage(payload) ?? "Public marketplace request failed",
+      getUserFacingApiMessage(
+        response.status,
+        payload,
+        "Không thể tải dữ liệu cửa hàng. Vui lòng thử lại sau.",
+      ),
       response.status,
     );
   }
 
   if (payload === undefined) {
     throw new PublicMarketplaceApiError(
-      "Public marketplace returned an invalid response",
+      "Dữ liệu cửa hàng chưa sẵn sàng. Vui lòng thử lại sau.",
       502,
     );
   }

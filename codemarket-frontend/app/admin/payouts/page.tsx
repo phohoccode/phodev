@@ -26,7 +26,7 @@ export default function AdminPayoutsPage() {
       setMeta(pageMeta(result));
     } catch (error) {
       setMessage(
-        error instanceof Error ? error.message : "Không thể tải payout.",
+        error instanceof Error ? error.message : "Không thể tải yêu cầu rút tiền.",
       );
     } finally {
       setLoading(false);

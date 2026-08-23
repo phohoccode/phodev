@@ -19,7 +19,7 @@ export function getOrderStatusLabel(status: string): string {
     completed: VI.STATUS.COMPLETED,
   };
 
-  return statusMap[status?.toLowerCase()] ?? status ?? VI.MESSAGES.UNKNOWN;
+  return statusMap[status?.toLowerCase()] ?? VI.MESSAGES.UNKNOWN;
 }
 
 /**
@@ -36,7 +36,7 @@ export function getPaymentStatusLabel(status: string): string {
     refunded: VI.STATUS.REFUNDED,
   };
 
-  return statusMap[status?.toLowerCase()] ?? status ?? VI.MESSAGES.UNKNOWN;
+  return statusMap[status?.toLowerCase()] ?? VI.MESSAGES.UNKNOWN;
 }
 
 /**
@@ -55,7 +55,7 @@ export function getProductStatusLabel(status: string): string {
     inactive: VI.STATUS.INACTIVE,
   };
 
-  return statusMap[status?.toLowerCase()] ?? status ?? VI.MESSAGES.UNKNOWN;
+  return statusMap[status?.toLowerCase()] ?? VI.MESSAGES.UNKNOWN;
 }
 
 /**
@@ -69,7 +69,7 @@ export function getUserStatusLabel(status: string): string {
     pending: VI.STATUS.PENDING,
   };
 
-  return statusMap[status?.toLowerCase()] ?? status ?? VI.MESSAGES.UNKNOWN;
+  return statusMap[status?.toLowerCase()] ?? VI.MESSAGES.UNKNOWN;
 }
 
 /**
@@ -87,7 +87,7 @@ export function getPaymentMethodLabel(method: string): string {
     mock: VI.PAYMENT.MOCK,
   };
 
-  return methodMap[method?.toLowerCase()] ?? method ?? VI.MESSAGES.UNKNOWN;
+  return methodMap[method?.toLowerCase()] ?? VI.MESSAGES.UNKNOWN;
 }
 
 /**
@@ -100,5 +100,5 @@ export function getReviewStatusLabel(status: string): string {
     rejected: VI.STATUS.REJECTED,
   };
 
-  return statusMap[status?.toLowerCase()] ?? status ?? VI.MESSAGES.UNKNOWN;
+  return statusMap[status?.toLowerCase()] ?? VI.MESSAGES.UNKNOWN;
 }

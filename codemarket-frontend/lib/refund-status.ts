@@ -4,7 +4,6 @@ import type {
   RefundStatus,
   RefundWalletStatus,
 } from "@/types/refund";
-import { formatStatus } from "@/lib/utils";
 
 const REFUND_STATUS_LABELS: Record<RefundStatus, string> = {
   REQUESTED: "Đang chờ xử lý",
@@ -53,7 +52,7 @@ function getMappedLabel(
   labels: Record<string, string>,
 ) {
   if (!value) return "-";
-  return labels[value] ?? labels[value.toLowerCase()] ?? formatStatus(value);
+  return labels[value] ?? labels[value.toLowerCase()] ?? "Chưa xác định";
 }
 
 export function getRefundStatusLabel(status: RefundStatus | string) {

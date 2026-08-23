@@ -434,7 +434,7 @@ export default function AdminAnnouncementsPage() {
                           typeClasses[item.type],
                         )}
                       >
-                        {typeLabels[item.type]}
+                        {typeLabels[item.type] ?? "Thông báo"}
                       </span>
                     </td>
                     <td className="p-3">

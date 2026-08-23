@@ -9,6 +9,7 @@ import { Dialog } from "@/components/ui/dialog";
 import { Toast } from "@/components/ui/toast";
 import { chatApi } from "@/lib/chat";
 import { emitChatUnreadChanged } from "@/lib/chat-state";
+import { getUserFacingApiMessage } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { ChatBubble } from "./chat-bubble";
 import { ChatHeader } from "./chat-header";
@@ -581,7 +582,13 @@ export function ChatRoom({
         pendingSocketPayloadRef.current = null;
       }
       setToastType("error");
-      setToast(payload.message ?? "Kết nối chat gặp lỗi.");
+      setToast(
+        getUserFacingApiMessage(
+          500,
+          { message: payload.message },
+          "Kết nối chat gặp lỗi. Vui lòng thử lại.",
+        ),
+      );
       window.setTimeout(() => setToast(""), 2600);
     };
 

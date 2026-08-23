@@ -33,6 +33,82 @@ export class MaintenanceModeError extends ApiError {
   }
 }
 
+type ApiErrorPayload = {
+  message?: unknown;
+  code?: unknown;
+};
+
+function getPayloadMessage(payload: unknown): string | undefined {
+  if (!payload || typeof payload !== 'object') return undefined;
+
+  const message = (payload as ApiErrorPayload).message;
+  if (typeof message === 'string' && message.trim()) return message.trim();
+  if (Array.isArray(message)) {
+    const messages = message.filter(
+      (item): item is string => typeof item === 'string' && item.trim().length > 0,
+    );
+    if (messages.length > 0) return messages.join(' ');
+  }
+
+  return undefined;
+}
+
+const TECHNICAL_ERROR_PATTERN =
+  /prisma|database|mysql|postgres|sql|transaction|econn|enotfound|etimedout|timeout|smtp|nodemailer|stack trace|internal server|request failed|fetch failed|invalid payload|cannot read propert|undefined|null|typeerror|provider|payos|webhook|signature|at \w+\s*\(/i;
+
+const ENGLISH_ERROR_PATTERN =
+  /\b(bad request|unauthorized|forbidden|not found|conflict|unprocessable entity|internal server error|service unavailable|upload failed|download failed|failed to|unable to|already exists|is required|is missing|not owned|you cannot|you must|cannot|no longer available|before download)\b/i;
+
+/**
+ * Converts API failures into copy that is safe to show to an end user.
+ * Raw messages are still available in the response payload for internal
+ * diagnostics, but they must not leak database/provider details into the UI.
+ */
+export function getUserFacingApiMessage(
+  status: number,
+  payload?: unknown,
+  fallback = 'Hệ thống đang gặp sự cố. Vui lòng thử lại sau.',
+): string {
+  const message = getPayloadMessage(payload);
+  const code =
+    payload && typeof payload === 'object' && typeof (payload as ApiErrorPayload).code === 'string'
+      ? (payload as ApiErrorPayload).code
+      : undefined;
+
+  if (code === 'MAINTENANCE_MODE') {
+    return message && !TECHNICAL_ERROR_PATTERN.test(message) ? message : fallback;
+  }
+
+  if (message && !TECHNICAL_ERROR_PATTERN.test(message) && !ENGLISH_ERROR_PATTERN.test(message)) {
+    return message;
+  }
+
+  switch (status) {
+    case 0:
+      return 'Không thể kết nối với hệ thống. Vui lòng kiểm tra kết nối và thử lại.';
+    case 401:
+      return 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.';
+    case 403:
+      return 'Bạn không có quyền thực hiện thao tác này.';
+    case 404:
+      return 'Không tìm thấy dữ liệu bạn yêu cầu.';
+    case 409:
+      return 'Thao tác này không thể thực hiện vì dữ liệu đã thay đổi.';
+    case 400:
+    case 422:
+      return 'Thông tin bạn nhập chưa hợp lệ. Vui lòng kiểm tra lại.';
+    case 429:
+      return 'Bạn đang thực hiện quá nhiều yêu cầu. Vui lòng thử lại sau ít phút.';
+    case 500:
+    case 502:
+    case 503:
+    case 504:
+      return fallback;
+    default:
+      return fallback;
+  }
+}
+
 export function getMaintenanceModeError(
   status: number,
   payload: unknown,
@@ -40,12 +116,8 @@ export function getMaintenanceModeError(
   skipRedirect = false,
 ) {
   if (!isMaintenanceErrorResponse(status, payload)) return null;
-  const message =
-    payload &&
-    typeof payload === 'object' &&
-    typeof (payload as { message?: unknown }).message === 'string'
-      ? (payload as { message: string }).message
-      : fallbackMessage;
+  const message = getPayloadMessage(payload) ?? fallbackMessage;
+  const safeMessage = TECHNICAL_ERROR_PATTERN.test(message) ? fallbackMessage : message;
   const context = getMaintenanceErrorContext(payload) ?? {
     mode: "HARD" as const,
     scope: undefined,
@@ -60,7 +132,7 @@ export function getMaintenanceModeError(
     window.location.assign(MAINTENANCE_PATH);
   }
 
-  return new MaintenanceModeError(message, context.mode, context.scope);
+  return new MaintenanceModeError(safeMessage, context.mode, context.scope);
 }
 
 export async function apiRequestOrNullOnNotFound<T>(
@@ -137,19 +209,19 @@ export async function apiRequest<T>(
 
   if (!response.ok) {
     const data = await response.json().catch(() => null);
-    const message = data?.message ?? 'Request failed';
+    const rawMessage = getPayloadMessage(data);
     const maintenanceError = getMaintenanceModeError(
       response.status,
       data,
-      message,
+      rawMessage ?? 'Hệ thống đang bảo trì. Vui lòng thử lại sau.',
       skipMaintenanceRedirect,
     );
     if (maintenanceError) throw maintenanceError;
-    if (response.status === 401 && isAccountBlockedMessage(message)) {
+    if (response.status === 401 && isAccountBlockedMessage(rawMessage)) {
       handleBlockedSession();
     }
     throw new ApiError(
-      message,
+      getUserFacingApiMessage(response.status, data),
       response.status,
       typeof data?.code === 'string' ? data.code : undefined,
     );

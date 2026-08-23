@@ -71,6 +71,10 @@ export function formatStatus(value?: string | null) {
     in_review: "Đang xem xét",
     requested: "Đang chờ xử lý",
     completed: "Đã hoàn tiền",
+    processing: "Đang xử lý",
+    awaiting_admin_review: "Chờ Quản trị viên xử lý",
+    manual_refund_required: "Cần hoàn tiền thủ công",
+    manual: "Thủ công",
     manual_required: "Cần đối soát thủ công",
     reversed: "Đã thu hồi",
     released: "Đã giải phóng",
@@ -83,7 +87,7 @@ export function formatStatus(value?: string | null) {
     adjustment: "Điều chỉnh",
   };
 
-  return value ? (labels[value.toLowerCase()] ?? value) : "-";
+  return value ? (labels[value.toLowerCase()] ?? "Chưa xác định") : "-";
 }
 
 export const neo = {

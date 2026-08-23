@@ -16,7 +16,11 @@ import type {
 } from "@/types/product";
 import type { PageResult } from "@/types/admin";
 import { API_BASE_URL } from "./constants";
-import { apiRequest, getMaintenanceModeError } from "./api";
+import {
+  apiRequest,
+  getMaintenanceModeError,
+  getUserFacingApiMessage,
+} from "./api";
 
 async function responseError(response: Response, fallback: string) {
   const data = await response.json().catch(() => null);
@@ -26,10 +30,7 @@ async function responseError(response: Response, fallback: string) {
     fallback,
   );
   if (maintenanceError) return maintenanceError;
-  const message = Array.isArray(data?.message)
-    ? data.message.join(" ")
-    : data?.message;
-  return new Error(message ?? fallback);
+  return new Error(getUserFacingApiMessage(response.status, data, fallback));
 }
 
 async function upload(endpoint: string, file: File) {
@@ -43,7 +44,7 @@ async function upload(endpoint: string, file: File) {
   });
 
   if (!response.ok) {
-    throw await responseError(response, "Upload failed");
+    throw await responseError(response, "Không thể tải tệp lên. Vui lòng thử lại.");
   }
 
   return response.json();
@@ -185,7 +186,7 @@ export const sellerApi = {
       body: formData,
     }).then(async (response) => {
       if (!response.ok) {
-        throw await responseError(response, "Upload failed");
+        throw await responseError(response, "Không thể tải ảnh lên. Vui lòng thử lại.");
       }
       return response.json();
     });

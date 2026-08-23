@@ -1,5 +1,9 @@
 import { API_BASE_URL } from "./constants";
-import { apiRequest, getMaintenanceModeError } from "./api";
+import {
+  apiRequest,
+  getMaintenanceModeError,
+  getUserFacingApiMessage,
+} from "./api";
 import type {
   ChatConversation,
   ChatConversationDetail,
@@ -21,7 +25,13 @@ function qs(params: Record<string, string | number | undefined>) {
 async function parseResponse<T>(response: Response): Promise<T> {
   if (!response.ok) {
     const data = await response.json().catch(() => null);
-    throw new Error(data?.message ?? "Không thể xử lý yêu cầu chat.");
+    throw new Error(
+      getUserFacingApiMessage(
+        response.status,
+        data,
+        "Không thể xử lý yêu cầu chat. Vui lòng thử lại.",
+      ),
+    );
   }
 
   return response.json() as Promise<T>;
@@ -72,7 +82,11 @@ function uploadFormData<T>(
       }
       reject(
         new ChatHttpError(
-          data?.message ?? "Không thể xử lý yêu cầu chat.",
+          getUserFacingApiMessage(
+            xhr.status,
+            data,
+            "Không thể xử lý yêu cầu chat. Vui lòng thử lại.",
+          ),
           xhr.status,
         ),
       );

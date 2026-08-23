@@ -100,7 +100,7 @@ export default function MyReportsPage() {
                   {item.productName}
                 </p>
                 <p className="mt-1 text-sm font-semibold text-muted">
-                  {reasonLabels[item.reason]} -{" "}
+                  {reasonLabels[item.reason] ?? "Lý do khác"} -{" "}
                   {new Date(item.createdAt).toLocaleDateString("vi-VN")}
                 </p>
                 <p

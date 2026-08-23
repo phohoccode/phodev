@@ -67,7 +67,7 @@ export default function MyReportDetailPage() {
           <StatusBadge value={report.status} />
           <StatusBadge
             value={report.reason}
-            label={reasonLabels[report.reason]}
+            label={reasonLabels[report.reason] ?? "Lý do khác"}
           />
         </div>
         <h1 className="mt-3 neo-page-title">{report.productName}</h1>
@@ -84,7 +84,7 @@ export default function MyReportDetailPage() {
           <div>
             <p className="text-sm font-black uppercase text-muted">Lý do</p>
             <p className="mt-1 break-words font-black text-black">
-              {reasonLabels[report.reason]}
+              {reasonLabels[report.reason] ?? "Lý do khác"}
             </p>
           </div>
           <div>

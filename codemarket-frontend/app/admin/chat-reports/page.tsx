@@ -338,7 +338,7 @@ export default function AdminChatReportsPage() {
                         <td className="p-3">
                           <StatusBadge
                             value={item.status}
-                            label={chatReportStatusLabels[item.status]}
+                            label={chatReportStatusLabels[item.status] ?? "Chưa xác định"}
                           />
                         </td>
                         <td className="p-3 font-semibold">

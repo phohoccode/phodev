@@ -67,7 +67,7 @@ const scopes: Array<{
   },
   {
     value: "SELLER_OPERATIONS",
-    description: "Sửa sản phẩm, hồ sơ và yêu cầu payout.",
+    description: "Sửa sản phẩm, hồ sơ và yêu cầu rút tiền.",
   },
   {
     value: "REVIEWS_REPORTS",

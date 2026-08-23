@@ -162,7 +162,7 @@ export function HomePageClient({ data }: { data: HomePageInitialData }) {
             ) : (
               <EmptyState
                 title={VI.EMPTY_STATES.NO_DATA}
-                description="Backend chưa có danh mục hoạt động nào."
+                description="Hiện chưa có danh mục hoạt động nào."
               />
             )}
           </section>
