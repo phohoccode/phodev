@@ -23,7 +23,7 @@ export class DisputeAttachmentCleanupService {
             JSON.stringify({
               event: 'dispute_attachment_cleanup_failed',
               operation,
-              storageKey: key,
+              attachmentCount: 1,
               reason: error instanceof Error ? error.message : 'unknown error',
             }),
           );
@@ -32,4 +32,3 @@ export class DisputeAttachmentCleanupService {
     );
   }
 }
-

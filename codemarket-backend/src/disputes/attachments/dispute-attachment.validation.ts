@@ -59,6 +59,24 @@ export function validateDisputeAttachmentFile(
     throw new BadRequestException('A dispute attachment file is required.');
   }
 
+  validateDisputeAttachmentFileType(file);
+
+  if (!Number.isSafeInteger(file.size) || file.size < 0) {
+    throw new BadRequestException('Invalid dispute attachment size.');
+  }
+
+  if (file.size > limits.maxSizeBytes) {
+    throw new BadRequestException('Dispute attachment exceeds the size limit.');
+  }
+}
+
+export function validateDisputeAttachmentFileType(
+  file: Pick<StorageUploadFile, 'originalname' | 'mimetype'> | null | undefined,
+) {
+  if (!file) {
+    throw new BadRequestException('A dispute attachment file is required.');
+  }
+
   const extension = path.extname(file.originalname).toLowerCase();
   if (!isAllowedDisputeAttachmentExtension(extension)) {
     throw new BadRequestException('Invalid dispute attachment file extension.');
@@ -71,14 +89,6 @@ export function validateDisputeAttachmentFile(
   const extensionsForMime = DISPUTE_ATTACHMENT_MIME_EXTENSIONS[file.mimetype];
   if (!extensionsForMime?.includes(extension)) {
     throw new BadRequestException('Dispute attachment MIME type and extension do not match.');
-  }
-
-  if (!Number.isSafeInteger(file.size) || file.size < 0) {
-    throw new BadRequestException('Invalid dispute attachment size.');
-  }
-
-  if (file.size > limits.maxSizeBytes) {
-    throw new BadRequestException('Dispute attachment exceeds the size limit.');
   }
 }
 

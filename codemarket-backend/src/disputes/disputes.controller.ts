@@ -1,6 +1,18 @@
-import { Body, Controller, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
-import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
-import { MaintenanceScope, RoleName } from '@prisma/client';
+import {
+  Body,
+  Controller,
+  Get,
+  Param,
+  Patch,
+  Post,
+  Query,
+  UploadedFiles,
+  UseGuards,
+  UseInterceptors,
+} from '@nestjs/common';
+import { FilesInterceptor } from '@nestjs/platform-express';
+import { ApiBearerAuth, ApiBody, ApiConsumes, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { DisputeReason, MaintenanceScope, RoleName } from '@prisma/client';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { Roles } from '../common/decorators/roles.decorator';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
@@ -13,6 +25,15 @@ import { DisputeQueryDto } from './dto/dispute-query.dto';
 import { UpdateDisputeDto } from './dto/update-dispute.dto';
 import { DisputesService } from './disputes.service';
 import { SellerApprovalGuard } from '../seller/seller-approval.guard';
+import type { StorageUploadFile } from '../storage/storage.interface';
+import {
+  resolveDisputeAttachmentLimits,
+  validateDisputeAttachmentFileType,
+} from './attachments/dispute-attachment.validation';
+
+const DISPUTE_CREATE_LIMITS = resolveDisputeAttachmentLimits({
+  get: (key: string) => process.env[key],
+});
 
 @ApiTags('Disputes')
 @ApiBearerAuth()
@@ -24,8 +45,46 @@ export class DisputesController {
   @ApiOperation({ summary: 'Buyer creates dispute for paid order item' })
   @Post()
   @MaintenanceScopes(MaintenanceScope.REVIEWS_REPORTS)
-  create(@CurrentUser('id') userId: string, @Body() dto: CreateDisputeDto) {
-    return this.disputesService.create(userId, dto);
+  @UseInterceptors(
+    FilesInterceptor('attachments', DISPUTE_CREATE_LIMITS.maxFiles, {
+      limits: {
+        files: DISPUTE_CREATE_LIMITS.maxFiles,
+        fileSize: DISPUTE_CREATE_LIMITS.maxSizeBytes,
+      },
+      fileFilter: (_request, file, callback) => {
+        try {
+          validateDisputeAttachmentFileType(file);
+          callback(null, true);
+        } catch (error) {
+          callback(error as Error, false);
+        }
+      },
+    }),
+  )
+  @ApiConsumes('multipart/form-data')
+  @ApiBody({
+    schema: {
+      type: 'object',
+      required: ['orderId', 'orderItemId', 'reason', 'description'],
+      properties: {
+        orderId: { type: 'string' },
+        orderItemId: { type: 'string' },
+        reason: { type: 'string', enum: Object.values(DisputeReason) },
+        description: { type: 'string', minLength: 10, maxLength: 3000 },
+        attachments: {
+          type: 'array',
+          maxItems: DISPUTE_CREATE_LIMITS.maxFiles,
+          items: { type: 'string', format: 'binary' },
+        },
+      },
+    },
+  })
+  create(
+    @CurrentUser('id') userId: string,
+    @Body() dto: CreateDisputeDto,
+    @UploadedFiles() files: StorageUploadFile[] = [],
+  ) {
+    return this.disputesService.create(userId, dto, files);
   }
 
   @Get('mine')
