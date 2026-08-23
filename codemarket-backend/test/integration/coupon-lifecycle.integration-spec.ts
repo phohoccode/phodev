@@ -585,6 +585,58 @@ describe("Coupon checkout and payment lifecycle (MySQL integration)", () => {
     expect(Number(wallet.totalRevenue)).toBe(1_620_000);
   });
 
+  it("should not keep a transaction open while PayOS link creation is slow", async () => {
+    const { product } = await createCatalog();
+    const { buyer } = await prepareBuyer(product.id);
+    const order = await createOrder(buyer.id, "slow-payos-outside-tx-0001");
+    payosService.createPaymentLink.mockImplementationOnce(async (input: any) => {
+      await new Promise((resolve) => setTimeout(resolve, 6_000));
+      return {
+        orderCode: input.orderCode,
+        checkoutUrl: `https://pay.test/${input.orderCode}`,
+        qrCode: `qr-${input.orderCode}`,
+        expiredAt: Math.floor(Date.now() / 1000) + 900,
+        paymentLinkId: `link-${input.orderCode}`,
+      };
+    });
+
+    const startedAt = Date.now();
+    const result = await paymentsService.createPayosPayment(buyer.id, {
+      orderId: order.id,
+    });
+
+    expect(Date.now() - startedAt).toBeGreaterThanOrEqual(5_000);
+    expect(result.payment?.checkoutUrl).toContain("https://pay.test/");
+    expect(
+      await prisma.payment.count({
+        where: { orderId: order.id, status: PaymentStatus.pending },
+      }),
+    ).toBe(1);
+  });
+
+  it("should commit payment and seller ledger before slow SMTP completes", async () => {
+    const { product } = await createCatalog();
+    const { buyer } = await prepareBuyer(product.id);
+    const order = await createOrder(buyer.id, "slow-smtp-after-commit-0001");
+    mailService.sendSellerSaleSuccessEmail.mockImplementationOnce(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 6_000));
+    });
+
+    const startedAt = Date.now();
+    await paymentsService.payMock(buyer.id, {
+      orderId: order.id,
+      shouldSucceed: true,
+    });
+
+    expect(Date.now() - startedAt).toBeGreaterThanOrEqual(5_000);
+    expect(
+      await prisma.order.findUniqueOrThrow({ where: { id: order.id } }),
+    ).toMatchObject({ status: OrderStatus.paid });
+    expect(
+      await prisma.sellerTransaction.count({ where: { orderId: order.id } }),
+    ).toBe(1);
+  });
+
   it("should persist seller minimum/cap fields and support clearing them on update", async () => {
     const { sellerUser, product } = await createCatalog(1_000_000);
     const created = await couponsService.createSellerCoupon(
@@ -1246,6 +1298,43 @@ describe("Coupon checkout and payment lifecycle (MySQL integration)", () => {
     await expectCouponCounters(coupon.id, { reserved: 1, used: 0 });
   });
 
+  it("should expire a reservation batch with set-based counter updates", async () => {
+    const { product } = await createCatalog();
+    const coupon = await createCoupon(product.id, { usageLimit: 25 });
+    const orderIds: string[] = [];
+
+    for (let index = 0; index < 20; index += 1) {
+      const { buyer } = await prepareBuyer(product.id, coupon.code);
+      const order = await createOrder(
+        buyer.id,
+        `expiry-batch-order-${String(index).padStart(4, "0")}`,
+      );
+      orderIds.push(order.id);
+    }
+    await prisma.couponRedemption.updateMany({
+      where: { orderId: { in: orderIds } },
+      data: { expiresAt: new Date(Date.now() - 1_000) },
+    });
+
+    const startedAt = Date.now();
+    await expect(couponsService.expireReservations()).resolves.toBe(20);
+    expect(Date.now() - startedAt).toBeLessThan(5_000);
+    expect(
+      await prisma.couponRedemption.count({
+        where: {
+          orderId: { in: orderIds },
+          status: CouponRedemptionStatus.expired,
+        },
+      }),
+    ).toBe(20);
+    expect(
+      await prisma.order.count({
+        where: { id: { in: orderIds }, status: OrderStatus.cancelled },
+      }),
+    ).toBe(20);
+    await expectCouponCounters(coupon.id, { reserved: 0, used: 0 });
+  });
+
   it("should reject normal consumption of an expired reservation", async () => {
     const { product } = await createCatalog();
     const coupon = await createCoupon(product.id);
@@ -1427,6 +1516,44 @@ describe("Coupon checkout and payment lifecycle (MySQL integration)", () => {
       where: { sellerId: catalog.seller.id },
     });
     expect(Number(wallet.totalRevenue)).toBe(112_500);
+  });
+
+  it("should batch seller ledger and product counters for a multi-item payment", async () => {
+    const catalog = await createCatalog();
+    const products = [catalog.product];
+    for (let index = 0; index < 11; index += 1) {
+      products.push(
+        await createProduct({
+          sellerId: catalog.seller.id,
+          categoryId: catalog.category.id,
+        }),
+      );
+    }
+    const buyer = await createUser();
+    for (const product of products) {
+      await addProductToCart(buyer.id, product.id);
+    }
+    const order = await createOrder(buyer.id, "multi-item-payment-batch-0001");
+
+    const startedAt = Date.now();
+    await paymentsService.payMock(buyer.id, {
+      orderId: order.id,
+      shouldSucceed: true,
+    });
+    expect(Date.now() - startedAt).toBeLessThan(5_000);
+    expect(
+      await prisma.sellerTransaction.count({ where: { orderId: order.id } }),
+    ).toBe(products.length);
+    expect(
+      await prisma.product.count({
+        where: { id: { in: products.map((product) => product.id) }, salesCount: 1 },
+      }),
+    ).toBe(products.length);
+    const wallet = await prisma.sellerWallet.findUniqueOrThrow({
+      where: { sellerId: catalog.seller.id },
+    });
+    expect(Number(wallet.totalRevenue)).toBe(1_080_000);
+    expect(Number(wallet.pendingBalance)).toBe(1_080_000);
   });
 
   it.each([

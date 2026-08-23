@@ -6,7 +6,7 @@ import { StatusBadge } from "@/components/admin/status-badge";
 import { SellerStatCard } from "@/components/seller/seller-stat-card";
 import { Toast } from "@/components/ui/toast";
 import { sellerApi } from "@/lib/seller";
-import { formatCurrency } from "@/lib/utils";
+import { formatCurrency, formatStatus } from "@/lib/utils";
 import type { SellerTransaction, SellerWallet } from "@/types/seller";
 
 export default function SellerWalletPage() {
@@ -105,7 +105,9 @@ export default function SellerWalletPage() {
             <tbody>
               {transactions.map((item) => (
                 <tr key={item.id} className="border-b-2 border-black">
-                  <td className="p-3 font-bold uppercase">{item.type}</td>
+                  <td className="p-3 font-bold uppercase">
+                    {formatStatus(item.type)}
+                  </td>
                   <td
                     className="max-w-[260px] truncate p-3 font-bold"
                     title={

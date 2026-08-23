@@ -141,9 +141,9 @@ export default function BuyerRefundDetailPage() {
       <section className="neo-card bg-white p-5">
         <dl>
           <DetailRow label="Số tiền" value={formatCurrency(refund.amount)} />
-          <DetailRow label="Lý do" value={refund.reason} />
+          <DetailRow label="Lý do hoàn tiền" value={refund.reason} />
           <DetailRow
-            label="Phương thức"
+            label="Phương thức hoàn tiền"
             value={
               refund.refundMethod
                 ? getRefundMethodLabel(refund.refundMethod)

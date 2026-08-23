@@ -15,7 +15,13 @@ import {
   getRefundStatusLabel,
   getRefundWalletStatusLabel,
   getRefundMethodLabel,
+  getRefundProviderLabel,
+  getRefundProviderStatusLabel,
 } from "@/lib/refund-status";
+import {
+  getPaymentMethodLabel,
+  getPaymentStatusLabel,
+} from "@/lib/i18n/status-mapper";
 import { formatCurrency, formatStatus } from "@/lib/utils";
 import type { Refund } from "@/types/refund";
 
@@ -186,7 +192,7 @@ export default function AdminRefundDetailPage() {
             value={formatCurrency(refund.amount)}
           />
           <DetailRow
-            label="Tiền seller"
+            label="Tiền người bán nhận"
             value={formatCurrency(refund.sellerAmount)}
           />
           <DetailRow
@@ -195,7 +201,7 @@ export default function AdminRefundDetailPage() {
           />
           <DetailRow
             label="Thanh toán"
-            value={`${refund.payment.method} · ${formatStatus(refund.payment.status)} · ${formatCurrency(refund.payment.amount)}`}
+            value={`${getPaymentMethodLabel(refund.payment.method)} · ${getPaymentStatusLabel(refund.payment.status)} · ${formatCurrency(refund.payment.amount)}`}
           />
           <DetailRow
             label="Mã giao dịch"
@@ -209,9 +215,9 @@ export default function AdminRefundDetailPage() {
             label="Nguồn yêu cầu"
             value={getRefundSourceLabel(refund.source)}
           />
-          <DetailRow label="Lý do" value={refund.reason} />
+          <DetailRow label="Lý do hoàn tiền" value={refund.reason} />
           <DetailRow
-            label="Seller transaction"
+            label="GIAO DỊCH NGƯỜI BÁN"
             value={
               refund.sourceTransaction
                 ? `${formatStatus(refund.sourceTransaction.status)} · ${refund.sourceTransaction.id}`
@@ -219,8 +225,8 @@ export default function AdminRefundDetailPage() {
             }
           />
           <DetailRow
-            label="Provider"
-            value={`${refund.provider} · ${refund.providerStatus ?? "-"}`}
+            label="Phương thức hoàn tiền"
+            value={`${getRefundProviderLabel(refund.provider)} · ${getRefundProviderStatusLabel(refund.providerStatus)}`}
           />
           <DetailRow
             label="Mã hoàn tiền"
@@ -256,7 +262,7 @@ export default function AdminRefundDetailPage() {
           </h2>
           <dl className="mt-2">
             <DetailRow
-              label="Phương thức"
+              label="Phương thức nhận tiền"
               value={
                 refund.refundMethod
                   ? getRefundMethodLabel(refund.refundMethod)

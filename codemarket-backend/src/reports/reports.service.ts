@@ -28,7 +28,7 @@ export class ReportsService {
     productId: string,
     dto: CreateProductReportDto,
   ) {
-    const report = await this.prisma.$transaction(async (tx) => {
+    const reportId = await this.prisma.$transaction(async (tx) => {
       await this.lockProduct(tx, productId);
       const product = await tx.product.findFirst({
         where: { id: productId, deletedAt: null },
@@ -104,7 +104,6 @@ export class ReportsService {
           reason: dto.reason,
           description: dto.description,
         },
-        include: this.include(),
       });
 
       if (!incident.firstReportId) {
@@ -113,7 +112,12 @@ export class ReportsService {
           data: { firstReportId: created.id },
         });
       }
-      return created;
+      return created.id;
+    });
+
+    const report = await this.prisma.productReport.findUniqueOrThrow({
+      where: { id: reportId },
+      include: this.include(),
     });
 
     try {
@@ -215,7 +219,7 @@ export class ReportsService {
     });
     if (!initial) throw new NotFoundException("Report not found");
 
-    return this.prisma.$transaction(async (tx) => {
+    await this.prisma.$transaction(async (tx) => {
       await this.lockProduct(tx, initial.productId);
       const current = await tx.productReport.findUnique({
         where: { id },
@@ -261,11 +265,8 @@ export class ReportsService {
         },
       });
 
-      return tx.productReport.findUniqueOrThrow({
-        where: { id },
-        include: this.include(),
-      });
     });
+    return this.getAdmin(id);
   }
 
   async hideProductFromReport(actorId: string, id: string) {

@@ -4,6 +4,7 @@ import type {
   RefundStatus,
   RefundWalletStatus,
 } from "@/types/refund";
+import { formatStatus } from "@/lib/utils";
 
 const REFUND_STATUS_LABELS: Record<RefundStatus, string> = {
   REQUESTED: "Đang chờ xử lý",
@@ -32,18 +33,51 @@ const REFUND_METHOD_LABELS: Record<RefundMethod, string> = {
   MANUAL_BANK_TRANSFER: "Chuyển khoản thủ công",
 };
 
-export function getRefundStatusLabel(status: RefundStatus) {
-  return REFUND_STATUS_LABELS[status];
+const REFUND_PROVIDER_LABELS: Record<string, string> = {
+  manual: "Thủ công",
+};
+
+const REFUND_PROVIDER_STATUS_LABELS: Record<string, string> = {
+  awaiting_admin_review: "Chờ Admin xử lý",
+  manual_refund_required: "Cần hoàn tiền thủ công",
+  pending: "Đang chờ xử lý",
+  approved: "Đã duyệt",
+  rejected: "Đã từ chối",
+  completed: "Đã hoàn tất",
+  failed: "Thất bại",
+  cancelled: "Đã hủy",
+};
+
+function getMappedLabel(
+  value: string | null | undefined,
+  labels: Record<string, string>,
+) {
+  if (!value) return "-";
+  return labels[value] ?? labels[value.toLowerCase()] ?? formatStatus(value);
 }
 
-export function getRefundWalletStatusLabel(status: RefundWalletStatus) {
-  return REFUND_WALLET_STATUS_LABELS[status];
+export function getRefundStatusLabel(status: RefundStatus | string) {
+  return getMappedLabel(status, REFUND_STATUS_LABELS);
 }
 
-export function getRefundSourceLabel(source: RefundSource) {
-  return REFUND_SOURCE_LABELS[source];
+export function getRefundWalletStatusLabel(
+  status: RefundWalletStatus | string,
+) {
+  return getMappedLabel(status, REFUND_WALLET_STATUS_LABELS);
 }
 
-export function getRefundMethodLabel(method: RefundMethod) {
-  return REFUND_METHOD_LABELS[method];
+export function getRefundSourceLabel(source: RefundSource | string) {
+  return getMappedLabel(source, REFUND_SOURCE_LABELS);
+}
+
+export function getRefundMethodLabel(method: RefundMethod | string) {
+  return getMappedLabel(method, REFUND_METHOD_LABELS);
+}
+
+export function getRefundProviderLabel(provider?: string | null) {
+  return getMappedLabel(provider, REFUND_PROVIDER_LABELS);
+}
+
+export function getRefundProviderStatusLabel(status?: string | null) {
+  return getMappedLabel(status, REFUND_PROVIDER_STATUS_LABELS);
 }

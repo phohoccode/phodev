@@ -626,6 +626,7 @@ model CouponRedemption {
   updatedAt DateTime @updatedAt @map("updated_at")
 
   @@index([couponId, status, expiresAt])
+  @@index([status, expiresAt], map: "coupon_redemption_status_expires_idx")
   @@index([couponId, userId, status])
   @@index([orderId])
   @@map("coupon_redemptions")

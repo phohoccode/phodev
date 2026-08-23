@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import {
   BadRequestException,
   ConflictException,
@@ -12,6 +13,7 @@ import {
   PaymentMethod,
   PaymentStatus,
   PayoutRequestStatus,
+  Prisma,
   ProductStatus,
   ReviewStatus,
   RoleName,
@@ -547,9 +549,9 @@ export class AdminService {
       ),
     );
 
-    let order: any;
+    let orderId: string;
     try {
-      order = await this.prisma.$transaction(async (tx) => {
+      orderId = await this.prisma.$transaction(async (tx) => {
         await tx.$queryRaw`SELECT id FROM orders WHERE id = ${id} FOR UPDATE`;
         const currentOrder = await tx.order.findUnique({
           where: { id },
@@ -643,16 +645,7 @@ export class AdminService {
           },
         });
 
-        return tx.order.findUniqueOrThrow({
-          where: { id: currentOrder.id },
-          include: {
-            user: { select: { id: true, email: true, fullName: true } },
-            items: {
-              include: { seller: { select: { id: true, shopName: true } } },
-            },
-            payments: true,
-          },
-        });
+        return currentOrder.id;
       });
     } catch (error) {
       this.logManualApproveError(id, error);
@@ -675,6 +668,17 @@ export class AdminService {
 
       throw error;
     }
+
+    const order = await this.prisma.order.findUniqueOrThrow({
+      where: { id: orderId },
+      include: {
+        user: { select: { id: true, email: true, fullName: true } },
+        items: {
+          include: { seller: { select: { id: true, shopName: true } } },
+        },
+        payments: true,
+      },
+    });
 
     // Fine-and-forget
     void this.notifySellerSaleSuccess(order.id, actorId).catch((error) => {
@@ -1711,123 +1715,150 @@ export class AdminService {
     const sellerIds = Array.from(
       new Set(params.items.map((item) => item.sellerId)),
     );
-    const wallets = new Map<string, { id: string }>();
-
-    for (const sellerId of sellerIds) {
-      const wallet = await tx.sellerWallet.upsert({
-        where: { sellerId },
-        update: {},
-        create: { sellerId },
-        select: { id: true },
-      });
-      wallets.set(sellerId, wallet);
-    }
-
-    for (const item of params.items) {
+    await tx.sellerWallet.createMany({
+      data: sellerIds.map((sellerId) => ({ sellerId })),
+      skipDuplicates: true,
+    });
+    const wallets = await tx.sellerWallet.findMany({
+      where: { sellerId: { in: sellerIds } },
+      select: { id: true, sellerId: true },
+    });
+    const walletBySellerId = new Map<string, { id: string; sellerId: string }>(
+      (wallets as Array<{ id: string; sellerId: string }>).map((wallet) => [
+        wallet.sellerId,
+        wallet,
+      ]),
+    );
+    const platformFeeRate = this.platformFeeRate();
+    const availableAt = new Date(
+      Date.now() + this.sellerTransactionHoldDays() * 24 * 60 * 60 * 1000,
+    );
+    const candidates = params.items.flatMap((item) => {
       const saleKey = `${item.id}:${item.sellerId}`;
-      if (params.existingSaleKeys.has(saleKey)) continue;
-
-      const wallet = wallets.get(item.sellerId);
-      if (!wallet) continue;
+      if (params.existingSaleKeys.has(saleKey)) return [];
+      const wallet = walletBySellerId.get(item.sellerId);
+      if (!wallet) return [];
 
       const grossAmount = Number(item.totalPrice);
-      const platformFeeRate = this.platformFeeRate();
       const platformFee = this.platformFee(grossAmount, platformFeeRate);
       const netAmount = grossAmount - platformFee;
-      const status = params.openDisputeItemIds.has(item.id)
-        ? SellerTransactionStatus.held
-        : SellerTransactionStatus.pending;
+      return [{
+        id: randomUUID(),
+        sellerId: item.sellerId,
+        walletId: wallet.id,
+        orderId: params.orderId,
+        orderItemId: item.id,
+        productId: item.productId,
+        paymentId: params.paymentId,
+        grossAmount,
+        platformFee,
+        platformFeeRate,
+        netAmount,
+        type: SellerTransactionType.sale,
+        status: params.openDisputeItemIds.has(item.id)
+          ? SellerTransactionStatus.held
+          : SellerTransactionStatus.pending,
+        availableAt,
+        quantity: item.quantity,
+        metadata: {
+          source: "admin_manual_approval",
+          transactionId: params.transactionId,
+          approvedByAdminId: params.actorId,
+          note: params.note,
+        } as any,
+      }];
+    });
+    if (!candidates.length) return;
 
-      const sellerTransaction = await this.createManualSaleTransactionIfMissing(
-        tx,
-        {
-          sellerId: item.sellerId,
-          walletId: wallet.id,
-          orderId: params.orderId,
-          orderItemId: item.id,
-          productId: item.productId,
-          paymentId: params.paymentId,
-          grossAmount,
-          platformFee,
-          platformFeeRate,
-          netAmount,
-          type: SellerTransactionType.sale,
-          status,
-          availableAt: new Date(
-            Date.now() + this.sellerTransactionHoldDays() * 24 * 60 * 60 * 1000,
-          ),
-          metadata: {
-            source: "admin_manual_approval",
-            transactionId: params.transactionId,
-            approvedByAdminId: params.actorId,
-            note: params.note,
-          } as any,
-        },
-      );
-
-      if (!sellerTransaction) continue;
-
-      await Promise.all([
-        tx.product.update({
-          where: { id: item.productId },
-          data: { salesCount: { increment: item.quantity } },
-        }),
-        tx.sellerWallet.update({
-          where: { id: wallet.id },
-          data: {
-            totalRevenue: { increment: netAmount },
-            ...(status === SellerTransactionStatus.held
-              ? { heldBalance: { increment: netAmount } }
-              : { pendingBalance: { increment: netAmount } }),
-          },
-        }),
-        platformFee > 0
-          ? tx.auditLog.create({
-              data: {
-                action: "platform.commission.applied",
-                entityType: "seller_transaction",
-                entityId: sellerTransaction.id,
-                metadata: {
-                  orderId: params.orderId,
-                  orderItemId: item.id,
-                  sellerId: item.sellerId,
-                  grossAmount,
-                  platformFee,
-                  platformFeeRate,
-                  netAmount,
-                  source: "admin_manual_approval",
-                },
-              },
-            })
-          : Promise.resolve(),
-      ]);
-
-      params.existingSaleKeys.add(saleKey);
-    }
-  }
-
-  private async createManualSaleTransactionIfMissing(
-    tx: any,
-    data: Record<string, unknown>,
-  ) {
-    try {
-      return await tx.sellerTransaction.create({
-        data,
-        select: { id: true },
-      });
-    } catch (error) {
-      if (
-        error instanceof PrismaClientKnownRequestError &&
-        error.code === "P2002"
-      ) {
-        this.logger.warn(
-          `Bo qua giao dich seller da ton tai cho orderItem ${String(
-            data.orderItemId,
-          )}`,
-        );
-        return null;
+    await tx.sellerTransaction.createMany({
+      data: candidates.map(({ quantity: _quantity, ...item }) => item),
+      skipDuplicates: true,
+    });
+    const inserted = await tx.sellerTransaction.findMany({
+      where: { id: { in: candidates.map((item) => item.id) } },
+      select: { id: true },
+    });
+    const insertedIds = new Set(inserted.map((item) => item.id));
+    const insertedCandidates = candidates.filter((item) =>
+      insertedIds.has(item.id),
+    );
+    const walletMovements = new Map<
+      string,
+      { total: number; pending: number; held: number }
+    >();
+    const productIncrements = new Map<string, number>();
+    for (const item of insertedCandidates) {
+      const movement = walletMovements.get(item.walletId) ?? {
+        total: 0,
+        pending: 0,
+        held: 0,
+      };
+      movement.total += item.netAmount;
+      if (item.status === SellerTransactionStatus.held) {
+        movement.held += item.netAmount;
+      } else {
+        movement.pending += item.netAmount;
       }
-      throw error;
+      walletMovements.set(item.walletId, movement);
+      productIncrements.set(
+        item.productId,
+        (productIncrements.get(item.productId) ?? 0) + item.quantity,
+      );
+      params.existingSaleKeys.add(`${item.orderItemId}:${item.sellerId}`);
+    }
+
+    for (const [walletId, movement] of walletMovements) {
+      await tx.sellerWallet.update({
+        where: { id: walletId },
+        data: {
+          totalRevenue: { increment: movement.total },
+          ...(movement.pending
+            ? { pendingBalance: { increment: movement.pending } }
+            : {}),
+          ...(movement.held
+            ? { heldBalance: { increment: movement.held } }
+            : {}),
+        },
+      });
+    }
+
+    const commissionAudits = insertedCandidates.filter(
+      (item) => item.platformFee > 0,
+    );
+    if (commissionAudits.length) {
+      await tx.auditLog.createMany({
+        data: commissionAudits.map((item) => ({
+          action: "platform.commission.applied",
+          entityType: "seller_transaction",
+          entityId: item.id,
+          metadata: {
+            orderId: params.orderId,
+            orderItemId: item.orderItemId,
+            sellerId: item.sellerId,
+            grossAmount: item.grossAmount,
+            platformFee: item.platformFee,
+            platformFeeRate,
+            netAmount: item.netAmount,
+            source: "admin_manual_approval",
+          },
+        })),
+      });
+    }
+
+    if (productIncrements.size) {
+      await tx.$executeRaw(Prisma.sql`
+        UPDATE products
+        SET sales_count = sales_count + CASE id
+          ${Prisma.join(
+            Array.from(productIncrements, ([productId, quantity]) =>
+              Prisma.sql`WHEN ${productId} THEN ${quantity}`,
+            ),
+            " ",
+          )}
+          ELSE 0
+        END
+        WHERE id IN (${Prisma.join(Array.from(productIncrements.keys()))})
+      `);
     }
   }
 

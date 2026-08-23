@@ -129,14 +129,7 @@ export class PaymentsService {
           );
         }
 
-        await Promise.all(
-          currentOrder.items.map((item) =>
-            tx.product.update({
-              where: { id: item.productId },
-              data: { salesCount: { increment: item.quantity } },
-            }),
-          ),
-        );
+        await this.incrementProductSales(tx, currentOrder.items);
 
         await this.walletService.recordPayosSale(
           tx,
@@ -416,7 +409,7 @@ export class PaymentsService {
       throw error;
     }
 
-    const payment = await this.prisma.$transaction(async (tx) => {
+    const paymentId = await this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM orders WHERE id = ${order.id} FOR UPDATE`;
       const currentOrder = await tx.order.findUniqueOrThrow({
         where: { id: order.id },
@@ -457,12 +450,10 @@ export class PaymentsService {
         },
       });
       if (finalized.count !== 1) return null;
-      return tx.payment.findUniqueOrThrow({
-        where: { id: intent.payment.id },
-      });
+      return intent.payment.id;
     });
 
-    if (!payment) {
+    if (!paymentId) {
       try {
         await this.payosService.cancelPaymentLink(
           paymentLink.paymentLinkId || paymentLink.orderCode,
@@ -487,6 +478,10 @@ export class PaymentsService {
         currentOrder?.status ?? OrderStatus.cancelled,
       );
     }
+
+    const payment = await this.prisma.payment.findUniqueOrThrow({
+      where: { id: paymentId },
+    });
 
     return {
       orderId: order.id,
@@ -609,14 +604,7 @@ export class PaymentsService {
             tx,
             payment.orderId,
           );
-        await Promise.all(
-          payment.order.items.map((item) =>
-            tx.product.update({
-              where: { id: item.productId },
-              data: { salesCount: { increment: item.quantity } },
-            }),
-          ),
-        );
+        await this.incrementProductSales(tx, payment.order.items);
         await this.walletService.recordPayosSale(
           tx,
           payment.id,
@@ -846,6 +834,34 @@ export class PaymentsService {
 
   private generateOrderCode() {
     return Number(`${Date.now()}${Math.floor(Math.random() * 90 + 10)}`);
+  }
+
+  private async incrementProductSales(
+    tx: Prisma.TransactionClient,
+    items: Array<{ productId: string; quantity: number }>,
+  ) {
+    const increments = new Map<string, number>();
+    for (const item of items) {
+      increments.set(
+        item.productId,
+        (increments.get(item.productId) ?? 0) + item.quantity,
+      );
+    }
+    if (!increments.size) return;
+
+    await tx.$executeRaw(Prisma.sql`
+      UPDATE products
+      SET sales_count = sales_count + CASE id
+        ${Prisma.join(
+          Array.from(increments, ([productId, quantity]) =>
+            Prisma.sql`WHEN ${productId} THEN ${quantity}`,
+          ),
+          " ",
+        )}
+        ELSE 0
+      END
+      WHERE id IN (${Prisma.join(Array.from(increments.keys()))})
+    `);
   }
 
   private async notifySellerSaleSuccess(orderId: string) {

@@ -159,12 +159,16 @@ export class OrdersService {
             });
             continue;
           }
-          const validated = await this.couponsService.validateForProduct(tx, {
-            productId: item.productId,
-            productPrice: originalPrice,
-            userId,
-            couponId: item.couponId,
-          });
+          const validated = await this.couponsService.validateForProduct(
+            tx,
+            {
+              productId: item.productId,
+              productPrice: originalPrice,
+              userId,
+              couponId: item.couponId,
+            },
+            { skipReservationCleanup: true },
+          );
           prepared.push({ item, originalPrice, ...validated });
         }
 

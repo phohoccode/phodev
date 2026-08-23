@@ -81,6 +81,7 @@ export function getPaymentMethodLabel(method: string): string {
     debit_card: VI.PAYMENT.DEBIT_CARD,
     bank_transfer: VI.PAYMENT.BANK_TRANSFER,
     momo: VI.PAYMENT.MOMO,
+    payos: "PayOS",
     vnpay: VI.PAYMENT.VNPAY,
     paypal: VI.PAYMENT.PAYPAL,
     mock: VI.PAYMENT.MOCK,

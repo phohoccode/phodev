@@ -33,7 +33,7 @@ export class DisputesService {
     });
     if (existing) throw new ConflictException('Bạn đã tạo tranh chấp cho sản phẩm này.');
 
-    const dispute = await this.prisma.$transaction(async (tx) => {
+    const disputeId = await this.prisma.$transaction(async (tx) => {
       await this.walletService.holdSaleTransactionForDispute(tx, item.id);
       const created = await tx.dispute.create({
         data: {
@@ -53,13 +53,17 @@ export class DisputesService {
             },
           },
         },
-        include: this.include(),
       });
       await this.adminNotificationService.disputeOpened(created.id, {
         prisma: tx,
         required: true,
       });
-      return created;
+      return created.id;
+    });
+
+    const dispute = await this.prisma.dispute.findUniqueOrThrow({
+      where: { id: disputeId },
+      include: this.include(),
     });
 
     return this.serialize(dispute);

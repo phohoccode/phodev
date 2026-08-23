@@ -16,13 +16,12 @@ import {
 import { formatCurrency } from "@/lib/utils";
 import type { Refund, RefundStatus } from "@/types/refund";
 
-const STATUS_OPTIONS: Array<{ value: RefundStatus | ""; label: string }> = [
-  { value: "", label: "Tất cả trạng thái" },
-  { value: "REQUESTED", label: "Đang chờ xử lý" },
-  { value: "APPROVED", label: "Đã chấp thuận" },
-  { value: "FAILED", label: "Hoàn tiền gặp lỗi" },
-  { value: "COMPLETED", label: "Đã hoàn tiền" },
-  { value: "REJECTED", label: "Bị từ chối" },
+const STATUS_OPTIONS: RefundStatus[] = [
+  "REQUESTED",
+  "APPROVED",
+  "FAILED",
+  "COMPLETED",
+  "REJECTED",
 ];
 
 export default function AdminRefundsPage() {
@@ -71,9 +70,10 @@ export default function AdminRefundsPage() {
           onChange={(event) => setStatus(event.target.value as RefundStatus | "")}
           className="border-2 border-black bg-white px-3 py-3 font-bold shadow-brutal-sm outline-none focus:ring-4 focus:ring-acid"
         >
+          <option value="">Tất cả trạng thái</option>
           {STATUS_OPTIONS.map((option) => (
-            <option key={option.value || "all"} value={option.value}>
-              {option.label}
+            <option key={option} value={option}>
+              {getRefundStatusLabel(option)}
             </option>
           ))}
         </select>

@@ -42,6 +42,7 @@ export function formatStatus(value?: string | null) {
   const labels: Record<string, string> = {
     user: "Người dùng",
     seller: "Người bán",
+    seller_transaction: "Giao dịch người bán",
     admin: "Quản trị",
     active: "Hoạt động",
     blocked: "Đã khóa",
@@ -76,6 +77,10 @@ export function formatStatus(value?: string | null) {
     buyer_request: "Yêu cầu từ người mua",
     dispute: "Từ tranh chấp",
     late_payment: "Thanh toán đến sau khi hủy",
+    sale: "Bán hàng",
+    payout: "Rút tiền",
+    refund: "Hoàn tiền",
+    adjustment: "Điều chỉnh",
   };
 
   return value ? (labels[value.toLowerCase()] ?? value) : "-";

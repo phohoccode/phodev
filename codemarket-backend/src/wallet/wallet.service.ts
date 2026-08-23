@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import {
   BadRequestException,
   ForbiddenException,
@@ -81,51 +82,65 @@ export class WalletService {
     });
     if (!payment?.order?.items?.length) return;
 
-    for (const item of payment.order.items) {
-      const existing = await tx.sellerTransaction.findUnique({
+    const items = payment.order.items;
+    const orderItemIds = items.map((item) => item.id);
+    const sellerIds = Array.from(
+      new Set(items.map((item) => item.sellerId)),
+    );
+    await tx.sellerWallet.createMany({
+      data: sellerIds.map((sellerId) => ({ sellerId })),
+      skipDuplicates: true,
+    });
+    const [wallets, openDisputes, activeRefunds] = await Promise.all([
+      tx.sellerWallet.findMany({
+        where: { sellerId: { in: sellerIds } },
+        select: { id: true, sellerId: true },
+      }),
+      tx.dispute.findMany({
         where: {
-          orderItemId_sellerId_type: {
-            orderItemId: item.id,
-            sellerId: item.sellerId,
-            type: SellerTransactionType.sale,
+          orderItemId: { in: orderItemIds },
+          status: { in: [DisputeStatus.open, DisputeStatus.in_review] },
+        },
+        select: { orderItemId: true },
+      }),
+      tx.refund.findMany({
+        where: {
+          orderItemId: { in: orderItemIds },
+          status: {
+            in: [
+              RefundStatus.REQUESTED,
+              RefundStatus.APPROVED,
+              RefundStatus.FAILED,
+            ],
           },
         },
-        select: { id: true },
-      });
-      if (existing) continue;
-
-      const wallet = await this.ensureWallet(item.sellerId, tx);
+        select: { orderItemId: true },
+      }),
+    ]);
+    const walletBySellerId = new Map<string, { id: string; sellerId: string }>(
+      (wallets as Array<{ id: string; sellerId: string }>).map((wallet) => [
+        wallet.sellerId,
+        wallet,
+      ]),
+    );
+    const heldItemIds = new Set([
+      ...openDisputes.map((dispute) => dispute.orderItemId),
+      ...activeRefunds.map((refund) => refund.orderItemId),
+    ]);
+    const platformFeeRate = this.platformFeeRate();
+    const availableAt = new Date(
+      Date.now() + this.holdDays() * 24 * 60 * 60 * 1000,
+    );
+    const candidates = items.map((item) => {
+      const wallet = walletBySellerId.get(item.sellerId);
+      if (!wallet) {
+        throw new BadRequestException("Seller wallet is not ready for sale.");
+      }
       const grossAmount = Number(item.totalPrice);
-      const platformFeeRate = this.platformFeeRate();
       const platformFee = this.platformFee(grossAmount, platformFeeRate);
       const netAmount = grossAmount - platformFee;
-      const [hasOpenDispute, hasActiveRefund] = await Promise.all([
-        tx.dispute.findFirst({
-          where: {
-            orderItemId: item.id,
-            status: { in: [DisputeStatus.open, DisputeStatus.in_review] },
-          },
-          select: { id: true },
-        }),
-        tx.refund.findFirst({
-          where: {
-            orderItemId: item.id,
-            status: {
-              in: [
-                RefundStatus.REQUESTED,
-                RefundStatus.APPROVED,
-                RefundStatus.FAILED,
-              ],
-            },
-          },
-          select: { id: true },
-        }),
-      ]);
-      const status = hasOpenDispute || hasActiveRefund
-        ? SellerTransactionStatus.held
-        : SellerTransactionStatus.pending;
-
-      const sellerTransaction = await this.createSaleTransactionIfMissing(tx, {
+      return {
+        id: randomUUID(),
         sellerId: item.sellerId,
         walletId: wallet.id,
         orderId,
@@ -137,43 +152,83 @@ export class WalletService {
         platformFeeRate,
         netAmount,
         type: SellerTransactionType.sale,
-        status,
-        availableAt: new Date(
-          Date.now() + this.holdDays() * 24 * 60 * 60 * 1000,
-        ),
+        status: heldItemIds.has(item.id)
+          ? SellerTransactionStatus.held
+          : SellerTransactionStatus.pending,
+        availableAt,
         metadata: metadata as any,
-      });
+      };
+    });
 
-      if (!sellerTransaction) continue;
+    await tx.sellerTransaction.createMany({
+      data: candidates,
+      skipDuplicates: true,
+    });
+    const inserted = await tx.sellerTransaction.findMany({
+      where: { id: { in: candidates.map((item) => item.id) } },
+      select: { id: true },
+    });
+    if (!inserted.length) return;
 
+    const insertedIds = new Set(
+      (inserted as Array<{ id: string }>).map((item) => item.id),
+    );
+    const insertedCandidates = candidates.filter((item) =>
+      insertedIds.has(item.id),
+    );
+    const walletMovements = new Map<
+      string,
+      { total: number; pending: number; held: number }
+    >();
+    for (const item of insertedCandidates) {
+      const movement = walletMovements.get(item.walletId) ?? {
+        total: 0,
+        pending: 0,
+        held: 0,
+      };
+      movement.total += item.netAmount;
+      if (item.status === SellerTransactionStatus.held) {
+        movement.held += item.netAmount;
+      } else {
+        movement.pending += item.netAmount;
+      }
+      walletMovements.set(item.walletId, movement);
+    }
+    for (const [walletId, movement] of walletMovements) {
       await tx.sellerWallet.update({
-        where: { id: wallet.id },
+        where: { id: walletId },
         data: {
-          totalRevenue: { increment: netAmount },
-          ...(status === SellerTransactionStatus.held
-            ? { heldBalance: { increment: netAmount } }
-            : { pendingBalance: { increment: netAmount } }),
+          totalRevenue: { increment: movement.total },
+          ...(movement.pending
+            ? { pendingBalance: { increment: movement.pending } }
+            : {}),
+          ...(movement.held
+            ? { heldBalance: { increment: movement.held } }
+            : {}),
         },
       });
+    }
 
-      if (sellerTransaction && platformFee > 0) {
-        await tx.auditLog.create({
-          data: {
-            action: "platform.commission.applied",
-            entityType: "seller_transaction",
-            entityId: sellerTransaction.id,
-            metadata: {
-              orderId,
-              orderItemId: item.id,
-              sellerId: item.sellerId,
-              grossAmount,
-              platformFee,
-              platformFeeRate,
-              netAmount,
-            },
+    const commissionAudits = insertedCandidates.filter(
+      (item) => item.platformFee > 0,
+    );
+    if (commissionAudits.length) {
+      await tx.auditLog.createMany({
+        data: commissionAudits.map((item) => ({
+          action: "platform.commission.applied",
+          entityType: "seller_transaction",
+          entityId: item.id,
+          metadata: {
+            orderId,
+            orderItemId: item.orderItemId,
+            sellerId: item.sellerId,
+            grossAmount: item.grossAmount,
+            platformFee: item.platformFee,
+            platformFeeRate,
+            netAmount: item.netAmount,
           },
-        });
-      }
+        })),
+      });
     }
   }
 
@@ -458,7 +513,7 @@ export class WalletService {
       throw new BadRequestException("Insufficient available balance");
     }
 
-    const paid = await this.prisma.$transaction(async (tx) => {
+    const paidId = await this.prisma.$transaction(async (tx) => {
       await this.lockSellerWallet(tx, payout.walletId);
       const guardedUpdate = await tx.payoutRequest.updateMany({
         where: { id, status: PayoutRequestStatus.approved },
@@ -505,10 +560,11 @@ export class WalletService {
           },
         },
       });
-      return tx.payoutRequest.findUniqueOrThrow({
-        where: { id },
-        include: this.payoutInclude(),
-      });
+      return id;
+    });
+    const paid = await this.prisma.payoutRequest.findUniqueOrThrow({
+      where: { id: paidId },
+      include: this.payoutInclude(),
     });
     await this.audit(actorId, "admin.payout.paid", "payout_request", id, {
       payoutReference: dto.payoutReference,
@@ -567,7 +623,7 @@ export class WalletService {
     });
     if (!reference) throw new NotFoundException("Transaction not found");
 
-    const held = await this.prisma.$transaction(async (tx) => {
+    const heldId = await this.prisma.$transaction(async (tx) => {
       if (reference.orderItemId) {
         await this.lockOrderItem(tx, reference.orderItemId);
       }
@@ -592,10 +648,11 @@ export class WalletService {
           "Only pending sale transactions can be held",
         );
       }
-      return tx.sellerTransaction.findUniqueOrThrow({
-        where: { id: transactionId },
-        include: this.transactionInclude(),
-      });
+      return transactionId;
+    });
+    const held = await this.prisma.sellerTransaction.findUniqueOrThrow({
+      where: { id: heldId },
+      include: this.transactionInclude(),
     });
     await this.audit(
       actorId,
@@ -913,7 +970,7 @@ export class WalletService {
     });
     if (!reference) return { outcome: "not_found" };
 
-    return this.prisma.$transaction(async (tx) => {
+    const result = await this.prisma.$transaction(async (tx) => {
       if (reference.orderItemId) {
         await this.lockOrderItem(tx, reference.orderItemId);
       }
@@ -1044,12 +1101,15 @@ export class WalletService {
         });
       }
 
-      const transaction = await tx.sellerTransaction.findUniqueOrThrow({
-        where: { id: transactionId },
-        include: this.transactionInclude(),
-      });
-      return { outcome: "released", transaction } as const;
+      return { outcome: "released", transactionId } as const;
     });
+    if (result.outcome !== "released") return result;
+
+    const transaction = await this.prisma.sellerTransaction.findUniqueOrThrow({
+      where: { id: result.transactionId },
+      include: this.transactionInclude(),
+    });
+    return { outcome: "released", transaction } as const;
   }
 
   private async moveTransactionToHeld(

@@ -159,7 +159,7 @@ export class SellerService {
       const uploadedImages = await this.uploadProductImages(files.demoImages ?? [], `products/${slug}/images`, uploadedObjects);
       const uploadedSource = await this.uploadProductSourceFile(files.sourceFile, `products/${slug}/files`, uploadedObjects);
 
-      const product = await this.prisma.$transaction(async (tx) => {
+      const productId = await this.prisma.$transaction(async (tx) => {
         const created = await tx.product.create({
           data: {
             sellerId: seller.id,
@@ -219,14 +219,16 @@ export class SellerService {
           });
         }
 
-        return tx.product.findUniqueOrThrow({
-          where: { id: created.id },
-          include: {
-            category: { select: { id: true, name: true, slug: true } },
-            images: true,
-            files: true,
-          },
-        });
+        return created.id;
+      });
+
+      const product = await this.prisma.product.findUniqueOrThrow({
+        where: { id: productId },
+        include: {
+          category: { select: { id: true, name: true, slug: true } },
+          images: true,
+          files: true,
+        },
       });
 
       return this.serializeProduct(product);
@@ -282,7 +284,7 @@ export class SellerService {
         ? await this.uploadProductSourceFile(files.sourceFile, `products/${productId}/files`, uploadedObjects)
         : null;
 
-      const product = await this.prisma.$transaction(async (tx) => {
+      await this.prisma.$transaction(async (tx) => {
         if (uploadedSource) {
           await tx.productFile.updateMany({
             where: { productId, deletedAt: null },
@@ -325,7 +327,7 @@ export class SellerService {
           });
         }
 
-        return tx.product.update({
+        await tx.product.update({
           where: { id: productId },
           data: {
             categoryId: dto.categoryId,
@@ -339,12 +341,16 @@ export class SellerService {
                 ? undefined
                 : this.normalizeTechnologies(dto.technologies),
           },
-          include: {
-            category: { select: { id: true, name: true, slug: true } },
-            images: true,
-            files: true,
-          },
         });
+      });
+
+      const product = await this.prisma.product.findUniqueOrThrow({
+        where: { id: productId },
+        include: {
+          category: { select: { id: true, name: true, slug: true } },
+          images: true,
+          files: true,
+        },
       });
 
       return this.serializeProduct(product);
