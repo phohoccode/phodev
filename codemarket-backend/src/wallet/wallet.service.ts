@@ -633,8 +633,11 @@ export class WalletService {
   async holdSaleTransactionForRefund(
     tx: any,
     orderItemId: string,
+    options: { orderItemLocked?: boolean } = {},
   ): Promise<RefundHoldResult> {
-    await this.lockOrderItem(tx, orderItemId);
+    if (!options.orderItemLocked) {
+      await this.lockOrderItem(tx, orderItemId);
+    }
     const reference = await tx.sellerTransaction.findFirst({
       where: { orderItemId, type: SellerTransactionType.sale },
       select: { id: true },

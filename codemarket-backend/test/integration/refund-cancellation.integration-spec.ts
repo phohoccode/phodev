@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   type ExecutionContext,
 } from "@nestjs/common";
@@ -605,21 +606,116 @@ describe("Refund and order cancellation lifecycle (MySQL integration)", () => {
     },
   );
 
-  it("deduplicates concurrent and sequential refund requests without holding wallet twice", async () => {
+  it("rejects concurrent and sequential duplicate refund requests without holding wallet twice", async () => {
     const fixture = await createPaidFixture(SellerTransactionStatus.pending);
-    const [first, second] = await Promise.all([
+    const concurrent = await Promise.allSettled([
       requestRefund(fixture),
       requestRefund(fixture),
     ]);
-    const third = await requestRefund(fixture);
+    const fulfilled = concurrent.filter(
+      (
+        result,
+      ): result is PromiseFulfilledResult<
+        Awaited<ReturnType<typeof requestRefund>>
+      > => result.status === "fulfilled",
+    );
+    const rejected = concurrent.filter(
+      (result): result is PromiseRejectedResult => result.status === "rejected",
+    );
 
-    expect(second.id).toBe(first.id);
-    expect(third.id).toBe(first.id);
+    expect(fulfilled).toHaveLength(1);
+    expect(rejected).toHaveLength(1);
+    expect(rejected[0].reason).toBeInstanceOf(ConflictException);
+    expect(rejected[0].reason).toMatchObject({
+      status: 409,
+      response: { code: "REFUND_ALREADY_EXISTS" },
+    });
+    await expect(requestRefund(fixture)).rejects.toMatchObject({
+      status: 409,
+      response: { code: "REFUND_ALREADY_EXISTS" },
+    });
     expect(await prisma.refund.count()).toBe(1);
     await expectWallet(fixture.wallet.id, {
       total: 90_000,
       pending: 0,
       held: 90_000,
+      available: 0,
+    });
+  });
+
+  it("commits before slow rich-response hydration exceeds the old transaction timeout", async () => {
+    const fixture = await createPaidFixture(SellerTransactionStatus.pending);
+    const refundLogger = (
+      refundsService as unknown as { logger: { log: (message: string) => void } }
+    ).logger;
+    const timingSpy = jest
+      .spyOn(refundLogger, "log")
+      .mockImplementation(() => undefined);
+    const hydrate = prisma.refund.findUniqueOrThrow.bind(prisma.refund);
+    const hydrationSpy = jest
+      .spyOn(prisma.refund, "findUniqueOrThrow")
+      .mockImplementationOnce((args) => {
+        const delayed = hydrate(args).then(async (persisted) => {
+          await new Promise((resolve) => setTimeout(resolve, 5_100));
+          return persisted;
+        });
+        return delayed as unknown as ReturnType<
+          typeof prisma.refund.findUniqueOrThrow
+        >;
+      });
+
+    const startedAt = Date.now();
+    const requested = await requestRefund(fixture);
+
+    expect(Date.now() - startedAt).toBeGreaterThanOrEqual(5_000);
+    expect(requested.order.id).toBe(fixture.order.id);
+    expect(requested.orderItem.id).toBe(fixture.orderItem.id);
+    expect(requested.payment.id).toBe(fixture.payment.id);
+    expect(await prisma.refund.count()).toBe(1);
+    const timing = JSON.parse(timingSpy.mock.calls[0][0]) as {
+      transactionDurationMs: number;
+      responseQueryDurationMs: number;
+    };
+    expect(timing.transactionDurationMs).toBeLessThan(5_000);
+    expect(timing.responseQueryDurationMs).toBeGreaterThanOrEqual(5_000);
+    hydrationSpy.mockRestore();
+    timingSpy.mockRestore();
+  });
+
+  it("rolls back refund, wallet, and seller transaction when an in-transaction DB write fails", async () => {
+    const fixture = await createPaidFixture(SellerTransactionStatus.pending);
+    const hold = walletService.holdSaleTransactionForRefund.bind(walletService);
+    const holdSpy = jest
+      .spyOn(walletService, "holdSaleTransactionForRefund")
+      .mockImplementationOnce(async (tx, orderItemId, options) => {
+        const result = await hold(tx, orderItemId, options);
+        await tx.auditLog.create({
+          data: {
+            actorId: "missing-refund-test-actor",
+            action: "refund.test_forced_failure",
+            entityType: "refund",
+            entityId: fixture.orderItem.id,
+          },
+        });
+        return result;
+      });
+
+    await expect(requestRefund(fixture)).rejects.toMatchObject({
+      code: "P2003",
+    });
+    holdSpy.mockRestore();
+    expect(await prisma.refund.count()).toBe(0);
+    expect(
+      (
+        await prisma.sellerTransaction.findUniqueOrThrow({
+          where: { id: fixture.transaction.id },
+        })
+      ).status,
+    ).toBe(SellerTransactionStatus.pending);
+    await expectWallet(fixture.wallet.id, {
+      total: 90_000,
+      pending: 90_000,
+      held: 0,
       available: 0,
     });
   });

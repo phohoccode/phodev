@@ -1,7 +1,10 @@
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
+  HttpException,
   Injectable,
+  Logger,
   NotFoundException,
 } from "@nestjs/common";
 import {
@@ -33,15 +36,19 @@ const ACTIVE_REFUND_STATUSES: RefundStatus[] = [
   RefundStatus.APPROVED,
   RefundStatus.FAILED,
 ];
+const REFUND_FINANCIAL_TRANSACTION_OPTIONS = { timeout: 10_000 } as const;
 
 @Injectable()
 export class RefundsService {
+  private readonly logger = new Logger(RefundsService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly walletService: WalletService,
   ) {}
 
   async request(buyerId: string, dto: CreateRefundRequestDto) {
+    const requestStartedAt = Date.now();
     const existing = await this.prisma.refund.findUnique({
       where: { orderItemId: dto.orderItemId },
       include: this.include(),
@@ -50,7 +57,7 @@ export class RefundsService {
       if (existing.buyerId !== buyerId) {
         throw new ForbiddenException("Bạn không có quyền yêu cầu hoàn tiền.");
       }
-      return this.serialize(existing);
+      this.throwRefundAlreadyExists();
     }
     const destination = this.normalizeDestination(dto);
 
@@ -104,19 +111,21 @@ export class RefundsService {
       throw new BadRequestException("Tranh chấp không còn hợp lệ.");
     }
 
+    const transactionStartedAt = Date.now();
+    const transactionStages: Record<string, number> = {};
     try {
-      const refund = await this.prisma.$transaction(async (tx) => {
+      const refundId = await this.prisma.$transaction(async (tx) => {
+        let stageStartedAt = Date.now();
         await tx.$queryRaw`SELECT id FROM order_items WHERE id = ${item.id} FOR UPDATE`;
         const duplicateRows = await tx.$queryRaw<Array<{ id: string }>>`
           SELECT id FROM refunds WHERE order_item_id = ${item.id} LIMIT 1 FOR UPDATE
         `;
+        transactionStages.lockAndDuplicateMs = Date.now() - stageStartedAt;
         if (duplicateRows[0]) {
-          return tx.refund.findUniqueOrThrow({
-            where: { id: duplicateRows[0].id },
-            include: this.include(),
-          });
+          this.throwRefundAlreadyExists();
         }
 
+        stageStartedAt = Date.now();
         const currentOrder = await tx.order.findFirst({
           where: {
             id: snapshot.id,
@@ -131,11 +140,16 @@ export class RefundsService {
             "Đơn hàng không còn đủ điều kiện hoàn tiền.",
           );
         }
+        transactionStages.orderRecheckMs = Date.now() - stageStartedAt;
 
+        stageStartedAt = Date.now();
         const hold = await this.walletService.holdSaleTransactionForRefund(
           tx,
           item.id,
+          { orderItemLocked: true },
         );
+        transactionStages.walletHoldMs = Date.now() - stageStartedAt;
+        stageStartedAt = Date.now();
         const created = await tx.refund.create({
           data: {
             idempotencyKey: `refund:item:${item.id}`,
@@ -158,6 +172,8 @@ export class RefundsService {
             ...destination,
           },
         });
+        transactionStages.refundCreateMs = Date.now() - stageStartedAt;
+        stageStartedAt = Date.now();
         await tx.auditLog.create({
           data: {
             actorId: buyerId,
@@ -167,21 +183,53 @@ export class RefundsService {
             metadata: this.auditMetadata(created),
           },
         });
-        return tx.refund.findUniqueOrThrow({
-          where: { id: created.id },
-          include: this.include(),
-        });
+        transactionStages.auditCreateMs = Date.now() - stageStartedAt;
+        return created.id;
+      }, REFUND_FINANCIAL_TRANSACTION_OPTIONS);
+      const transactionDurationMs = Date.now() - transactionStartedAt;
+      const responseQueryStartedAt = Date.now();
+      const refund = await this.prisma.refund.findUniqueOrThrow({
+        where: { id: refundId },
+        include: this.include(),
       });
+      const responseQueryDurationMs = Date.now() - responseQueryStartedAt;
+      this.logger.log(
+        JSON.stringify({
+          event: "refund_request_completed",
+          refundId,
+          orderItemId: item.id,
+          validationDurationMs: transactionStartedAt - requestStartedAt,
+          transactionDurationMs,
+          transactionStages,
+          responseQueryDurationMs,
+          totalDurationMs: Date.now() - requestStartedAt,
+        }),
+      );
       return this.serialize(refund);
     } catch (error) {
-      if (this.isUniqueConstraintError(error)) {
+      if (this.isRefundDuplicateConstraintError(error)) {
         const concurrent = await this.prisma.refund.findUnique({
           where: { orderItemId: item.id },
-          include: this.include(),
+          select: { buyerId: true },
         });
         if (concurrent && concurrent.buyerId === buyerId) {
-          return this.serialize(concurrent);
+          this.throwRefundAlreadyExists();
         }
+      }
+      if (!(error instanceof HttpException)) {
+        this.logger.error(
+          JSON.stringify({
+            event: "refund_request_failed",
+            orderItemId: item.id,
+            validationDurationMs: transactionStartedAt - requestStartedAt,
+            transactionDurationMs: Date.now() - transactionStartedAt,
+            transactionStages,
+            prismaCode:
+              error instanceof Prisma.PrismaClientKnownRequestError
+                ? error.code
+                : undefined,
+          }),
+        );
       }
       throw error;
     }
@@ -367,7 +415,7 @@ export class RefundsService {
           metadata: { sellerFundsRestored: restored },
         },
       });
-    });
+    }, REFUND_FINANCIAL_TRANSACTION_OPTIONS);
     return this.getAdmin(id);
   }
 
@@ -479,7 +527,7 @@ export class RefundsService {
             },
           },
         });
-      });
+      }, REFUND_FINANCIAL_TRANSACTION_OPTIONS);
     } catch (error) {
       await this.markFailed(id, actorId, error);
       throw error;
@@ -811,10 +859,23 @@ export class RefundsService {
     return tx.$queryRaw`SELECT id FROM refunds WHERE id = ${id} FOR UPDATE`;
   }
 
-  private isUniqueConstraintError(error: unknown) {
-    return (
-      error instanceof Prisma.PrismaClientKnownRequestError &&
-      error.code === "P2002"
+  private throwRefundAlreadyExists(): never {
+    throw new ConflictException({
+      code: "REFUND_ALREADY_EXISTS",
+      message: "Đã tồn tại yêu cầu hoàn tiền cho sản phẩm này.",
+    });
+  }
+
+  private isRefundDuplicateConstraintError(error: unknown) {
+    if (
+      !(error instanceof Prisma.PrismaClientKnownRequestError) ||
+      error.code !== "P2002"
+    ) {
+      return false;
+    }
+    const target = JSON.stringify(error.meta?.target ?? "");
+    return /refunds_(?:order_item_id|idempotency_key)_key|orderItemId|idempotencyKey/i.test(
+      target,
     );
   }
 }
