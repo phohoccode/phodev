@@ -1,6 +1,6 @@
 # Project Context Handoff
 
-> Snapshot date: 2026-08-15 (Asia/Saigon). This document is a static-analysis handoff, not an absolute source of truth. No runtime database, payment provider, email provider, or object-storage environment was exercised while preparing it.
+> Snapshot updated: 2026-08-23 (Asia/Saigon). This document is a source-verified handoff, not an absolute source of truth. The update inspected Git history and the affected source since the previous 2026-08-15 snapshot; it did not run migrations, integration tests, external providers, or browser QA.
 
 ## 1. Executive Summary
 
@@ -11,16 +11,17 @@ CodeMarket, branded in the UI as **PHODEV.STORE**, is a Vietnamese marketplace f
 
 The implemented product covers public product discovery, email/password and Google authentication, seller onboarding and product submission, admin moderation, cart/order/payment/download flows, reviews, product reports, disputes, seller wallet/payout operations, announcements, and buyer/seller realtime chat with admin report moderation.
 
-The latest committed development area is chat. Recent commits added Socket.IO messaging, cursor pagination, multi-image messages, read/pin/recall state, quick replies, moderation reports, conversation locking, presence, and frontend synchronization. The code exists across backend, frontend, schema, and migrations, but there are no automated tests in either application.
+Since the original chat snapshot, the repository added production-grade product coupons and checkout idempotency, durable asynchronous Admin email delivery, product-report notification aggregation/escalation, an Admin action center, public server-first rendering/SEO hardening, product moderation locks, and persistent Maintenance Mode with scheduled `HARD`, `READ_ONLY`, and scoped `PARTIAL` operation. The latest commit is a responsive product-gallery fix; the latest substantial subsystem is Maintenance Mode.
 
 Important snapshot facts:
 
 - Branch: `main`
-- HEAD: `4d3a7bfba68109f4e8d6c519a69f33b303d12e3a`
-- Remote tracking: `main...origin/main` with no ahead/behind indication
-- Initial worktree at the beginning of analysis: clean.
-- Concurrent changes appeared while analysis was running: seller navigation, favicon/PWA assets, `logo.jpg`, and `site.webmanifest`. They were not created or altered by this task and must be preserved.
-- `PROJECT_CONTEXT_HANDOFF.md` is the only file created by this task.
+- HEAD: `dcbe76ed887446ed9663f906b9f1b3d4e733f4ab`
+- Tracking: `main...origin/main`, ahead `0`, behind `0`.
+- Worktree before this documentation update: clean; no staged, unstaged, or untracked files.
+- During the update, a concurrent unstaged wording change appeared in `codemarket-frontend/app/admin/system/page.tsx`; it was not made or altered by this task.
+- Backend now has eight MySQL integration suites containing 120 test cases and a guarded `codemarket_test` preparation flow.
+- This update modifies only `PROJECT_CONTEXT_HANDOFF.md`.
 
 ## 2. Product Purpose
 
@@ -49,19 +50,24 @@ The product lets developers buy and sell downloadable digital development assets
 - Public catalog/detail queries expose only non-deleted, `approved` products.
 - Product prices are constrained by backend configuration and mirrored by frontend public configuration.
 - A new product requires a `.zip` or `.rar` source file and starts as `draft`; submission moves it to `pending`; admin approval moves it to `approved`.
+- Admin-hidden products cannot be resubmitted or shown by sellers; only Admin restoration releases that moderation lock.
+- A cart contains a product at most once. Product coupons are product-scoped, normalized, revalidated at checkout, reserved atomically, and snapshotted into order items.
+- Reusing the same checkout idempotency key returns the same compatible order and cannot duplicate coupon/wallet/payment effects.
 - Buyers can review only products in their own paid orders and can have at most one non-deleted review per product.
 - Downloads require a paid order owned by the current user.
 - One buyer/seller/product tuple maps to one chat conversation.
 - Chat blocks detected phone numbers, email addresses, external URLs, and named social platforms before persistence.
 - A message can be recalled by its sender for 10 minutes and a conversation can have at most three pinned messages.
 - Admin chat access is routed through a conversation report; conversation lock/unlock also requires at least one report.
+- Hard Maintenance Mode blocks normal HTTP/socket business traffic while preserving authenticated Admin recovery, health/status endpoints, and verified payOS reconciliation. Read-only and partial modes use explicit method/scope policies.
+- Admin alert delivery is durable and idempotent; dispute/payout/chat-report/product-report business writes do not wait for SMTP completion.
 - A buyer may open one dispute per order item. Closed disputes reject new comments.
 - Sale proceeds first become `pending` or `held`; open disputes prevent release.
 - Payout amounts are fixed at 50,000, 100,000, 200,000, or 500,000 VND, subject to available balance and a Vietnam-calendar-day limit.
 
 ### Documentation versus implementation
 
-`README.md` is broadly aligned with the current product and was updated in the latest development series. `codemarket-backend/docs/api-endpoints.md` is materially stale: it describes old category/product routes and local `uploads/files` storage, omits payOS/chat/wallet/current seller endpoints, and lists endpoints that do not exist. The source code, controllers, Prisma schema, and migrations should be preferred.
+`README.md` remains useful for the original marketplace/chat architecture but was not updated for the August coupon, notification, SSR, moderation-lock, or Maintenance Mode series. `codemarket-backend/docs/api-endpoints.md` is materially stale: it describes old category/product routes and local `uploads/files` storage, omits major current domains, and lists endpoints that do not exist. Source code, controllers, Prisma schema, migrations, and integration suites should be preferred.
 
 ## 3. Repository Snapshot
 
@@ -73,10 +79,10 @@ There is no root `package.json`, npm workspace, pnpm workspace, Turborepo, Nx, o
 
 Tracked-file counts at inspection time:
 
-- Repository total: 365
-- Backend: 162
-- Frontend: 201
-- Root files: `.editorconfig` and `README.md`
+- Repository total: 438
+- Backend: 207
+- Frontend: 228
+- Root files: `.editorconfig`, `README.md`, and `PROJECT_CONTEXT_HANDOFF.md`
 
 Generated/runtime directories are present locally but ignored and were not analyzed as source: backend `node_modules/`, `dist/`, `uploads/`; frontend `node_modules/`, `.next/`; local env files also exist and were deliberately not read.
 
@@ -84,25 +90,17 @@ Generated/runtime directories are present locally but ignored and were not analy
 
 ```text
 Branch: main
-HEAD: 4d3a7bfba68109f4e8d6c519a69f33b303d12e3a
-HEAD subject: Merge pull request #1 from phohoccode/chat-feature
-Tracking branch: origin/main
-Staged changes at final validation: none
-Untracked task output:
+HEAD: dcbe76ed887446ed9663f906b9f1b3d4e733f4ab
+HEAD subject: fix(product): hide image gallery thumbnails on mobile
+Tracking branch: origin/main (ahead 0, behind 0)
+Staged changes at final review: none
+Unstaged changes at final review:
   PROJECT_CONTEXT_HANDOFF.md
-Concurrent unstaged changes not made by this task:
-  codemarket-frontend/app/seller/layout.tsx
-  codemarket-frontend/public/images/android-chrome-192x192.png
-  codemarket-frontend/public/images/android-chrome-512x512.png
-  codemarket-frontend/public/images/apple-touch-icon.png
-  codemarket-frontend/public/images/favicon-16x16.png
-  codemarket-frontend/public/images/favicon-32x32.png
-  codemarket-frontend/public/images/favicon.ico
-  codemarket-frontend/public/images/logo.jpg (deleted)
-  codemarket-frontend/public/images/site.webmanifest
+  codemarket-frontend/app/admin/system/page.tsx
+Untracked files at final review: none
 ```
 
-The worktree was clean at the first status capture. A formatting-only manifest diff appeared first; by final validation, concurrent work had also changed the manifest name fields, replaced favicon/PWA binaries, deleted `logo.jpg`, and removed the `/seller/messages` item from seller navigation. Ownership and intent cannot be proven from Git alone. This task did not touch those files. `PROJECT_CONTEXT_HANDOFF.md` remains untracked until the developer stages it.
+The seller-navigation and branding/icon changes noted in the old snapshot were subsequently committed. The handoff itself is now tracked. The worktree was clean when this update began; the Admin Maintenance page wording change appeared concurrently during analysis and was preserved untouched.
 
 ### Build and infrastructure discovery
 
@@ -110,7 +108,7 @@ The worktree was clean at the first status capture. A formatting-only manifest d
 - Backend build: Nest CLI (`nest build`).
 - Frontend build: Next.js (`next build`).
 - Database migration system: Prisma Migrate.
-- No Dockerfile, Compose file, CI/CD workflow, deployment manifest, Redis config, queue system, or infrastructure-as-code file was found.
+- No Dockerfile, Compose file, CI/CD workflow, deployment manifest, Redis config, external queue broker, or infrastructure-as-code file was found. Admin email delivery now uses MySQL as a durable queue with an in-process polling worker.
 
 ## 4. Tech Stack
 
@@ -148,7 +146,7 @@ The worktree was clean at the first status capture. A formatting-only manifest d
 
 ### Explicitly absent
 
-No evidence was found for Redis, background queues, cron workers, PostGIS/geospatial processing, maps, server-side media transformation, antivirus scanning, or a dedicated cache service.
+No evidence was found for Redis, an external queue broker, a cron scheduler, PostGIS/geospatial processing, maps, server-side media transformation, antivirus scanning, or a dedicated cache service. The Admin notification worker is an in-process poller over MySQL, and maintenance schedules are evaluated at request time.
 
 ## 5. Repository Structure
 
@@ -210,10 +208,12 @@ CodeMarket/
 Responsibilities:
 
 - Backend domain folders follow Nest module/controller/service/DTO boundaries. Business logic generally lives in services; controllers map HTTP transport, guards, and uploads.
+- New backend cross-cutting domains are `coupons/`, `notifications/`, and `maintenance/`; `test/integration/` contains the guarded MySQL suites.
 - `prisma/` is the authoritative persistent model and migration history.
 - Frontend `app/` owns routing and layout boundaries; interactive behavior is mostly delegated to client pages or `components/`.
 - Frontend `lib/` owns API calls and small process-local/event-based state utilities. There is no unified query cache.
 - Frontend `types/` duplicates API shapes for the UI; there is no generated shared contract package.
+- Frontend maintenance, server-first marketplace, responsive dashboard shell, and Admin action-count helpers now live under `components/maintenance`, `lib/server`, `components/layout`, and `components/admin` respectively.
 
 ## 6. System Architecture
 
@@ -240,7 +240,7 @@ Browser
 
 The frontend and backend are coupled through handwritten REST types and URL conventions. Auth is cookie-first but the backend JWT strategy also accepts bearer tokens. Realtime chat uses the same access JWT from the `access_token` cookie (or bearer/handshake token fallback).
 
-There is no durable background job system. Seller notification emails after webhook/manual approval and some chat emissions are fired asynchronously from the request process. Socket presence and socket-event rate limits are in process memory, so they are not shared across horizontally scaled backend instances.
+There is no external queue broker, but Admin email delivery is now durable: domain services enqueue idempotent `AdminNotificationDelivery` rows in MySQL and an in-process polling worker atomically claims, retries, and finalizes them. Seller notification emails and some chat emissions still have independent request-process behavior. Socket presence, socket-event rate limits, the maintenance cache, and the notification worker process are instance-local; database state provides durability but not shared realtime coordination.
 
 ## 7. Backend Architecture
 
@@ -260,7 +260,7 @@ There is no durable background job system. Seller notification emails after webh
 - Applies the global `HttpExceptionFilter`.
 - Publishes Swagger at `/api/docs`.
 
-`codemarket-backend/src/app.module.ts` imports all domain modules, applies a global 120 requests/minute throttler, and applies request logging to all routes. There is no global JWT guard; each protected controller explicitly uses guards.
+`codemarket-backend/src/app.module.ts` imports all domain modules, including `CouponsModule`, `NotificationsModule`, and `MaintenanceModule`. It registers `ThrottlerGuard` followed by `MaintenanceGuard` as global guards and applies request logging to all routes. There is no global JWT guard; each protected controller explicitly uses guards.
 
 ### Auth, users, and roles
 
@@ -294,7 +294,7 @@ Important files:
 
 Public product queries support keyword, category, price, rating, technology, sort, and pagination. Technology filtering is performed in application memory after fetching all candidates because technologies are stored as JSON. Product details include visible reviews. Public seller pages aggregate approved product count, sales, and average product rating.
 
-Seller product ownership is enforced in `SellerService.findOwnedProduct`. Creation uploads assets before a Prisma transaction and deletes newly uploaded objects on transaction failure. Product lifecycle is `draft -> pending -> approved/rejected`; hiding uses `hidden`, and showing sends the product back to `pending` for moderation.
+Seller product ownership is enforced in `SellerService.findOwnedProduct`. Creation uploads assets before a Prisma transaction and deletes newly uploaded objects on transaction failure. Product lifecycle includes `draft`, `pending`, `approved`, `rejected`, seller `hidden`, and `admin_hidden`. Seller-hidden products can be shown for review, but `admin_hidden` is an authoritative moderation lock: seller show/submit cannot release it, content edits preserve the lock, and only an Admin restore can return it to moderation.
 
 ### Cart, orders, payments, and downloads
 
@@ -306,9 +306,11 @@ Important files:
 - `src/payments/payos.service.ts`
 - `src/downloads/downloads.service.ts`
 
-Each user has one cart. Cart additions snapshot the current product price; order creation revalidates availability and calculates totals from current product prices. Coupon input is reserved but ignored.
+Each user has one cart with at most one row per product; cart quantity was removed because digital products are single-license line items. Cart additions snapshot the current product price. Buyers can apply one product-scoped coupon per cart item, and order creation revalidates product/coupon rules and calculates authoritative totals from current prices.
 
-payOS creation reuses an existing pending checkout link when possible. Webhook verification checks the payOS signature through the SDK and compares payment amount. The paid transition is guarded inside a Prisma transaction to avoid duplicate sales-count and wallet updates. A separate authenticated mock-payment endpoint and an admin manual-approval flow can also complete orders.
+Coupons support fixed or percentage discounts, optional minimum amount and percentage cap, global/per-user limits, active windows, public discovery versus private exact-code use, and normalized codes. Checkout reserves capacity atomically, payment consumes reservations, terminal failure releases them, and stale reservations can expire. Order items snapshot coupon code and discount so later coupon edits do not rewrite paid history.
+
+Checkout requires a stable client-generated idempotency key and has a per-user unique checkout key. Duplicate sequential/concurrent attempts reuse the same compatible order; conflicting retries are rejected. payOS payment creation uses a unique intent key/lease and reuses an existing pending checkout link when possible. Webhook verification checks the payOS signature through the SDK and compares payment amount. Paid transitions are guarded inside Prisma transactions to avoid duplicate coupon, sales-count, and wallet effects. Authenticated mock payment and Admin manual approval can also complete orders idempotently.
 
 Downloads are streamed through Nest after a paid-order ownership check. Each successful preparation writes a `Download` audit row and increments product download count. R2 is preferred; local filesystem paths remain as a legacy fallback.
 
@@ -354,17 +356,33 @@ Admin chat reports are the authorization boundary for moderation history. Viewin
 
 ### Admin, announcements, and health
 
-`src/admin/admin.service.ts` centralizes user/product/category/order/review/report/chat/audit moderation and manual order approval. It is a large cross-domain service (1,855 lines) and directly performs many Prisma operations and notification flows.
+`src/admin/admin.service.ts` centralizes user/product/category/order/review/report/chat/audit moderation, action counts, and manual order approval. It is a large cross-domain service (1,931 lines) and directly performs many Prisma operations and notification flows.
 
 Announcements have public active-window reads and admin CRUD/toggle operations. Health routes provide liveness plus database readiness. The health payload reports whether payOS config is present, but readiness becomes unhealthy only when the database check fails; R2, SMTP, Google, and payOS connectivity are not probed.
+
+The Admin API also exposes `/api/admin/action-counts`, which counts actionable payouts, disputes, product reports, chat reports, pending products, and total work. The frontend action center and sidebar badges refetch authoritative counts after mutations instead of applying optimistic decrements.
+
+### Admin notification delivery
+
+`NotificationsModule` owns a MySQL-backed delivery queue and an in-process polling worker. `AdminNotificationService` validates payloads, deduplicates on `idempotencyKey`, records `PENDING`/`SKIPPED`/`FAILED`, and returns after durable enqueue instead of waiting for SMTP. The worker claims rows atomically, recovers stale `PROCESSING` leases, applies configured retry backoff/max attempts/concurrency, and marks terminal `SENT`, `FAILED`, or `SKIPPED` outcomes.
+
+High-priority Admin email wiring exists for new disputes, payout requests, and conversation reports. Product reports are grouped into active `ProductReportIncident` rows: the first report may queue an alert, subsequent reports are cooled down, and high-risk reasons or a configurable active-report threshold queue one idempotent escalation. Business records remain committed when email enqueue/delivery fails.
+
+### Maintenance Mode
+
+`MaintenanceSetting` is a persistent singleton. Effective state is derived at request time from configured mode and UTC `startsAt`/`endsAt`; no cron job is required. Modes are `OFF`, `HARD`, `READ_ONLY`, and `PARTIAL`; partial mode can block `CHECKOUT`, `CHAT`, `UPLOADS`, `SELLER_OPERATIONS`, `REVIEWS_REPORTS`, and `DOWNLOADS`.
+
+`MaintenanceGuard` is a global default-deny guard after throttling. Explicit metadata allows only critical system/auth/payment recovery routes; Admin-only route metadata bypasses maintenance but not JWT/role guards. `HARD` blocks non-Admin traffic, `READ_ONLY` permits safe reads and selected recovery handlers, and `PARTIAL` blocks only matching route scopes. Health, `/api/system/status`, Admin recovery, and the verified payOS webhook remain reachable. Failures reading maintenance state fail open. A per-instance 3-second default cache reduces DB reads, so separate instances may be stale for at most the configured TTL.
+
+The chat gateway independently enforces the same policy for new and existing sockets, including write/interactive event blocking in read-only/partial chat modes. Maintenance errors preserve structured mode/scope metadata through the HTTP exception filter and socket error payloads.
 
 ## 8. Frontend Architecture
 
 ### App Router and rendering boundaries
 
-The frontend uses Next.js App Router. Root layout installs Plus Jakarta Sans, global metadata, the top loader, `AuthProvider`, `ChatSocketProvider`, announcement popup, header, and footer.
+The frontend uses Next.js App Router. Root layout installs Plus Jakarta Sans, global metadata, the top loader, `AuthProvider`, `ChatSocketProvider`, announcement popup, and an `ApplicationShell` that owns the header, global maintenance banner, main content, and footer.
 
-Public catalog/product/shop pages use server components for metadata and initial public data where useful, then delegate filtering or actions to client components. Most authenticated pages are client components that load data in `useEffect`. Some route files are server wrappers around reusable client components, especially chat and dispute pages.
+Public home/catalog/category/product/seller pages are server-first for initial marketplace data and metadata, with client components retained for filters and interactive actions. Public requests use `cache: "no-store"`, typed error handling, dedicated loading/error boundaries, JSON-LD, canonical metadata, robots, and dynamic sitemap generation. Most authenticated pages remain client components that load data in `useEffect`; private cart/checkout layouts use `AuthGate` in addition to middleware. Some route files are server wrappers around reusable client components, especially chat and dispute pages.
 
 ### Route inventory
 
@@ -404,16 +422,21 @@ Admin:
 - `/admin/chat-reports`, `/admin/chat-reports/[reportId]`
 - `/admin/audit-logs`, `/admin/announcements`
 - `/admin/payouts`, `/admin/payouts/[id]`, `/admin/seller-transactions`
+- `/admin/system`
+
+System:
+
+- `/maintenance`
 
 ### API and state model
 
-`lib/api.ts` is the shared JSON client. It sends credential cookies, attempts one `/auth/refresh` on 401, retries, maps backend error `message` into `Error`, and redirects blocked sessions to login.
+`lib/api.ts` is the shared JSON client. It sends credential cookies, attempts one `/auth/refresh` on 401, retries, maps backend error `message` into typed errors, and redirects blocked sessions to login. Structured `MAINTENANCE_MODE` errors retain mode/scope context: only `HARD` redirects to `/maintenance`; read-only/partial errors stay in the current UI as actionable errors.
 
 Feature clients:
 
 - `lib/auth.ts`: auth actions.
 - `lib/products.ts`, `lib/sellers.ts`: public discovery.
-- `lib/commerce.ts`: cart/order/payment/download.
+- `lib/commerce.ts`: cart/coupon/order/payment/download with checkout idempotency keys.
 - `lib/seller.ts`: seller multipart and JSON actions.
 - `lib/admin.ts`: admin endpoints.
 - `lib/marketplace.ts`: reports/disputes.
@@ -425,7 +448,7 @@ Multipart seller methods and download use raw `fetch`; unlike `apiRequest`, most
 
 ### Auth boundaries
 
-- `middleware.ts` decodes the access JWT payload to redirect unauthenticated dashboard/messages/seller routes and non-admin users away from admin routes. It does not verify JWT signatures and is only a navigation optimization.
+- `middleware.ts` decodes the access JWT payload to redirect unauthenticated dashboard/messages/seller/cart/checkout routes and non-admin users away from admin routes. It also performs a short-timeout public status check and redirects only effective `HARD` maintenance to `/maintenance`. It does not verify JWT signatures and is only a navigation optimization.
 - `AuthProvider` calls `/auth/me` and owns the current user.
 - `AuthGate` handles client redirects and optional role/profile constraints.
 - Backend JWT, role, participant, and ownership checks remain the security authority.
@@ -435,7 +458,7 @@ Multipart seller methods and download use raw `fetch`; unlike `apiRequest`, most
 
 #### Product discovery
 
-`ProductCatalog` keeps filters and page in URL query parameters, debounces requests through effects, fetches categories/products, builds technology options from returned products plus defaults, and renders shared loading/error/empty states. Product detail is server-rendered from the API and includes JSON-LD, related products, review UI, cart/chat/report actions, and seller information.
+`ProductCatalog` receives server-fetched products/categories for the current URL state; client interactions update query parameters and let the server route provide the next result set. Shared filter parsing/serialization lives in `lib/product-filters.ts`. Product detail is server-rendered from the API and includes JSON-LD, related products, public coupons, review UI, cart/chat/report actions, seller information, and responsive fullscreen image viewing.
 
 #### Seller product editor
 
@@ -443,7 +466,7 @@ Multipart seller methods and download use raw `fetch`; unlike `apiRequest`, most
 
 #### Checkout
 
-The checkout page loads the cart, creates an order, creates/reuses a payOS link, renders QR/checkout URL, polls order status, and redirects or updates state after payment. The current UI does not invoke the mock-payment client helper.
+The cart supports applying/removing per-product coupon codes and shows recalculated minimum/cap/discount errors. Checkout persists a logical attempt with a browser-generated idempotency key, creates/reuses the order and payOS intent, renders QR/checkout URL, polls order status, and redirects or updates state after payment. The current UI does not invoke the mock-payment client helper.
 
 #### Chat
 
@@ -452,6 +475,8 @@ The checkout page loads the cart, creates an order, creates/reuses a payOS link,
 ### UI conventions
 
 The visual system is Neo Brutalism: 2px black borders, hard offset shadows, uppercase heavy typography, and semantic CSS/Tailwind tokens (`acid`, `punch`, `cyber`, `grass`, `paper`, `surface`). Shared primitives live in `components/ui`; shared loading/error/empty components live in `components/common` and `components/admin`.
+
+Admin and seller areas share a responsive `DashboardLayoutShell` with mobile drawers. The Admin shell includes authoritative action-count badges and maintenance state; the seller product UI includes coupon management. Maintenance UI uses centralized Vietnamese mode/scope labels so backend enums are never rendered raw.
 
 ## 9. Domain / Feature Inventory
 
@@ -473,7 +498,12 @@ The visual system is Neo Brutalism: 2px black borders, hard offset shadows, uppe
 | Announcements | `announcements` | popup/admin announcements | Implemented |
 | Audit logs | `admin` and domain services | admin audit page | Implemented |
 | Realtime chat | `chat`, admin moderation | chat components/routes | Implemented; manual QA still needed |
-| Coupons | Prisma model + reserved order DTO only | none | Schema/reserved only |
+| Product coupons | `coupons`, cart/order/payment integration | seller coupon editor, product/cart/checkout UI | Implemented with reservation/consumption lifecycle and MySQL integration coverage |
+| Checkout/payment idempotency | order checkout keys, payment intent leases | persisted browser checkout attempt | Implemented |
+| Admin email notifications | durable DB queue/worker, report aggregation | action links into Admin UI | Implemented for dispute, payout, chat report, and product report events |
+| Admin action center | `/admin/action-counts` | dashboard cards and sidebar badges | Implemented |
+| Maintenance Mode | persistent setting, global HTTP guard, socket enforcement | `/maintenance`, `/admin/system`, global banner/middleware | Implemented with scheduled hard/read-only/partial modes |
+| Public SSR/SEO | public API services and error semantics | server-first routes, loading/error boundaries, metadata/JSON-LD/sitemap | Implemented |
 | VNPay/MoMo/PayPal | enum/UI labels only | status labels only | Not implemented |
 | Refund/cancel processing | enum/status display only | filters/labels | No business workflow found |
 
@@ -484,7 +514,9 @@ All HTTP routes are under `/api`. Swagger is `/api/docs`. The following inventor
 | Method | Endpoint | Auth | Purpose / handler area |
 | --- | --- | --- | --- |
 | GET | `/api` | Public | Basic hello endpoint |
-| GET | `/api/health`, `/health/live`, `/health/ready` | Public | Health and database readiness |
+| GET | `/api/health`, `/api/health/live`, `/api/health/ready` | Public | Health and database readiness; allowed during maintenance |
+| GET | `/api/system/status` | Public | Effective/configured maintenance status, no-store |
+| GET/PUT | `/api/admin/system/maintenance` | Admin | Read/update maintenance mode, schedule, message, and scopes |
 | POST | `/api/auth/register`, `/login`, `/logout`, `/refresh` | Mixed | Credentials auth and token lifecycle |
 | GET | `/api/auth/me` | JWT | Current user |
 | PATCH | `/api/auth/change-password` | JWT | Password change and refresh revocation |
@@ -496,7 +528,9 @@ All HTTP routes are under `/api`. Swagger is `/api/docs`. The following inventor
 | GET | `/api/sellers/:slug`, `/sellers/:slug/products` | Public | Public seller shop |
 | GET | `/api/products/:productId/reviews` | Public | Visible reviews |
 | GET/POST | `/api/products/:productId/reviews/eligibility`, `/reviews` | JWT | Purchase eligibility and review creation |
-| GET/POST/PATCH/DELETE | `/api/cart`, `/cart/items`, `/cart/items/:itemId` | JWT | Server cart |
+| GET/POST/DELETE | `/api/cart`, `/cart/items`, `/cart/items/:itemId` | JWT | Server cart; one item per digital product |
+| POST/DELETE | `/api/cart/items/:itemId/coupon` | JWT | Apply/remove a product coupon |
+| GET/POST/PATCH/DELETE | `/api/seller/products/:productId/coupons...` | Seller/admin + ownership | List/create/update/disable product coupons |
 | POST/GET | `/api/orders`, `/orders/:id` | JWT/owner | Create/list/detail orders |
 | GET | `/api/orders/seller`, `/orders/admin/all` | Seller or admin | Role-scoped order lists |
 | POST | `/api/payments/payos/create` | JWT/owner | Create payment link |
@@ -523,6 +557,7 @@ All HTTP routes are under `/api`. Swagger is `/api/docs`. The following inventor
 | POST | `/api/chat/report` | JWT/participant | Open chat report |
 | GET/PATCH | `/api/admin/chat-reports...`, `/admin/chat/conversations/:id/lock|unlock` | Admin | Chat moderation |
 | GET/PATCH | `/api/admin/users...` | Admin | User moderation |
+| GET | `/api/admin/action-counts` | Admin | Authoritative actionable queue counts |
 | GET/PATCH/DELETE | `/api/admin/products...` | Admin | Product moderation |
 | GET/POST/PATCH/DELETE | `/api/admin/categories...` | Admin | Category management |
 | GET/POST | `/api/admin/orders...`, `/orders/:id/manual-approve` | Admin | Order list/detail/manual approval |
@@ -530,6 +565,8 @@ All HTTP routes are under `/api`. Swagger is `/api/docs`. The following inventor
 | GET | `/api/admin/reports`, `/audit-logs...` | Admin | Dashboard metrics/audit trail |
 | GET/POST/PATCH/DELETE | `/api/admin/announcements...` | Admin | Announcement management |
 | GET | `/api/announcements/active` | Public | Active announcements |
+
+The global maintenance guard applies to these routes before their controller guards. `@AllowDuringMaintenance`, `@AllowDuringReadOnly`, and `@MaintenanceScopes(...)` provide explicit policy metadata; bypassing maintenance never bypasses authentication, role checks, ownership checks, throttling, or payOS signature verification.
 
 Socket.IO `/chat` events:
 
@@ -540,7 +577,7 @@ Socket.IO `/chat` events:
 
 ### Engine and ORM
 
-Prisma targets MySQL using `DATABASE_URL`. The schema has 30 models and 23 enums. IDs are generally CUID strings. Money is stored as `Decimal(12,2)` and serialized to numbers at service boundaries. Most entities have `createdAt`/`updatedAt`; many marketplace records also use nullable `deletedAt` soft deletion.
+Prisma targets MySQL using `DATABASE_URL`. The schema has 36 models and 24 enums. IDs are generally CUID strings. Money is stored as `Decimal(12,2)` and serialized to numbers at service boundaries. Most entities have `createdAt`/`updatedAt`; many marketplace records also use nullable `deletedAt` soft deletion.
 
 ### Relationship overview
 
@@ -571,6 +608,8 @@ Product
 
 ### Constraints and ownership
 
+New relationships since the previous snapshot connect products, cart items, order items, orders, users, and coupons through `Coupon`, `CouponRedemption`, and `CouponUserUsage`. Product reports can belong to an aggregating `ProductReportIncident`. System-level persistence now includes the singleton `MaintenanceSetting` and durable `AdminNotificationDelivery` queue.
+
 - Unique user email/username/Google ID.
 - One seller profile, cart, wallet, and payout method per owner.
 - Unique seller shop name/slug and product/category slug.
@@ -579,6 +618,10 @@ Product
 - One dispute per order-item/buyer.
 - One conversation per buyer/seller/product.
 - One sale transaction per order-item/seller/type.
+- One checkout attempt per `(userId, checkoutKey)` and one payment intent per unique intent key.
+- One coupon per `(productId, code)`, one redemption per order item, and one usage counter per coupon/user.
+- `AdminNotificationDelivery.idempotencyKey` is unique; worker indexes cover pending/retry scans.
+- `ProductReportIncident.activeKey` is nullable-unique to serialize one active incident per product.
 - Nullable unique `ConversationReport.openKey` enforces one currently open report per conversation.
 - Chat indexes support participant list ordering and cursor pagination.
 
@@ -595,6 +638,15 @@ Product
 - `20260704120000_chat_pagination_report_guards`: stable pagination indexes and open-report key.
 - `20260705100000_add_chat_message_image_meta`: multi-image JSON metadata.
 - `20260706110000_cleanup_duplicate_open_chat_reports`: moves duplicate open reports to processing.
+- `20260815090000_remove_cart_item_quantity`: removes cart quantity for single-license digital products.
+- `20260815100000_add_product_coupons`: adds product-scoped coupons, snapshots, redemptions, and usage counters.
+- `20260820100000_add_checkout_idempotency`: adds order checkout keys and payment intent keys.
+- `20260821090000_add_admin_notification_deliveries`: introduces durable Admin delivery rows.
+- `20260822100000_add_product_report_incidents`: adds report aggregation incidents.
+- `20260822210000_async_admin_notification_delivery`: adds retry/lease columns and worker scan index.
+- `20260822220000_add_admin_hidden_product_status`: separates seller-hidden from Admin moderation locks.
+- `20260822230000_add_maintenance_settings`: adds persistent maintenance settings.
+- `20260823010000_advanced_maintenance_modes`: adds mode enum and blocked scopes while preserving prior enabled state.
 
 Whether these migrations have been applied to any actual database was not determined from repository evidence.
 
@@ -758,6 +810,8 @@ Backend `HttpExceptionFilter` catches all errors and returns:
 {
   "success": false,
   "statusCode": 400,
+  "code": "OPTIONAL_MACHINE_CODE",
+  "maintenance": { "mode": "READ_ONLY", "scope": "CHECKOUT" },
   "message": "localized message or message list",
   "path": "/api/...",
   "timestamp": "ISO-8601"
@@ -766,7 +820,7 @@ Backend `HttpExceptionFilter` catches all errors and returns:
 
 It translates common English/class-validator/Prisma/storage/auth errors into Vietnamese, logs 5xx at error level and 4xx at warning level, and avoids logging request bodies/headers. Request logging generates or propagates an `x-request-id`, returns it as a response header, and logs method, URL, status, duration, user ID, and role.
 
-The response body does not include request ID. Frontend `apiRequest` generally throws `Error(message)` and pages map it to toast/error/empty components. Raw multipart/download clients implement similar parsing independently, creating some inconsistency in refresh and error behavior. Socket errors are emitted as `{ message }`.
+`code` and `maintenance` are conditional fields; they are included for structured maintenance failures rather than all errors. The response body does not include request ID. Frontend `apiRequest` generally throws typed `ApiError`/`MaintenanceModeError` instances and pages map them to toast/error/empty components. Raw multipart/download clients implement similar parsing independently, creating some inconsistency in refresh and error behavior. Socket maintenance errors include mode/scope context.
 
 ## 17. Environment & Configuration
 
@@ -782,6 +836,10 @@ Actual `.env`, `.env.local`, and `.env.development` files were not read. Names b
 | `ALLOWED_ORIGINS`, `CORS_ORIGIN` | HTTP/socket CORS allowlist | Production should configure at least one |
 | `COOKIE_DOMAIN` | Shared production cookie domain | Optional; hardcoded PHODEV fallback |
 | `APP_NAME`, `MAIL_FROM` | Email branding/from | Optional/config-dependent |
+| `ADMIN_NOTIFICATION_EMAIL` | Admin email recipient | Missing/invalid values produce durable `SKIPPED` deliveries |
+| `ADMIN_NOTIFICATION_WORKER_ENABLED`, `ADMIN_NOTIFICATION_POLL_INTERVAL_MS`, `ADMIN_NOTIFICATION_BATCH_SIZE`, `ADMIN_NOTIFICATION_WORKER_CONCURRENCY` | Delivery worker activation and polling | Documented defaults in `.env.example` |
+| `ADMIN_NOTIFICATION_MAX_ATTEMPTS`, `ADMIN_NOTIFICATION_RETRY_BACKOFF_MS`, `ADMIN_NOTIFICATION_LOCK_TIMEOUT_MS` | Retry/lease policy | Documented defaults in `.env.example` |
+| `ADMIN_PRODUCT_REPORT_COOLDOWN_MINUTES`, `ADMIN_PRODUCT_REPORT_ESCALATION_THRESHOLD` | Product-report notification aggregation | Optional documented defaults |
 | `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET` | JWT signing | Operationally required; unsafe code fallbacks exist |
 | `JWT_ACCESS_EXPIRES_IN`, `JWT_REFRESH_EXPIRES_IN` | Token/cookie lifetime | Optional defaults |
 | `PASSWORD_RESET_EXPIRES_IN`, `EMAIL_VERIFICATION_EXPIRES_IN` | Token expiry | Optional defaults |
@@ -796,18 +854,23 @@ Actual `.env`, `.env.local`, and `.env.development` files were not read. Names b
 | `SELLER_DAILY_PAYOUT_LIMIT` | Per-Vietnam-day payout cap | Optional default |
 | `PLATFORM_COMMISSION_RATE`, `PLATFORM_FEE_RATE` | Commission; first name preferred | Optional default 10 |
 | `SELLER_TRANSACTION_HOLD_DAYS` | Recorded sale availability date | Optional default 7; absent from `.env.example` |
+| `COUPON_RESERVATION_MINUTES` | Coupon reservation expiry | Optional source default; absent from `.env.example` |
+| `PAYOS_INTENT_LEASE_SECONDS` | Payment-intent creation lease | Optional source default; absent from `.env.example` |
+| `MAINTENANCE_CACHE_TTL_MS` | Per-instance maintenance cache duration | Optional documented default 3000 ms |
 | `PAYOS_CLIENT_ID`, `PAYOS_API_KEY`, `PAYOS_CHECKSUM_KEY` | payOS SDK | Required for payOS use |
 | `PAYOS_RETURN_URL`, `PAYOS_CANCEL_URL` | Browser return/cancel | Optional derived defaults |
 | `JSON_BODY_LIMIT` | Express JSON/urlencoded limit | Optional default `1mb`; absent from `.env.example` |
 | `UPLOAD_IMAGE_DIR` | Legacy static image directory | Optional; absent from `.env.example` |
 
-`PLATFORM_FEE_RATE`, `SELLER_TRANSACTION_HOLD_DAYS`, `JSON_BODY_LIMIT`, and `UPLOAD_IMAGE_DIR` are referenced in code but missing from the backend example file.
+`PLATFORM_FEE_RATE`, `SELLER_TRANSACTION_HOLD_DAYS`, `COUPON_RESERVATION_MINUTES`, `PAYOS_INTENT_LEASE_SECONDS`, `JSON_BODY_LIMIT`, and `UPLOAD_IMAGE_DIR` are referenced in code but missing from the backend example file.
 
 ### Frontend variables
 
 - `NEXT_PUBLIC_API_URL`
 - `NEXT_PUBLIC_APP_NAME`
 - `NEXT_PUBLIC_SITE_NAME`
+- `NEXT_PUBLIC_TELEGRAM_SUPPORT_URL`
+- `NEXT_PUBLIC_TELEGRAM_SUPPORT_USERNAME`
 - `NEXT_PUBLIC_SITE_DESCRIPTION`
 - `NEXT_PUBLIC_SITE_URL`
 - `NEXT_PUBLIC_DEFAULT_OG_IMAGE`
@@ -824,10 +887,10 @@ These control API/socket origin, SEO/branding, image hosts, and mirrored client 
 
 ### Test inventory
 
-- Backend TypeScript source files: 139; automated test files found: 0.
-- Frontend TypeScript/TSX files: 183; automated test files found: 0.
-- No Jest, Vitest, Playwright, Cypress, or e2e configuration was found.
-- Neither `package.json` defines a `test` script.
+- Backend: eight Jest/MySQL integration suites with 120 `it(...)` cases.
+- Covered areas: coupon/payment lifecycle and concurrency, Admin notification queue/worker and event wiring, product-report aggregation, Admin action counts, product moderation locks, HTTP Maintenance Mode, and WebSocket maintenance enforcement.
+- Test setup requires `TEST_DATABASE_URL` using MySQL and a database name ending in `_test`; it never falls back to `DATABASE_URL`. The preparation script creates the test database if needed and runs `prisma migrate deploy` against that database only.
+- Frontend: no Vitest/Jest/Playwright/Cypress suite was found.
 - No CI workflow was found.
 
 ### Available commands
@@ -836,6 +899,9 @@ Backend scripts:
 
 ```bash
 npm run build
+npm test               # prepares the guarded MySQL test DB, then runs all integration suites
+npm run test:integration
+npm run test:integration:prepare
 npm run start
 npm run start:dev
 npm run start:prod
@@ -857,17 +923,19 @@ npm run start
 npm run lint
 ```
 
-### Verification performed for this handoff
+### Verification performed for this handoff update
 
-Only read-only repository/Git inspection was performed. No build, lint, typecheck, test, migration, seed, server, provider call, or manual browser QA was run. Builds were intentionally not run because they write generated `dist/`/`.next/` output and this task permitted only the handoff file to be written. Therefore no pass/fail claim is made.
+Only read-only repository/Git/source inspection was performed before editing this file. No build, lint, typecheck, integration test, migration, seed, server, provider call, or browser QA was run because this task permits only the handoff file to be modified. The suites and scripts above are verified to exist in source, but no current-HEAD pass/fail claim is made by this update.
 
 ## 19. Documentation Inventory
 
-- `README.md`: product overview, local setup, env examples, feature/API summaries, chat, storage, security, SEO, and development notes. It is the most current narrative document but remains secondary to source. It contains demo seed credentials; do not reuse them in production.
+- `README.md`: product overview, local setup, original feature/API summaries, chat, storage, security, SEO, and development notes. It predates the August coupon/notification/maintenance/SSR series and is secondary to source. It contains demo seed credentials; do not reuse them in production.
 - `codemarket-backend/docs/api-endpoints.md`: old endpoint inventory. Low authority and clearly stale versus current controllers. It incorrectly describes local source storage and legacy/nonexistent routes.
 - `codemarket-backend/prisma/schema.prisma`: authoritative current data model.
 - `codemarket-backend/prisma/migrations/*/migration.sql`: authoritative schema evolution, especially chat.
 - `codemarket-backend/prisma/seed.ts`: repeatable demo roles/users/seller/catalog/order/reviews; development/demo only.
+- `codemarket-backend/test/` and `jest.integration.config.js`: guarded MySQL integration harness and eight domain suites; tests require a `_test` database.
+- `codemarket-backend/.env.test.example`: non-secret template for `codemarket_test`; actual credentials remain environment-specific.
 - `codemarket-frontend/docs/` and `hooks/`: present locally but no meaningful tracked files were found within them.
 - No roadmap, architecture decision record, constitution, CI documentation, deployment runbook, or formal specification was found.
 
@@ -897,6 +965,7 @@ Do not assume a strict formatter/quote convention. Backend source mixes single a
 - Keep source-file downloads behind `DownloadsService`; never expose permanent private R2 URLs.
 - Keep public images and private source files in their separate bucket methods.
 - Preserve idempotency around paid-order transitions and seller transaction uniqueness.
+- Preserve checkout idempotency keys, payment intent leases, coupon reservations, and immutable paid-order discount snapshots as one lifecycle.
 - Any wallet change must move matching balance buckets and transaction status atomically.
 - Do not release a seller transaction while its order item has an open/in-review dispute.
 - Chat persistence goes through REST/service validation; Socket.IO broadcasts persisted state and should not become a second unvalidated write path.
@@ -907,6 +976,10 @@ Do not assume a strict formatter/quote convention. Backend source mixes single a
 - Reuse `lib/api.ts` for JSON calls where possible so refresh/blocked-session behavior stays consistent.
 - Reuse `components/ui`, `components/common`, and admin shared states instead of introducing one-off styling.
 - Private/account pages must stay no-indexed in metadata/middleware.
+- Maintenance bypass metadata skips only maintenance enforcement; it must never skip JWT, roles, ownership, throttling, or provider verification.
+- New business-write routes should remain blocked by default in hard/read-only modes and receive explicit `MaintenanceScope` metadata when partial-mode control is required.
+- Admin notifications must enqueue durably and idempotently without making the triggering user action wait for SMTP.
+- Integration tests must use `TEST_DATABASE_URL` with a database name ending in `_test`; never point the preparation script at a development or production database.
 
 ## 22. Current Project Status
 
@@ -914,16 +987,21 @@ Do not assume a strict formatter/quote convention. Backend source mixes single a
 
 - Two-application NestJS/Next.js marketplace architecture.
 - Credentials/Google auth, verification, reset, rotating cookie JWTs, blocked-user enforcement.
-- Public catalog/filter/sort/detail/category/seller shop and SEO metadata.
+- Public server-first catalog/filter/sort/detail/category/seller shop, error/loading boundaries, JSON-LD, metadata, robots, and sitemap.
 - Seller profile/product CRUD, multipart assets, moderation lifecycle.
-- Admin user/category/product/review/order/report/audit/announcement tools.
-- Cart, order snapshots, payOS creation/webhook, mock payment, manual order approval.
+- Admin user/category/product/review/order/report/audit/announcement tools, action center, queue counts, and sidebar badges.
+- Seller/Admin product moderation distinguishes seller `hidden` from authoritative `admin_hidden`.
+- Cart, per-product coupon application, idempotent order snapshots, payOS intent creation/webhook, mock payment, and manual order approval.
+- Product coupon CRUD, public/private visibility, min/cap rules, usage limits, atomic reservation/consume/release/expiry, and paid-history snapshots.
 - Protected downloads and download audit counters.
 - Reviews, product reports, disputes/comments.
 - Seller wallet, commission, transaction hold/release, payout method/request/admin processing.
 - Realtime chat, cursor pagination, unread/read, typing, presence, pin/unpin, recall, quick replies, multi-image messages, reports, admin history and locks.
+- Durable idempotent Admin notification delivery with retries/leases/restart recovery, plus dispute, payout, chat-report, and aggregated product-report wiring.
+- Persistent scheduled Maintenance Mode with `OFF`, `HARD`, `READ_ONLY`, scoped `PARTIAL`, critical-route policy, Admin recovery, HTTP/WebSocket enforcement, and frontend maintenance UX.
 - R2 storage abstraction and SMTP templates.
 - Health/liveness/readiness endpoints and request/error logging.
+- Eight backend MySQL integration suites containing 120 cases.
 
 ### Partially implemented
 
@@ -932,12 +1010,14 @@ Do not assume a strict formatter/quote convention. Backend source mixes single a
 - Source-file version lifecycle: update deactivates prior files, standalone upload does not; old R2 objects are not cleaned up.
 - Non-JSON frontend requests: some raw `fetch` paths lack the central refresh retry.
 - Health/readiness: database is checked; external dependencies are only partially represented.
+- Admin notifications are durable in MySQL, but the worker runs inside each API instance; there is no independent queue process or external broker.
+- Maintenance state is persistent but cached per backend instance for a configurable default of 3 seconds; there is no shared invalidation.
+- Frontend has no automated test suite. Its `next lint` script is deprecated and prompts for configuration in the current Next.js setup.
 - Documentation: README is useful, but endpoint documentation is out of sync.
-- Verification: implementation exists but has no automated test coverage and was not built/run in this analysis.
+- Verification: integration suites exist, but this handoff update did not rerun them or builds.
 
 ### Planned / documented / schema-only
 
-- Coupons: Prisma model and a reserved `couponCode` DTO field exist, but order creation always applies zero discount and has no coupon service/API/UI.
 - VNPay, MoMo, and PayPal: payment enum values and frontend labels exist without provider implementations.
 - Refund/cancellation processing: statuses/labels exist, but no end-to-end state transition/refund workflow was found.
 - Dispute attachments: JSON column exists, but upload/API/UI support was not found.
@@ -946,65 +1026,67 @@ Do not assume a strict formatter/quote convention. Backend source mixes single a
 ### Unknown / needs manual verification
 
 - Whether current migrations are applied to the target MySQL database.
+- Whether all eight integration suites pass against the current local/test database at this exact HEAD.
 - Whether actual SMTP, Google OAuth, R2, and payOS credentials/configuration work.
+- Whether the in-process notification worker is enabled and healthy in every production deployment instance.
 - Whether webhook routing and proxy/cookie domains match deployment.
 - Cross-browser/mobile layout and accessibility behavior.
 - Realtime reconnect behavior under network loss and multiple backend instances.
 - Payment, download, wallet, and payout correctness against production data.
-- Build/typecheck/lint status at this HEAD.
+- Current backend/frontend build status and standalone frontend ESLint status at this HEAD.
 
 ## 23. Git / Worktree Status
 
-Initial inspection returned a clean `main` worktree at HEAD `4d3a7bf`. During analysis, concurrent unstaged changes appeared. Final validation showed:
+Initial inspection for this update returned a clean `main` worktree at HEAD `dcbe76e`. The branch tracks `origin/main` and is ahead `0`, behind `0`. A concurrent unstaged Admin Maintenance copy edit appeared during the update.
 
 ```text
-M codemarket-frontend/app/seller/layout.tsx
-M codemarket-frontend/public/images/android-chrome-192x192.png
-M codemarket-frontend/public/images/android-chrome-512x512.png
-M codemarket-frontend/public/images/apple-touch-icon.png
-M codemarket-frontend/public/images/favicon-16x16.png
-M codemarket-frontend/public/images/favicon-32x32.png
-M codemarket-frontend/public/images/favicon.ico
-D codemarket-frontend/public/images/logo.jpg
-M codemarket-frontend/public/images/site.webmanifest
-?? PROJECT_CONTEXT_HANDOFF.md
+Branch: main
+HEAD: dcbe76ed887446ed9663f906b9f1b3d4e733f4ab
+Tracking: main...origin/main (ahead 0, behind 0)
+Staged: none
+Unstaged:
+  PROJECT_CONTEXT_HANDOFF.md (this task)
+  codemarket-frontend/app/admin/system/page.tsx (concurrent wording-only edit)
+Untracked: none
 ```
 
-The text diffs remove the seller sidebar link to `/seller/messages` and give the web manifest the names `PhoDev - Code Market` / `PhoDev`; the icon files are binary replacements and `logo.jpg` is deleted. These changes appeared concurrently and were not made by this task. There are no staged changes. Do not overwrite, revert, or assume ownership of them without asking the developer.
-
-No commit, push, reset, checkout, migration, or source edit was performed.
+The only change made by this task is this handoff update. The concurrent source edit changes Admin Maintenance wording such as “Admin” to “Quản trị viên” and removes technical UTC phrasing; this task did not alter it. No project source/config/migration file was modified by this task. No commit, push, reset, checkout, migration, or database operation was performed.
 
 ## 24. Recent Development History
 
-This section is inferred from Git history, not runtime verification.
+This section is inferred from Git history plus current source, not runtime verification. There are 24 commits after the original `4d3a7bf` snapshot.
 
-- `4d3a7bf` (2026-07-06): merged `chat-feature` into `main`.
-- `aef0a2e`: updated README and corrected a chat migration.
-- `2203c08`: optimized realtime state and moderation payloads; added cleanup for duplicate open reports and extracted frontend chat hooks.
-- `454a4c6`: added multi-image message metadata and improved realtime synchronization.
-- `ff8230a`: improved moderation/chat display.
-- `cc93010`: strengthened cursor pagination, open-report uniqueness, admin report detail/history, and request handling.
-- `977e76c` and `525c900`: stabilized chat pagination, image loading, and manual order approval transaction behavior.
-- `224cd8c`: introduced the main realtime chat and moderation workflow.
-- Earlier June commits focused on admin shared states, manual order approval, seller sale notifications, payout/bank UX, upload limits, and production auth/cookie behavior.
+- `dcbe76e` (2026-08-23): hides gallery thumbnails on mobile.
+- `9da687a`: adds scheduled read-only and scoped partial Maintenance Mode.
+- `ae62031`: hardens maintenance critical whitelists and WebSocket enforcement.
+- `9933b82` / `a736efc`: add frontend maintenance UX/Admin controls and persistent backend enforcement.
+- `aff1823`: prevents sellers from bypassing Admin product moderation locks.
+- `9884821`: moves Admin email delivery to a durable asynchronous DB-backed worker.
+- `3577ef9`, `96dc27a`, `c7187ec`: harden public SEO, server/client boundaries, navigation, loading, and error handling.
+- `47e4230`: adds Admin action-center counts and badges.
+- `9e0f08a`, `d68d8a2`, `a1caca6`: add Admin notification infrastructure, high-priority event wiring, and product-report aggregation/escalation.
+- `c4ecf0e`, `ed599b9`, `b65235f`, `2142105`, `ed2676b`, `c86063b`: implement and harden coupons, checkout/payment idempotency, visibility, business rules, and integration coverage.
+- `3a0bf79`: adds the shared responsive dashboard drawer and home CTA refinements.
+- `6164fdd`: improves fullscreen product-image responsiveness.
 
-The most recently active subsystem is conclusively chat plus its admin moderation UI and migrations. The merged branch suggests that development series was considered ready to merge, but no tag, release, or test evidence proves production readiness.
+The most recent commit is product-gallery UI polish. The most recent substantial development area is Maintenance Mode; the broader August series also materially changed coupons/commerce, notifications/Admin operations, product moderation, and public rendering.
 
 ## 25. Incomplete Work / TODO / Technical Debt
 
 ### Likely unfinished or latent features
 
-- Coupon application.
 - VNPay/MoMo/PayPal integrations.
 - Refund/cancel workflows.
 - Seller-profile status moderation and enforcement.
 - Automatic release of matured seller transactions.
 - Dispute attachments.
+- Independent/background deployment and observability for the Admin notification worker.
+- Shared Maintenance Mode invalidation for horizontally scaled deployments.
 
 ### Technical debt
 
-- Zero automated tests and no CI.
-- Large files with broad responsibilities: `admin.service.ts` (1,855 lines), `chat.service.ts` (1,512), `chat-room.tsx` (946), `wallet.service.ts` (873), `chat-report-detail.tsx` (865), `seller.service.ts` (834).
+- Backend integration coverage now exists, but there is still no frontend automated suite and no CI.
+- Large files with broad responsibilities: `admin.service.ts` (1,931 lines), `chat.service.ts` (1,526), `coupons.service.ts` (971), `seller.service.ts` (954), `chat-room.tsx` (946), `wallet.service.ts` (910), `chat-report-detail.tsx` (865), and `seller-product-coupons.tsx` (681).
 - API contract types are duplicated by hand between backend and frontend.
 - Raw frontend fetch/XHR paths duplicate error/refresh handling.
 - In-memory chat presence/rate limiting is single-instance only.
@@ -1012,7 +1094,7 @@ The most recently active subsystem is conclusively chat plus its admin moderatio
 - R2 object lifecycle is incomplete for product deletion/source replacement/chat recall.
 - Example env does not document all source-referenced variables.
 - `codemarket-backend/docs/api-endpoints.md` is stale.
-- No lint config was found; backend lint/format scripts mutate files.
+- Frontend standalone lint is not configured for current CLI use (`next lint` is deprecated/interactive); backend lint/format scripts mutate files.
 - Default production branding/origin/cookie fallbacks are tied to `phodev.xyz`.
 - Mock payment is not environment-gated.
 - `lib/mock/data.ts` contains archived mock data but has no imports; it is not in a production path today.
@@ -1031,12 +1113,13 @@ No meaningful `TODO`, `FIXME`, `HACK`, `XXX`, `NOT IMPLEMENTED`, skipped tests, 
 - Horizontally scaling Socket.IO without a shared adapter will fragment presence, rooms, and in-memory rate limits.
 - File uploads are buffered in memory and lack malware/archive validation.
 - Object deletion and source versioning can leak orphaned R2 objects or expose multiple active source records.
-- External provider calls have no queue/retry framework. Some notification calls are fire-and-forget.
-- Product detail catches API failures and converts them to not-found behavior, potentially masking backend outages as 404 pages.
+- Admin emails have a durable retry worker, but other external provider calls and seller emails do not share a general queue/retry framework.
+- Public server fetches distinguish actual 404s from other API failures, but runtime behavior still depends on backend availability and correct proxy/origin configuration.
 - Frontend and backend price/upload configs can drift.
 - Bank UX can display VietQR banks that backend rejects because backend accepts only its static ten-bank list.
-- Lack of automated tests makes migrations, cursor ordering, permissions, and monetary balance transitions especially fragile.
-- The current unstaged seller-navigation and branding/icon changes have unknown ownership; preserve them.
+- Focused backend integration tests reduce risk in the newly covered domains, but untested frontend/provider flows and uncovered legacy services remain fragile.
+- Maintenance cache invalidation is per process, so separate backend instances can disagree for up to `MAINTENANCE_CACHE_TTL_MS` (default 3 seconds).
+- The Admin notification worker is in-process; delivery depends on at least one healthy API instance with the worker enabled.
 
 ## 27. Critical Files for Future AI
 
@@ -1051,7 +1134,7 @@ No meaningful `TODO`, `FIXME`, `HACK`, `XXX`, `NOT IMPLEMENTED`, skipped tests, 
   - Why important: global transport/security behavior.
 - `codemarket-backend/src/app.module.ts`
   - Responsibility: backend module graph and global throttling/logging.
-  - Why important: system composition.
+  - Why important: system composition and global throttling/maintenance guard order.
 - `codemarket-backend/prisma/schema.prisma`
   - Responsibility: complete database model.
   - Why important: ownership, constraints, enums, indexes.
@@ -1063,7 +1146,16 @@ No meaningful `TODO`, `FIXME`, `HACK`, `XXX`, `NOT IMPLEMENTED`, skipped tests, 
   - Why important: concurrency and pagination correctness.
 - `codemarket-backend/prisma/migrations/20260706110000_cleanup_duplicate_open_chat_reports/migration.sql`
   - Responsibility: open-report data cleanup.
-  - Why important: latest migration/data compatibility.
+  - Why important: chat migration/data compatibility.
+- `codemarket-backend/prisma/migrations/20260815100000_add_product_coupons/migration.sql`
+  - Responsibility: coupon schema, order/cart snapshots, redemptions, and usage counters.
+  - Why important: coupon concurrency and paid-history compatibility.
+- `codemarket-backend/prisma/migrations/20260822210000_async_admin_notification_delivery/migration.sql`
+  - Responsibility: durable Admin notification retry/lease state.
+  - Why important: worker recovery and scan performance.
+- `codemarket-backend/prisma/migrations/20260823010000_advanced_maintenance_modes/migration.sql`
+  - Responsibility: advanced maintenance modes and blocked scopes.
+  - Why important: latest migration and compatibility conversion from the legacy enabled flag.
 - `codemarket-backend/src/auth/auth.service.ts`
   - Responsibility: registration/login/refresh/reset/Google/token issuance.
   - Why important: central security lifecycle.
@@ -1086,8 +1178,8 @@ No meaningful `TODO`, `FIXME`, `HACK`, `XXX`, `NOT IMPLEMENTED`, skipped tests, 
   - Responsibility: public catalog/detail.
   - Why important: discovery filtering and public visibility.
 - `codemarket-backend/src/orders/orders.service.ts`
-  - Responsibility: order creation and scoped reads.
-  - Why important: price/order snapshots.
+  - Responsibility: idempotent checkout, coupon reservation, order creation, and scoped reads.
+  - Why important: price/discount snapshots and concurrency.
 - `codemarket-backend/src/payments/payments.service.ts`
   - Responsibility: mock/payOS completion.
   - Why important: paid-state idempotency and downstream wallet effects.
@@ -1112,12 +1204,30 @@ No meaningful `TODO`, `FIXME`, `HACK`, `XXX`, `NOT IMPLEMENTED`, skipped tests, 
 - `codemarket-backend/src/admin/admin.service.ts`
   - Responsibility: all admin moderation/manual approval/chat history.
   - Why important: high-coupling cross-domain logic.
+- `codemarket-backend/src/coupons/coupons.service.ts`
+  - Responsibility: coupon validation, pricing, reservation, consumption, release, and expiry.
+  - Why important: checkout/payment concurrency and discount correctness.
+- `codemarket-backend/src/notifications/admin-notification.service.ts`
+  - Responsibility: durable idempotent Admin email enqueue and event templates.
+  - Why important: user actions must not wait for SMTP or lose alerts.
+- `codemarket-backend/src/notifications/admin-notification-delivery.worker.ts`
+  - Responsibility: atomic claims, retries, leases, and terminal delivery states.
+  - Why important: durable asynchronous execution.
+- `codemarket-backend/src/notifications/product-report-notification.service.ts`
+  - Responsibility: incident aggregation, cooldown, and escalation policy.
+  - Why important: bounds notification noise while preserving high-risk alerts.
+- `codemarket-backend/src/maintenance/maintenance.guard.ts`
+  - Responsibility: global HTTP enforcement for hard/read-only/partial modes.
+  - Why important: backend is the authoritative maintenance boundary.
+- `codemarket-backend/src/maintenance/maintenance.service.ts`
+  - Responsibility: persistent config, scheduling, effective state, cache, and audit logs.
+  - Why important: Admin recovery and multi-instance staleness semantics.
 - `codemarket-frontend/package.json`
   - Responsibility: frontend dependencies/scripts.
   - Why important: framework versions and commands.
 - `codemarket-frontend/middleware.ts`
-  - Responsibility: route redirects and no-index headers.
-  - Why important: first frontend auth/navigation layer.
+  - Responsibility: auth/role/maintenance redirects and no-index headers.
+  - Why important: first frontend navigation layer; backend remains authoritative.
 - `codemarket-frontend/app/layout.tsx`
   - Responsibility: root providers/layout/metadata.
   - Why important: application-wide frontend composition.
@@ -1137,8 +1247,23 @@ No meaningful `TODO`, `FIXME`, `HACK`, `XXX`, `NOT IMPLEMENTED`, skipped tests, 
   - Responsibility: cart/order/payment/download client.
   - Why important: purchase frontend contract.
 - `codemarket-frontend/app/checkout/page.tsx`
-  - Responsibility: order/payment QR/polling UI.
-  - Why important: core buyer conversion workflow.
+  - Responsibility: idempotent order/payment QR/polling UI.
+  - Why important: core buyer conversion and retry workflow.
+- `codemarket-frontend/app/admin/system/page.tsx`
+  - Responsibility: Admin maintenance configuration and scheduling UI.
+  - Why important: operational recovery path.
+- `codemarket-frontend/app/maintenance/page.tsx`
+  - Responsibility: hard-maintenance UX and retry behavior.
+  - Why important: public outage behavior without generic-503 confusion.
+- `codemarket-frontend/lib/server/public-marketplace.ts`
+  - Responsibility: server-only public catalog fetching and typed errors.
+  - Why important: server-first rendering and maintenance redirects.
+- `codemarket-frontend/lib/maintenance-paths.ts`
+  - Responsibility: maintenance path/error classification.
+  - Why important: only `MAINTENANCE_MODE` hard failures should redirect.
+- `codemarket-frontend/components/seller/seller-product-coupons.tsx`
+  - Responsibility: seller coupon CRUD, validation, preview, visibility, and usage UI.
+  - Why important: primary coupon-management surface.
 - `codemarket-frontend/lib/seller.ts`
   - Responsibility: seller JSON/multipart API client.
   - Why important: seller transport and refresh inconsistencies.
@@ -1190,6 +1315,16 @@ npm run start:dev
 
 The README expects a MySQL database named/configured through `DATABASE_URL`. Default backend URL is `http://localhost:3001`; Swagger is `http://localhost:3001/api/docs`.
 
+Backend integration tests use a separate database and refuse unsafe names:
+
+```bash
+cd codemarket-backend
+# Set TEST_DATABASE_URL to a MySQL database whose name ends with _test.
+npm test
+```
+
+The test preparation script creates that test database if needed and applies migrations with `prisma migrate deploy`. It never falls back to the development/production `DATABASE_URL`.
+
 ### Frontend
 
 ```bash
@@ -1213,7 +1348,7 @@ cd ../codemarket-frontend
 npm run build
 ```
 
-There is no automated test command. Run focused manual QA for any affected workflow. Avoid `npm run lint` in a read-only review because the backend script includes `--fix`, and avoid `npm run format` unless formatting changes are intended.
+Run focused manual QA in addition to backend integration tests for provider, browser, and realtime workflows. Avoid `npm run lint` in a read-only review because the backend script includes `--fix`; frontend `npm run lint` currently invokes deprecated interactive `next lint`. Avoid `npm run format` unless formatting changes are intended.
 
 ## 29. Where to Continue From Here
 
@@ -1223,42 +1358,43 @@ There is no automated test command. Run focused manual QA for any affected workf
 
 ### Current HEAD
 
-`4d3a7bfba68109f4e8d6c519a69f33b303d12e3a`
+`dcbe76ed887446ed9663f906b9f1b3d4e733f4ab`
 
 ### Worktree state
 
-Modified. Concurrent unstaged work removes the seller messages navigation item, replaces favicon/PWA images, deletes `logo.jpg`, and updates the web manifest's branding fields. `PROJECT_CONTEXT_HANDOFF.md` is newly created by this task and is untracked. No staged changes were present at final validation.
+Clean before this documentation update. `main` tracks `origin/main` at ahead `0`, behind `0`. Final review shows two unstaged files: this handoff and a concurrent wording-only change in `codemarket-frontend/app/admin/system/page.tsx`. No staged or untracked files are present. Preserve the concurrent source edit.
 
 ### Most recently active subsystem
 
-Realtime chat and admin chat moderation, including cursor pagination, multi-image messaging, report uniqueness/cleanup migrations, and frontend socket-state synchronization.
+Latest commit: responsive product image gallery behavior on mobile. Latest substantial subsystem: Maintenance Mode across persistent schema, global HTTP policy, WebSocket enforcement, critical whitelists, Admin recovery/configuration UI, and public maintenance handling. Immediately preceding active areas were product moderation locks, durable Admin notifications/action counts, public SSR/SEO, and coupon/checkout hardening.
 
 ### Work currently in progress
 
-The exact intent is not determined from repository evidence. The concurrent diff looks like a branding/favicon refresh plus seller-navigation cleanup, but that is an inference and must be confirmed with the developer.
+A wording/localization polish is visible in `codemarket-frontend/app/admin/system/page.tsx`: it uses “Quản trị viên”, simplifies the maintenance heading, and replaces technical UTC copy with user-facing schedule guidance. Ownership is concurrent/unknown; preserve it unless the developer confirms otherwise. This task itself only refreshes the handoff.
 
 ### What appears completed
 
-The `chat-feature` series was merged to `main`, and current source/schema/frontend all contain its major flows. Core marketplace/auth/seller/commerce/moderation/wallet features also have end-to-end static implementations.
+The August series is committed on `main`: coupon lifecycle and checkout/payment idempotency; durable Admin email delivery and report aggregation; Admin action counts; server-first public marketplace/SEO; product `admin_hidden` enforcement; and scheduled hard/read-only/scoped-partial Maintenance Mode. Source, migrations, frontend surfaces, and focused backend integration suites exist for these areas.
 
 ### What appears incomplete
 
-Automated tests/CI, seller-status moderation enforcement, coupon/provider/refund flows, automatic wallet release, dispute attachments, consistent non-JSON token refresh, and complete object lifecycle management.
+Frontend automated tests/CI, seller-status moderation enforcement, VNPay/MoMo/PayPal/refund flows, automatic wallet release, dispute attachments, consistent non-JSON token refresh, complete R2 object lifecycle management, shared maintenance cache invalidation, and an independently deployed notification worker remain incomplete or absent.
 
 ### Recommended next inspection
 
-1. Confirm the intent and ownership of the concurrent seller-navigation and branding/icon changes before touching them.
-2. Check actual deployment/environment configuration without exposing secrets.
-3. Confirm migration application state, especially the 2026-07 chat migrations.
-4. Inspect any requested feature's current controller/service/client/page together; do not rely on `docs/api-endpoints.md`.
-5. For chat work, start with `chat.service.ts`, `chat.gateway.ts`, `lib/chat.ts`, and `chat-room.tsx` plus the latest migrations.
+1. Confirm the target database has all migrations through `20260823010000_advanced_maintenance_modes` without applying anything to production implicitly.
+2. For Maintenance work, inspect `maintenance.service.ts`, `maintenance.guard.ts`, `chat.gateway.ts`, frontend middleware/error helpers, and `/admin/system` together.
+3. For notification work, inspect both enqueue policy and `admin-notification-delivery.worker.ts`; preserve idempotency keys, lease recovery, and non-blocking domain behavior.
+4. For coupon/checkout work, inspect cart, order, coupon, payment, wallet, schema, and integration tests as one transactional lifecycle.
+5. Continue treating `docs/api-endpoints.md` as stale and prefer controllers/source.
 
 ### Recommended next verification
 
-1. Run backend and frontend builds in a context where generated output is allowed.
-2. Manually test credentials + refresh, seller product multipart upload, payOS webhook/idempotency, protected download, wallet release/payout, and dispute blocking.
-3. Test chat with two participants and an admin: reconnect, cursor pagination, 10-image upload, recall window, pin limit, unread/read, open-report uniqueness, report history, and lock/unlock.
-4. Add automated service/integration tests before further financial or chat refactoring.
+1. Set a guarded `TEST_DATABASE_URL` ending in `_test`, run all backend integration suites, then run backend and frontend production builds.
+2. Verify Prisma migration status separately for development/test/production targets; never substitute the production URL into test preparation.
+3. Manually exercise Admin maintenance self-recovery, hard/read-only/partial UI, runtime transitions, generic 503 behavior, socket behavior, and multi-instance cache timing.
+4. Manually exercise coupon public/private discovery, concurrent checkout retry, payOS webhook retry, wallet credit, and late-webhook reconciliation against representative data.
+5. Verify notification worker health/retry behavior with actual SMTP configuration and add frontend/browser automation before further cross-cutting UI changes.
 
 ## 30. Instructions for the Next AI
 
@@ -1266,12 +1402,12 @@ Automated tests/CI, seller-status moderation enforcement, coupon/provider/refund
 2. Re-read the current source before changing code; source wins if it conflicts with this document.
 3. Do not assume roadmap, enum, schema, UI label, or documentation-only features are implemented.
 4. Run `git status`, `git diff`, and `git diff --cached` before editing.
-5. Preserve all existing unstaged seller-navigation and branding/icon changes, plus any later uncommitted work.
+5. Re-run Git status and preserve any later staged, unstaged, or untracked work; this snapshot began from a clean tree.
 6. Read the relevant controller, service, DTO, Prisma model/migrations, frontend client, types, and route/component before changing a cross-stack feature.
 7. Keep auth/ownership checks in the backend even if the frontend already gates the UI.
 8. For database changes, update both Prisma schema and a correctly ordered migration; verify existing data compatibility.
-9. For financial/chat changes, preserve transactions, idempotency, cursor ordering, audit logging, and participant boundaries.
-10. Run proportionate verification after edits. At minimum use both builds when permitted and perform focused manual QA for provider/realtime/upload flows.
+9. For financial/chat/notification/maintenance changes, preserve transactions, idempotency, cursor ordering, leases, audit logging, participant boundaries, critical whitelists, and backend enforcement.
+10. Run proportionate verification after edits. Use the guarded backend integration setup, both builds when permitted, and focused manual QA for provider/realtime/upload/maintenance flows.
 11. Do not claim tests, migration application, deployment, or manual QA succeeded unless actually performed.
 12. Do not expose `.env` contents, access tokens, credentials, private keys, or connection strings in output.
 13. Prefer shared API/UI utilities and existing Neo Brutalism tokens over new one-off patterns.

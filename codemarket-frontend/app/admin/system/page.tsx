@@ -28,6 +28,8 @@ type MaintenanceForm = {
   blockedScopes: MaintenanceScope[];
 };
 
+type MaintenanceStartMode = "NOW" | "SCHEDULED";
+
 const modes: Array<{
   value: MaintenanceMode;
   description: string;
@@ -88,6 +90,7 @@ const emptyForm: MaintenanceForm = {
 export default function AdminSystemPage() {
   const { status, loading, error, refresh, setStatus } = useAdminMaintenance();
   const [form, setForm] = useState<MaintenanceForm>(emptyForm);
+  const [startMode, setStartMode] = useState<MaintenanceStartMode>("NOW");
   const [saving, setSaving] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [toast, setToast] = useState<{
@@ -104,6 +107,11 @@ export default function AdminSystemPage() {
       endsAt: toDatetimeLocal(status.endsAt),
       blockedScopes: status.blockedScopes,
     });
+    setStartMode(
+      status.state === "SCHEDULED_NOT_STARTED" && status.startsAt
+        ? "SCHEDULED"
+        : "NOW",
+    );
   }, [status]);
 
   useEffect(() => {
@@ -114,7 +122,7 @@ export default function AdminSystemPage() {
 
   function requestSave(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    const validationError = validateForm(form);
+    const validationError = validateForm(form, startMode);
     if (validationError) {
       setToast({ message: validationError, type: "error" });
       return;
@@ -129,7 +137,10 @@ export default function AdminSystemPage() {
         enabled: form.mode !== "OFF",
         mode: form.mode,
         message: form.message.trim() || null,
-        startsAt: form.mode === "OFF" ? null : toIsoOrNull(form.startsAt),
+        startsAt:
+          form.mode === "OFF" || startMode === "NOW"
+            ? null
+            : toIsoOrNull(form.startsAt),
         endsAt: form.mode === "OFF" ? null : toIsoOrNull(form.endsAt),
         blockedScopes: form.mode === "PARTIAL" ? form.blockedScopes : [],
       });
@@ -162,17 +173,22 @@ export default function AdminSystemPage() {
     );
   }
 
-  const scheduled =
-    form.mode !== "OFF" &&
-    Boolean(form.startsAt) &&
-    new Date(form.startsAt).getTime() > Date.now();
+  const scheduled = form.mode !== "OFF" && startMode === "SCHEDULED";
+  const startTimeError =
+    form.mode !== "OFF" ? validateStartTime(form.startsAt, startMode) : "";
+  const endTimeError =
+    form.mode !== "OFF"
+      ? validateEndTime(form.startsAt, form.endsAt, startMode)
+      : "";
   const confirmTitle =
     form.mode === "OFF"
       ? "Tắt hoặc hủy lịch bảo trì?"
       : scheduled
         ? `Lên lịch ${getMaintenanceModeLabel(form.mode)}?`
-        : `Bật ${getMaintenanceModeLabel(form.mode)} ngay?`;
-  const confirmDescription = confirmationDescription(form);
+        : form.mode === "HARD"
+          ? "Áp dụng bảo trì toàn hệ thống?"
+          : `Áp dụng ${getMaintenanceModeLabel(form.mode)}?`;
+  const confirmDescription = confirmationDescription(form, startMode);
 
   return (
     <div className="space-y-6">
@@ -181,11 +197,13 @@ export default function AdminSystemPage() {
       <section className="neo-panel bg-paper p-5 sm:p-6">
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="min-w-0">
-            <p className="text-xs font-black uppercase text-muted">Admin</p>
-            <h1 className="mt-1 neo-page-title">Chế độ bảo trì nâng cao</h1>
+            <p className="text-xs font-black uppercase text-muted">
+              Quản trị viên
+            </p>
+            <h1 className="mt-1 neo-page-title">Chế độ bảo trì</h1>
             <p className="mt-2 max-w-2xl text-sm font-semibold leading-6 text-muted">
-              Chọn chế độ, chức năng bị ảnh hưởng và thời gian hiệu lực. Server UTC
-              là nguồn thời gian chính xác.
+              Chọn chế độ bảo trì, các chức năng bị ảnh hưởng và thời gian áp
+              dụng. Hệ thống sẽ tự động xử lý thời gian chính xác.
             </p>
           </div>
           <span className="grid h-14 w-14 shrink-0 place-items-center border-2 border-black bg-acid shadow-brutal-sm">
@@ -214,6 +232,15 @@ export default function AdminSystemPage() {
       </section>
 
       <form onSubmit={requestSave} className="neo-card bg-white p-5 sm:p-6">
+        <div className="mb-5 border-b-2 border-black pb-4">
+          <p className="text-xs font-black uppercase text-muted">
+            Cấu hình đang chỉnh sửa
+          </p>
+          <p className="mt-1 text-sm font-semibold text-muted">
+            Các lựa chọn bên dưới chỉ có hiệu lực sau khi bạn áp dụng thay đổi.
+          </p>
+        </div>
+
         <fieldset disabled={saving}>
           <legend className="neo-label">Chế độ vận hành</legend>
           <div className="mt-3 grid gap-3 sm:grid-cols-2">
@@ -305,67 +332,140 @@ export default function AdminSystemPage() {
             </span>
           </label>
 
-          <div className="flex flex-wrap gap-3">
-            <Button
-              type="button"
-              variant={!form.startsAt ? "yellow" : "secondary"}
-              onClick={() =>
-                setForm((current) => ({
-                  ...current,
-                  startsAt: "",
-                  endsAt:
-                    current.endsAt &&
-                    new Date(current.endsAt).getTime() <= Date.now()
-                      ? ""
-                      : current.endsAt,
-                }))
-              }
-              disabled={saving || form.mode === "OFF"}
-            >
-              Bắt đầu ngay
-            </Button>
-            <span className="flex items-center gap-2 text-sm font-bold text-muted">
-              <Clock3 aria-hidden="true" className="h-4 w-4" />
-              Nhập thời gian bắt đầu để lên lịch
-            </span>
-          </div>
+          {form.mode !== "OFF" ? (
+            <div className="grid gap-5">
+              <fieldset disabled={saving}>
+                <legend className="neo-label">Thời gian bắt đầu</legend>
+                <div
+                  className="mt-3 grid gap-3 sm:grid-cols-2"
+                  role="radiogroup"
+                  aria-label="Cách bắt đầu chế độ bảo trì"
+                >
+                  {(
+                    [
+                      {
+                        value: "NOW",
+                        label: "Bắt đầu ngay",
+                        description:
+                          "Có hiệu lực ngay sau khi lưu cấu hình.",
+                      },
+                      {
+                        value: "SCHEDULED",
+                        label: "Lên lịch",
+                        description:
+                          "Tự động bắt đầu vào thời gian được chọn.",
+                      },
+                    ] as const
+                  ).map((option) => {
+                    const selected = startMode === option.value;
+                    return (
+                      <label
+                        key={option.value}
+                        className={`cursor-pointer border-2 border-black p-4 shadow-brutal-sm transition ${selected ? "bg-acid" : "bg-white hover:bg-canvas"}`}
+                      >
+                        <span className="flex items-start gap-3">
+                          <input
+                            type="radio"
+                            name="maintenance-start-mode"
+                            value={option.value}
+                            checked={selected}
+                            onChange={() => setStartMode(option.value)}
+                            className="mt-1 h-4 w-4 accent-black"
+                          />
+                          <span>
+                            <span className="block text-sm font-black uppercase">
+                              {option.label}
+                            </span>
+                            <span className="mt-1 block text-sm font-semibold text-muted">
+                              {option.description}
+                            </span>
+                          </span>
+                        </span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </fieldset>
 
-          <div className="grid gap-5 lg:grid-cols-2">
-            <label className="grid gap-2">
-              <span className="neo-label">Bắt đầu theo giờ địa phương</span>
-              <Input
-                type="datetime-local"
-                value={form.startsAt}
-                onChange={(event) =>
-                  setForm((current) => ({
-                    ...current,
-                    startsAt: event.target.value,
-                  }))
-                }
-                disabled={saving || form.mode === "OFF"}
-              />
-            </label>
-            <label className="grid gap-2">
-              <span className="neo-label">Kết thúc theo giờ địa phương</span>
-              <Input
-                type="datetime-local"
-                value={form.endsAt}
-                onChange={(event) =>
-                  setForm((current) => ({
-                    ...current,
-                    endsAt: event.target.value,
-                  }))
-                }
-                disabled={saving || form.mode === "OFF"}
-              />
-            </label>
-          </div>
+              <div
+                className={`grid gap-5 ${startMode === "SCHEDULED" ? "lg:grid-cols-2" : ""}`}
+              >
+                {startMode === "SCHEDULED" ? (
+                  <label className="grid gap-2">
+                    <span className="neo-label">
+                      Bắt đầu theo giờ địa phương
+                    </span>
+                    <Input
+                      type="datetime-local"
+                      value={form.startsAt}
+                      onChange={(event) =>
+                        setForm((current) => ({
+                          ...current,
+                          startsAt: event.target.value,
+                        }))
+                      }
+                      aria-invalid={Boolean(startTimeError)}
+                      aria-describedby={
+                        startTimeError ? "maintenance-start-error" : undefined
+                      }
+                      disabled={saving}
+                    />
+                    {startTimeError ? (
+                      <span
+                        id="maintenance-start-error"
+                        className="text-sm font-bold text-red-700"
+                      >
+                        {startTimeError}
+                      </span>
+                    ) : (
+                      <span className="text-sm font-semibold text-muted">
+                        Chế độ sẽ tự động có hiệu lực vào thời gian đã chọn.
+                      </span>
+                    )}
+                  </label>
+                ) : null}
 
-          <p className="border-2 border-black bg-cyber p-3 text-sm font-bold leading-6 shadow-brutal-sm">
-            Thời gian được chuyển sang ISO UTC khi lưu. Để trống bắt đầu nghĩa
-            là hiệu lực ngay; để trống kết thúc nghĩa là tiếp tục cho đến khi
-            Admin tắt.
-          </p>
+                <label className="grid gap-2">
+                  <span className="neo-label">
+                    Kết thúc theo giờ địa phương
+                  </span>
+                  <Input
+                    type="datetime-local"
+                    value={form.endsAt}
+                    onChange={(event) =>
+                      setForm((current) => ({
+                        ...current,
+                        endsAt: event.target.value,
+                      }))
+                    }
+                    aria-invalid={Boolean(endTimeError)}
+                    aria-describedby="maintenance-end-help"
+                    disabled={saving}
+                  />
+                  <span
+                    id="maintenance-end-help"
+                    className={`text-sm font-semibold ${endTimeError ? "text-red-700" : "text-muted"}`}
+                  >
+                    {endTimeError ||
+                      "Để trống nếu muốn chế độ tiếp tục cho đến khi Quản trị viên tự tắt."}
+                  </span>
+                </label>
+              </div>
+
+              <p className="flex items-start gap-2 border-2 border-black bg-cyber p-3 text-sm font-bold leading-6 shadow-brutal-sm">
+                <Clock3 aria-hidden="true" className="mt-1 h-4 w-4 shrink-0" />
+                <span>
+                  {startMode === "NOW"
+                    ? "Chế độ sẽ có hiệu lực ngay sau khi bạn áp dụng thay đổi. Thời gian hiển thị theo múi giờ địa phương của bạn."
+                    : "Chế độ sẽ tự động có hiệu lực vào thời gian đã chọn. Thời gian hiển thị theo múi giờ địa phương của bạn."}
+                </span>
+              </p>
+            </div>
+          ) : (
+            <p className="border-2 border-black bg-cyber p-3 text-sm font-bold leading-6 shadow-brutal-sm">
+              Chọn áp dụng thay đổi để tắt chế độ bảo trì và hủy lịch đang chờ.
+            </p>
+          )}
         </div>
 
         <div className="mt-6 flex flex-col gap-3 border-t-2 border-black pt-5 sm:flex-row sm:justify-between">
@@ -399,9 +499,13 @@ export default function AdminSystemPage() {
               Tải lại
             </Button>
           </div>
-          <Button type="submit" variant="yellow" disabled={saving}>
+          <Button
+            type="submit"
+            variant="yellow"
+            disabled={saving || Boolean(startTimeError || endTimeError)}
+          >
             <Save aria-hidden="true" className="h-4 w-4" />
-            {saving ? "Đang lưu..." : "Lưu cấu hình"}
+            {saving ? "Đang áp dụng..." : "Áp dụng thay đổi"}
           </Button>
         </div>
       </form>
@@ -414,8 +518,10 @@ export default function AdminSystemPage() {
           form.mode === "OFF"
             ? "Xác nhận tắt"
             : scheduled
-              ? "Xác nhận lịch"
-              : "Bật ngay"
+              ? "Lên lịch"
+              : form.mode === "HARD"
+                ? "Áp dụng ngay"
+                : "Áp dụng"
         }
         variant={form.mode === "HARD" && !scheduled ? "danger" : "default"}
         loading={saving}
@@ -485,16 +591,24 @@ function configuredDetail(status: MaintenanceStatus) {
     : "Đang áp dụng ngay, không giới hạn thời gian.";
 }
 
-function confirmationDescription(form: MaintenanceForm) {
+function confirmationDescription(
+  form: MaintenanceForm,
+  startMode: MaintenanceStartMode,
+) {
   if (form.mode === "OFF")
     return "Cấu hình và lịch hiện tại sẽ được hủy; user/seller hoạt động bình thường trở lại.";
-  if (form.startsAt)
-    return `${getMaintenanceModeLabel(form.mode)} sẽ tự có hiệu lực lúc ${formatDateTime(toIsoOrNull(form.startsAt)!)} và tự kết thúc theo lịch nếu có.`;
+  if (startMode === "SCHEDULED" && form.startsAt) {
+    const start = formatDateTime(toIsoOrNull(form.startsAt)!);
+    const end = form.endsAt
+      ? formatDateTime(toIsoOrNull(form.endsAt)!)
+      : "Không đặt; tiếp tục cho đến khi Quản trị viên tự tắt";
+    return `${getMaintenanceModeLabel(form.mode)} sẽ được lên lịch. Bắt đầu: ${start}. Kết thúc: ${end}.`;
+  }
   if (form.mode === "HARD")
-    return "User và Seller sẽ bị khóa ngay; Admin, health, auth recovery và PayOS webhook vẫn hoạt động.";
+    return "Chế độ sẽ có hiệu lực ngay sau khi xác nhận. User và Seller sẽ tạm thời không thể sử dụng hệ thống; Quản trị viên và các luồng phục hồi thiết yếu vẫn hoạt động.";
   if (form.mode === "READ_ONLY")
-    return "Nội dung vẫn xem được nhưng các thao tác ghi dữ liệu của user/seller sẽ bị khóa ngay.";
-  return `Các chức năng được chọn sẽ bị khóa ngay: ${form.blockedScopes.map(getMaintenanceScopeLabel).join(", ")}.`;
+    return "Sau khi xác nhận, người dùng vẫn có thể xem nội dung nhưng các thao tác thay đổi dữ liệu sẽ tạm thời bị khóa.";
+  return `Sau khi xác nhận, các chức năng sau sẽ tạm ngưng: ${form.blockedScopes.map(getMaintenanceScopeLabel).join(", ")}.`;
 }
 
 function successMessage(status: MaintenanceStatus) {
@@ -525,18 +639,57 @@ function formatDateTime(value: string) {
   }).format(new Date(value));
 }
 
-function validateForm(form: MaintenanceForm) {
+function validateForm(
+  form: MaintenanceForm,
+  startMode: MaintenanceStartMode,
+) {
   if (form.message.trim().length > 1000)
     return "Thông báo không được vượt quá 1000 ký tự.";
   if (form.mode === "PARTIAL" && form.blockedScopes.length === 0) {
     return "Chế độ bảo trì một phần cần ít nhất một chức năng bị khóa.";
   }
-  if (
-    form.startsAt &&
-    form.endsAt &&
-    new Date(form.endsAt) <= new Date(form.startsAt)
-  ) {
-    return "Thời gian kết thúc phải sau thời gian bắt đầu.";
+  if (form.mode === "OFF") return "";
+  const startTimeError = validateStartTime(form.startsAt, startMode);
+  if (startTimeError) return startTimeError;
+  const endTimeError = validateEndTime(
+    form.startsAt,
+    form.endsAt,
+    startMode,
+  );
+  if (endTimeError) return endTimeError;
+  return "";
+}
+
+function validateStartTime(
+  startsAt: string,
+  startMode: MaintenanceStartMode,
+) {
+  if (startMode === "NOW") return "";
+  if (!startsAt) return "Vui lòng chọn thời gian bắt đầu.";
+  const start = new Date(startsAt);
+  if (Number.isNaN(start.getTime())) return "Thời gian bắt đầu không hợp lệ.";
+  if (start.getTime() <= Date.now()) {
+    return 'Thời gian bắt đầu phải ở tương lai. Nếu muốn áp dụng ngay, hãy chọn "Bắt đầu ngay".';
+  }
+  return "";
+}
+
+function validateEndTime(
+  startsAt: string,
+  endsAt: string,
+  startMode: MaintenanceStartMode,
+) {
+  if (!endsAt) return "";
+  const end = new Date(endsAt);
+  if (Number.isNaN(end.getTime())) return "Thời gian kết thúc không hợp lệ.";
+  const effectiveStart =
+    startMode === "SCHEDULED" && startsAt
+      ? new Date(startsAt).getTime()
+      : Date.now();
+  if (end.getTime() <= effectiveStart) {
+    return startMode === "SCHEDULED"
+      ? "Thời gian kết thúc phải sau thời gian bắt đầu."
+      : "Thời gian kết thúc phải ở tương lai.";
   }
   return "";
 }

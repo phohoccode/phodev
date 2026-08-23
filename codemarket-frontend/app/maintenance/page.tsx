@@ -72,10 +72,6 @@ export default async function MaintenancePage() {
             <h1 className="mt-3 break-words text-3xl font-black uppercase leading-tight text-black sm:text-5xl">
               Hệ thống đang bảo trì
             </h1>
-            <p className="mt-4 max-w-2xl text-base font-semibold leading-7 text-muted sm:text-lg">
-              Chúng tôi đang thực hiện nâng cấp để mang đến trải nghiệm ổn định
-              hơn. Vui lòng quay lại sau.
-            </p>
 
             <MaintenanceRetry initialStatus={status ?? fallbackStatus} />
           </div>
