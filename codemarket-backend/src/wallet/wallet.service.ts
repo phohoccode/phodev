@@ -27,6 +27,20 @@ import {
   MIN_PAYOUT_AMOUNT,
 } from "./payout.constants";
 
+export type SellerTransactionAutoReleaseOutcome =
+  | "released"
+  | "blocked_by_dispute"
+  | "skipped";
+
+export interface SellerTransactionAutoReleaseResult {
+  transactionId: string;
+  outcome: SellerTransactionAutoReleaseOutcome;
+}
+
+type SellerTransactionReleaseResult =
+  | { outcome: "released"; transaction: any }
+  | { outcome: "not_found" | "ineligible" | "blocked_by_dispute" };
+
 @Injectable()
 export class WalletService {
   private readonly logger = new Logger(WalletService.name);
@@ -440,7 +454,59 @@ export class WalletService {
   }
 
   async releaseTransaction(actorId: string, transactionId: string) {
-    const released = await this.prisma.$transaction(async (tx) => {
+    const result = await this.releaseSellerTransaction(transactionId, {
+      source: "ADMIN",
+      actorId,
+      now: new Date(),
+    });
+    if (result.outcome === "not_found") {
+      throw new NotFoundException("Transaction not found");
+    }
+    if (result.outcome === "blocked_by_dispute") {
+      throw new BadRequestException("Transaction has an open dispute");
+    }
+    if (result.outcome !== "released") {
+      throw new BadRequestException("Transaction cannot be released");
+    }
+    await this.audit(
+      actorId,
+      "admin.wallet_transaction.release",
+      "seller_transaction",
+      transactionId,
+    );
+    return this.serializeTransaction(result.transaction);
+  }
+
+  async autoReleaseTransaction(
+    transactionId: string,
+    now = new Date(),
+  ): Promise<SellerTransactionAutoReleaseResult> {
+    const result = await this.releaseSellerTransaction(transactionId, {
+      source: "AUTO",
+      now,
+    });
+    return {
+      transactionId,
+      outcome:
+        result.outcome === "released" ||
+        result.outcome === "blocked_by_dispute"
+          ? result.outcome
+          : "skipped",
+    };
+  }
+
+  async holdTransaction(actorId: string, transactionId: string) {
+    const reference = await this.prisma.sellerTransaction.findUnique({
+      where: { id: transactionId },
+      select: { orderItemId: true },
+    });
+    if (!reference) throw new NotFoundException("Transaction not found");
+
+    const held = await this.prisma.$transaction(async (tx) => {
+      if (reference.orderItemId) {
+        await this.lockOrderItem(tx, reference.orderItemId);
+      }
+      await this.lockSellerTransaction(tx, transactionId);
       const txItem = await tx.sellerTransaction.findUnique({
         where: { id: transactionId },
         include: { wallet: true },
@@ -448,95 +514,20 @@ export class WalletService {
       if (!txItem) throw new NotFoundException("Transaction not found");
       if (
         txItem.type !== SellerTransactionType.sale ||
-        (txItem.status !== SellerTransactionStatus.pending &&
-          txItem.status !== SellerTransactionStatus.held)
+        txItem.status !== SellerTransactionStatus.pending
       ) {
-        throw new BadRequestException("Transaction cannot be released");
+        throw new BadRequestException(
+          "Only pending sale transactions can be held",
+        );
       }
-      const openDispute = txItem.orderItemId
-        ? await tx.dispute.findFirst({
-            where: {
-              orderItemId: txItem.orderItemId,
-              status: { in: [DisputeStatus.open, DisputeStatus.in_review] },
-            },
-            select: { id: true },
-          })
-        : null;
-      if (openDispute) {
-        throw new BadRequestException("Transaction has an open dispute");
+      const moved = await this.moveTransactionToHeld(tx, txItem, "ADMIN");
+      if (!moved) {
+        throw new BadRequestException(
+          "Only pending sale transactions can be held",
+        );
       }
-      const netAmount = txItem.netAmount;
-      const netAmountNumber = Number(txItem.netAmount);
-      if (
-        txItem.status === SellerTransactionStatus.pending &&
-        Number(txItem.wallet.pendingBalance) < netAmountNumber
-      ) {
-        throw new BadRequestException("Insufficient pending balance");
-      }
-      if (
-        txItem.status === SellerTransactionStatus.held &&
-        Number(txItem.wallet.heldBalance) < netAmountNumber
-      ) {
-        throw new BadRequestException("Insufficient held balance");
-      }
-
-      await tx.sellerWallet.update({
-        where: { id: txItem.walletId },
-        data: {
-          pendingBalance:
-            txItem.status === SellerTransactionStatus.pending
-              ? { decrement: netAmount }
-              : undefined,
-          heldBalance:
-            txItem.status === SellerTransactionStatus.held
-              ? { decrement: netAmount }
-              : undefined,
-          availableBalance: { increment: netAmount },
-        },
-      });
-      return tx.sellerTransaction.update({
-        where: { id: txItem.id },
-        data: {
-          status: SellerTransactionStatus.available,
-          releasedAt: new Date(),
-          releasedByAdminId: actorId,
-        },
-        include: this.transactionInclude(),
-      });
-    });
-    await this.audit(
-      actorId,
-      "admin.wallet_transaction.release",
-      "seller_transaction",
-      transactionId,
-    );
-    return this.serializeTransaction(released);
-  }
-
-  async holdTransaction(actorId: string, transactionId: string) {
-    const held = await this.prisma.$transaction(async (tx) => {
-      const txItem = await tx.sellerTransaction.findUnique({
+      return tx.sellerTransaction.findUniqueOrThrow({
         where: { id: transactionId },
-        include: { wallet: true },
-      });
-      if (!txItem) throw new NotFoundException("Transaction not found");
-      if (txItem.type !== SellerTransactionType.sale || txItem.status !== SellerTransactionStatus.pending) {
-        throw new BadRequestException("Only pending sale transactions can be held");
-      }
-      const netAmount = txItem.netAmount;
-      if (Number(txItem.wallet.pendingBalance) < Number(txItem.netAmount)) {
-        throw new BadRequestException("Insufficient pending balance");
-      }
-      await tx.sellerWallet.update({
-        where: { id: txItem.walletId },
-        data: {
-          pendingBalance: { decrement: netAmount },
-          heldBalance: { increment: netAmount },
-        },
-      });
-      return tx.sellerTransaction.update({
-        where: { id: txItem.id },
-        data: { status: SellerTransactionStatus.held },
         include: this.transactionInclude(),
       });
     });
@@ -547,6 +538,226 @@ export class WalletService {
       transactionId,
     );
     return this.serializeTransaction(held);
+  }
+
+  async holdSaleTransactionForDispute(tx: any, orderItemId: string) {
+    await this.lockOrderItem(tx, orderItemId);
+    const reference = await tx.sellerTransaction.findFirst({
+      where: { orderItemId, type: SellerTransactionType.sale },
+      select: { id: true },
+    });
+    if (!reference) return false;
+
+    await this.lockSellerTransaction(tx, reference.id);
+    const txItem = await tx.sellerTransaction.findUnique({
+      where: { id: reference.id },
+      include: { wallet: true },
+    });
+    if (
+      !txItem ||
+      (txItem.status !== SellerTransactionStatus.pending &&
+        txItem.status !== SellerTransactionStatus.available)
+    ) {
+      return false;
+    }
+    return this.moveTransactionToHeld(tx, txItem, "DISPUTE");
+  }
+
+  private async releaseSellerTransaction(
+    transactionId: string,
+    context:
+      | { source: "ADMIN"; actorId: string; now: Date }
+      | { source: "AUTO"; now: Date },
+  ): Promise<SellerTransactionReleaseResult> {
+    const reference = await this.prisma.sellerTransaction.findUnique({
+      where: { id: transactionId },
+      select: { orderItemId: true },
+    });
+    if (!reference) return { outcome: "not_found" };
+
+    return this.prisma.$transaction(async (tx) => {
+      if (reference.orderItemId) {
+        await this.lockOrderItem(tx, reference.orderItemId);
+      }
+      await this.lockSellerTransaction(tx, transactionId);
+
+      const txItem = await tx.sellerTransaction.findUnique({
+        where: { id: transactionId },
+        include: { wallet: true },
+      });
+      if (!txItem) return { outcome: "not_found" } as const;
+
+      const autoEligible =
+        context.source === "AUTO" &&
+        txItem.type === SellerTransactionType.sale &&
+        txItem.status === SellerTransactionStatus.pending &&
+        txItem.releasedAt === null &&
+        txItem.availableAt !== null &&
+        txItem.availableAt <= context.now;
+      const adminEligible =
+        context.source === "ADMIN" &&
+        txItem.type === SellerTransactionType.sale &&
+        txItem.releasedAt === null &&
+        (txItem.status === SellerTransactionStatus.pending ||
+          txItem.status === SellerTransactionStatus.held);
+      if (!autoEligible && !adminEligible) {
+        return { outcome: "ineligible" } as const;
+      }
+
+      const openDispute = txItem.orderItemId
+        ? await tx.dispute.findFirst({
+            where: {
+              orderItemId: txItem.orderItemId,
+              status: { in: [DisputeStatus.open, DisputeStatus.in_review] },
+            },
+            select: { id: true },
+          })
+        : null;
+      if (openDispute) {
+        if (txItem.status === SellerTransactionStatus.pending) {
+          await this.moveTransactionToHeld(tx, txItem, "DISPUTE");
+        }
+        return { outcome: "blocked_by_dispute" } as const;
+      }
+
+      const claimed = await tx.sellerTransaction.updateMany({
+        where: {
+          id: transactionId,
+          type: SellerTransactionType.sale,
+          status: txItem.status,
+          releasedAt: null,
+          ...(context.source === "AUTO"
+            ? { availableAt: { not: null, lte: context.now } }
+            : {}),
+        },
+        data: {
+          status: SellerTransactionStatus.available,
+          releasedAt: context.now,
+          releasedByAdminId:
+            context.source === "ADMIN" ? context.actorId : null,
+        },
+      });
+      if (claimed.count !== 1) {
+        return { outcome: "ineligible" } as const;
+      }
+
+      const sourceBalance =
+        txItem.status === SellerTransactionStatus.pending
+          ? "pendingBalance"
+          : "heldBalance";
+      const walletMoved = await tx.sellerWallet.updateMany({
+        where: {
+          id: txItem.walletId,
+          [sourceBalance]: { gte: txItem.netAmount },
+        },
+        data: {
+          [sourceBalance]: { decrement: txItem.netAmount },
+          availableBalance: { increment: txItem.netAmount },
+        },
+      });
+      if (walletMoved.count !== 1) {
+        throw new BadRequestException(
+          sourceBalance === "pendingBalance"
+            ? "Insufficient pending balance"
+            : "Insufficient held balance",
+        );
+      }
+
+      if (context.source === "AUTO") {
+        await tx.auditLog.create({
+          data: {
+            action: "seller_transaction.auto_released",
+            entityType: "seller_transaction",
+            entityId: txItem.id,
+            metadata: {
+              transactionId: txItem.id,
+              sellerId: txItem.sellerId,
+              orderItemId: txItem.orderItemId,
+              amount: Number(txItem.netAmount),
+              availableAt: txItem.availableAt?.toISOString(),
+              releasedAt: context.now.toISOString(),
+              source: "AUTO",
+            },
+          },
+        });
+      }
+
+      const transaction = await tx.sellerTransaction.findUniqueOrThrow({
+        where: { id: transactionId },
+        include: this.transactionInclude(),
+      });
+      return { outcome: "released", transaction } as const;
+    });
+  }
+
+  private async moveTransactionToHeld(
+    tx: any,
+    txItem: any,
+    source: "ADMIN" | "DISPUTE",
+  ) {
+    const sourceBalance =
+      txItem.status === SellerTransactionStatus.pending
+        ? "pendingBalance"
+        : "availableBalance";
+    const claimed = await tx.sellerTransaction.updateMany({
+      where: {
+        id: txItem.id,
+        type: SellerTransactionType.sale,
+        status: txItem.status,
+      },
+      data: {
+        status: SellerTransactionStatus.held,
+        ...(source === "DISPUTE"
+          ? { releasedAt: null, releasedByAdminId: null }
+          : {}),
+      },
+    });
+    if (claimed.count !== 1) return false;
+
+    const walletMoved = await tx.sellerWallet.updateMany({
+      where: {
+        id: txItem.walletId,
+        [sourceBalance]: { gte: txItem.netAmount },
+      },
+      data: {
+        [sourceBalance]: { decrement: txItem.netAmount },
+        heldBalance: { increment: txItem.netAmount },
+      },
+    });
+    if (walletMoved.count !== 1) {
+      throw new BadRequestException(
+        sourceBalance === "pendingBalance"
+          ? "Insufficient pending balance"
+          : "Insufficient available balance",
+      );
+    }
+
+    if (source === "DISPUTE") {
+      await tx.auditLog.create({
+        data: {
+          action: "seller_transaction.dispute_held",
+          entityType: "seller_transaction",
+          entityId: txItem.id,
+          metadata: {
+            transactionId: txItem.id,
+            sellerId: txItem.sellerId,
+            orderItemId: txItem.orderItemId,
+            amount: Number(txItem.netAmount),
+            previousStatus: txItem.status,
+            source: "DISPUTE",
+          },
+        },
+      });
+    }
+    return true;
+  }
+
+  private async lockOrderItem(tx: any, orderItemId: string) {
+    await tx.$queryRaw`SELECT id FROM order_items WHERE id = ${orderItemId} FOR UPDATE`;
+  }
+
+  private async lockSellerTransaction(tx: any, transactionId: string) {
+    await tx.$queryRaw`SELECT id FROM seller_transactions WHERE id = ${transactionId} FOR UPDATE`;
   }
 
   async listPendingSellerTransactions(query: WalletQueryDto) {
@@ -735,7 +946,8 @@ export class WalletService {
   }
 
   private holdDays() {
-    return Number(process.env.SELLER_TRANSACTION_HOLD_DAYS ?? 7);
+    const value = Number(process.env.SELLER_TRANSACTION_HOLD_DAYS ?? 7);
+    return Number.isFinite(value) && value >= 0 ? value : 7;
   }
 
   private page(query: WalletQueryDto) {

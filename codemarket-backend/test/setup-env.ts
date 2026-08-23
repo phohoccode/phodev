@@ -24,4 +24,5 @@ process.env.NODE_ENV = "test";
 process.env.DATABASE_URL = testDatabaseUrl;
 process.env.PLATFORM_COMMISSION_RATE = "10";
 process.env.SELLER_TRANSACTION_HOLD_DAYS = "7";
+process.env.SELLER_TRANSACTION_RELEASE_WORKER_ENABLED = "false";
 process.env.COUPON_RESERVATION_MINUTES = "15";

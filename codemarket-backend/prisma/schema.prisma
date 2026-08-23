@@ -907,6 +907,7 @@ model SellerTransaction {
   @@index([walletId])
   @@index([paymentId])
   @@index([status])
+  @@index([type, status, availableAt], map: "seller_tx_type_status_available_idx")
   @@map("seller_transactions")
 }
 

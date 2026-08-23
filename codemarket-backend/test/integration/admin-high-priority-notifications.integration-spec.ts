@@ -42,15 +42,16 @@ describe("Admin high-priority notification wiring (MySQL integration)", () => {
     mailService as any,
   );
   const sellerApprovalService = new SellerApprovalService(prisma);
-  const disputesService = new DisputesService(
-    prisma,
-    adminNotifications,
-    sellerApprovalService,
-  );
   const walletService = new WalletService(
     prisma,
     mailService as any,
     adminNotifications,
+  );
+  const disputesService = new DisputesService(
+    prisma,
+    adminNotifications,
+    sellerApprovalService,
+    walletService,
   );
   const chatService = new ChatService(
     prisma,

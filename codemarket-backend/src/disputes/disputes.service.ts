@@ -3,6 +3,7 @@ import { DisputeAuthorRole, DisputeStatus, OrderStatus, RoleName } from '@prisma
 import { PrismaService } from '../prisma/prisma.service';
 import { AdminNotificationService } from '../notifications/admin-notification.service';
 import { SellerApprovalService } from '../seller/seller-approval.service';
+import { WalletService } from '../wallet/wallet.service';
 import { CreateDisputeCommentDto } from './dto/create-dispute-comment.dto';
 import { CreateDisputeDto } from './dto/create-dispute.dto';
 import { DisputeQueryDto } from './dto/dispute-query.dto';
@@ -14,6 +15,7 @@ export class DisputesService {
     private readonly prisma: PrismaService,
     private readonly adminNotificationService: AdminNotificationService,
     private readonly sellerApprovalService: SellerApprovalService,
+    private readonly walletService: WalletService,
   ) {}
 
   async create(buyerId: string, dto: CreateDisputeDto) {
@@ -32,6 +34,7 @@ export class DisputesService {
     if (existing) throw new ConflictException('Bạn đã tạo tranh chấp cho sản phẩm này.');
 
     const dispute = await this.prisma.$transaction(async (tx) => {
+      await this.walletService.holdSaleTransactionForDispute(tx, item.id);
       const created = await tx.dispute.create({
         data: {
           orderId: order.id,
