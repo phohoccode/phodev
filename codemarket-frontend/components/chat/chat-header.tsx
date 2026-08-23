@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowLeft, Flag } from "lucide-react";
+import { ArrowLeft, Flag, Maximize2, Minimize2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ChatAvatar } from "./chat-avatar";
 import type { ChatConversation } from "@/types/chat";
@@ -15,6 +15,8 @@ function formatLastSeen(value?: string | null) {
 export function ChatHeader({
   conversation,
   backHref,
+  isFullscreen,
+  onFullscreenToggle,
   onReport,
   reconnecting,
   isOnline,
@@ -22,6 +24,8 @@ export function ChatHeader({
 }: {
   conversation: ChatConversation;
   backHref: string;
+  isFullscreen: boolean;
+  onFullscreenToggle: () => void;
   onReport: () => void;
   reconnecting?: boolean;
   isOnline?: boolean;
@@ -43,7 +47,7 @@ export function ChatHeader({
         : formatLastSeen(participant.lastSeenAt));
 
   return (
-    <div className="border-b-2 border-black bg-white p-3 sm:p-4">
+    <div className="shrink-0 border-b-2 border-black bg-white p-3 sm:p-4">
       <div className="flex min-w-0 items-center justify-between gap-3">
         <div className="flex min-w-0 items-center gap-3">
           <Link
@@ -76,15 +80,36 @@ export function ChatHeader({
             </p>
           </div>
         </div>
-        <Button
-          type="button"
-          variant="secondary"
-          className="h-10 px-3"
-          onClick={onReport}
-        >
-          <Flag className="h-4 w-4" />
-          <span className="hidden sm:inline">Báo cáo</span>
-        </Button>
+        <div className="flex shrink-0 items-center gap-2">
+          <Button
+            type="button"
+            variant="secondary"
+            className="h-12 w-12 shrink-0 p-0"
+            onClick={onFullscreenToggle}
+            aria-label={
+              isFullscreen
+                ? "Thoát chế độ toàn màn hình"
+                : "Mở chat toàn màn hình"
+            }
+            aria-pressed={isFullscreen}
+            title={isFullscreen ? "Thoát toàn màn hình" : "Toàn màn hình"}
+          >
+            {isFullscreen ? (
+              <Minimize2 aria-hidden="true" className="h-4 w-4 shrink-0" />
+            ) : (
+              <Maximize2 aria-hidden="true" className="h-4 w-4 shrink-0" />
+            )}
+          </Button>
+          <Button
+            type="button"
+            variant="secondary"
+            className="h-10 px-3"
+            onClick={onReport}
+          >
+            <Flag aria-hidden="true" className="h-4 w-4" />
+            <span className="hidden sm:inline">Báo cáo</span>
+          </Button>
+        </div>
       </div>
     </div>
   );
