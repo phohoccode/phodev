@@ -6,7 +6,7 @@ import { buildMetadata } from "@/lib/seo";
 export const metadata: Metadata = buildMetadata({
   title: "Chính sách quyền riêng tư",
   description:
-    "Cách PHODEV.STORE xử lý dữ liệu cần thiết để vận hành marketplace sản phẩm số.",
+    "Cách PHODEV.STORE sử dụng và bảo vệ những dữ liệu cần thiết để vận hành chợ sản phẩm số.",
   path: "/privacy",
 });
 
@@ -16,9 +16,9 @@ const sections: PolicySection[] = [
     title: "Phạm vi",
     content: (
       <p>
-        Chính sách này mô tả cách PHODEV.STORE xử lý dữ liệu khi bạn tạo tài
-        khoản, sử dụng marketplace, mua sản phẩm, vận hành gian hàng hoặc liên
-        hệ qua các tính năng có trên nền tảng.
+        Chính sách này giải thích cách PHODEV.STORE xử lý dữ liệu khi bạn tạo
+        tài khoản, mua sản phẩm, vận hành gian hàng hoặc sử dụng các tính năng
+        trên nền tảng.
       </p>
     ),
   },
@@ -27,8 +27,16 @@ const sections: PolicySection[] = [
     title: "Dữ liệu tài khoản",
     content: (
       <>
-        <p>Dữ liệu tài khoản có thể bao gồm tên hiển thị, email, ảnh đại diện, thông tin xác thực liên kết, vai trò, trạng thái tài khoản và các mốc thời gian liên quan.</p>
-        <p>Dữ liệu này được dùng để xác thực, phân quyền, vận hành tài khoản và bảo vệ nền tảng. PHODEV.STORE không yêu cầu bạn cung cấp CCCD, số thẻ, CVV hoặc OTP trong các luồng thông thường của hệ thống.</p>
+        <p>
+          Dữ liệu tài khoản có thể gồm tên hiển thị, email, ảnh đại diện, thông
+          tin liên kết để đăng nhập, quyền tài khoản, trạng thái tài khoản và
+          các mốc thời gian liên quan.
+        </p>
+        <p>
+          Những dữ liệu này giúp nền tảng xác minh bạn, cấp đúng quyền và bảo vệ
+          tài khoản. Các luồng thông thường không yêu cầu bạn cung cấp số căn
+          cước, số thẻ, mã bảo mật thẻ hoặc mã xác nhận một lần.
+        </p>
       </>
     ),
   },
@@ -37,9 +45,9 @@ const sections: PolicySection[] = [
     title: "Dữ liệu người bán",
     content: (
       <p>
-        Với người bán, nền tảng có thể xử lý thông tin gian hàng, trạng thái xét
-        duyệt, hồ sơ, sản phẩm, doanh thu, giao dịch ví, yêu cầu payout và thông
-        tin nhận payout do người bán cung cấp để vận hành hoạt động bán hàng.
+        Với người bán, nền tảng có thể xử lý thông tin gian hàng, hồ sơ xét
+        duyệt, sản phẩm, doanh thu, giao dịch và thông tin nhận tiền do người
+        bán cung cấp để vận hành việc bán hàng.
       </p>
     ),
   },
@@ -49,9 +57,9 @@ const sections: PolicySection[] = [
     content: (
       <p>
         Khi gửi yêu cầu hoàn tiền thủ công, người mua có thể cung cấp ngân hàng,
-        số tài khoản và tên chủ tài khoản. Thông tin này chỉ được sử dụng để xem
-        xét và xử lý yêu cầu hoàn tiền; không dùng để yêu cầu mật khẩu, PIN, OTP
-        hay CVV.
+        số tài khoản và tên chủ tài khoản. Dữ liệu này chỉ dùng để xem xét và
+        xử lý yêu cầu hoàn tiền. Nền tảng không yêu cầu mật khẩu, mã PIN, mã
+        xác nhận một lần hoặc mã bảo mật thẻ cho mục đích này.
       </p>
     ),
   },
@@ -60,11 +68,10 @@ const sections: PolicySection[] = [
     title: "Dữ liệu thanh toán",
     content: (
       <p>
-        Thanh toán được xử lý qua phương thức thanh toán được hỗ trợ trên nền
-        tảng. PHODEV.STORE có thể lưu mã thanh toán, mã tham chiếu của provider,
-        số tiền, trạng thái và mốc thời gian cần thiết để xử lý đơn hàng, đối
-        soát và hỗ trợ. Chính sách này không tuyên bố PHODEV.STORE lưu thông tin
-        thẻ thanh toán.
+        Nền tảng có thể lưu mã giao dịch, mã tham chiếu do đơn vị thanh toán
+        cung cấp, số tiền, trạng thái và thời điểm thanh toán để xử lý đơn hàng,
+        đối soát và hỗ trợ. Chính sách này không khẳng định PHODEV.STORE lưu
+        thông tin thẻ thanh toán của bạn.
       </p>
     ),
   },
@@ -73,22 +80,22 @@ const sections: PolicySection[] = [
     title: "Đơn hàng và giao dịch",
     content: (
       <p>
-        Dữ liệu vận hành có thể gồm đơn hàng, sản phẩm trong đơn, trạng thái
-        thanh toán, lịch sử tải xuống, giao dịch ví, payout, hoàn tiền, tranh
-        chấp và việc sử dụng coupon. Các bản ghi này hỗ trợ xác minh quyền truy
-        cập, xử lý giao dịch, ngăn ngừa gian lận và kiểm tra khi có sự cố.
+        Dữ liệu vận hành có thể gồm đơn hàng, sản phẩm đã mua, trạng thái thanh
+        toán, lịch sử tải xuống, giao dịch ví, yêu cầu rút tiền, hoàn tiền, tranh
+        chấp và việc sử dụng mã giảm giá. Các bản ghi này giúp xác minh quyền
+        truy cập, xử lý giao dịch, ngăn ngừa gian lận và giải quyết sự cố.
       </p>
     ),
   },
   {
     id: "chat",
-    title: "Tin nhắn và report",
+    title: "Tin nhắn và báo cáo",
     content: (
       <p>
-        Nền tảng có thể lưu nội dung tin nhắn, hình ảnh gửi trong chat, trạng
-        thái ghim hoặc thu hồi, report và thời gian liên quan. Dữ liệu liên quan
-        đến report hoặc tranh chấp có thể cần được duy trì để đảm bảo tính toàn
-        vẹn của quá trình xử lý.
+        Nền tảng có thể lưu tin nhắn, hình ảnh trong cuộc trò chuyện, trạng thái
+        ghim hoặc thu hồi, báo cáo và thời gian liên quan. Nội dung gắn với báo
+        cáo hoặc tranh chấp có thể cần được giữ lại để quá trình xử lý được đầy
+        đủ và chính xác.
       </p>
     ),
   },
@@ -97,22 +104,22 @@ const sections: PolicySection[] = [
     title: "Tệp được tải lên",
     content: (
       <p>
-        PHODEV.STORE xử lý ảnh đại diện người bán, ảnh minh họa sản phẩm, tệp
-        nguồn sản phẩm và hình ảnh chat khi người dùng sử dụng các tính năng đó.
-        Tệp nguồn sản phẩm được phục vụ theo quyền tải phù hợp; ảnh công khai có
-        thể được dùng để hiển thị nội dung marketplace.
+        Tùy tính năng bạn sử dụng, nền tảng có thể xử lý ảnh đại diện, ảnh sản
+        phẩm, tệp sản phẩm và hình ảnh trong cuộc trò chuyện. Tệp sản phẩm chỉ
+        được cung cấp cho người có quyền tải; ảnh công khai có thể được dùng để
+        hiển thị sản phẩm trên marketplace.
       </p>
     ),
   },
   {
     id: "muc-dich-su-dung",
-    title: "Mục đích sử dụng",
+    title: "Mục đích sử dụng dữ liệu",
     content: (
       <ul>
         <li>Vận hành tài khoản, gian hàng, đơn hàng và quyền tải sản phẩm.</li>
-        <li>Xử lý thanh toán, hoàn tiền, payout, tranh chấp và hỗ trợ.</li>
-        <li>Kiểm duyệt nội dung, xử lý report, ngăn ngừa fraud và bảo vệ hệ thống.</li>
-        <li>Gửi thông báo vận hành cần thiết và lưu audit khi phù hợp.</li>
+        <li>Xử lý thanh toán, hoàn tiền, rút tiền, tranh chấp và hỗ trợ.</li>
+        <li>Xét duyệt sản phẩm, xử lý báo cáo, ngăn ngừa gian lận và bảo vệ hệ thống.</li>
+        <li>Gửi thông báo cần thiết cho hoạt động của tài khoản và giao dịch.</li>
       </ul>
     ),
   },
@@ -121,10 +128,10 @@ const sections: PolicySection[] = [
     title: "Cookie và phiên đăng nhập",
     content: (
       <p>
-        Hệ thống sử dụng cookie cho phiên đăng nhập, xác thực và các biện pháp
-        bảo mật liên quan. Cookie giúp duy trì phiên hợp lệ và kiểm tra quyền
-        truy cập; bạn có thể quản lý cookie bằng cài đặt trình duyệt, tuy nhiên
-        một số chức năng đăng nhập có thể không hoạt động nếu cookie bị chặn.
+        Hệ thống dùng cookie để duy trì phiên đăng nhập, xác minh danh tính và
+        hỗ trợ các biện pháp bảo mật. Bạn có thể quản lý cookie trong trình
+        duyệt, nhưng một số chức năng đăng nhập có thể không hoạt động nếu
+        cookie bị chặn.
       </p>
     ),
   },
@@ -133,33 +140,33 @@ const sections: PolicySection[] = [
     title: "Dịch vụ bên thứ ba",
     content: (
       <p>
-        Tùy tính năng được sử dụng, dữ liệu cần thiết có thể được xử lý cùng
-        payment provider, dịch vụ email, dịch vụ object storage hoặc OAuth
-        provider được nền tảng cấu hình. Việc chia sẻ chỉ nhằm thực hiện chức
-        năng tương ứng, không phải để bán dữ liệu cá nhân.
+        Tùy tính năng, dữ liệu cần thiết có thể được xử lý cùng đơn vị thanh
+        toán, gửi email, lưu trữ tệp hoặc đăng nhập liên kết mà nền tảng đang
+        cấu hình. Việc chia sẻ chỉ nhằm thực hiện chức năng tương ứng, không
+        nhằm bán dữ liệu cá nhân.
       </p>
     ),
   },
   {
     id: "bao-mat",
-    title: "Bảo mật",
+    title: "Bảo mật dữ liệu",
     content: (
       <p>
-        PHODEV.STORE áp dụng các biện pháp kỹ thuật và tổ chức phù hợp với phạm
-        vi vận hành để bảo vệ dữ liệu. Không có hệ thống nào bảo đảm an toàn tuyệt
+        PHODEV.STORE áp dụng các biện pháp kỹ thuật và tổ chức phù hợp với hoạt
+        động của nền tảng để bảo vệ dữ liệu. Không có hệ thống nào an toàn tuyệt
         đối; bạn cũng cần bảo vệ email, thiết bị và thông tin đăng nhập của mình.
       </p>
     ),
   },
   {
     id: "quyen-cua-ban",
-    title: "Quyền của người dùng",
+    title: "Quyền của bạn",
     content: (
       <p>
         Bạn có thể xem hoặc cập nhật thông tin trong các khu vực tài khoản được
-        hỗ trợ, đồng thời có thể hỏi về dữ liệu của mình qua kênh hỗ trợ được
-        công bố trên nền tảng. Yêu cầu xóa hoặc điều chỉnh dữ liệu được xem xét
-        cùng nghĩa vụ lưu trữ giao dịch, bảo mật, tranh chấp và audit liên quan.
+        hỗ trợ và hỏi về dữ liệu của mình qua kênh hỗ trợ được công bố trên nền
+        tảng. Yêu cầu xóa hoặc điều chỉnh được xem xét cùng nghĩa vụ lưu trữ
+        giao dịch, bảo mật, tranh chấp và kiểm tra liên quan.
       </p>
     ),
   },
@@ -170,8 +177,7 @@ const sections: PolicySection[] = [
       <p>
         Dữ liệu được lưu trong thời gian cần thiết cho vận hành, bảo mật, xử lý
         giao dịch, tranh chấp và các nghĩa vụ liên quan. Việc đóng hoặc ngừng sử
-        dụng tài khoản không đồng nghĩa mọi bản ghi giao dịch phải được xóa ngay
-        lập tức.
+        dụng tài khoản không có nghĩa mọi bản ghi giao dịch phải bị xóa ngay.
       </p>
     ),
   },
@@ -181,9 +187,9 @@ const sections: PolicySection[] = [
     content: (
       <p>
         Chính sách quyền riêng tư có thể được cập nhật khi tính năng hoặc yêu
-        cầu bảo mật thay đổi. Bạn nên kiểm tra trang này định kỳ và có thể xem
-        thêm <Link href="/terms">Điều khoản sử dụng</Link> để hiểu phạm vi dùng
-        dịch vụ.
+        cầu bảo mật thay đổi. Bạn nên xem lại trang này định kỳ và có thể đọc
+        thêm <Link href="/terms">Điều khoản sử dụng</Link> để hiểu quy định
+        chung của nền tảng.
       </p>
     ),
   },
@@ -194,7 +200,7 @@ export default function PrivacyPage() {
     <PolicyPage
       path="/privacy"
       title="Chính sách quyền riêng tư"
-      intro="Cách PHODEV.STORE xử lý dữ liệu cần thiết để vận hành marketplace sản phẩm số một cách có trách nhiệm."
+      intro="Cách PHODEV.STORE sử dụng và bảo vệ những dữ liệu cần thiết để vận hành chợ sản phẩm số."
       sections={sections}
     />
   );

@@ -75,7 +75,7 @@ export function PolicyPage({ path, title, intro, sections }: PolicyPageProps) {
               className={
                 index === 0
                   ? "scroll-mt-24"
-                  : "scroll-mt-24 border-t-2 border-black/15 pt-7"
+                  : "scroll-mt-24 pt-7"
               }
             >
               <h2
