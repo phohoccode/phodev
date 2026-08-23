@@ -9,6 +9,7 @@ import { Dialog } from "@/components/ui/dialog";
 import { Toast } from "@/components/ui/toast";
 import { chatApi } from "@/lib/chat";
 import { emitChatUnreadChanged } from "@/lib/chat-state";
+import { cn } from "@/lib/utils";
 import { ChatBubble } from "./chat-bubble";
 import { ChatHeader } from "./chat-header";
 import { ChatInput } from "./chat-input";
@@ -73,6 +74,7 @@ export function ChatRoom({
   const [toast, setToast] = useState("");
   const [toastType, setToastType] = useState<"success" | "error">("success");
   const [reportOpen, setReportOpen] = useState(false);
+  const [isFullscreen, setIsFullscreen] = useState(false);
   const [reportReason, setReportReason] = useState("");
   const [reporting, setReporting] = useState(false);
   const [isOtherOnline, setIsOtherOnline] = useState(false);
@@ -110,6 +112,19 @@ export function ChatRoom({
     isNearBottom,
     scrollToBottom,
   } = useChatScroll();
+  const changeFullscreen = useCallback(
+    (nextFullscreen: boolean) => {
+      const timeline = scrollRef.current;
+      const previousScrollTop = timeline?.scrollTop;
+      setIsFullscreen(nextFullscreen);
+      if (timeline && previousScrollTop !== undefined) {
+        window.requestAnimationFrame(() => {
+          timeline.scrollTop = previousScrollTop;
+        });
+      }
+    },
+    [scrollRef],
+  );
   const { pinnedMessages, setPinnedMessages, loadPinnedMessages } =
     usePinnedMessages(conversationId);
   const {
@@ -495,6 +510,23 @@ export function ChatRoom({
   }, []);
 
   useEffect(() => {
+    if (!isFullscreen) return;
+
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") changeFullscreen(false);
+    }
+
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [changeFullscreen, isFullscreen]);
+
+  useEffect(() => {
     if (!socket || !connected) return;
 
     socket.emit("joinConversation", { conversationId });
@@ -792,22 +824,37 @@ export function ChatRoom({
   if (!conversation) return null;
 
   return (
-    <div className="mx-auto max-w-[90rem] px-3 py-4 sm:px-6 sm:py-6 lg:px-8 lg:py-8">
-      <div className="neo-card flex h-[calc(100vh-9rem)] min-h-[32rem] flex-col overflow-hidden bg-paper">
+    <div
+      className={cn(
+        isFullscreen
+          ? "fixed inset-0 z-[60] flex h-dvh w-screen min-h-0 max-w-none overflow-hidden bg-paper p-0"
+          : "mx-auto max-w-[90rem] px-3 py-4 sm:px-6 sm:py-6 lg:px-8 lg:py-8",
+      )}
+    >
+      <div
+        className={cn(
+          "neo-card flex min-h-0 flex-col overflow-hidden bg-paper",
+          isFullscreen
+            ? "h-full w-full shadow-none"
+            : "h-[calc(100vh-9rem)] min-h-[32rem]",
+        )}
+      >
         <ChatHeader
           conversation={conversation}
           backHref={backHref}
+          isFullscreen={isFullscreen}
+          onFullscreenToggle={() => changeFullscreen(!isFullscreen)}
           onReport={() => setReportOpen(true)}
           reconnecting={reconnecting}
           isOnline={isOtherOnline}
           typingLabel={typingLabel}
         />
         {pinnedMessages.length > 0 ? (
-          <details className="border-b-2 border-black bg-white px-3 py-2 sm:px-5">
+          <details className="shrink-0 border-b-2 border-black bg-white px-3 py-2 sm:px-5">
             <summary className="cursor-pointer text-sm font-black uppercase text-black">
               📌 Tin nhắn ghim ({pinnedMessages.length})
             </summary>
-            <div className="mt-2 grid gap-2">
+            <div className="mt-2 grid max-h-[min(16rem,35dvh)] gap-2 overflow-y-auto pb-1">
               {pinnedMessages.map((message) => (
                 <button
                   key={message.id}

@@ -108,7 +108,7 @@ export function ChatInput({
   return (
     <form
       onSubmit={submit}
-      className="border-t-2 border-black bg-paper p-3 sm:p-4"
+      className="shrink-0 border-t-2 border-black bg-paper p-3 sm:p-4"
     >
       {images.length > 0 ? (
         <div className="mb-3">
