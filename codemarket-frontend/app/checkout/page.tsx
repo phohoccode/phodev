@@ -6,7 +6,16 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { CheckCircle2, ExternalLink } from "lucide-react";
 import { Button, buttonClassName } from "@/components/ui/button";
 import { Toast } from "@/components/ui/toast";
+import { ApiError } from "@/lib/api";
 import { emitCartChanged } from "@/lib/cart-state";
+import {
+  clearCheckoutAttempt,
+  fingerprintCart,
+  getOrCreateCheckoutAttempt,
+  rotateCheckoutAttempt,
+  updateCheckoutAttempt,
+  type CheckoutAttempt,
+} from "@/lib/checkout-attempt";
 import { cartApi, orderApi, paymentApi } from "@/lib/commerce";
 import { formatCurrency } from "@/lib/utils";
 import type {
@@ -16,7 +25,10 @@ import type {
 } from "@/types/order";
 import QRCode from "react-qr-code";
 import { StatusBadge } from "@/components/admin/status-badge";
-import { TELEGRAM_SUPPORT_URL, TELEGRAM_SUPPORT_USERNAME } from "@/lib/constants";
+import {
+  TELEGRAM_SUPPORT_URL,
+  TELEGRAM_SUPPORT_USERNAME,
+} from "@/lib/constants";
 
 const labelStatusMap: Record<string, string> = {
   pending: "Chờ thanh toán",
@@ -26,72 +38,15 @@ const labelStatusMap: Record<string, string> = {
   refunded: "Đã hoàn tiền",
 };
 
-const CHECKOUT_ATTEMPT_STORAGE_KEY = "codemarket:checkout-attempt";
+const ORDER_NOT_PAYABLE_CODE = "ORDER_NOT_PAYABLE";
 
-interface CheckoutAttempt {
-  idempotencyKey: string;
-  cartFingerprint: string;
-}
-
-function fingerprintCart(cart: Cart) {
-  return JSON.stringify({
-    cartId: cart.id,
-    userId: cart.userId,
-    items: [...cart.items]
-      .sort((left, right) => left.id.localeCompare(right.id))
-      .map((item) => ({
-        id: item.id,
-        productId: item.productId,
-        originalPrice: item.originalPrice,
-        lineTotal: item.lineTotal,
-        couponId: item.coupon?.id ?? null,
-        couponCode: item.coupon?.code ?? null,
-      })),
-  });
-}
-
-function getOrCreateCheckoutAttempt(cart: Cart): CheckoutAttempt {
-  const cartFingerprint = fingerprintCart(cart);
-  try {
-    const stored = window.sessionStorage.getItem(CHECKOUT_ATTEMPT_STORAGE_KEY);
-    if (stored) {
-      const parsed = JSON.parse(stored) as Partial<CheckoutAttempt>;
-      if (
-        parsed.cartFingerprint === cartFingerprint &&
-        typeof parsed.idempotencyKey === "string" &&
-        /^[A-Za-z0-9_-]{16,80}$/.test(parsed.idempotencyKey)
-      ) {
-        return {
-          cartFingerprint,
-          idempotencyKey: parsed.idempotencyKey,
-        };
-      }
-    }
-  } catch {
-    // A malformed or unavailable sessionStorage entry should not block checkout.
-  }
-
-  const attempt = {
-    cartFingerprint,
-    idempotencyKey: window.crypto.randomUUID(),
-  };
-  try {
-    window.sessionStorage.setItem(
-      CHECKOUT_ATTEMPT_STORAGE_KEY,
-      JSON.stringify(attempt),
-    );
-  } catch {
-    // The in-memory ref still keeps retries stable for this page lifecycle.
-  }
-  return attempt;
-}
-
-function clearCheckoutAttempt() {
-  try {
-    window.sessionStorage.removeItem(CHECKOUT_ATTEMPT_STORAGE_KEY);
-  } catch {
-    // Checkout completion must not depend on sessionStorage availability.
-  }
+function isTerminalCheckout(status: OrderPaymentStatus) {
+  return (
+    status.status === "cancelled" ||
+    status.status === "refunded" ||
+    status.payment?.status === "failed" ||
+    status.payment?.status === "cancelled"
+  );
 }
 
 function CheckoutContent() {
@@ -111,6 +66,29 @@ function CheckoutContent() {
   const creatingRef = useRef(false);
   const checkoutAttemptRef = useRef<CheckoutAttempt | null>(null);
 
+  async function resetTerminalCheckout(orderId: string, notice: string) {
+    clearCheckoutAttempt(orderId);
+    checkoutAttemptRef.current = null;
+    setPayment(null);
+    setStatus(null);
+    router.replace("/checkout");
+    setToastType("warning");
+    setMessage(notice);
+
+    try {
+      const nextCart = await cartApi.getCart();
+      setCart(nextCart);
+      if (nextCart.items.length > 0) {
+        checkoutAttemptRef.current = rotateCheckoutAttempt(nextCart);
+      }
+    } catch {
+      setToastType("error");
+      setMessage(
+        "Lượt thanh toán cũ đã được kết thúc nhưng chưa thể tải lại giỏ hàng. Vui lòng tải lại trang.",
+      );
+    }
+  }
+
   useEffect(() => {
     let active = true;
 
@@ -119,6 +97,13 @@ function CheckoutContent() {
         if (orderIdFromUrl) {
           const nextStatus = await paymentApi.getOrderStatus(orderIdFromUrl);
           if (!active) return;
+          if (isTerminalCheckout(nextStatus)) {
+            await resetTerminalCheckout(
+              orderIdFromUrl,
+              "Đơn hàng trước đã kết thúc. Hệ thống đã sẵn sàng tạo đơn hàng mới.",
+            );
+            return;
+          }
           setStatus(nextStatus);
           setPayment({
             orderId: nextStatus.orderId,
@@ -126,23 +111,50 @@ function CheckoutContent() {
             status: nextStatus.status,
             payment: nextStatus.payment,
           });
-          if (
-            nextStatus.status === "paid" ||
-            nextStatus.payment?.status === "failed" ||
-            nextStatus.payment?.status === "cancelled"
-          ) {
-            clearCheckoutAttempt();
+          if (nextStatus.status === "paid") {
+            clearCheckoutAttempt(orderIdFromUrl);
             checkoutAttemptRef.current = null;
+            emitCartChanged(null);
           }
-          if (nextStatus.status === "paid") emitCartChanged(null);
           return;
         }
 
         const nextCart = await cartApi.getCart();
-        if (active) {
-          setCart(nextCart);
-          if (nextCart.items.length > 0) {
-            checkoutAttemptRef.current = getOrCreateCheckoutAttempt(nextCart);
+        if (!active) return;
+        setCart(nextCart);
+        if (nextCart.items.length > 0) {
+          const attempt = getOrCreateCheckoutAttempt(nextCart);
+          checkoutAttemptRef.current = attempt;
+          if (attempt.orderId) {
+            const nextStatus = await paymentApi.getOrderStatus(attempt.orderId);
+            if (!active) return;
+            if (nextStatus.status === "paid") {
+              clearCheckoutAttempt(attempt.orderId);
+              checkoutAttemptRef.current = null;
+              setStatus(nextStatus);
+              setPayment({
+                orderId: nextStatus.orderId,
+                orderNumber: nextStatus.orderNumber,
+                status: nextStatus.status,
+                payment: nextStatus.payment,
+              });
+              emitCartChanged(null);
+            } else if (isTerminalCheckout(nextStatus)) {
+              checkoutAttemptRef.current = rotateCheckoutAttempt(nextCart);
+              setToastType("warning");
+              setMessage(
+                "Đơn hàng trước đã kết thúc. Hệ thống đã tạo lượt thanh toán mới.",
+              );
+            } else if (nextStatus.payment) {
+              setStatus(nextStatus);
+              setPayment({
+                orderId: nextStatus.orderId,
+                orderNumber: nextStatus.orderNumber,
+                status: nextStatus.status,
+                payment: nextStatus.payment,
+              });
+              router.replace(`/checkout?orderId=${nextStatus.orderId}`);
+            }
           }
         }
       } catch (error) {
@@ -191,7 +203,17 @@ function CheckoutContent() {
       checkoutAttemptRef.current = attempt;
 
       const order = await orderApi.createFromCart(attempt.idempotencyKey);
+      checkoutAttemptRef.current = updateCheckoutAttempt(attempt, {
+        orderId: order.id,
+      });
       const result = await paymentApi.createPayos(order.id);
+      checkoutAttemptRef.current = updateCheckoutAttempt(
+        checkoutAttemptRef.current,
+        {
+          orderId: result.orderId,
+          paymentId: result.payment?.id,
+        },
+      );
       setPayment(result);
       setStatus({
         orderId: result.orderId,
@@ -204,6 +226,16 @@ function CheckoutContent() {
       setToastType("success");
       setMessage("Đã tạo mã thanh toán payOS.");
     } catch (error) {
+      if (error instanceof ApiError && error.code === ORDER_NOT_PAYABLE_CODE) {
+        const staleOrderId = checkoutAttemptRef.current?.orderId;
+        if (staleOrderId) {
+          await resetTerminalCheckout(
+            staleOrderId,
+            "Đơn hàng trước đã kết thúc. Vui lòng thử lại để tạo thanh toán mới.",
+          );
+          return;
+        }
+      }
       setToastType("error");
       setMessage(
         error instanceof Error
@@ -223,21 +255,16 @@ function CheckoutContent() {
       const nextStatus = await paymentApi.getOrderStatus(payment.orderId);
       setStatus(nextStatus);
       if (nextStatus.status === "paid") {
-        clearCheckoutAttempt();
+        clearCheckoutAttempt(nextStatus.orderId);
         checkoutAttemptRef.current = null;
         emitCartChanged(null);
         setToastType("success");
         setMessage("Thanh toán đã được xác nhận.");
-      } else if (
-        nextStatus.payment?.status === "failed" ||
-        nextStatus.payment?.status === "cancelled"
-      ) {
-        clearCheckoutAttempt();
-        checkoutAttemptRef.current = null;
-        if (showToast) {
-          setToastType("warning");
-          setMessage("Thanh toán chưa thành công. Vui lòng thử lại.");
-        }
+      } else if (isTerminalCheckout(nextStatus)) {
+        await resetTerminalCheckout(
+          nextStatus.orderId,
+          "Lượt thanh toán trước đã kết thúc. Hệ thống đã sẵn sàng tạo đơn hàng mới.",
+        );
       } else if (showToast) {
         setToastType("warning");
         setMessage("Đơn hàng vẫn đang chờ xác nhận thanh toán.");

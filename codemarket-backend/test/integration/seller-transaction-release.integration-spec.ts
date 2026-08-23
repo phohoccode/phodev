@@ -52,6 +52,7 @@ describe("Automatic seller transaction release (MySQL integration)", () => {
 
   async function resetDatabase() {
     await prisma.auditLog.deleteMany();
+    await prisma.refund.deleteMany();
     await prisma.disputeComment.deleteMany();
     await prisma.dispute.deleteMany();
     await prisma.payoutRequest.deleteMany();

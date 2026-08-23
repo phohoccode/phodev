@@ -18,6 +18,7 @@ import { PaymentsModule } from "./payments/payments.module";
 import { PrismaModule } from "./prisma/prisma.module";
 import { ProductsModule } from "./products/products.module";
 import { ReportsModule } from "./reports/reports.module";
+import { RefundsModule } from "./refunds/refunds.module";
 import { ReviewsModule } from "./reviews/reviews.module";
 import { RolesModule } from "./roles/roles.module";
 import { SellerModule } from "./seller/seller.module";
@@ -56,6 +57,7 @@ import { MaintenanceModule } from "./maintenance/maintenance.module";
     HealthModule,
     ProductsModule,
     ReportsModule,
+    RefundsModule,
     ReviewsModule,
     SellerApprovalModule,
     SellerModule,

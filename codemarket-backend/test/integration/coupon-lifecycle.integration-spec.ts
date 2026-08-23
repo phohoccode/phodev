@@ -14,8 +14,12 @@ import { AdminService } from "../../src/admin/admin.service";
 import { CartService } from "../../src/cart/cart.service";
 import { CouponsService } from "../../src/coupons/coupons.service";
 import { OrdersService } from "../../src/orders/orders.service";
-import { PaymentsService } from "../../src/payments/payments.service";
+import {
+  ORDER_NOT_PAYABLE_CODE,
+  PaymentsService,
+} from "../../src/payments/payments.service";
 import { PrismaService } from "../../src/prisma/prisma.service";
+import { RefundsService } from "../../src/refunds/refunds.service";
 import { ProductsService } from "../../src/products/products.service";
 import { SellerApprovalService } from "../../src/seller/seller-approval.service";
 import { WalletService } from "../../src/wallet/wallet.service";
@@ -38,6 +42,7 @@ describe("Coupon checkout and payment lifecycle (MySQL integration)", () => {
       paymentLinkId: `link-${input.orderCode}`,
     })),
     verifyWebhook: jest.fn(async (body: any) => body.verifiedData),
+    cancelPaymentLink: jest.fn().mockResolvedValue({ status: "CANCELLED" }),
   };
   const couponsService = new CouponsService(prisma);
   const productsService = new ProductsService(prisma, couponsService);
@@ -52,12 +57,14 @@ describe("Coupon checkout and payment lifecycle (MySQL integration)", () => {
     mailService as any,
     adminNotificationService as any,
   );
+  const refundsService = new RefundsService(prisma, walletService);
   const paymentsService = new PaymentsService(
     prisma,
     payosService as any,
     walletService,
     mailService as any,
     couponsService,
+    refundsService,
   );
   const adminService = new AdminService(
     prisma,
@@ -84,6 +91,7 @@ describe("Coupon checkout and payment lifecycle (MySQL integration)", () => {
 
   async function resetDatabase() {
     await prisma.auditLog.deleteMany();
+    await prisma.refund.deleteMany();
     await prisma.maintenanceSetting.deleteMany();
     await prisma.sellerTransaction.deleteMany();
     await prisma.payment.deleteMany();
@@ -332,37 +340,37 @@ describe("Coupon checkout and payment lifecycle (MySQL integration)", () => {
   ])(
     "should reconcile a payment created before $mode maintenance through a verified payOS webhook",
     async ({ mode, blockedScopes }) => {
-    const catalog = await createCatalog();
-    const { buyer } = await prepareBuyer(catalog.product.id);
-    const order = await createOrder(
-      buyer.id,
-      "pre-maintenance-payment-order-0001",
-    );
-    const payment = await createPayosPayment(order.id, buyer.id);
+      const catalog = await createCatalog();
+      const { buyer } = await prepareBuyer(catalog.product.id);
+      const order = await createOrder(
+        buyer.id,
+        "pre-maintenance-payment-order-0001",
+      );
+      const payment = await createPayosPayment(order.id, buyer.id);
 
-    await prisma.maintenanceSetting.create({
-      data: {
-        key: "global",
-        enabled: true,
-        mode,
-        message: "Integration maintenance",
-        blockedScopes,
-      },
-    });
+      await prisma.maintenanceSetting.create({
+        data: {
+          key: "global",
+          enabled: true,
+          mode,
+          message: "Integration maintenance",
+          blockedScopes,
+        },
+      });
 
-    await paymentsService.handlePayosWebhook(webhookBody(payment));
+      await paymentsService.handlePayosWebhook(webhookBody(payment));
 
-    const [updatedOrder, updatedPayment, sellerTransaction] =
-      await Promise.all([
-        prisma.order.findUniqueOrThrow({ where: { id: order.id } }),
-        prisma.payment.findUniqueOrThrow({ where: { id: payment.id } }),
-        prisma.sellerTransaction.findFirstOrThrow({
-          where: { orderId: order.id },
-        }),
-      ]);
-    expect(updatedOrder.status).toBe(OrderStatus.paid);
-    expect(updatedPayment.status).toBe(PaymentStatus.success);
-    expect(sellerTransaction.orderId).toBe(order.id);
+      const [updatedOrder, updatedPayment, sellerTransaction] =
+        await Promise.all([
+          prisma.order.findUniqueOrThrow({ where: { id: order.id } }),
+          prisma.payment.findUniqueOrThrow({ where: { id: payment.id } }),
+          prisma.sellerTransaction.findFirstOrThrow({
+            where: { orderId: order.id },
+          }),
+        ]);
+      expect(updatedOrder.status).toBe(OrderStatus.paid);
+      expect(updatedPayment.status).toBe(PaymentStatus.success);
+      expect(sellerTransaction.orderId).toBe(order.id);
     },
   );
 
@@ -701,7 +709,9 @@ describe("Coupon checkout and payment lifecycle (MySQL integration)", () => {
     const buyer = await createUser();
     const cart = await cartService.addItem(buyer.id, { productId: product.id });
 
-    expect((await productsService.findBySlug(product.slug)).coupons).toEqual([]);
+    expect((await productsService.findBySlug(product.slug)).coupons).toEqual(
+      [],
+    );
     await expect(
       cartService.applyCoupon(buyer.id, cart.items[0].id, coupon.code),
     ).rejects.toThrow("tạm dừng");
@@ -716,7 +726,9 @@ describe("Coupon checkout and payment lifecycle (MySQL integration)", () => {
     const buyer = await createUser();
     const cart = await cartService.addItem(buyer.id, { productId: product.id });
 
-    expect((await productsService.findBySlug(product.slug)).coupons).toEqual([]);
+    expect((await productsService.findBySlug(product.slug)).coupons).toEqual(
+      [],
+    );
     await expect(
       cartService.applyCoupon(buyer.id, cart.items[0].id, coupon.code),
     ).rejects.toThrow("tạm dừng");
@@ -741,10 +753,10 @@ describe("Coupon checkout and payment lifecycle (MySQL integration)", () => {
       { isPublic: false },
     );
 
-    expect((await productsService.findBySlug(product.slug)).coupons).toEqual([]);
-    await expect(
-      prepareBuyer(product.id, coupon.code),
-    ).resolves.toMatchObject({
+    expect((await productsService.findBySlug(product.slug)).coupons).toEqual(
+      [],
+    );
+    await expect(prepareBuyer(product.id, coupon.code)).resolves.toMatchObject({
       cart: { items: [expect.objectContaining({ discountAmount: 20_000 })] },
     });
   });
@@ -755,7 +767,9 @@ describe("Coupon checkout and payment lifecycle (MySQL integration)", () => {
       code: "TOPUBLIC",
       isPublic: false,
     });
-    expect((await productsService.findBySlug(product.slug)).coupons).toEqual([]);
+    expect((await productsService.findBySlug(product.slug)).coupons).toEqual(
+      [],
+    );
 
     await couponsService.updateSellerCoupon(
       sellerUser.id,
@@ -1006,6 +1020,139 @@ describe("Coupon checkout and payment lifecycle (MySQL integration)", () => {
     expect(newOrder.id).not.toBe(original.id);
     expect(newOrder.items[0].productId).toBe(secondProduct.id);
     expect(await prisma.order.count()).toBe(2);
+  });
+
+  it("should preserve a cancelled order and create a fresh payable order with a new checkout key", async () => {
+    const catalog = await createCatalog(100_000);
+    const coupon = await createCoupon(catalog.product.id, {
+      type: CouponType.fixed,
+      value: 10_000,
+      usageLimit: 1,
+    });
+    const { buyer } = await prepareBuyer(catalog.product.id, coupon.code);
+    const oldKey = "cancelled-checkout-attempt-key-0001";
+    const newKey = "cancelled-checkout-attempt-key-0002";
+
+    const oldOrder = await createOrder(buyer.id, oldKey);
+    const oldPayment = await createPayosPayment(oldOrder.id, buyer.id);
+    await paymentsService.cancelOrder(buyer.id, oldOrder.id);
+
+    const sameAttempt = await createOrder(buyer.id, oldKey);
+    expect(sameAttempt.id).toBe(oldOrder.id);
+    expect(sameAttempt.status).toBe(OrderStatus.cancelled);
+    await expect(
+      paymentsService.createPayosPayment(buyer.id, { orderId: oldOrder.id }),
+    ).rejects.toMatchObject({
+      response: expect.objectContaining({ code: ORDER_NOT_PAYABLE_CODE }),
+    });
+
+    await prisma.product.update({
+      where: { id: catalog.product.id },
+      data: { price: 120_000 },
+    });
+    const newOrder = await createOrder(buyer.id, newKey);
+    const newPayment = await createPayosPayment(newOrder.id, buyer.id);
+
+    expect(newOrder.id).not.toBe(oldOrder.id);
+    expect(newOrder.status).toBe(OrderStatus.pending);
+    expect(Number(newOrder.subtotal)).toBe(120_000);
+    expect(Number(newOrder.total)).toBe(110_000);
+    expect(newPayment.id).not.toBe(oldPayment.id);
+    expect(newPayment.orderId).toBe(newOrder.id);
+    expect(newPayment.checkoutUrl).not.toBe(oldPayment.checkoutUrl);
+    expect(
+      (await prisma.order.findUniqueOrThrow({ where: { id: oldOrder.id } }))
+        .status,
+    ).toBe(OrderStatus.cancelled);
+    expect(
+      await prisma.couponRedemption.findMany({
+        where: { userId: buyer.id, couponId: coupon.id },
+        orderBy: { createdAt: "asc" },
+        select: { orderId: true, status: true },
+      }),
+    ).toEqual([
+      { orderId: oldOrder.id, status: CouponRedemptionStatus.released },
+      { orderId: newOrder.id, status: CouponRedemptionStatus.reserved },
+    ]);
+    await expectCouponCounters(coupon.id, { reserved: 1, used: 0 });
+  });
+
+  it("should revalidate product availability after a cancelled checkout", async () => {
+    const { product } = await createCatalog();
+    const { buyer } = await prepareBuyer(product.id);
+    const oldOrder = await createOrder(
+      buyer.id,
+      "unavailable-cancelled-attempt-0001",
+    );
+    await paymentsService.cancelOrder(buyer.id, oldOrder.id);
+    await prisma.product.update({
+      where: { id: product.id },
+      data: { status: ProductStatus.hidden },
+    });
+
+    await expect(
+      createOrder(buyer.id, "unavailable-cancelled-attempt-0002"),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(await prisma.order.count({ where: { userId: buyer.id } })).toBe(1);
+    expect(
+      (await prisma.order.findUniqueOrThrow({ where: { id: oldOrder.id } }))
+        .status,
+    ).toBe(OrderStatus.cancelled);
+  });
+
+  it("should cancel a PayOS link created concurrently after its order becomes non-payable", async () => {
+    const { product } = await createCatalog();
+    const { buyer } = await prepareBuyer(product.id);
+    const order = await createOrder(
+      buyer.id,
+      "cancel-create-payment-race-key-0001",
+    );
+    type ProviderResult = {
+      orderCode: number;
+      checkoutUrl: string;
+      qrCode: string;
+      expiredAt: number;
+      paymentLinkId: string;
+    };
+    let releaseProvider!: (value: ProviderResult) => void;
+    const providerResult = new Promise<ProviderResult>((resolve) => {
+      releaseProvider = resolve;
+    });
+    payosService.createPaymentLink.mockImplementationOnce(
+      async () => providerResult,
+    );
+
+    const creating = paymentsService.createPayosPayment(buyer.id, {
+      orderId: order.id,
+    });
+    while (payosService.createPaymentLink.mock.calls.length === 0) {
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+    await paymentsService.cancelOrder(buyer.id, order.id);
+    releaseProvider({
+      orderCode: 8_100_000_000_001,
+      checkoutUrl: "https://pay.test/raced-link",
+      qrCode: "qr-raced-link",
+      expiredAt: Math.floor(Date.now() / 1000) + 900,
+      paymentLinkId: "raced-link",
+    });
+
+    await expect(creating).rejects.toMatchObject({
+      response: expect.objectContaining({ code: ORDER_NOT_PAYABLE_CODE }),
+    });
+    const storedOrder = await prisma.order.findUniqueOrThrow({
+      where: { id: order.id },
+    });
+    const storedPayment = await prisma.payment.findFirstOrThrow({
+      where: { orderId: order.id },
+    });
+    expect(storedOrder.status).toBe(OrderStatus.cancelled);
+    expect(storedPayment.status).toBe(PaymentStatus.cancelled);
+    expect(storedPayment.checkoutUrl).toBeNull();
+    expect(payosService.cancelPaymentLink).toHaveBeenCalledWith(
+      "raced-link",
+      "Đơn hàng không còn đủ điều kiện thanh toán",
+    );
   });
 
   it("should consume coupon and credit wallet exactly once when a paid webhook is retried", async () => {

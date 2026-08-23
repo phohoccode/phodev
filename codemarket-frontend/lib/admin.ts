@@ -20,6 +20,8 @@ import { notifyAdminActionCountsChanged } from "./admin-action-counts";
 import type { UserRole } from "@/types/user";
 import type { PayoutRequest, SellerTransaction } from "@/types/seller";
 import type { SellerStatus } from "@/types/seller";
+import type { Refund, RefundPage, RefundStatus } from "@/types/refund";
+import type { OrderPaymentStatus } from "@/types/order";
 import { apiRequest } from "./api";
 
 function qs(params: Record<string, string | number | undefined>) {
@@ -141,6 +143,11 @@ export const adminApi = {
     return apiRequest<AdminOrder>(`/admin/orders/${id}/manual-approve`, {
       method: "POST",
       body: JSON.stringify({ note }),
+    });
+  },
+  cancelOrder(id: string) {
+    return apiRequest<OrderPaymentStatus>(`/admin/orders/${id}/cancel`, {
+      method: "POST",
     });
   },
   reviews(params: { q?: string; page?: number } = {}) {
@@ -342,5 +349,34 @@ export const adminApi = {
       `/admin/seller-transactions/${id}/hold`,
       { method: "POST" },
     );
+  },
+  refunds(
+    params: { page?: number; limit?: number; status?: RefundStatus | "" } = {},
+  ) {
+    return apiRequest<RefundPage>(`/admin/refunds${qs(params)}`);
+  },
+  refund(id: string) {
+    return apiRequest<Refund>(`/admin/refunds/${id}`);
+  },
+  approveRefund(id: string, adminNote?: string) {
+    return apiRequest<Refund>(`/admin/refunds/${id}/approve`, {
+      method: "POST",
+      body: JSON.stringify({ adminNote }),
+    });
+  },
+  rejectRefund(id: string, adminNote: string) {
+    return apiRequest<Refund>(`/admin/refunds/${id}/reject`, {
+      method: "POST",
+      body: JSON.stringify({ adminNote }),
+    });
+  },
+  completeRefund(
+    id: string,
+    payload: { providerReference: string; adminNote?: string },
+  ) {
+    return apiRequest<Refund>(`/admin/refunds/${id}/complete`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
   },
 };

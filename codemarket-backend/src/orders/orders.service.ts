@@ -30,6 +30,21 @@ const orderInclude = {
         },
       },
       seller: { select: { id: true, shopName: true, slug: true, userId: true } },
+      refunds: {
+        orderBy: { requestedAt: 'desc' as const },
+        take: 1,
+        select: {
+          id: true,
+          status: true,
+          source: true,
+          walletStatus: true,
+          reason: true,
+          amount: true,
+          requestedAt: true,
+          completedAt: true,
+          failureReason: true,
+        },
+      },
     },
   },
   payments: {
@@ -390,6 +405,12 @@ export class OrdersService {
           }
         : null,
       seller: item.seller,
+      refund: item.refunds?.[0]
+        ? {
+            ...item.refunds[0],
+            amount: Number(item.refunds[0].amount),
+          }
+        : null,
     }));
 
     return {

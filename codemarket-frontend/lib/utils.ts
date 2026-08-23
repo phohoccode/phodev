@@ -68,9 +68,17 @@ export function formatStatus(value?: string | null) {
     other: "Lý do khác",
     open: "Mở",
     in_review: "Đang xem xét",
+    requested: "Đang chờ xử lý",
+    completed: "Đã hoàn tiền",
+    manual_required: "Cần đối soát thủ công",
+    reversed: "Đã thu hồi",
+    released: "Đã giải phóng",
+    buyer_request: "Yêu cầu từ người mua",
+    dispute: "Từ tranh chấp",
+    late_payment: "Thanh toán đến sau khi hủy",
   };
 
-  return value ? (labels[value] ?? value) : "-";
+  return value ? (labels[value.toLowerCase()] ?? value) : "-";
 }
 
 export const neo = {

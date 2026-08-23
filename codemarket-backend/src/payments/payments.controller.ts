@@ -14,9 +14,11 @@ import {
   ApiTags,
 } from "@nestjs/swagger";
 import { CurrentUser } from "../common/decorators/current-user.decorator";
+import { Roles } from "../common/decorators/roles.decorator";
 import { JwtAuthGuard } from "../common/guards/jwt-auth.guard";
+import { RolesGuard } from "../common/guards/roles.guard";
 import { AuthenticatedUser } from "../auth/interfaces/jwt-payload.interface";
-import { MaintenanceScope } from "@prisma/client";
+import { MaintenanceScope, RoleName } from "@prisma/client";
 import { AllowDuringMaintenance } from "../maintenance/allow-during-maintenance.decorator";
 import { MaintenanceScopes } from "../maintenance/maintenance-scope.decorator";
 import { CreatePayosPaymentDto } from "./dto/create-payos-payment.dto";
@@ -50,6 +52,30 @@ export class PaymentsController {
     @Body() dto: CreatePayosPaymentDto,
   ) {
     return this.paymentsService.createPayosPayment(userId, dto);
+  }
+
+  @Post("orders/:orderId/cancel")
+  @MaintenanceScopes(MaintenanceScope.CHECKOUT)
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: "Buyer cancels an unpaid order" })
+  cancelOrder(
+    @CurrentUser("id") userId: string,
+    @Param("orderId") orderId: string,
+  ) {
+    return this.paymentsService.cancelOrder(userId, orderId);
+  }
+
+  @Post("admin/orders/:orderId/cancel")
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(RoleName.admin)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: "Admin cancels an unpaid order" })
+  cancelOrderAsAdmin(
+    @CurrentUser("id") actorId: string,
+    @Param("orderId") orderId: string,
+  ) {
+    return this.paymentsService.cancelOrder(actorId, orderId, RoleName.admin);
   }
 
   @Post("payments/payos/webhook")

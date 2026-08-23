@@ -1,0 +1,311 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import { useParams } from "next/navigation";
+import { AdminLoadingState } from "@/components/admin/admin-loading-state";
+import { StatusBadge } from "@/components/admin/status-badge";
+import { Button, buttonClassName } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { Toast } from "@/components/ui/toast";
+import { adminApi } from "@/lib/admin";
+import {
+  getRefundSourceLabel,
+  getRefundStatusLabel,
+  getRefundWalletStatusLabel,
+} from "@/lib/refund-status";
+import { formatCurrency, formatStatus } from "@/lib/utils";
+import type { Refund } from "@/types/refund";
+
+type Action = "approve" | "reject" | "complete";
+
+const ACTION_COPY: Record<Action, { title: string; description: string }> = {
+  approve: {
+    title: "Chấp thuận hoàn tiền",
+    description:
+      "Yêu cầu sẽ chuyển sang chờ hoàn tiền thủ công. Chưa có khoản tiền nào được xác nhận đã hoàn ở bước này.",
+  },
+  reject: {
+    title: "Từ chối hoàn tiền",
+    description:
+      "Khoản tiền người bán đang được giữ sẽ được trả lại đúng bucket nếu không còn tranh chấp đang hoạt động.",
+  },
+  complete: {
+    title: "Xác nhận đã hoàn tiền",
+    description:
+      "Chỉ xác nhận khi bạn đã kiểm tra và chắc chắn giao dịch hoàn tiền thực tế đã hoàn tất. Sau khi xác nhận, hệ thống sẽ tự động cập nhật số dư liên quan và chỉ xử lý một lần.",
+  },
+};
+
+function DetailRow({
+  label,
+  value,
+}: {
+  label: string;
+  value: React.ReactNode;
+}) {
+  return (
+    <div className="grid gap-1 border-b-2 border-black/15 py-3 sm:grid-cols-[13rem_1fr] sm:gap-4">
+      <dt className="font-black uppercase text-black">{label}</dt>
+      <dd className="min-w-0 break-words font-semibold text-muted">{value}</dd>
+    </div>
+  );
+}
+
+export default function AdminRefundDetailPage() {
+  const { id } = useParams<{ id: string }>();
+  const [refund, setRefund] = useState<Refund | null>(null);
+  const [adminNote, setAdminNote] = useState("");
+  const [providerReference, setProviderReference] = useState("");
+  const [action, setAction] = useState<Action | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [message, setMessage] = useState("");
+  const [toastType, setToastType] = useState<"success" | "error">("success");
+
+  async function load() {
+    try {
+      setLoading(true);
+      const next = await adminApi.refund(id);
+      setRefund(next);
+      setAdminNote(next.adminNote ?? "");
+      setProviderReference(next.providerRefundId ?? "");
+    } catch (error) {
+      setToastType("error");
+      setMessage(
+        error instanceof Error
+          ? error.message
+          : "Không thể tải yêu cầu hoàn tiền.",
+      );
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function runAction() {
+    if (!action) return;
+    try {
+      setSaving(true);
+      const next =
+        action === "approve"
+          ? await adminApi.approveRefund(id, adminNote)
+          : action === "reject"
+            ? await adminApi.rejectRefund(id, adminNote)
+            : await adminApi.completeRefund(id, {
+                providerReference: providerReference.trim(),
+                adminNote,
+              });
+      setRefund(next);
+      setAction(null);
+      setToastType("success");
+      setMessage(
+        action === "complete"
+          ? "Đã xác nhận hoàn tiền."
+          : "Đã cập nhật yêu cầu hoàn tiền.",
+      );
+    } catch (error) {
+      setToastType("error");
+      setMessage(
+        error instanceof Error ? error.message : "Không thể xử lý hoàn tiền.",
+      );
+    } finally {
+      setSaving(false);
+      window.setTimeout(() => setMessage(""), 3000);
+    }
+  }
+
+  useEffect(() => {
+    void load();
+  }, [id]);
+
+  if (loading)
+    return <AdminLoadingState label="ĐANG TẢI YÊU CẦU HOÀN TIỀN..." />;
+  if (!refund) {
+    return (
+      <div className="neo-card bg-white p-6 font-black uppercase">
+        Không tìm thấy yêu cầu hoàn tiền.
+      </div>
+    );
+  }
+
+  const canApprove = refund.status === "REQUESTED";
+  const canReject = ["REQUESTED", "APPROVED", "FAILED"].includes(refund.status);
+  const canComplete = ["APPROVED", "FAILED"].includes(refund.status);
+
+  return (
+    <div>
+      <div className="neo-panel mb-6 bg-paper p-6">
+        <div className="flex flex-wrap items-center gap-3">
+          <StatusBadge
+            value={refund.status}
+            label={getRefundStatusLabel(refund.status)}
+          />
+          <StatusBadge
+            value={refund.walletStatus}
+            label={getRefundWalletStatusLabel(refund.walletStatus)}
+          />
+        </div>
+        <h1 className="mt-3 neo-page-title">{refund.order.orderNumber}</h1>
+        <p className="mt-2 font-semibold text-muted">
+          {refund.orderItem.productTitle} · {formatCurrency(refund.amount)}
+        </p>
+      </div>
+
+      <section className="neo-card bg-white p-5">
+        <dl>
+          <DetailRow
+            label="Người mua"
+            value={`${refund.buyer.fullName ?? "-"} · ${refund.buyer.email}`}
+          />
+          <DetailRow
+            label="Người bán"
+            value={`${refund.seller.shopName} · ${refund.seller.slug}`}
+          />
+          <DetailRow label="Sản phẩm" value={refund.orderItem.productTitle} />
+          <DetailRow
+            label="Giá gốc"
+            value={formatCurrency(refund.orderItem.unitPrice)}
+          />
+          <DetailRow
+            label="Giảm giá"
+            value={formatCurrency(refund.orderItem.discountAmount)}
+          />
+          <DetailRow
+            label="Số tiền hoàn"
+            value={formatCurrency(refund.amount)}
+          />
+          <DetailRow
+            label="Tiền seller"
+            value={formatCurrency(refund.sellerAmount)}
+          />
+          <DetailRow
+            label="Phí nền tảng"
+            value={formatCurrency(refund.platformFee)}
+          />
+          <DetailRow
+            label="Thanh toán"
+            value={`${refund.payment.method} · ${formatStatus(refund.payment.status)} · ${formatCurrency(refund.payment.amount)}`}
+          />
+          <DetailRow
+            label="Mã giao dịch"
+            value={
+              refund.payment.providerTransactionId ??
+              refund.payment.transactionId ??
+              "-"
+            }
+          />
+          <DetailRow
+            label="Nguồn yêu cầu"
+            value={getRefundSourceLabel(refund.source)}
+          />
+          <DetailRow label="Lý do" value={refund.reason} />
+          <DetailRow
+            label="Seller transaction"
+            value={
+              refund.sourceTransaction
+                ? `${formatStatus(refund.sourceTransaction.status)} · ${refund.sourceTransaction.id}`
+                : "Chưa có / cần đối soát thủ công"
+            }
+          />
+          <DetailRow
+            label="Provider"
+            value={`${refund.provider} · ${refund.providerStatus ?? "-"}`}
+          />
+          <DetailRow
+            label="Mã hoàn tiền"
+            value={refund.providerRefundId ?? "-"}
+          />
+          <DetailRow
+            label="Ngày yêu cầu"
+            value={new Date(refund.requestedAt).toLocaleString("vi-VN")}
+          />
+          <DetailRow label="Lỗi gần nhất" value={refund.failureReason ?? "-"} />
+          <DetailRow
+            label="Tranh chấp"
+            value={
+              refund.dispute ? (
+                <Link
+                  href={`/admin/disputes/${refund.dispute.id}`}
+                  className="font-black text-black underline"
+                >
+                  {refund.dispute.id} · {formatStatus(refund.dispute.status)}
+                </Link>
+              ) : (
+                "Không có"
+              )
+            }
+          />
+        </dl>
+
+        <label className="mt-5 grid gap-2">
+          <span className="text-sm font-black uppercase">Ghi chú Admin</span>
+          <textarea
+            value={adminNote}
+            onChange={(event) => setAdminNote(event.target.value)}
+            rows={4}
+            maxLength={2000}
+            className="border-2 border-black bg-white p-3 font-bold shadow-brutal-sm outline-none focus:ring-4 focus:ring-acid"
+          />
+        </label>
+
+        {canComplete ? (
+          <label className="mt-4 grid gap-2">
+            <span className="text-sm font-black uppercase">
+              Mã tham chiếu hoàn tiền thực tế
+            </span>
+            <input
+              value={providerReference}
+              onChange={(event) => setProviderReference(event.target.value)}
+              maxLength={191}
+              placeholder="Bắt buộc trước khi xác nhận hoàn tất"
+              className="border-2 border-black bg-white p-3 font-bold shadow-brutal-sm outline-none focus:ring-4 focus:ring-acid"
+            />
+          </label>
+        ) : null}
+
+        <div className="mt-5 flex flex-wrap gap-2">
+          <Button
+            type="button"
+            variant="yellow"
+            disabled={saving || !canApprove}
+            onClick={() => setAction("approve")}
+          >
+            Chấp thuận
+          </Button>
+          <Button
+            type="button"
+            variant="pink"
+            disabled={saving || !canReject || refund.source === "LATE_PAYMENT"}
+            onClick={() => setAction("reject")}
+          >
+            Từ chối
+          </Button>
+          <Button
+            type="button"
+            variant="secondary"
+            disabled={saving || !canComplete || !providerReference.trim()}
+            onClick={() => setAction("complete")}
+          >
+            Xác nhận đã hoàn tiền
+          </Button>
+          <Link href="/admin/refunds" className={buttonClassName("secondary")}>
+            Quay lại danh sách
+          </Link>
+        </div>
+      </section>
+
+      <ConfirmDialog
+        open={Boolean(action)}
+        title={action ? ACTION_COPY[action].title : "Xác nhận"}
+        description={action ? ACTION_COPY[action].description : ""}
+        confirmText="Xác nhận"
+        cancelText="Hủy"
+        variant={action === "reject" ? "danger" : "default"}
+        loading={saving}
+        onConfirm={runAction}
+        onClose={() => setAction(null)}
+      />
+      <Toast message={message} type={toastType} />
+    </div>
+  );
+}

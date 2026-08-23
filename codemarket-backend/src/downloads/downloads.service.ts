@@ -15,6 +15,7 @@ export class DownloadsService {
   async findPurchasedProducts(userId: string) {
     const orderItems = await this.prisma.orderItem.findMany({
       where: {
+        refunds: { none: { status: 'COMPLETED' } },
         order: {
           userId,
           status: OrderStatus.paid,
@@ -164,6 +165,7 @@ export class DownloadsService {
     const orderItem = await this.prisma.orderItem.findFirst({
       where: {
         productId,
+        refunds: { none: { status: 'COMPLETED' } },
         order: {
           userId,
           status: OrderStatus.paid,

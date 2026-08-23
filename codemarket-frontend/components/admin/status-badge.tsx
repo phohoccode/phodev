@@ -27,16 +27,20 @@ const STATUS_CONFIG: Record<string, StatusConfig> = {
   resolved: { bg: "bg-grass", icon: CheckCircle },
   available: { bg: "bg-grass", icon: CheckCircle },
   released: { bg: "bg-grass", icon: CheckCircle },
+  completed: { bg: "bg-grass", icon: CheckCircle },
+  reversed: { bg: "bg-grass", icon: CheckCircle },
 
   pending: { bg: "bg-acid", icon: Clock },
   draft: { bg: "bg-acid", icon: Clock },
   open: { bg: "bg-acid", icon: Clock },
+  requested: { bg: "bg-acid", icon: Clock },
 
   reviewing: { bg: "bg-acid", icon: LoaderCircle },
   in_review: { bg: "bg-acid", icon: LoaderCircle },
 
   held: { bg: "bg-acid", icon: AlertTriangle },
   hold: { bg: "bg-acid", icon: AlertTriangle },
+  manual_required: { bg: "bg-punch", icon: AlertTriangle },
 
   hidden: { bg: "bg-paper", icon: EyeOff },
   admin_hidden: { bg: "bg-punch", icon: EyeOff },

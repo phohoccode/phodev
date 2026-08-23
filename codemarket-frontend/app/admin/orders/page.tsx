@@ -20,6 +20,7 @@ export default function AdminOrdersPage() {
   const [message, setMessage] = useState("");
   const [messageType, setMessageType] = useState<"success" | "error">("error");
   const [selectedOrder, setSelectedOrder] = useState<AdminOrder | null>(null);
+  const [orderToCancel, setOrderToCancel] = useState<AdminOrder | null>(null);
   const [approving, setApproving] = useState(false);
   const [loading, setLoading] = useState(true);
   const [filtering, setFiltering] = useState(false);
@@ -73,6 +74,25 @@ export default function AdminOrdersPage() {
         error instanceof Error
           ? error.message
           : "Không thể duyệt thủ công đơn hàng",
+      );
+    } finally {
+      setApproving(false);
+    }
+  }
+
+  async function cancelSelectedOrder() {
+    if (!orderToCancel) return;
+    setApproving(true);
+    try {
+      await adminApi.cancelOrder(orderToCancel.id);
+      setMessageType("success");
+      setMessage("Đã hủy đơn hàng chưa thanh toán.");
+      setOrderToCancel(null);
+      await load(meta.page);
+    } catch (error) {
+      setMessageType("error");
+      setMessage(
+        error instanceof Error ? error.message : "Không thể hủy đơn hàng",
       );
     } finally {
       setApproving(false);
@@ -155,13 +175,20 @@ export default function AdminOrdersPage() {
               </div>
 
               {order.status === "pending" && (
-                <div className="mt-4">
+                <div className="mt-4 flex flex-wrap gap-2">
                   <Button
                     type="button"
                     variant="yellow"
                     onClick={() => setSelectedOrder(order)}
                   >
                     Duyệt thủ công
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="pink"
+                    onClick={() => setOrderToCancel(order)}
+                  >
+                    Hủy đơn chưa thanh toán
                   </Button>
                 </div>
               )}
@@ -183,6 +210,19 @@ export default function AdminOrdersPage() {
         onConfirm={approveSelectedOrder}
         onClose={() => {
           if (!approving) setSelectedOrder(null);
+        }}
+      />
+      <ConfirmDialog
+        open={!!orderToCancel}
+        title="Hủy đơn hàng chưa thanh toán"
+        description="Đơn hàng và payment intent đang chờ sẽ bị hủy; coupon reservation sẽ được giải phóng. Đơn đã thanh toán không thể dùng thao tác này."
+        confirmText="Hủy đơn hàng"
+        cancelText="Giữ đơn"
+        variant="danger"
+        loading={approving}
+        onConfirm={cancelSelectedOrder}
+        onClose={() => {
+          if (!approving) setOrderToCancel(null);
         }}
       />
       <Toast message={message} type={messageType} />

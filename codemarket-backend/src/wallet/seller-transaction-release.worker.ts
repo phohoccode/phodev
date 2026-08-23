@@ -19,6 +19,7 @@ export interface SellerTransactionReleaseCycleResult {
   eligible: number;
   released: number;
   blockedByDispute: number;
+  blockedByRefund: number;
   skipped: number;
   failed: number;
 }
@@ -68,6 +69,7 @@ export class SellerTransactionReleaseWorker
       eligible: candidates.length,
       released: 0,
       blockedByDispute: 0,
+      blockedByRefund: 0,
       skipped: 0,
       failed: 0,
     };
@@ -81,6 +83,8 @@ export class SellerTransactionReleaseWorker
         if (release.outcome === "released") result.released += 1;
         else if (release.outcome === "blocked_by_dispute") {
           result.blockedByDispute += 1;
+        } else if (release.outcome === "blocked_by_refund") {
+          result.blockedByRefund += 1;
         } else result.skipped += 1;
       } catch (error) {
         result.failed += 1;

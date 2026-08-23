@@ -1,4 +1,5 @@
 import type { Product, ProductCoupon } from './product';
+import type { RefundSummary } from './refund';
 
 export type OrderStatus = 'pending' | 'paid' | 'cancelled' | 'refunded';
 export type PaymentStatus = 'pending' | 'success' | 'failed' | 'cancelled';
@@ -81,6 +82,7 @@ export interface OrderItem {
   product?: Product & {
     files?: DownloadFile[];
   };
+  refund?: RefundSummary | null;
 }
 
 export interface Order {

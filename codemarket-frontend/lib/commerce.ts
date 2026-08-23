@@ -7,6 +7,7 @@ import type {
   Payment,
   PurchasedProduct,
 } from '@/types/order';
+import type { Refund, RefundPage } from '@/types/refund';
 import { API_BASE_URL } from './constants';
 import { apiRequest, getMaintenanceModeError } from './api';
 
@@ -55,6 +56,35 @@ export const orderApi = {
   },
   getOne(orderId: string) {
     return apiRequest<Order>(`/orders/${orderId}`);
+  },
+  cancel(orderId: string) {
+    return apiRequest<OrderPaymentStatus>(`/orders/${orderId}/cancel`, {
+      method: 'POST',
+    });
+  },
+};
+
+export const refundApi = {
+  request(payload: {
+    orderId: string;
+    orderItemId: string;
+    reason: string;
+    disputeId?: string;
+  }) {
+    return apiRequest<Refund>('/refunds', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+  getMine(params: { page?: number; status?: string } = {}) {
+    const search = new URLSearchParams();
+    if (params.page) search.set('page', String(params.page));
+    if (params.status) search.set('status', params.status);
+    const query = search.toString();
+    return apiRequest<RefundPage>(`/refunds${query ? `?${query}` : ''}`);
+  },
+  getOne(id: string) {
+    return apiRequest<Refund>(`/refunds/${id}`);
   },
 };
 

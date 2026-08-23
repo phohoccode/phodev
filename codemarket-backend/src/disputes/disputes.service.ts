@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import { DisputeAuthorRole, DisputeStatus, OrderStatus, RoleName } from '@prisma/client';
+import { DisputeAuthorRole, DisputeStatus, OrderStatus, RefundStatus, RoleName } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { AdminNotificationService } from '../notifications/admin-notification.service';
 import { SellerApprovalService } from '../seller/seller-approval.service';
@@ -130,6 +130,21 @@ export class DisputesService {
   }
 
   async updateAdmin(actorId: string, id: string, dto: UpdateDisputeDto) {
+    const current = await this.prisma.dispute.findUnique({
+      where: { id },
+      include: { refund: { select: { status: true } } },
+    });
+    if (!current) throw new NotFoundException('Không tìm thấy tranh chấp.');
+    if (
+      current.refund &&
+      current.refund.status !== RefundStatus.COMPLETED &&
+      (dto.status === DisputeStatus.resolved ||
+        dto.status === DisputeStatus.rejected)
+    ) {
+      throw new BadRequestException(
+        'Không thể đóng tranh chấp khi quy trình hoàn tiền chưa hoàn tất.',
+      );
+    }
     const dispute = await this.prisma.dispute.update({
       where: { id },
       data: {

@@ -48,6 +48,28 @@ enum PaymentStatus {
   cancelled
 }
 
+enum RefundStatus {
+  REQUESTED
+  APPROVED
+  COMPLETED
+  REJECTED
+  FAILED
+}
+
+enum RefundSource {
+  BUYER_REQUEST
+  DISPUTE
+  LATE_PAYMENT
+  ADMIN
+}
+
+enum RefundWalletStatus {
+  HELD
+  MANUAL_REQUIRED
+  REVERSED
+  RELEASED
+}
+
 enum PaymentMethod {
   mock
   payos
@@ -229,6 +251,8 @@ model User {
   lockedConversations     Conversation[]           @relation("ConversationLockedByAdmin")
   couponRedemptions       CouponRedemption[]
   couponUserUsages        CouponUserUsage[]
+  requestedRefunds        Refund[]                 @relation("RefundBuyer")
+  processedRefunds        Refund[]                 @relation("RefundAdmin")
 
   createdAt  DateTime  @default(now()) @map("created_at")
   updatedAt  DateTime  @updatedAt @map("updated_at")
@@ -261,6 +285,7 @@ model SellerProfile {
   payoutMethod   SellerPayoutMethod?
   conversations  Conversation[]
   quickReplies   QuickReply[]
+  refunds        Refund[]
 
   createdAt DateTime  @default(now()) @map("created_at")
   updatedAt DateTime  @updatedAt @map("updated_at")
@@ -311,8 +336,8 @@ model Product {
   approvedAt       DateTime?     @map("approved_at")
   publishedAt      DateTime?     @map("published_at")
 
-  seller             SellerProfile       @relation(fields: [sellerId], references: [id])
-  category           Category            @relation(fields: [categoryId], references: [id])
+  seller             SellerProfile           @relation(fields: [sellerId], references: [id])
+  category           Category                @relation(fields: [categoryId], references: [id])
   images             ProductImage[]
   files              ProductFile[]
   cartItems          CartItem[]
@@ -437,14 +462,15 @@ model Order {
   disputes           Dispute[]
   sellerTransactions SellerTransaction[]
   couponRedemptions  CouponRedemption[]
+  refunds            Refund[]
 
   createdAt DateTime  @default(now()) @map("created_at")
   updatedAt DateTime  @updatedAt @map("updated_at")
   deletedAt DateTime? @map("deleted_at")
 
+  @@unique([userId, checkoutKey])
   @@index([userId])
   @@index([status])
-  @@unique([userId, checkoutKey])
   @@map("orders")
 }
 
@@ -473,6 +499,7 @@ model OrderItem {
   sellerTransactions SellerTransaction[]
   coupon             Coupon?             @relation(fields: [couponId], references: [id], onDelete: SetNull)
   couponRedemption   CouponRedemption?
+  refunds            Refund[]
 
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
@@ -506,6 +533,7 @@ model Payment {
   order              Order               @relation(fields: [orderId], references: [id])
   user               User                @relation(fields: [userId], references: [id])
   sellerTransactions SellerTransaction[]
+  refunds            Refund[]
 
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
@@ -650,10 +678,10 @@ model ProductReport {
   resolvedAt   DateTime?           @map("resolved_at")
   incidentId   String?             @map("incident_id")
 
-  reporter   User          @relation("ProductReportReporter", fields: [reporterId], references: [id])
-  product    Product       @relation(fields: [productId], references: [id])
-  seller     SellerProfile @relation(fields: [sellerId], references: [id])
-  resolvedBy User?         @relation("ProductReportResolver", fields: [resolvedById], references: [id])
+  reporter   User                   @relation("ProductReportReporter", fields: [reporterId], references: [id])
+  product    Product                @relation(fields: [productId], references: [id])
+  seller     SellerProfile          @relation(fields: [sellerId], references: [id])
+  resolvedBy User?                  @relation("ProductReportResolver", fields: [resolvedById], references: [id])
   incident   ProductReportIncident? @relation(fields: [incidentId], references: [id], onDelete: SetNull)
 
   createdAt DateTime @default(now()) @map("created_at")
@@ -822,6 +850,7 @@ model Dispute {
   seller     SellerProfile    @relation(fields: [sellerId], references: [id])
   resolvedBy User?            @relation("DisputeResolver", fields: [resolvedById], references: [id])
   comments   DisputeComment[]
+  refund     Refund?
 
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
@@ -892,12 +921,14 @@ model SellerTransaction {
   releasedByAdminId String?                 @map("released_by_admin_id")
   metadata          Json?
 
-  seller    SellerProfile @relation(fields: [sellerId], references: [id])
-  wallet    SellerWallet  @relation(fields: [walletId], references: [id])
-  order     Order?        @relation(fields: [orderId], references: [id])
-  orderItem OrderItem?    @relation(fields: [orderItemId], references: [id])
-  product   Product?      @relation(fields: [productId], references: [id])
-  payment   Payment?      @relation(fields: [paymentId], references: [id])
+  seller       SellerProfile @relation(fields: [sellerId], references: [id])
+  wallet       SellerWallet  @relation(fields: [walletId], references: [id])
+  order        Order?        @relation(fields: [orderId], references: [id])
+  orderItem    OrderItem?    @relation(fields: [orderItemId], references: [id])
+  product      Product?      @relation(fields: [productId], references: [id])
+  payment      Payment?      @relation(fields: [paymentId], references: [id])
+  sourceRefund Refund?       @relation("RefundSourceTransaction")
+  ledgerRefund Refund?       @relation("RefundLedgerTransaction")
 
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
@@ -909,6 +940,59 @@ model SellerTransaction {
   @@index([status])
   @@index([type, status, availableAt], map: "seller_tx_type_status_available_idx")
   @@map("seller_transactions")
+}
+
+model Refund {
+  id                         String                   @id @default(cuid())
+  idempotencyKey             String                   @unique @map("idempotency_key") @db.VarChar(191)
+  orderId                    String                   @map("order_id")
+  orderItemId                String                   @unique @map("order_item_id")
+  paymentId                  String                   @map("payment_id")
+  buyerId                    String                   @map("buyer_id")
+  sellerId                   String                   @map("seller_id")
+  disputeId                  String?                  @unique @map("dispute_id")
+  sourceTransactionId        String?                  @unique @map("source_transaction_id")
+  ledgerTransactionId        String?                  @unique @map("ledger_transaction_id")
+  amount                     Decimal                  @db.Decimal(12, 2)
+  sellerAmount               Decimal                  @default(0) @map("seller_amount") @db.Decimal(12, 2)
+  platformFee                Decimal                  @default(0) @map("platform_fee") @db.Decimal(12, 2)
+  reason                     String                   @db.Text
+  status                     RefundStatus             @default(REQUESTED)
+  source                     RefundSource             @default(BUYER_REQUEST)
+  walletStatus               RefundWalletStatus       @map("wallet_status")
+  sellerStatusBeforeHold     SellerTransactionStatus? @map("seller_status_before_hold")
+  sellerReleasedAtBeforeHold DateTime?                @map("seller_released_at_before_hold")
+  provider                   String                   @default("manual") @db.VarChar(50)
+  providerRefundId           String?                  @unique @map("provider_refund_id") @db.VarChar(191)
+  providerStatus             String?                  @map("provider_status") @db.VarChar(100)
+  adminNote                  String?                  @map("admin_note") @db.Text
+  failureReason              String?                  @map("failure_reason") @db.Text
+  metadata                   Json?
+  requestedAt                DateTime                 @default(now()) @map("requested_at")
+  reviewedAt                 DateTime?                @map("reviewed_at")
+  completedAt                DateTime?                @map("completed_at")
+  rejectedAt                 DateTime?                @map("rejected_at")
+  processedById              String?                  @map("processed_by_id")
+
+  order             Order              @relation(fields: [orderId], references: [id])
+  orderItem         OrderItem          @relation(fields: [orderItemId], references: [id])
+  payment           Payment            @relation(fields: [paymentId], references: [id])
+  buyer             User               @relation("RefundBuyer", fields: [buyerId], references: [id])
+  seller            SellerProfile      @relation(fields: [sellerId], references: [id])
+  dispute           Dispute?           @relation(fields: [disputeId], references: [id])
+  sourceTransaction SellerTransaction? @relation("RefundSourceTransaction", fields: [sourceTransactionId], references: [id])
+  ledgerTransaction SellerTransaction? @relation("RefundLedgerTransaction", fields: [ledgerTransactionId], references: [id])
+  processedBy       User?              @relation("RefundAdmin", fields: [processedById], references: [id])
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@index([orderId])
+  @@index([paymentId])
+  @@index([buyerId])
+  @@index([sellerId])
+  @@index([status, createdAt])
+  @@map("refunds")
 }
 
 model PayoutRequest {

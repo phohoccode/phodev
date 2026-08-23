@@ -140,6 +140,7 @@ describe("Seller approval workflow (MySQL integration)", () => {
   async function resetDatabase() {
     await prisma.adminNotificationDelivery.deleteMany();
     await prisma.auditLog.deleteMany();
+    await prisma.refund.deleteMany();
     await prisma.announcement.deleteMany();
     await prisma.conversationReport.deleteMany();
     await prisma.message.deleteMany();

@@ -550,7 +550,14 @@ export class AdminService {
     let order: any;
     try {
       order = await this.prisma.$transaction(async (tx) => {
-        const currentOrder = orderSnapshot;
+        await tx.$queryRaw`SELECT id FROM orders WHERE id = ${id} FOR UPDATE`;
+        const currentOrder = await tx.order.findUnique({
+          where: { id },
+          include: {
+            items: true,
+            payments: { orderBy: { createdAt: "desc" } },
+          },
+        });
         if (!currentOrder || currentOrder.deletedAt) {
           throw new NotFoundException("Không tìm thấy đơn hàng.");
         }

@@ -22,6 +22,7 @@ export class ReviewsService {
     const orderItem = await this.prisma.orderItem.findFirst({
       where: {
         productId,
+        refunds: { none: { status: "COMPLETED" } },
         order: { userId, status: OrderStatus.paid, deletedAt: null },
       },
       orderBy: { createdAt: "desc" },
@@ -91,6 +92,7 @@ export class ReviewsService {
       this.prisma.orderItem.findFirst({
         where: {
           productId,
+          refunds: { none: { status: "COMPLETED" } },
           order: { userId, status: OrderStatus.paid, deletedAt: null },
         },
       }),

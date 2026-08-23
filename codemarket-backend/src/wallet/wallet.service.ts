@@ -8,6 +8,8 @@ import {
 import {
   DisputeStatus,
   PayoutRequestStatus,
+  RefundStatus,
+  RefundWalletStatus,
   SellerTransactionStatus,
   SellerTransactionType,
 } from "@prisma/client";
@@ -30,6 +32,7 @@ import {
 export type SellerTransactionAutoReleaseOutcome =
   | "released"
   | "blocked_by_dispute"
+  | "blocked_by_refund"
   | "skipped";
 
 export interface SellerTransactionAutoReleaseResult {
@@ -39,7 +42,22 @@ export interface SellerTransactionAutoReleaseResult {
 
 type SellerTransactionReleaseResult =
   | { outcome: "released"; transaction: any }
-  | { outcome: "not_found" | "ineligible" | "blocked_by_dispute" };
+  | {
+      outcome:
+        | "not_found"
+        | "ineligible"
+        | "blocked_by_dispute"
+        | "blocked_by_refund";
+    };
+
+export interface RefundHoldResult {
+  sourceTransactionId: string;
+  sellerAmount: number;
+  platformFee: number;
+  previousStatus: SellerTransactionStatus;
+  previousReleasedAt: Date | null;
+  walletStatus: RefundWalletStatus;
+}
 
 @Injectable()
 export class WalletService {
@@ -81,14 +99,29 @@ export class WalletService {
       const platformFeeRate = this.platformFeeRate();
       const platformFee = this.platformFee(grossAmount, platformFeeRate);
       const netAmount = grossAmount - platformFee;
-      const hasOpenDispute = await tx.dispute.findFirst({
-        where: {
-          orderItemId: item.id,
-          status: { in: [DisputeStatus.open, DisputeStatus.in_review] },
-        },
-        select: { id: true },
-      });
-      const status = hasOpenDispute
+      const [hasOpenDispute, hasActiveRefund] = await Promise.all([
+        tx.dispute.findFirst({
+          where: {
+            orderItemId: item.id,
+            status: { in: [DisputeStatus.open, DisputeStatus.in_review] },
+          },
+          select: { id: true },
+        }),
+        tx.refund.findFirst({
+          where: {
+            orderItemId: item.id,
+            status: {
+              in: [
+                RefundStatus.REQUESTED,
+                RefundStatus.APPROVED,
+                RefundStatus.FAILED,
+              ],
+            },
+          },
+          select: { id: true },
+        }),
+      ]);
+      const status = hasOpenDispute || hasActiveRefund
         ? SellerTransactionStatus.held
         : SellerTransactionStatus.pending;
 
@@ -278,6 +311,30 @@ export class WalletService {
     let payout;
     try {
       payout = await this.prisma.$transaction(async (tx) => {
+        await this.lockSellerWallet(tx, wallet.id);
+        const [currentWallet, activePayouts] = await Promise.all([
+          tx.sellerWallet.findUniqueOrThrow({ where: { id: wallet.id } }),
+          tx.payoutRequest.aggregate({
+            where: {
+              sellerId: seller.id,
+              status: {
+                in: [
+                  PayoutRequestStatus.pending,
+                  PayoutRequestStatus.approved,
+                ],
+              },
+            },
+            _sum: { amount: true },
+          }),
+        ]);
+        const currentEffectiveAvailable =
+          Number(currentWallet.availableBalance) -
+          Number(activePayouts._sum.amount ?? 0);
+        if (amount > currentEffectiveAvailable) {
+          throw new BadRequestException(
+            "Số dư khả dụng không đủ để tạo yêu cầu rút tiền.",
+          );
+        }
         const created = await tx.payoutRequest.create({
           data: {
             sellerId: seller.id,
@@ -402,6 +459,7 @@ export class WalletService {
     }
 
     const paid = await this.prisma.$transaction(async (tx) => {
+      await this.lockSellerWallet(tx, payout.walletId);
       const guardedUpdate = await tx.payoutRequest.updateMany({
         where: { id, status: PayoutRequestStatus.approved },
         data: {
@@ -418,13 +476,19 @@ export class WalletService {
         throw new BadRequestException("Yêu cầu rút tiền đã được xử lý hoặc không còn hợp lệ.");
       }
 
-      await tx.sellerWallet.update({
-        where: { id: payout.walletId },
+      const walletMoved = await tx.sellerWallet.updateMany({
+        where: {
+          id: payout.walletId,
+          availableBalance: { gte: payout.amount },
+        },
         data: {
           availableBalance: { decrement: payout.amount },
           withdrawnBalance: { increment: payout.amount },
         },
       });
+      if (walletMoved.count !== 1) {
+        throw new BadRequestException("Insufficient available balance");
+      }
       await tx.sellerTransaction.create({
         data: {
           sellerId: payout.sellerId,
@@ -489,7 +553,8 @@ export class WalletService {
       transactionId,
       outcome:
         result.outcome === "released" ||
-        result.outcome === "blocked_by_dispute"
+        result.outcome === "blocked_by_dispute" ||
+        result.outcome === "blocked_by_refund"
           ? result.outcome
           : "skipped",
     };
@@ -520,6 +585,7 @@ export class WalletService {
           "Only pending sale transactions can be held",
         );
       }
+      await this.lockSellerWallet(tx, txItem.walletId);
       const moved = await this.moveTransactionToHeld(tx, txItem, "ADMIN");
       if (!moved) {
         throw new BadRequestException(
@@ -560,7 +626,276 @@ export class WalletService {
     ) {
       return false;
     }
+    await this.lockSellerWallet(tx, txItem.walletId);
     return this.moveTransactionToHeld(tx, txItem, "DISPUTE");
+  }
+
+  async holdSaleTransactionForRefund(
+    tx: any,
+    orderItemId: string,
+  ): Promise<RefundHoldResult> {
+    await this.lockOrderItem(tx, orderItemId);
+    const reference = await tx.sellerTransaction.findFirst({
+      where: { orderItemId, type: SellerTransactionType.sale },
+      select: { id: true },
+    });
+    if (!reference) {
+      throw new BadRequestException(
+        "Seller transaction is not ready for refund.",
+      );
+    }
+
+    await this.lockSellerTransaction(tx, reference.id);
+    const txItem = await tx.sellerTransaction.findUnique({
+      where: { id: reference.id },
+      include: { wallet: true },
+    });
+    if (!txItem || txItem.type !== SellerTransactionType.sale) {
+      throw new BadRequestException("Seller transaction cannot be refunded.");
+    }
+    if (
+      txItem.status === SellerTransactionStatus.refunded ||
+      txItem.status === SellerTransactionStatus.cancelled ||
+      txItem.status === SellerTransactionStatus.paid
+    ) {
+      throw new BadRequestException(
+        "Seller transaction is already terminal.",
+      );
+    }
+
+    const result: RefundHoldResult = {
+      sourceTransactionId: txItem.id,
+      sellerAmount: Number(txItem.netAmount),
+      platformFee: Number(txItem.platformFee),
+      previousStatus: txItem.status,
+      previousReleasedAt: txItem.releasedAt,
+      walletStatus: RefundWalletStatus.HELD,
+    };
+    if (txItem.status === SellerTransactionStatus.held) return result;
+
+    await this.lockSellerWallet(tx, txItem.walletId);
+    const sourceBalance =
+      txItem.status === SellerTransactionStatus.pending
+        ? Number(txItem.wallet.pendingBalance)
+        : Number(txItem.wallet.availableBalance);
+    if (sourceBalance < Number(txItem.netAmount)) {
+      if (txItem.status === SellerTransactionStatus.available) {
+        return {
+          ...result,
+          walletStatus: RefundWalletStatus.MANUAL_REQUIRED,
+        };
+      }
+      throw new BadRequestException("Seller wallet balance is inconsistent.");
+    }
+
+    const moved = await this.moveTransactionToHeld(tx, txItem, "REFUND");
+    if (!moved) {
+      throw new BadRequestException("Seller transaction cannot be held.");
+    }
+    return result;
+  }
+
+  async restoreSaleTransactionAfterRefundRejection(
+    tx: any,
+    refund: {
+      id: string;
+      orderItemId: string;
+      sourceTransactionId: string | null;
+      walletStatus: RefundWalletStatus;
+      sellerStatusBeforeHold: SellerTransactionStatus | null;
+      sellerReleasedAtBeforeHold: Date | null;
+    },
+  ) {
+    if (
+      !refund.sourceTransactionId ||
+      refund.walletStatus !== RefundWalletStatus.HELD ||
+      refund.sellerStatusBeforeHold === SellerTransactionStatus.held
+    ) {
+      return false;
+    }
+
+    await this.lockOrderItem(tx, refund.orderItemId);
+    const blocker = await tx.dispute.findFirst({
+      where: {
+        orderItemId: refund.orderItemId,
+        status: { in: [DisputeStatus.open, DisputeStatus.in_review] },
+      },
+      select: { id: true },
+    });
+    if (blocker) return false;
+
+    await this.lockSellerTransaction(tx, refund.sourceTransactionId);
+    const txItem = await tx.sellerTransaction.findUnique({
+      where: { id: refund.sourceTransactionId },
+      include: { wallet: true },
+    });
+    if (!txItem || txItem.status !== SellerTransactionStatus.held) return false;
+
+    const targetStatus =
+      refund.sellerStatusBeforeHold === SellerTransactionStatus.available
+        ? SellerTransactionStatus.available
+        : SellerTransactionStatus.pending;
+    const targetBalance =
+      targetStatus === SellerTransactionStatus.available
+        ? "availableBalance"
+        : "pendingBalance";
+    await this.lockSellerWallet(tx, txItem.walletId);
+    const walletMoved = await tx.sellerWallet.updateMany({
+      where: {
+        id: txItem.walletId,
+        heldBalance: { gte: txItem.netAmount },
+      },
+      data: {
+        heldBalance: { decrement: txItem.netAmount },
+        [targetBalance]: { increment: txItem.netAmount },
+      },
+    });
+    if (walletMoved.count !== 1) {
+      throw new BadRequestException("Seller held balance is inconsistent.");
+    }
+    await tx.sellerTransaction.update({
+      where: { id: txItem.id },
+      data: {
+        status: targetStatus,
+        releasedAt:
+          targetStatus === SellerTransactionStatus.available
+            ? refund.sellerReleasedAtBeforeHold
+            : null,
+      },
+    });
+    return true;
+  }
+
+  async reverseSaleTransactionForRefund(
+    tx: any,
+    refund: {
+      id: string;
+      orderId: string;
+      orderItemId: string;
+      paymentId: string;
+      sellerId: string;
+      sourceTransactionId: string | null;
+      walletStatus: RefundWalletStatus;
+    },
+  ) {
+    if (!refund.sourceTransactionId) {
+      throw new BadRequestException(
+        "Seller transaction is missing; manual reconciliation is required.",
+      );
+    }
+    await this.lockOrderItem(tx, refund.orderItemId);
+    await this.lockSellerTransaction(tx, refund.sourceTransactionId);
+    const txItem = await tx.sellerTransaction.findUnique({
+      where: { id: refund.sourceTransactionId },
+      include: { wallet: true },
+    });
+    if (!txItem) {
+      throw new BadRequestException("Seller transaction not found.");
+    }
+
+    const existingLedger = await tx.sellerTransaction.findUnique({
+      where: {
+        orderItemId_sellerId_type: {
+          orderItemId: refund.orderItemId,
+          sellerId: refund.sellerId,
+          type: SellerTransactionType.refund,
+        },
+      },
+      select: { id: true },
+    });
+    if (
+      txItem.status === SellerTransactionStatus.refunded &&
+      existingLedger
+    ) {
+      return existingLedger;
+    }
+
+    const sourceBalance =
+      txItem.status === SellerTransactionStatus.held
+        ? "heldBalance"
+        : txItem.status === SellerTransactionStatus.pending
+          ? "pendingBalance"
+          : txItem.status === SellerTransactionStatus.available
+            ? "availableBalance"
+            : null;
+    if (!sourceBalance) {
+      throw new BadRequestException(
+        "Seller funds cannot be recovered automatically.",
+      );
+    }
+
+    await this.lockSellerWallet(tx, txItem.walletId);
+    if (sourceBalance === "availableBalance") {
+      const reserved = await tx.payoutRequest.aggregate({
+        where: {
+          sellerId: txItem.sellerId,
+          status: {
+            in: [PayoutRequestStatus.pending, PayoutRequestStatus.approved],
+          },
+        },
+        _sum: { amount: true },
+      });
+      const recoverable =
+        Number(txItem.wallet.availableBalance) -
+        Number(reserved._sum.amount ?? 0);
+      if (recoverable < Number(txItem.netAmount)) {
+        throw new BadRequestException(
+          "Seller funds are reserved or already paid out; manual reconciliation is required.",
+        );
+      }
+    }
+
+    const walletMoved = await tx.sellerWallet.updateMany({
+      where: {
+        id: txItem.walletId,
+        [sourceBalance]: { gte: txItem.netAmount },
+        totalRevenue: { gte: txItem.netAmount },
+      },
+      data: {
+        [sourceBalance]: { decrement: txItem.netAmount },
+        totalRevenue: { decrement: txItem.netAmount },
+      },
+    });
+    if (walletMoved.count !== 1) {
+      throw new BadRequestException(
+        "Seller funds are no longer recoverable automatically.",
+      );
+    }
+
+    const claimed = await tx.sellerTransaction.updateMany({
+      where: {
+        id: txItem.id,
+        status: txItem.status,
+        type: SellerTransactionType.sale,
+      },
+      data: { status: SellerTransactionStatus.refunded },
+    });
+    if (claimed.count !== 1) {
+      throw new BadRequestException("Seller transaction changed concurrently.");
+    }
+
+    return tx.sellerTransaction.create({
+      data: {
+        sellerId: txItem.sellerId,
+        walletId: txItem.walletId,
+        orderId: refund.orderId,
+        orderItemId: refund.orderItemId,
+        productId: txItem.productId,
+        paymentId: refund.paymentId,
+        grossAmount: -Number(txItem.grossAmount),
+        platformFee: -Number(txItem.platformFee),
+        platformFeeRate: txItem.platformFeeRate,
+        netAmount: -Number(txItem.netAmount),
+        type: SellerTransactionType.refund,
+        status: SellerTransactionStatus.refunded,
+        metadata: {
+          refundId: refund.id,
+          sourceTransactionId: txItem.id,
+          sourceBalance,
+        },
+      },
+      select: { id: true },
+    });
   }
 
   private async releaseSellerTransaction(
@@ -604,6 +939,29 @@ export class WalletService {
         return { outcome: "ineligible" } as const;
       }
 
+      const activeRefund = txItem.orderItemId
+        ? await tx.refund.findFirst({
+            where: {
+              orderItemId: txItem.orderItemId,
+              status: {
+                in: [
+                  RefundStatus.REQUESTED,
+                  RefundStatus.APPROVED,
+                  RefundStatus.FAILED,
+                ],
+              },
+            },
+            select: { id: true },
+          })
+        : null;
+      if (activeRefund) {
+        if (txItem.status === SellerTransactionStatus.pending) {
+          await this.lockSellerWallet(tx, txItem.walletId);
+          await this.moveTransactionToHeld(tx, txItem, "REFUND");
+        }
+        return { outcome: "blocked_by_refund" } as const;
+      }
+
       const openDispute = txItem.orderItemId
         ? await tx.dispute.findFirst({
             where: {
@@ -645,6 +1003,7 @@ export class WalletService {
         txItem.status === SellerTransactionStatus.pending
           ? "pendingBalance"
           : "heldBalance";
+      await this.lockSellerWallet(tx, txItem.walletId);
       const walletMoved = await tx.sellerWallet.updateMany({
         where: {
           id: txItem.walletId,
@@ -693,7 +1052,7 @@ export class WalletService {
   private async moveTransactionToHeld(
     tx: any,
     txItem: any,
-    source: "ADMIN" | "DISPUTE",
+    source: "ADMIN" | "DISPUTE" | "REFUND",
   ) {
     const sourceBalance =
       txItem.status === SellerTransactionStatus.pending
@@ -732,10 +1091,13 @@ export class WalletService {
       );
     }
 
-    if (source === "DISPUTE") {
+    if (source === "DISPUTE" || source === "REFUND") {
       await tx.auditLog.create({
         data: {
-          action: "seller_transaction.dispute_held",
+          action:
+            source === "DISPUTE"
+              ? "seller_transaction.dispute_held"
+              : "seller_transaction.refund_held",
           entityType: "seller_transaction",
           entityId: txItem.id,
           metadata: {
@@ -758,6 +1120,10 @@ export class WalletService {
 
   private async lockSellerTransaction(tx: any, transactionId: string) {
     await tx.$queryRaw`SELECT id FROM seller_transactions WHERE id = ${transactionId} FOR UPDATE`;
+  }
+
+  private async lockSellerWallet(tx: any, walletId: string) {
+    await tx.$queryRaw`SELECT id FROM seller_wallets WHERE id = ${walletId} FOR UPDATE`;
   }
 
   async listPendingSellerTransactions(query: WalletQueryDto) {
