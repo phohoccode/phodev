@@ -7,12 +7,14 @@ import { AdminLoadingState } from "@/components/admin/admin-loading-state";
 import { StatusBadge } from "@/components/admin/status-badge";
 import { Button, buttonClassName } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { Dialog } from "@/components/ui/dialog";
 import { Toast } from "@/components/ui/toast";
 import { adminApi } from "@/lib/admin";
 import {
   getRefundSourceLabel,
   getRefundStatusLabel,
   getRefundWalletStatusLabel,
+  getRefundMethodLabel,
 } from "@/lib/refund-status";
 import { formatCurrency, formatStatus } from "@/lib/utils";
 import type { Refund } from "@/types/refund";
@@ -56,7 +58,7 @@ export default function AdminRefundDetailPage() {
   const { id } = useParams<{ id: string }>();
   const [refund, setRefund] = useState<Refund | null>(null);
   const [adminNote, setAdminNote] = useState("");
-  const [providerReference, setProviderReference] = useState("");
+  const [manualRefundReference, setManualRefundReference] = useState("");
   const [action, setAction] = useState<Action | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -69,7 +71,9 @@ export default function AdminRefundDetailPage() {
       const next = await adminApi.refund(id);
       setRefund(next);
       setAdminNote(next.adminNote ?? "");
-      setProviderReference(next.providerRefundId ?? "");
+      setManualRefundReference(
+        next.manualRefundReference ?? next.providerRefundId ?? "",
+      );
     } catch (error) {
       setToastType("error");
       setMessage(
@@ -92,7 +96,7 @@ export default function AdminRefundDetailPage() {
           : action === "reject"
             ? await adminApi.rejectRefund(id, adminNote)
             : await adminApi.completeRefund(id, {
-                providerReference: providerReference.trim(),
+                manualRefundReference: manualRefundReference.trim(),
                 adminNote,
               });
       setRefund(next);
@@ -131,6 +135,13 @@ export default function AdminRefundDetailPage() {
   const canApprove = refund.status === "REQUESTED";
   const canReject = ["REQUESTED", "APPROVED", "FAILED"].includes(refund.status);
   const canComplete = ["APPROVED", "FAILED"].includes(refund.status);
+  const hasDestination = Boolean(
+    refund.refundMethod === "MANUAL_BANK_TRANSFER" &&
+    refund.refundBankCode &&
+    refund.refundBankName &&
+    refund.refundAccountNumber &&
+    refund.refundAccountName,
+  );
 
   return (
     <div>
@@ -213,7 +224,9 @@ export default function AdminRefundDetailPage() {
           />
           <DetailRow
             label="Mã hoàn tiền"
-            value={refund.providerRefundId ?? "-"}
+            value={
+              refund.manualRefundReference ?? refund.providerRefundId ?? "-"
+            }
           />
           <DetailRow
             label="Ngày yêu cầu"
@@ -237,6 +250,41 @@ export default function AdminRefundDetailPage() {
           />
         </dl>
 
+        <div className="mt-5 border-2 border-black bg-paper p-4 shadow-brutal-sm">
+          <h2 className="text-lg font-black uppercase text-black">
+            Thông tin hoàn tiền
+          </h2>
+          <dl className="mt-2">
+            <DetailRow
+              label="Phương thức"
+              value={
+                refund.refundMethod
+                  ? getRefundMethodLabel(refund.refundMethod)
+                  : "Chuyển khoản thủ công (dữ liệu cũ)"
+              }
+            />
+            <DetailRow
+              label="Ngân hàng"
+              value={refund.refundBankName ?? "Chưa có thông tin"}
+            />
+            <DetailRow
+              label="Số tài khoản"
+              value={refund.refundAccountNumber ?? "Chưa có thông tin"}
+            />
+            <DetailRow
+              label="Chủ tài khoản"
+              value={refund.refundAccountName ?? "Chưa có thông tin"}
+            />
+            <DetailRow label="Số tiền" value={formatCurrency(refund.amount)} />
+          </dl>
+          {!hasDestination && refund.status !== "COMPLETED" ? (
+            <p className="mt-3 border-2 border-black bg-punch p-3 font-black text-black">
+              Buyer chưa cung cấp đủ thông tin nhận hoàn tiền. Không thể chấp
+              thuận hoặc xác nhận hoàn tất.
+            </p>
+          ) : null}
+        </div>
+
         <label className="mt-5 grid gap-2">
           <span className="text-sm font-black uppercase">Ghi chú Admin</span>
           <textarea
@@ -248,26 +296,11 @@ export default function AdminRefundDetailPage() {
           />
         </label>
 
-        {canComplete ? (
-          <label className="mt-4 grid gap-2">
-            <span className="text-sm font-black uppercase">
-              Mã tham chiếu hoàn tiền thực tế
-            </span>
-            <input
-              value={providerReference}
-              onChange={(event) => setProviderReference(event.target.value)}
-              maxLength={191}
-              placeholder="Bắt buộc trước khi xác nhận hoàn tất"
-              className="border-2 border-black bg-white p-3 font-bold shadow-brutal-sm outline-none focus:ring-4 focus:ring-acid"
-            />
-          </label>
-        ) : null}
-
         <div className="mt-5 flex flex-wrap gap-2">
           <Button
             type="button"
             variant="yellow"
-            disabled={saving || !canApprove}
+            disabled={saving || !canApprove || !hasDestination}
             onClick={() => setAction("approve")}
           >
             Chấp thuận
@@ -283,7 +316,7 @@ export default function AdminRefundDetailPage() {
           <Button
             type="button"
             variant="secondary"
-            disabled={saving || !canComplete || !providerReference.trim()}
+            disabled={saving || !canComplete || !hasDestination}
             onClick={() => setAction("complete")}
           >
             Xác nhận đã hoàn tiền
@@ -295,7 +328,7 @@ export default function AdminRefundDetailPage() {
       </section>
 
       <ConfirmDialog
-        open={Boolean(action)}
+        open={Boolean(action && action !== "complete")}
         title={action ? ACTION_COPY[action].title : "Xác nhận"}
         description={action ? ACTION_COPY[action].description : ""}
         confirmText="Xác nhận"
@@ -305,6 +338,53 @@ export default function AdminRefundDetailPage() {
         onConfirm={runAction}
         onClose={() => setAction(null)}
       />
+      <Dialog
+        open={action === "complete"}
+        title="Xác nhận đã hoàn tiền"
+        onClose={() => {
+          if (!saving) setAction(null);
+        }}
+      >
+        <div className="grid gap-4">
+          <div className="border-2 border-black bg-paper p-4 font-bold shadow-brutal-sm">
+            <p>Ngân hàng: {refund.refundBankName ?? "Chưa có thông tin"}</p>
+            <p className="break-all">
+              Số tài khoản: {refund.refundAccountNumber ?? "Chưa có thông tin"}
+            </p>
+            <p>
+              Chủ tài khoản: {refund.refundAccountName ?? "Chưa có thông tin"}
+            </p>
+            <p>Số tiền: {formatCurrency(refund.amount)}</p>
+          </div>
+          <p className="text-sm font-semibold leading-6 text-muted">
+            Chỉ xác nhận sau khi giao dịch chuyển khoản thực tế đã hoàn tất. Hệ
+            thống sẽ đảo sổ seller đúng một lần khi lưu xác nhận này.
+          </p>
+          <label className="grid gap-2">
+            <span className="text-sm font-black uppercase">
+              Mã giao dịch / mã đối soát
+            </span>
+            <input
+              value={manualRefundReference}
+              onChange={(event) => setManualRefundReference(event.target.value)}
+              maxLength={191}
+              autoFocus
+              placeholder="Ví dụ: FT260823123456789"
+              className="border-2 border-black bg-white p-3 font-bold shadow-brutal-sm outline-none focus:ring-4 focus:ring-acid"
+            />
+          </label>
+          <Button
+            type="button"
+            variant="yellow"
+            disabled={
+              saving || !hasDestination || !manualRefundReference.trim()
+            }
+            onClick={runAction}
+          >
+            {saving ? "Đang xác nhận..." : "Xác nhận hoàn tất"}
+          </Button>
+        </div>
+      </Dialog>
       <Toast message={message} type={toastType} />
     </div>
   );

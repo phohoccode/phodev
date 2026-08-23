@@ -9,6 +9,7 @@ import {
   OrderStatus,
   PaymentStatus,
   Prisma,
+  RefundMethod,
   RefundSource,
   RefundStatus,
   RefundWalletStatus,
@@ -16,10 +17,15 @@ import {
   SellerTransactionType,
 } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
+import { findBankByCode } from "../wallet/banks";
 import { WalletService } from "../wallet/wallet.service";
 import { CompleteRefundDto } from "./dto/complete-refund.dto";
 import { CreateRefundRequestDto } from "./dto/create-refund-request.dto";
 import { RefundQueryDto } from "./dto/refund-query.dto";
+import {
+  RefundDestinationDto,
+  UpdateRefundDestinationDto,
+} from "./dto/refund-destination.dto";
 import { ReviewRefundDto } from "./dto/review-refund.dto";
 
 const ACTIVE_REFUND_STATUSES: RefundStatus[] = [
@@ -46,6 +52,7 @@ export class RefundsService {
       }
       return this.serialize(existing);
     }
+    const destination = this.normalizeDestination(dto);
 
     const snapshot = await this.prisma.order.findFirst({
       where: {
@@ -143,13 +150,12 @@ export class RefundsService {
             sellerAmount: hold.sellerAmount,
             platformFee: hold.platformFee,
             reason: dto.reason.trim(),
-            source: dispute
-              ? RefundSource.DISPUTE
-              : RefundSource.BUYER_REQUEST,
+            source: dispute ? RefundSource.DISPUTE : RefundSource.BUYER_REQUEST,
             walletStatus: hold.walletStatus,
             sellerStatusBeforeHold: hold.previousStatus,
             sellerReleasedAtBeforeHold: hold.previousReleasedAt,
             providerStatus: "awaiting_admin_review",
+            ...destination,
           },
         });
         await tx.auditLog.create({
@@ -190,11 +196,67 @@ export class RefundsService {
       where: { id },
       include: this.include(),
     });
-    if (!refund) throw new NotFoundException("Không tìm thấy yêu cầu hoàn tiền.");
+    if (!refund)
+      throw new NotFoundException("Không tìm thấy yêu cầu hoàn tiền.");
     if (refund.buyerId !== buyerId) {
       throw new ForbiddenException("Bạn không có quyền xem yêu cầu này.");
     }
     return this.serialize(refund);
+  }
+
+  async updateDestination(
+    buyerId: string,
+    id: string,
+    dto: UpdateRefundDestinationDto,
+  ) {
+    const destination = this.normalizeDestination(dto);
+    await this.prisma.$transaction(async (tx) => {
+      await this.lockRefund(tx, id);
+      const refund = await tx.refund.findUnique({ where: { id } });
+      if (!refund) {
+        throw new NotFoundException("Không tìm thấy yêu cầu hoàn tiền.");
+      }
+      if (refund.buyerId !== buyerId) {
+        throw new ForbiddenException(
+          "Bạn không có quyền sửa thông tin hoàn tiền này.",
+        );
+      }
+
+      const mayBackfillMissingDestination =
+        (refund.status === RefundStatus.APPROVED ||
+          refund.status === RefundStatus.FAILED) &&
+        !this.hasDestination(refund);
+      if (
+        refund.status !== RefundStatus.REQUESTED &&
+        !mayBackfillMissingDestination
+      ) {
+        throw new BadRequestException({
+          code: "REFUND_DESTINATION_IMMUTABLE",
+          message:
+            "Thông tin nhận hoàn tiền không thể thay đổi sau khi Admin bắt đầu xử lý.",
+        });
+      }
+
+      await tx.refund.update({
+        where: { id },
+        data: destination,
+      });
+      await tx.auditLog.create({
+        data: {
+          actorId: buyerId,
+          action: "refund.destination_updated",
+          entityType: "refund",
+          entityId: id,
+          metadata: {
+            bankCode: destination.refundBankCode,
+            maskedAccountNumber: this.maskAccountNumber(
+              destination.refundAccountNumber,
+            ),
+          },
+        },
+      });
+    });
+    return this.getMine(buyerId, id);
   }
 
   listAdmin(query: RefundQueryDto) {
@@ -206,13 +268,15 @@ export class RefundsService {
       where: { id },
       include: this.include(),
     });
-    if (!refund) throw new NotFoundException("Không tìm thấy yêu cầu hoàn tiền.");
+    if (!refund)
+      throw new NotFoundException("Không tìm thấy yêu cầu hoàn tiền.");
     return this.serialize(refund);
   }
 
   async approve(actorId: string, id: string, dto: ReviewRefundDto) {
     const current = await this.prisma.refund.findUnique({ where: { id } });
-    if (!current) throw new NotFoundException("Không tìm thấy yêu cầu hoàn tiền.");
+    if (!current)
+      throw new NotFoundException("Không tìm thấy yêu cầu hoàn tiền.");
     if (current.status === RefundStatus.APPROVED) return this.getAdmin(id);
     if (current.status !== RefundStatus.REQUESTED) {
       throw new BadRequestException(
@@ -220,7 +284,11 @@ export class RefundsService {
       );
     }
 
+    this.assertManualDestination(current);
     await this.prisma.$transaction(async (tx) => {
+      await this.lockRefund(tx, id);
+      const refund = await tx.refund.findUniqueOrThrow({ where: { id } });
+      this.assertManualDestination(refund);
       const updated = await tx.refund.updateMany({
         where: { id, status: RefundStatus.REQUESTED },
         data: {
@@ -251,7 +319,8 @@ export class RefundsService {
 
   async reject(actorId: string, id: string, dto: ReviewRefundDto) {
     const current = await this.prisma.refund.findUnique({ where: { id } });
-    if (!current) throw new NotFoundException("Không tìm thấy yêu cầu hoàn tiền.");
+    if (!current)
+      throw new NotFoundException("Không tìm thấy yêu cầu hoàn tiền.");
     if (current.status === RefundStatus.REJECTED) return this.getAdmin(id);
     if (current.source === RefundSource.LATE_PAYMENT) {
       throw new BadRequestException(
@@ -303,9 +372,16 @@ export class RefundsService {
   }
 
   async completeManual(actorId: string, id: string, dto: CompleteRefundDto) {
-    const reference = dto.providerReference.trim();
+    const reference = dto.manualRefundReference.trim();
+    if (!reference) {
+      throw new BadRequestException({
+        code: "REFUND_REFERENCE_REQUIRED",
+        message: "Mã giao dịch hoặc mã đối soát là bắt buộc.",
+      });
+    }
     const current = await this.prisma.refund.findUnique({ where: { id } });
-    if (!current) throw new NotFoundException("Không tìm thấy yêu cầu hoàn tiền.");
+    if (!current)
+      throw new NotFoundException("Không tìm thấy yêu cầu hoàn tiền.");
     if (current.status === RefundStatus.COMPLETED) return this.getAdmin(id);
     if (
       current.status !== RefundStatus.APPROVED &&
@@ -315,6 +391,7 @@ export class RefundsService {
         "Yêu cầu phải được chấp thuận trước khi xác nhận hoàn tiền.",
       );
     }
+    this.assertManualDestination(current);
 
     try {
       await this.prisma.$transaction(async (tx) => {
@@ -327,6 +404,7 @@ export class RefundsService {
         ) {
           throw new BadRequestException("Yêu cầu hoàn tiền đã đổi trạng thái.");
         }
+        this.assertManualDestination(refund);
         const payment = await tx.payment.findUnique({
           where: { id: refund.paymentId },
           select: { status: true },
@@ -349,7 +427,7 @@ export class RefundsService {
             walletStatus: RefundWalletStatus.REVERSED,
             ledgerTransactionId: ledger.id,
             provider: "manual",
-            providerRefundId: reference,
+            manualRefundReference: reference,
             providerStatus: "completed",
             adminNote: dto.adminNote?.trim() || refund.adminNote,
             processedById: actorId,
@@ -436,6 +514,7 @@ export class RefundsService {
           sellerStatusBeforeHold: SellerTransactionStatus.pending,
           provider: "manual",
           providerStatus: "manual_refund_required",
+          refundMethod: RefundMethod.MANUAL_BANK_TRANSFER,
           reviewedAt: new Date(),
           metadata: { latePayment: true },
         },
@@ -565,6 +644,7 @@ export class RefundsService {
   private serialize(refund: any) {
     return {
       ...refund,
+      providerRefundId: refund.manualRefundReference,
       amount: Number(refund.amount),
       sellerAmount: Number(refund.sellerAmount),
       platformFee: Number(refund.platformFee),
@@ -638,6 +718,93 @@ export class RefundsService {
       platformFee: Number(refund.platformFee ?? 0),
       source: refund.source,
     };
+  }
+
+  private normalizeDestination(dto: RefundDestinationDto) {
+    if (
+      typeof dto.bankCode !== "string" ||
+      typeof dto.accountNumber !== "string" ||
+      typeof dto.accountName !== "string"
+    ) {
+      throw new BadRequestException({
+        code: "REFUND_DESTINATION_REQUIRED",
+        message:
+          "Cần có đầy đủ thông tin tài khoản nhận tiền trước khi gửi yêu cầu.",
+      });
+    }
+    const bank = findBankByCode(dto.bankCode);
+    if (!bank) {
+      throw new BadRequestException({
+        code: "REFUND_BANK_UNSUPPORTED",
+        message: "Ngân hàng nhận hoàn tiền không được hỗ trợ.",
+      });
+    }
+    const accountNumber = dto.accountNumber.trim();
+    const accountName = dto.accountName.trim().replace(/\s+/gu, " ");
+    if (
+      accountNumber.length < 4 ||
+      accountNumber.length > 50 ||
+      /[\u0000-\u001F\u007F]/u.test(accountNumber)
+    ) {
+      throw new BadRequestException({
+        code: "REFUND_DESTINATION_INVALID",
+        message: "Số tài khoản nhận hoàn tiền không hợp lệ.",
+      });
+    }
+    if (
+      accountName.length < 2 ||
+      accountName.length > 150 ||
+      /[\u0000-\u001F\u007F]/u.test(accountName)
+    ) {
+      throw new BadRequestException({
+        code: "REFUND_DESTINATION_INVALID",
+        message: "Tên chủ tài khoản nhận hoàn tiền không hợp lệ.",
+      });
+    }
+    return {
+      refundMethod: RefundMethod.MANUAL_BANK_TRANSFER,
+      refundBankCode: bank.code,
+      refundBankName: bank.name,
+      refundAccountNumber: accountNumber,
+      refundAccountName: accountName,
+    };
+  }
+
+  private hasDestination(refund: {
+    refundMethod?: RefundMethod | null;
+    refundBankCode?: string | null;
+    refundBankName?: string | null;
+    refundAccountNumber?: string | null;
+    refundAccountName?: string | null;
+  }) {
+    return Boolean(
+      refund.refundMethod === RefundMethod.MANUAL_BANK_TRANSFER &&
+      refund.refundBankCode?.trim() &&
+      refund.refundBankName?.trim() &&
+      refund.refundAccountNumber?.trim() &&
+      refund.refundAccountName?.trim(),
+    );
+  }
+
+  private assertManualDestination(refund: {
+    refundMethod?: RefundMethod | null;
+    refundBankCode?: string | null;
+    refundBankName?: string | null;
+    refundAccountNumber?: string | null;
+    refundAccountName?: string | null;
+  }) {
+    if (!this.hasDestination(refund)) {
+      throw new BadRequestException({
+        code: "REFUND_DESTINATION_REQUIRED",
+        message:
+          "Cần có đầy đủ thông tin tài khoản nhận tiền trước khi xử lý hoàn tiền.",
+      });
+    }
+  }
+
+  private maskAccountNumber(accountNumber: string) {
+    const visible = accountNumber.slice(-4);
+    return `${"*".repeat(Math.max(4, accountNumber.length - visible.length))}${visible}`;
   }
 
   private lockRefund(tx: any, id: string) {

@@ -70,6 +70,11 @@ enum RefundWalletStatus {
   RELEASED
 }
 
+enum RefundMethod {
+  ORIGINAL_PAYMENT
+  MANUAL_BANK_TRANSFER
+}
+
 enum PaymentMethod {
   mock
   payos
@@ -963,8 +968,13 @@ model Refund {
   sellerStatusBeforeHold     SellerTransactionStatus? @map("seller_status_before_hold")
   sellerReleasedAtBeforeHold DateTime?                @map("seller_released_at_before_hold")
   provider                   String                   @default("manual") @db.VarChar(50)
-  providerRefundId           String?                  @unique @map("provider_refund_id") @db.VarChar(191)
+  manualRefundReference      String?                  @unique @map("provider_refund_id") @db.VarChar(191)
   providerStatus             String?                  @map("provider_status") @db.VarChar(100)
+  refundMethod               RefundMethod?            @map("refund_method")
+  refundBankCode             String?                  @map("refund_bank_code") @db.VarChar(20)
+  refundBankName             String?                  @map("refund_bank_name") @db.VarChar(120)
+  refundAccountNumber        String?                  @map("refund_account_number") @db.VarChar(50)
+  refundAccountName          String?                  @map("refund_account_name") @db.VarChar(150)
   adminNote                  String?                  @map("admin_note") @db.Text
   failureReason              String?                  @map("failure_reason") @db.Text
   metadata                   Json?

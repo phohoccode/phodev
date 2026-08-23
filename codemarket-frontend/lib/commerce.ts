@@ -7,7 +7,11 @@ import type {
   Payment,
   PurchasedProduct,
 } from '@/types/order';
-import type { Refund, RefundPage } from '@/types/refund';
+import type {
+  Refund,
+  RefundDestinationInput,
+  RefundPage,
+} from '@/types/refund';
 import { API_BASE_URL } from './constants';
 import { apiRequest, getMaintenanceModeError } from './api';
 
@@ -43,7 +47,6 @@ export const cartApi = {
     });
   },
 };
-
 export const orderApi = {
   createFromCart(idempotencyKey: string) {
     return apiRequest<Order>('/orders', {
@@ -65,7 +68,7 @@ export const orderApi = {
 };
 
 export const refundApi = {
-  request(payload: {
+  request(payload: RefundDestinationInput & {
     orderId: string;
     orderItemId: string;
     reason: string;
@@ -85,6 +88,12 @@ export const refundApi = {
   },
   getOne(id: string) {
     return apiRequest<Refund>(`/refunds/${id}`);
+  },
+  updateDestination(id: string, payload: RefundDestinationInput) {
+    return apiRequest<Refund>(`/refunds/${id}/destination`, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
   },
 };
 

@@ -14,6 +14,7 @@ import {
   PaymentStatus,
   ProductStatus,
   PayoutRequestStatus,
+  RefundMethod,
   RefundSource,
   RefundStatus,
   RefundWalletStatus,
@@ -26,12 +27,12 @@ import { RolesGuard } from "../../src/common/guards/roles.guard";
 import { CouponsService } from "../../src/coupons/coupons.service";
 import { DownloadsService } from "../../src/downloads/downloads.service";
 import { PaymentsService } from "../../src/payments/payments.service";
+import { OrdersService } from "../../src/orders/orders.service";
 import { PrismaService } from "../../src/prisma/prisma.service";
-import {
-  AdminRefundsController,
-} from "../../src/refunds/refunds.controller";
+import { AdminRefundsController } from "../../src/refunds/refunds.controller";
 import { RefundsService } from "../../src/refunds/refunds.service";
 import { ReviewsService } from "../../src/reviews/reviews.service";
+import { SellerApprovalService } from "../../src/seller/seller-approval.service";
 import { WalletService } from "../../src/wallet/wallet.service";
 
 describe("Refund and order cancellation lifecycle (MySQL integration)", () => {
@@ -51,6 +52,12 @@ describe("Refund and order cancellation lifecycle (MySQL integration)", () => {
     notificationService as any,
   );
   const refundsService = new RefundsService(prisma, walletService);
+  const sellerApprovalService = new SellerApprovalService(prisma);
+  const ordersService = new OrdersService(
+    prisma,
+    couponsService,
+    sellerApprovalService,
+  );
   const paymentsService = new PaymentsService(
     prisma,
     payosService as any,
@@ -211,9 +218,7 @@ describe("Refund and order cancellation lifecycle (MySQL integration)", () => {
         sellerId: base.seller.id,
         totalRevenue: netAmount,
         pendingBalance:
-          transactionStatus === SellerTransactionStatus.pending
-            ? netAmount
-            : 0,
+          transactionStatus === SellerTransactionStatus.pending ? netAmount : 0,
         heldBalance:
           transactionStatus === SellerTransactionStatus.held ? netAmount : 0,
         availableBalance:
@@ -259,6 +264,9 @@ describe("Refund and order cancellation lifecycle (MySQL integration)", () => {
       orderId: fixture.order.id,
       orderItemId: fixture.orderItem.id,
       reason: "Sản phẩm không đáp ứng mô tả đã công bố.",
+      bankCode: "VCB",
+      accountNumber: "00123456789",
+      accountName: "NGUYỄN VĂN A",
       disputeId,
     });
   }
@@ -364,9 +372,8 @@ describe("Refund and order cancellation lifecycle (MySQL integration)", () => {
     expect(redemption.status).toBe(CouponRedemptionStatus.released);
     expect(
       Number(
-        (
-          await prisma.coupon.findUniqueOrThrow({ where: { id: coupon.id } })
-        ).reservedCount,
+        (await prisma.coupon.findUniqueOrThrow({ where: { id: coupon.id } }))
+          .reservedCount,
       ),
     ).toBe(0);
     expect(payosService.cancelPaymentLink).toHaveBeenCalledTimes(1);
@@ -456,8 +463,11 @@ describe("Refund and order cancellation lifecycle (MySQL integration)", () => {
         .status,
     ).toBe(PaymentStatus.success);
     expect(
-      (await prisma.order.findUniqueOrThrow({ where: { id: fixture.order.id } }))
-        .status,
+      (
+        await prisma.order.findUniqueOrThrow({
+          where: { id: fixture.order.id },
+        })
+      ).status,
     ).toBe(OrderStatus.paid);
     const wallet = await prisma.sellerWallet.findUniqueOrThrow({
       where: { sellerId: fixture.seller.id },
@@ -508,8 +518,11 @@ describe("Refund and order cancellation lifecycle (MySQL integration)", () => {
         .status,
     ).toBe(PaymentStatus.success);
     expect(
-      (await prisma.order.findUniqueOrThrow({ where: { id: fixture.order.id } }))
-        .status,
+      (
+        await prisma.order.findUniqueOrThrow({
+          where: { id: fixture.order.id },
+        })
+      ).status,
     ).toBe(OrderStatus.paid);
     const refund = await prisma.refund.findUnique({
       where: { orderItemId: fixture.orderItem.id },
@@ -555,17 +568,19 @@ describe("Refund and order cancellation lifecycle (MySQL integration)", () => {
       const completed = await refundsService.completeManual(
         fixture.admin.id,
         requested.id,
-        { providerReference: `manual-${transactionStatus}-${sequence}` },
+        { manualRefundReference: `manual-${transactionStatus}-${sequence}` },
       );
       const retry = await refundsService.completeManual(
         fixture.admin.id,
         requested.id,
-        { providerReference: `ignored-retry-${sequence}` },
+        { manualRefundReference: `ignored-retry-${sequence}` },
       );
 
       expect(completed.status).toBe(RefundStatus.COMPLETED);
       expect(retry.id).toBe(completed.id);
-      expect(retry.providerRefundId).toBe(completed.providerRefundId);
+      expect(retry.manualRefundReference).toBe(
+        completed.manualRefundReference,
+      );
       await expectWallet(fixture.wallet.id, {
         total: 0,
         pending: 0,
@@ -609,6 +624,184 @@ describe("Refund and order cancellation lifecycle (MySQL integration)", () => {
     });
   });
 
+  it("snapshots a normalized manual destination and preserves a leading-zero account number", async () => {
+    const fixture = await createPaidFixture(SellerTransactionStatus.pending);
+    const requested = await refundsService.request(fixture.buyer.id, {
+      orderId: fixture.order.id,
+      orderItemId: fixture.orderItem.id,
+      reason: "Sản phẩm không đáp ứng mô tả đã công bố.",
+      bankCode: "970436",
+      accountNumber: "00123456789",
+      accountName: "  NGUYỄN   VĂN A  ",
+    });
+
+    expect(requested.refundMethod).toBe(RefundMethod.MANUAL_BANK_TRANSFER);
+    expect(requested.refundBankCode).toBe("VCB");
+    expect(requested.refundBankName).toBe("Vietcombank");
+    expect(requested.refundAccountNumber).toBe("00123456789");
+    expect(requested.refundAccountName).toBe("NGUYỄN VĂN A");
+    expect(
+      (await refundsService.getAdmin(requested.id)).refundAccountNumber,
+    ).toBe("00123456789");
+  });
+
+  it("enforces destination ownership and locks an existing destination after approval", async () => {
+    const fixture = await createPaidFixture(SellerTransactionStatus.pending);
+    const requested = await requestRefund(fixture);
+
+    await expect(
+      refundsService.getMine(fixture.otherBuyer.id, requested.id),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(
+      refundsService.updateDestination(fixture.otherBuyer.id, requested.id, {
+        bankCode: "TCB",
+        accountNumber: "0099999999",
+        accountName: "NGƯỜI DÙNG KHÁC",
+      }),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+
+    const updated = await refundsService.updateDestination(
+      fixture.buyer.id,
+      requested.id,
+      {
+        bankCode: "TCB",
+        accountNumber: "0000004321",
+        accountName: "TRẦN THỊ B",
+      },
+    );
+    expect(updated.refundBankName).toBe("Techcombank");
+    expect(updated.refundAccountNumber).toBe("0000004321");
+
+    await refundsService.approve(fixture.admin.id, requested.id, {});
+    await expect(
+      refundsService.updateDestination(fixture.buyer.id, requested.id, {
+        bankCode: "VCB",
+        accountNumber: "0011111111",
+        accountName: "TRẦN THỊ B",
+      }),
+    ).rejects.toMatchObject({
+      response: { code: "REFUND_DESTINATION_IMMUTABLE" },
+    });
+
+    const audit = await prisma.auditLog.findFirstOrThrow({
+      where: { action: "refund.destination_updated", entityId: requested.id },
+    });
+    expect(JSON.stringify(audit.metadata)).not.toContain("0000004321");
+    expect(JSON.stringify(audit.metadata)).toContain("******4321");
+  });
+
+  it("blocks approval and completion for legacy pending refunds without a destination", async () => {
+    const fixture = await createPaidFixture(SellerTransactionStatus.pending);
+    const requested = await requestRefund(fixture);
+    await prisma.refund.update({
+      where: { id: requested.id },
+      data: {
+        refundMethod: null,
+        refundBankCode: null,
+        refundBankName: null,
+        refundAccountNumber: null,
+        refundAccountName: null,
+      },
+    });
+
+    await expect(
+      refundsService.approve(fixture.admin.id, requested.id, {}),
+    ).rejects.toMatchObject({
+      response: { code: "REFUND_DESTINATION_REQUIRED" },
+    });
+
+    await prisma.refund.update({
+      where: { id: requested.id },
+      data: { status: RefundStatus.APPROVED },
+    });
+    await expect(
+      refundsService.completeManual(fixture.admin.id, requested.id, {
+        manualRefundReference: "FT-LEGACY-MISSING",
+      }),
+    ).rejects.toMatchObject({
+      response: { code: "REFUND_DESTINATION_REQUIRED" },
+    });
+
+    const backfilled = await refundsService.updateDestination(
+      fixture.buyer.id,
+      requested.id,
+      {
+        bankCode: "VCB",
+        accountNumber: "00123456789",
+        accountName: "NGUYỄN VĂN A",
+      },
+    );
+    expect(backfilled.refundMethod).toBe(RefundMethod.MANUAL_BANK_TRANSFER);
+  });
+
+  it("requires a real reference, completes concurrently once, and keeps legacy history readable", async () => {
+    const fixture = await createPaidFixture(SellerTransactionStatus.pending);
+    const requested = await requestRefund(fixture);
+    await refundsService.approve(fixture.admin.id, requested.id, {});
+
+    await expect(
+      refundsService.completeManual(fixture.admin.id, requested.id, {
+        manualRefundReference: "   ",
+      }),
+    ).rejects.toMatchObject({
+      response: { code: "REFUND_REFERENCE_REQUIRED" },
+    });
+
+    const reference = `FT-CONCURRENT-${sequence}`;
+    const [first, second] = await Promise.all([
+      refundsService.completeManual(fixture.admin.id, requested.id, {
+        manualRefundReference: reference,
+      }),
+      refundsService.completeManual(fixture.admin.id, requested.id, {
+        manualRefundReference: reference,
+      }),
+    ]);
+    expect(first.status).toBe(RefundStatus.COMPLETED);
+    expect(second.status).toBe(RefundStatus.COMPLETED);
+    expect(first.manualRefundReference).toBe(reference);
+    expect(first.completedAt).toBeTruthy();
+    expect(
+      await prisma.sellerTransaction.count({
+        where: {
+          orderItemId: fixture.orderItem.id,
+          type: SellerTransactionType.refund,
+        },
+      }),
+    ).toBe(1);
+
+    await prisma.refund.update({
+      where: { id: requested.id },
+      data: {
+        refundMethod: null,
+        refundBankCode: null,
+        refundBankName: null,
+        refundAccountNumber: null,
+        refundAccountName: null,
+      },
+    });
+    const legacy = await refundsService.getMine(fixture.buyer.id, requested.id);
+    expect(legacy.status).toBe(RefundStatus.COMPLETED);
+    expect(legacy.manualRefundReference).toBe(reference);
+  });
+
+  it("does not expose buyer refund destination through seller order responses", async () => {
+    const fixture = await createPaidFixture(SellerTransactionStatus.pending);
+    const requested = await requestRefund(fixture);
+    const sellerOrder = await ordersService.findOne(
+      fixture.sellerUser.id,
+      RoleName.seller,
+      fixture.order.id,
+    );
+    const sellerRefund = sellerOrder.items[0].refund as Record<string, unknown>;
+
+    expect(sellerRefund.id).toBe(requested.id);
+    expect(sellerRefund).not.toHaveProperty("refundBankCode");
+    expect(sellerRefund).not.toHaveProperty("refundBankName");
+    expect(sellerRefund).not.toHaveProperty("refundAccountNumber");
+    expect(sellerRefund).not.toHaveProperty("refundAccountName");
+    expect(sellerRefund).not.toHaveProperty("manualRefundReference");
+  });
+
   it("does not create a negative wallet when seller funds were paid out and records a retryable failure", async () => {
     const fixture = await createPaidFixture(
       SellerTransactionStatus.available,
@@ -634,7 +827,7 @@ describe("Refund and order cancellation lifecycle (MySQL integration)", () => {
 
     await expect(
       refundsService.completeManual(fixture.admin.id, requested.id, {
-        providerReference: `manual-failed-${sequence}`,
+        manualRefundReference: `manual-failed-${sequence}`,
       }),
     ).rejects.toBeInstanceOf(BadRequestException);
 
@@ -643,7 +836,7 @@ describe("Refund and order cancellation lifecycle (MySQL integration)", () => {
     });
     expect(failed.status).toBe(RefundStatus.FAILED);
     expect(failed.completedAt).toBeNull();
-    expect(failed.providerRefundId).toBeNull();
+    expect(failed.manualRefundReference).toBeNull();
     await expectWallet(fixture.wallet.id, {
       total: 90_000,
       pending: 0,
@@ -652,8 +845,11 @@ describe("Refund and order cancellation lifecycle (MySQL integration)", () => {
       withdrawn: 90_000,
     });
     expect(
-      (await prisma.payoutRequest.findUniqueOrThrow({ where: { id: payout.id } }))
-        .status,
+      (
+        await prisma.payoutRequest.findUniqueOrThrow({
+          where: { id: payout.id },
+        })
+      ).status,
     ).toBe(PayoutRequestStatus.paid);
   });
 
@@ -704,7 +900,7 @@ describe("Refund and order cancellation lifecycle (MySQL integration)", () => {
     await refundsService.approve(fixture.admin.id, requested.id, {});
     await expect(
       refundsService.completeManual(fixture.admin.id, requested.id, {
-        providerReference: `failed-dispute-${sequence}`,
+        manualRefundReference: `failed-dispute-${sequence}`,
       }),
     ).rejects.toBeInstanceOf(BadRequestException);
     expect(
@@ -719,7 +915,7 @@ describe("Refund and order cancellation lifecycle (MySQL integration)", () => {
     const completed = await refundsService.completeManual(
       fixture.admin.id,
       requested.id,
-      { providerReference: `recovered-dispute-${sequence}` },
+      { manualRefundReference: `recovered-dispute-${sequence}` },
     );
     expect(completed.status).toBe(RefundStatus.COMPLETED);
     expect(
@@ -730,7 +926,9 @@ describe("Refund and order cancellation lifecycle (MySQL integration)", () => {
 
   it("revokes new download entitlement only after refund completion", async () => {
     const fixture = await createPaidFixture(SellerTransactionStatus.pending);
-    expect(await downloadsService.findPurchasedProducts(fixture.buyer.id)).toHaveLength(1);
+    expect(
+      await downloadsService.findPurchasedProducts(fixture.buyer.id),
+    ).toHaveLength(1);
     await reviewsService.create(fixture.buyer.id, fixture.product.id, {
       rating: 4,
       content: "Đánh giá được tạo trước khi hoàn tiền.",
@@ -741,13 +939,17 @@ describe("Refund and order cancellation lifecycle (MySQL integration)", () => {
     });
 
     const requested = await requestRefund(fixture);
-    expect(await downloadsService.findPurchasedProducts(fixture.buyer.id)).toHaveLength(1);
+    expect(
+      await downloadsService.findPurchasedProducts(fixture.buyer.id),
+    ).toHaveLength(1);
     await refundsService.approve(fixture.admin.id, requested.id, {});
     await refundsService.completeManual(fixture.admin.id, requested.id, {
-      providerReference: `download-refund-${sequence}`,
+      manualRefundReference: `download-refund-${sequence}`,
     });
 
-    expect(await downloadsService.findPurchasedProducts(fixture.buyer.id)).toHaveLength(0);
+    expect(
+      await downloadsService.findPurchasedProducts(fixture.buyer.id),
+    ).toHaveLength(0);
     const eligibility = await reviewsService.eligibility(
       fixture.buyer.id,
       fixture.product.id,
@@ -756,8 +958,11 @@ describe("Refund and order cancellation lifecycle (MySQL integration)", () => {
     expect(eligibility.hasReviewed).toBe(true);
     expect(await prisma.review.count()).toBe(1);
     expect(
-      (await prisma.product.findUniqueOrThrow({ where: { id: fixture.product.id } }))
-        .salesCount,
+      (
+        await prisma.product.findUniqueOrThrow({
+          where: { id: fixture.product.id },
+        })
+      ).salesCount,
     ).toBe(1);
   });
 
@@ -768,6 +973,9 @@ describe("Refund and order cancellation lifecycle (MySQL integration)", () => {
         orderId: fixture.order.id,
         orderItemId: fixture.orderItem.id,
         reason: "Attempt to refund another buyer purchase.",
+        bankCode: "VCB",
+        accountNumber: "00123456789",
+        accountName: "NGUYỄN VĂN A",
       }),
     ).rejects.toBeInstanceOf(BadRequestException);
 

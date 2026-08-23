@@ -1,5 +1,6 @@
 import type {
   RefundSource,
+  RefundMethod,
   RefundStatus,
   RefundWalletStatus,
 } from "@/types/refund";
@@ -26,6 +27,11 @@ const REFUND_SOURCE_LABELS: Record<RefundSource, string> = {
   ADMIN: "Admin khởi tạo",
 };
 
+const REFUND_METHOD_LABELS: Record<RefundMethod, string> = {
+  ORIGINAL_PAYMENT: "Hoàn về nguồn thanh toán gốc",
+  MANUAL_BANK_TRANSFER: "Chuyển khoản thủ công",
+};
+
 export function getRefundStatusLabel(status: RefundStatus) {
   return REFUND_STATUS_LABELS[status];
 }
@@ -36,4 +42,8 @@ export function getRefundWalletStatusLabel(status: RefundWalletStatus) {
 
 export function getRefundSourceLabel(source: RefundSource) {
   return REFUND_SOURCE_LABELS[source];
+}
+
+export function getRefundMethodLabel(method: RefundMethod) {
+  return REFUND_METHOD_LABELS[method];
 }

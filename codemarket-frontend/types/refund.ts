@@ -17,6 +17,15 @@ export type RefundWalletStatus =
   | "REVERSED"
   | "RELEASED";
 
+export type RefundMethod =
+  | "ORIGINAL_PAYMENT"
+  | "MANUAL_BANK_TRANSFER";
+
+export interface RefundDestinationInput {
+  bankCode: string;
+  accountNumber: string;
+  accountName: string;
+}
 export interface RefundSummary {
   id: string;
   status: RefundStatus;
@@ -44,6 +53,12 @@ export interface Refund extends RefundSummary {
   provider: string;
   providerRefundId?: string | null;
   providerStatus?: string | null;
+  refundMethod?: RefundMethod | null;
+  refundBankCode?: string | null;
+  refundBankName?: string | null;
+  refundAccountNumber?: string | null;
+  refundAccountName?: string | null;
+  manualRefundReference?: string | null;
   adminNote?: string | null;
   reviewedAt?: string | null;
   rejectedAt?: string | null;

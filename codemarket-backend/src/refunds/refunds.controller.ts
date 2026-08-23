@@ -3,6 +3,7 @@ import {
   Controller,
   Get,
   Param,
+  Patch,
   Post,
   Query,
   UseGuards,
@@ -17,6 +18,7 @@ import { MaintenanceScopes } from "../maintenance/maintenance-scope.decorator";
 import { CompleteRefundDto } from "./dto/complete-refund.dto";
 import { CreateRefundRequestDto } from "./dto/create-refund-request.dto";
 import { RefundQueryDto } from "./dto/refund-query.dto";
+import { UpdateRefundDestinationDto } from "./dto/refund-destination.dto";
 import { ReviewRefundDto } from "./dto/review-refund.dto";
 import { RefundsService } from "./refunds.service";
 
@@ -38,16 +40,24 @@ export class RefundsController {
   }
 
   @Get()
-  listMine(
-    @CurrentUser("id") buyerId: string,
-    @Query() query: RefundQueryDto,
-  ) {
+  listMine(@CurrentUser("id") buyerId: string, @Query() query: RefundQueryDto) {
     return this.refundsService.listMine(buyerId, query);
   }
 
   @Get(":id")
   getMine(@CurrentUser("id") buyerId: string, @Param("id") id: string) {
     return this.refundsService.getMine(buyerId, id);
+  }
+
+  @Patch(":id/destination")
+  @MaintenanceScopes(MaintenanceScope.REVIEWS_REPORTS)
+  @ApiOperation({ summary: "Buyer updates an editable refund destination" })
+  updateDestination(
+    @CurrentUser("id") buyerId: string,
+    @Param("id") id: string,
+    @Body() dto: UpdateRefundDestinationDto,
+  ) {
+    return this.refundsService.updateDestination(buyerId, id, dto);
   }
 }
 

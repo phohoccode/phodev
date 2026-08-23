@@ -372,7 +372,7 @@ export const adminApi = {
   },
   completeRefund(
     id: string,
-    payload: { providerReference: string; adminNote?: string },
+    payload: { manualRefundReference: string; adminNote?: string },
   ) {
     return apiRequest<Refund>(`/admin/refunds/${id}/complete`, {
       method: "POST",

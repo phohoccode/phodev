@@ -12,6 +12,7 @@ import {
 interface StatusBadgeProps {
   value: string;
   label?: string;
+  title?: string;
 }
 
 type StatusConfig = {
@@ -53,7 +54,7 @@ const STATUS_CONFIG: Record<string, StatusConfig> = {
   failed: { bg: "bg-punch", icon: XCircle },
 };
 
-export function StatusBadge({ value, label }: StatusBadgeProps) {
+export function StatusBadge({ value, label, title }: StatusBadgeProps) {
   const normalizedValue = value.toLowerCase();
   const config = STATUS_CONFIG[normalizedValue];
 
@@ -64,7 +65,7 @@ export function StatusBadge({ value, label }: StatusBadgeProps) {
   return (
     <span
       className={`inline-flex max-w-full min-w-0 items-center gap-1.5 whitespace-nowrap border-2 border-black ${bg} px-2 py-1 text-xs font-black uppercase leading-tight shadow-brutal-sm`}
-      title={badgeLabel}
+      title={title || badgeLabel}
     >
       {Icon ? (
         <Icon aria-hidden="true" className="h-3.5 w-3.5 shrink-0" />

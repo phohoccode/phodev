@@ -51,7 +51,7 @@ const baseNavItems = [
     icon: FolderTree,
   },
   { href: "/admin/orders", label: VI.ADMIN.MANAGE_ORDERS, icon: ReceiptText },
-  { href: "/admin/refunds", label: "Hoàn tiền", icon: RotateCcw },
+  { href: "/admin/refunds", label: "Hoàn tiền người mua", icon: RotateCcw },
   {
     href: "/admin/reviews",
     label: VI.ADMIN.MANAGE_REVIEWS,

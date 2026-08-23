@@ -11,6 +11,7 @@ import { Toast } from "@/components/ui/toast";
 import { VI } from "@/lib/i18n/vi";
 import { orderApi, refundApi } from "@/lib/commerce";
 import { clearCheckoutAttempt } from "@/lib/checkout-attempt";
+import { fallbackBanks } from "@/lib/banks";
 import { disputeApi } from "@/lib/marketplace";
 import { getRefundStatusLabel } from "@/lib/refund-status";
 import { formatCurrency, formatStatus } from "@/lib/utils";
@@ -45,6 +46,9 @@ export default function PurchasesPage() {
   const [reason, setReason] = useState<DisputeReason>("download_failed");
   const [description, setDescription] = useState("");
   const [refundReason, setRefundReason] = useState("");
+  const [refundBankCode, setRefundBankCode] = useState(fallbackBanks[0].code);
+  const [refundAccountNumber, setRefundAccountNumber] = useState("");
+  const [refundAccountName, setRefundAccountName] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
@@ -127,6 +131,9 @@ export default function PurchasesPage() {
         orderId: refundSelection.order.id,
         orderItemId: refundSelection.item.id,
         reason: refundReason,
+        bankCode: refundBankCode,
+        accountNumber: refundAccountNumber,
+        accountName: refundAccountName,
       });
       setOrders((current) =>
         current.map((order) =>
@@ -159,6 +166,10 @@ export default function PurchasesPage() {
       setMessage("Đã gửi yêu cầu hoàn tiền.");
       setRefundSelection(null);
       setRefundReason("");
+      setRefundBankCode(fallbackBanks[0].code);
+      setRefundAccountNumber("");
+      setRefundAccountName("");
+      router.push(`/dashboard/refunds/${refund.id}`);
     } catch (error) {
       setToastType("error");
       setMessage(
@@ -230,10 +241,13 @@ export default function PurchasesPage() {
                       {formatCurrency(item.totalPrice)}
                     </p>
                     {item.refund ? (
-                      <StatusBadge
-                        value={item.refund.status}
-                        label={getRefundStatusLabel(item.refund.status)}
-                      />
+                      <Link href={`/dashboard/refunds/${item.refund.id}`}>
+                        <StatusBadge
+                          value={item.refund.status}
+                          label={getRefundStatusLabel(item.refund.status)}
+                          title={`Xem chi tiết yêu cầu hoàn tiền #${item.refund.id} (${formatStatus(item.refund.status)})`}
+                        />
+                      </Link>
                     ) : null}
                     {order.status === "paid" && !item.refund ? (
                       <>
@@ -345,6 +359,65 @@ export default function PurchasesPage() {
             đã được hoàn; trạng thái chỉ hoàn tất sau khi giao dịch hoàn tiền
             được xác nhận.
           </p>
+          <div className="grid gap-3 border-2 border-black bg-paper p-4 shadow-brutal-sm">
+            <div>
+              <p className="font-black uppercase text-black">
+                Thông tin nhận tiền hoàn
+              </p>
+              <p className="mt-1 text-sm font-semibold text-muted">
+                Tiền hoàn sẽ được chuyển vào tài khoản này sau khi yêu cầu được
+                chấp thuận. Vui lòng kiểm tra kỹ trước khi gửi.
+              </p>
+            </div>
+            <label className="grid gap-2">
+              <span className="text-sm font-black uppercase">Ngân hàng</span>
+              <select
+                value={refundBankCode}
+                onChange={(event) => setRefundBankCode(event.target.value)}
+                className="border-2 border-black bg-white px-3 py-3 font-bold shadow-brutal-sm outline-none focus:ring-4 focus:ring-acid"
+              >
+                {fallbackBanks.map((bank) => (
+                  <option key={bank.code} value={bank.code}>
+                    {bank.shortName}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label className="grid gap-2">
+              <span className="text-sm font-black uppercase">Số tài khoản</span>
+              <input
+                value={refundAccountNumber}
+                onChange={(event) => setRefundAccountNumber(event.target.value)}
+                minLength={4}
+                maxLength={50}
+                autoComplete="off"
+                className="border-2 border-black bg-white p-3 font-bold shadow-brutal-sm outline-none focus:ring-4 focus:ring-acid"
+                placeholder="Ví dụ: 00123456789"
+              />
+            </label>
+            <label className="grid gap-2">
+              <span className="text-sm font-black uppercase">
+                Tên chủ tài khoản
+              </span>
+              <input
+                value={refundAccountName}
+                onChange={(event) => setRefundAccountName(event.target.value)}
+                minLength={2}
+                maxLength={150}
+                autoComplete="name"
+                className="border-2 border-black bg-white p-3 font-bold shadow-brutal-sm outline-none focus:ring-4 focus:ring-acid"
+                placeholder="NGUYỄN VĂN A"
+              />
+            </label>
+            <div className="border-2 border-black bg-white p-3 text-sm font-bold">
+              <p>
+                {fallbackBanks.find((bank) => bank.code === refundBankCode)
+                  ?.shortName ?? refundBankCode}
+              </p>
+              <p className="break-all">{refundAccountNumber.trim() || "—"}</p>
+              <p>{refundAccountName.trim() || "—"}</p>
+            </div>
+          </div>
           <textarea
             value={refundReason}
             onChange={(event) => setRefundReason(event.target.value)}
@@ -356,7 +429,12 @@ export default function PurchasesPage() {
           <Button
             type="button"
             variant="yellow"
-            disabled={submitting || refundReason.trim().length < 10}
+            disabled={
+              submitting ||
+              refundReason.trim().length < 10 ||
+              refundAccountNumber.trim().length < 4 ||
+              refundAccountName.trim().length < 2
+            }
             onClick={submitRefund}
           >
             {submitting ? "Đang gửi..." : "Gửi yêu cầu hoàn tiền"}
