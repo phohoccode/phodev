@@ -2,6 +2,7 @@
 
 import { X } from "lucide-react";
 import { createPortal } from "react-dom";
+import { useEffect } from "react";
 import { Button } from "./button";
 import { VI } from "@/lib/i18n/vi";
 import { cn } from "@/lib/utils";
@@ -22,6 +23,9 @@ interface DialogProps {
     | "6xl"
     | "7xl";
   onClose: () => void;
+  closeOnBackdrop?: boolean;
+  closeOnEscape?: boolean;
+  lockBodyScroll?: boolean;
 }
 
 export function Dialog({
@@ -30,15 +34,49 @@ export function Dialog({
   size = "md",
   children,
   onClose,
+  closeOnBackdrop = false,
+  closeOnEscape = false,
+  lockBodyScroll = false,
 }: DialogProps) {
+  useEffect(() => {
+    if (!open || typeof document === "undefined") return;
+
+    const previousOverflow = document.body.style.overflow;
+    if (lockBodyScroll) document.body.style.overflow = "hidden";
+
+    function handleKeyDown(event: KeyboardEvent) {
+      if (closeOnEscape && event.key === "Escape") onClose();
+    }
+
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("keydown", handleKeyDown);
+      if (lockBodyScroll) document.body.style.overflow = previousOverflow;
+    };
+  }, [closeOnEscape, lockBodyScroll, onClose, open]);
+
   if (!open || typeof document === "undefined") return null;
 
   return createPortal(
-    <div className="fixed inset-0 z-[99999] overflow-y-auto bg-black/45 p-4">
-      <div className="flex min-h-full items-center justify-center">
+    <div
+      className="fixed inset-0 z-[99999] overflow-y-auto bg-black/45 p-3 sm:p-4"
+      onMouseDown={(event) => {
+        if (closeOnBackdrop && event.target === event.currentTarget) onClose();
+      }}
+    >
+      <div
+        className="flex min-h-full items-center justify-center"
+        onMouseDown={(event) => {
+          if (closeOnBackdrop && event.target === event.currentTarget) onClose();
+        }}
+      >
         <div
+          role="dialog"
+          aria-modal="true"
+          aria-label={title}
+          onMouseDown={(event) => event.stopPropagation()}
           className={cn(
-            "flex max-h-[calc(100dvh-2rem)] w-full flex-col border-2 border-black bg-white p-5 shadow-brutal-lg",
+            "flex max-h-[calc(100dvh-1.5rem)] min-w-0 w-full flex-col border-2 border-black bg-white p-4 shadow-brutal-lg sm:max-h-[calc(100dvh-2rem)] sm:p-5",
             {
               "max-w-sm": size === "sm",
               "max-w-md": size === "md",

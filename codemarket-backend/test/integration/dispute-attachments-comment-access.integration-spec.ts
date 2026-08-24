@@ -330,12 +330,27 @@ describe('Dispute comment attachments and private access', () => {
   });
 
   it('keeps comment writes scoped and attachment reads authenticated', () => {
-    expect(
-      Reflect.getMetadata(
-        MAINTENANCE_SCOPES_KEY,
-        DisputesController.prototype.comment,
-      ),
-    ).toContain(MaintenanceScope.REVIEWS_REPORTS);
+    const createScopes = Reflect.getMetadata(
+      MAINTENANCE_SCOPES_KEY,
+      DisputesController.prototype.create,
+    );
+    const commentScopes = Reflect.getMetadata(
+      MAINTENANCE_SCOPES_KEY,
+      DisputesController.prototype.comment,
+    );
+
+    expect(createScopes).toEqual(
+      expect.arrayContaining([
+        MaintenanceScope.REVIEWS_REPORTS,
+        MaintenanceScope.UPLOADS,
+      ]),
+    );
+    expect(commentScopes).toEqual(
+      expect.arrayContaining([
+        MaintenanceScope.REVIEWS_REPORTS,
+        MaintenanceScope.UPLOADS,
+      ]),
+    );
     expect(
       Reflect.getMetadata(
         MAINTENANCE_SCOPES_KEY,

@@ -23,6 +23,13 @@ export type DisputeReason =
 
 export type DisputeStatus = "open" | "in_review" | "resolved" | "rejected";
 
+export interface DisputeAttachment {
+  id: string;
+  originalName: string;
+  mimeType: string;
+  size: number;
+}
+
 export interface ProductReport {
   id: string;
   reason: ProductReportReason;
@@ -72,6 +79,7 @@ export interface DisputeComment {
   senderRole?: "buyer" | "seller" | "admin";
   senderName?: string | null;
   message: string;
+  attachments?: DisputeAttachment[];
   createdAt: string;
   author?: {
     id: string;

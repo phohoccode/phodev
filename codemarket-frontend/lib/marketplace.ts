@@ -59,10 +59,23 @@ export const productReportApi = {
 };
 
 export const disputeApi = {
-  create(payload: { orderId: string; orderItemId: string; reason: DisputeReason; description: string }) {
+  create(payload: {
+    orderId: string;
+    orderItemId: string;
+    reason: DisputeReason;
+    description: string;
+    attachments?: File[];
+  }) {
+    const formData = new FormData();
+    formData.set('orderId', payload.orderId);
+    formData.set('orderItemId', payload.orderItemId);
+    formData.set('reason', payload.reason);
+    formData.set('description', payload.description);
+    payload.attachments?.forEach((file) => formData.append('attachments', file));
+
     return apiRequest<Dispute>('/disputes', {
       method: 'POST',
-      body: JSON.stringify(payload),
+      body: formData,
     });
   },
   mine(params: { q?: string; status?: DisputeStatus; page?: number } = {}) {
@@ -77,10 +90,14 @@ export const disputeApi = {
   detail(id: string) {
     return apiRequest<Dispute>(`/disputes/${id}`);
   },
-  comment(id: string, message: string) {
+  comment(id: string, message: string, attachments: File[] = []) {
+    const formData = new FormData();
+    formData.set('message', message);
+    attachments.forEach((file) => formData.append('attachments', file));
+
     return apiRequest(`/disputes/${id}/comments`, {
       method: 'POST',
-      body: JSON.stringify({ message }),
+      body: formData,
     });
   },
   async adminUpdate(id: string, payload: { status: DisputeStatus; adminNote?: string; resolution?: string }) {

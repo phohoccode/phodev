@@ -62,7 +62,10 @@ const DisputeCommentFilesInterceptor = FilesInterceptor(
 function DisputeCommentUpload() {
   return applyDecorators(
     UseInterceptors(DisputeCommentFilesInterceptor),
-    MaintenanceScopes(MaintenanceScope.REVIEWS_REPORTS),
+    MaintenanceScopes(
+      MaintenanceScope.REVIEWS_REPORTS,
+      MaintenanceScope.UPLOADS,
+    ),
     ApiConsumes('multipart/form-data'),
     ApiBody({
       schema: {
@@ -90,7 +93,10 @@ export class DisputesController {
 
   @ApiOperation({ summary: 'Buyer creates dispute for paid order item' })
   @Post()
-  @MaintenanceScopes(MaintenanceScope.REVIEWS_REPORTS)
+  @MaintenanceScopes(
+    MaintenanceScope.REVIEWS_REPORTS,
+    MaintenanceScope.UPLOADS,
+  )
   @UseInterceptors(
     FilesInterceptor('attachments', DISPUTE_CREATE_LIMITS.maxFiles, {
       limits: {

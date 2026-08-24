@@ -179,10 +179,12 @@ export async function apiRequest<T>(
 ): Promise<T> {
   const { headers, skipMaintenanceRedirect = false, ...rest } = options;
 
-  const requestHeaders = {
-    'Content-Type': 'application/json',
-    ...headers,
-  };
+  const requestHeaders = new Headers(headers);
+  const isFormDataBody =
+    typeof FormData !== 'undefined' && rest.body instanceof FormData;
+  if (!isFormDataBody && !requestHeaders.has('Content-Type')) {
+    requestHeaders.set('Content-Type', 'application/json');
+  }
 
   let response = await fetch(`${API_BASE_URL}${endpoint}`, {
     ...rest,

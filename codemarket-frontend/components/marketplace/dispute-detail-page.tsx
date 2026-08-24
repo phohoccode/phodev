@@ -10,6 +10,8 @@ import {
 } from "@/components/marketplace/dispute-labels";
 import { Button } from "@/components/ui/button";
 import { Toast } from "@/components/ui/toast";
+import { DisputeAttachmentList } from "@/components/marketplace/dispute-attachment-list";
+import { DisputeAttachmentPicker } from "@/components/marketplace/dispute-attachment-picker";
 import { disputeApi } from "@/lib/marketplace";
 import type { Dispute, DisputeStatus } from "@/types/marketplace";
 
@@ -25,6 +27,7 @@ export function DisputeDetailPage({ admin = false }: { admin?: boolean }) {
   const { id } = useParams<{ id: string }>();
   const [dispute, setDispute] = useState<Dispute | null>(null);
   const [comment, setComment] = useState("");
+  const [commentAttachments, setCommentAttachments] = useState<File[]>([]);
   const [adminNote, setAdminNote] = useState("");
   const [resolution, setResolution] = useState("");
   const [loading, setLoading] = useState(true);
@@ -62,8 +65,9 @@ export function DisputeDetailPage({ admin = false }: { admin?: boolean }) {
     }
     try {
       setSaving(true);
-      await disputeApi.comment(id, comment);
+      await disputeApi.comment(id, comment, commentAttachments);
       setComment("");
+      setCommentAttachments([]);
       await load();
       setToastType("success");
       setMessage("Đã gửi phản hồi.");
@@ -116,9 +120,13 @@ export function DisputeDetailPage({ admin = false }: { admin?: boolean }) {
 
   return (
     <div
-      className={admin ? "" : "mx-auto max-w-[90rem] px-3 py-4 sm:px-6 sm:py-6 lg:px-8 lg:py-8"}
+      className={
+        admin
+          ? "min-w-0 max-w-full"
+          : "mx-auto min-w-0 max-w-[90rem] px-3 py-4 sm:px-6 sm:py-6 lg:px-8 lg:py-8"
+      }
     >
-      <div className="neo-panel mb-6 bg-paper p-6">
+      <div className="neo-panel mb-6 min-w-0 max-w-full bg-paper p-6">
         <div className="flex flex-wrap items-center gap-3">
           <StatusBadge
             value={dispute.status}
@@ -129,7 +137,7 @@ export function DisputeDetailPage({ admin = false }: { admin?: boolean }) {
             label={disputeReasonLabels[dispute.reason] ?? "Lý do khác"}
           />
         </div>
-        <h1 className="mt-3 neo-page-title">
+        <h1 className="mt-3 break-words neo-page-title [overflow-wrap:anywhere]">
           {dispute.product.title}
         </h1>
         <p className="mt-2 break-all text-sm font-semibold text-muted">
@@ -137,8 +145,10 @@ export function DisputeDetailPage({ admin = false }: { admin?: boolean }) {
         </p>
       </div>
 
-      <section className="neo-card bg-white p-5">
-        <p className="break-words font-semibold">{dispute.description}</p>
+      <section className="neo-card min-w-0 max-w-full bg-white p-5">
+        <p className="whitespace-pre-wrap break-words font-semibold [overflow-wrap:anywhere]">
+          {dispute.description}
+        </p>
         <Link
           href={`/products/${dispute.product.slug}`}
           className="mt-4 inline-block font-black underline decoration-4 underline-offset-4"
@@ -147,28 +157,37 @@ export function DisputeDetailPage({ admin = false }: { admin?: boolean }) {
         </Link>
       </section>
 
-      <section className="mt-6 neo-card bg-white p-5">
+      <section className="mt-6 min-w-0 max-w-full neo-card bg-white p-5">
         <h2 className="border-b-2 border-black pb-3 neo-section-title">
           Trao đổi
         </h2>
-        <div className="mt-4 grid gap-3">
+        <div className="mt-4 grid min-w-0 max-w-full gap-3">
           {(dispute.comments ?? []).map((item) => (
             <div
               key={item.id}
-              className="border-2 border-black bg-paper p-3 shadow-brutal-sm"
+              className="w-full min-w-0 max-w-full overflow-hidden border-2 border-black bg-paper p-3 shadow-brutal-sm"
             >
-              <p className="font-black uppercase">
+              <p className="break-words font-black uppercase [overflow-wrap:anywhere]">
                 {roleLabels[item.senderRole ?? item.authorRole] ?? "Người dùng"}
                 {item.senderName ? ` - ${item.senderName}` : ""}
               </p>
-              <p className="mt-1 break-words font-semibold">{item.message}</p>
+              <p className="mt-1 text-xs font-semibold text-muted">
+                {new Date(item.createdAt).toLocaleString("vi-VN")}
+              </p>
+              <p className="mt-1 whitespace-pre-wrap break-words font-semibold [overflow-wrap:anywhere]">
+                {item.message}
+              </p>
+              <DisputeAttachmentList
+                disputeId={dispute.id}
+                attachments={item.attachments}
+              />
             </div>
           ))}
           {!dispute.comments?.length ? (
             <p className="font-black uppercase text-muted">Chưa có phản hồi.</p>
           ) : null}
         </div>
-        <label className="mt-5 grid gap-2">
+        <label className="mt-5 grid min-w-0 max-w-full gap-2">
           <span className="text-sm font-black uppercase">Phản hồi</span>
           <textarea
             value={comment}
@@ -176,17 +195,30 @@ export function DisputeDetailPage({ admin = false }: { admin?: boolean }) {
             rows={4}
             maxLength={2000}
             disabled={closedStatuses.includes(dispute.status) || saving}
-            className="border-2 border-black bg-white p-3 font-bold shadow-brutal-sm outline-none focus:ring-4 focus:ring-acid"
+            className="w-full min-w-0 max-w-full border-2 border-black bg-white p-3 font-bold shadow-brutal-sm outline-none focus:ring-4 focus:ring-acid"
           />
         </label>
-        <Button
-          type="button"
-          className="mt-3"
-          disabled={saving}
-          onClick={addComment}
-        >
-          Gửi phản hồi
-        </Button>
+        <div className="mt-4 min-w-0 max-w-full">
+          <DisputeAttachmentPicker
+            files={commentAttachments}
+            onChange={setCommentAttachments}
+            disabled={closedStatuses.includes(dispute.status) || saving}
+            onError={(error) => {
+              setToastType("error");
+              setMessage(error);
+            }}
+          />
+        </div>
+        <div className="flex justify-end">
+          <Button
+            type="button"
+            className="mt-3 md:w-auto w-full"
+            disabled={closedStatuses.includes(dispute.status) || saving}
+            onClick={addComment}
+          >
+            Gửi phản hồi
+          </Button>
+        </div>
       </section>
 
       {admin ? (

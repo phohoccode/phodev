@@ -1,7 +1,7 @@
 import { memo, useEffect, useRef, useState, type RefObject } from "react";
 import { createPortal } from "react-dom";
 import { MoreHorizontal, Pin, PinOff, RotateCcw } from "lucide-react";
-import { Dialog } from "@/components/ui/dialog";
+import { ImageViewerDialog } from "@/components/ui/image-viewer-dialog";
 import { ImageWithLoading } from "@/components/ui/image-with-loading";
 import { cn } from "@/lib/utils";
 import type { ChatMessage } from "@/types/chat";
@@ -134,23 +134,13 @@ export const ChatBubble = memo(function ChatBubble({
         </div>
       </div>
 
-      <Dialog
+      <ImageViewerDialog
         open={Boolean(previewImage)}
+        src={previewImage}
         title="Xem ảnh"
+        alt="Ảnh trong tin nhắn"
         onClose={() => setPreviewImage(null)}
-        size="3xl"
-      >
-        {previewImage ? (
-          <ImageWithLoading
-            src={previewImage}
-            loading="lazy"
-            decoding="async"
-            wrapperClassName="max-h-[70vh] w-full border-2 border-black"
-            alt="Ảnh trong tin nhắn"
-            className="max-h-[70vh] w-full object-contain"
-          />
-        ) : null}
-      </Dialog>
+      />
     </>
   );
 }, areChatBubblePropsEqual);

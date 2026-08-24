@@ -18,6 +18,7 @@ import { formatCurrency } from "@/lib/utils";
 import type { Order, OrderItem } from "@/types/order";
 import type { DisputeReason } from "@/types/marketplace";
 import { StatusBadge } from "@/components/admin/status-badge";
+import { DisputeAttachmentPicker } from "@/components/marketplace/dispute-attachment-picker";
 
 const disputeReasons: Array<{ value: DisputeReason; label: string }> = [
   { value: "download_failed", label: "File không tải được" },
@@ -45,6 +46,7 @@ export default function PurchasesPage() {
   const [orderToCancel, setOrderToCancel] = useState<Order | null>(null);
   const [reason, setReason] = useState<DisputeReason>("download_failed");
   const [description, setDescription] = useState("");
+  const [disputeAttachments, setDisputeAttachments] = useState<File[]>([]);
   const [refundReason, setRefundReason] = useState("");
   const [refundBankCode, setRefundBankCode] = useState(fallbackBanks[0].code);
   const [refundAccountNumber, setRefundAccountNumber] = useState("");
@@ -79,11 +81,13 @@ export default function PurchasesPage() {
         orderItemId: disputeSelection.item.id,
         reason,
         description,
+        attachments: disputeAttachments,
       });
       setToastType("success");
       setMessage("Đã tạo tranh chấp.");
       setDisputeSelection(null);
       setDescription("");
+      setDisputeAttachments([]);
       router.push(`/dashboard/disputes/${dispute.id}`);
     } catch (error) {
       setToastType("error");
@@ -303,7 +307,12 @@ export default function PurchasesPage() {
       <Dialog
         open={Boolean(disputeSelection)}
         title="Tạo tranh chấp"
-        onClose={() => setDisputeSelection(null)}
+        onClose={() => {
+          if (submitting) return;
+          setDisputeSelection(null);
+          setDescription("");
+          setDisputeAttachments([]);
+        }}
       >
         <div className="grid gap-4">
           <p className="font-black text-black">
@@ -326,6 +335,15 @@ export default function PurchasesPage() {
             rows={4}
             className="border-2 border-black bg-white p-3 font-bold shadow-brutal-sm outline-none focus:ring-4 focus:ring-acid"
             placeholder="Mô tả vấn đề bạn gặp phải"
+          />
+          <DisputeAttachmentPicker
+            files={disputeAttachments}
+            onChange={setDisputeAttachments}
+            disabled={submitting}
+            onError={(error) => {
+              setToastType("error");
+              setMessage(error);
+            }}
           />
           <Button
             type="button"
