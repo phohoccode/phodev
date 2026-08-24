@@ -6,13 +6,17 @@ import {
   Patch,
   Post,
   Query,
+  StreamableFile,
   UploadedFiles,
+  Res,
   UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
+import { applyDecorators } from '@nestjs/common';
 import { FilesInterceptor } from '@nestjs/platform-express';
 import { ApiBearerAuth, ApiBody, ApiConsumes, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { DisputeReason, MaintenanceScope, RoleName } from '@prisma/client';
+import type { Response } from 'express';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { Roles } from '../common/decorators/roles.decorator';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
@@ -30,10 +34,52 @@ import {
   resolveDisputeAttachmentLimits,
   validateDisputeAttachmentFileType,
 } from './attachments/dispute-attachment.validation';
+import { buildDisputeAttachmentContentDisposition } from './attachments/dispute-attachment.filename';
 
 const DISPUTE_CREATE_LIMITS = resolveDisputeAttachmentLimits({
   get: (key: string) => process.env[key],
 });
+
+const DisputeCommentFilesInterceptor = FilesInterceptor(
+  'attachments',
+  DISPUTE_CREATE_LIMITS.maxFiles,
+  {
+    limits: {
+      files: DISPUTE_CREATE_LIMITS.maxFiles,
+      fileSize: DISPUTE_CREATE_LIMITS.maxSizeBytes,
+    },
+    fileFilter: (_request, file, callback) => {
+      try {
+        validateDisputeAttachmentFileType(file);
+        callback(null, true);
+      } catch (error) {
+        callback(error as Error, false);
+      }
+    },
+  },
+);
+
+function DisputeCommentUpload() {
+  return applyDecorators(
+    UseInterceptors(DisputeCommentFilesInterceptor),
+    MaintenanceScopes(MaintenanceScope.REVIEWS_REPORTS),
+    ApiConsumes('multipart/form-data'),
+    ApiBody({
+      schema: {
+        type: 'object',
+        required: ['message'],
+        properties: {
+          message: { type: 'string', minLength: 1, maxLength: 2000 },
+          attachments: {
+            type: 'array',
+            maxItems: DISPUTE_CREATE_LIMITS.maxFiles,
+            items: { type: 'string', format: 'binary' },
+          },
+        },
+      },
+    }),
+  );
+}
 
 @ApiTags('Disputes')
 @ApiBearerAuth()
@@ -112,13 +158,40 @@ export class DisputesController {
   }
 
   @Post(':id/comments')
-  @MaintenanceScopes(MaintenanceScope.REVIEWS_REPORTS)
+  @DisputeCommentUpload()
   comment(
     @CurrentUser() user: AuthenticatedUser,
     @Param('id') id: string,
     @Body() dto: CreateDisputeCommentDto,
+    @UploadedFiles() files: StorageUploadFile[] = [],
   ) {
-    return this.disputesService.addComment(user.id, user.role, id, dto);
+    return this.disputesService.addComment(user.id, user.role, id, dto, files);
+  }
+
+  @Get(':id/attachments/:attachmentId')
+  async attachment(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id') id: string,
+    @Param('attachmentId') attachmentId: string,
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    const file = await this.disputesService.streamAttachment(
+      user.id,
+      user.role,
+      id,
+      attachmentId,
+    );
+    response.set({
+      'Content-Type': file.mimeType,
+      'Content-Length': file.size.toString(),
+      'Content-Disposition': buildDisputeAttachmentContentDisposition(
+        file.originalName,
+        file.mimeType.startsWith('image/') ? 'inline' : 'attachment',
+      ),
+      'X-Content-Type-Options': 'nosniff',
+      'Cache-Control': 'private, no-store',
+    });
+    return new StreamableFile(file.stream);
   }
 
   @UseGuards(RolesGuard)
@@ -151,13 +224,14 @@ export class MyDisputesController {
   }
 
   @Post(':id/messages')
-  @MaintenanceScopes(MaintenanceScope.REVIEWS_REPORTS)
+  @DisputeCommentUpload()
   comment(
     @CurrentUser() user: AuthenticatedUser,
     @Param('id') id: string,
     @Body() dto: CreateDisputeCommentDto,
+    @UploadedFiles() files: StorageUploadFile[] = [],
   ) {
-    return this.disputesService.addComment(user.id, user.role, id, dto);
+    return this.disputesService.addComment(user.id, user.role, id, dto, files);
   }
 }
 
@@ -180,13 +254,14 @@ export class SellerDisputesController {
   }
 
   @Post(':id/messages')
-  @MaintenanceScopes(MaintenanceScope.REVIEWS_REPORTS)
+  @DisputeCommentUpload()
   comment(
     @CurrentUser() user: AuthenticatedUser,
     @Param('id') id: string,
     @Body() dto: CreateDisputeCommentDto,
+    @UploadedFiles() files: StorageUploadFile[] = [],
   ) {
-    return this.disputesService.addComment(user.id, user.role, id, dto);
+    return this.disputesService.addComment(user.id, user.role, id, dto, files);
   }
 }
 
@@ -209,12 +284,14 @@ export class AdminDisputesController {
   }
 
   @Post(':id/messages')
+  @DisputeCommentUpload()
   comment(
     @CurrentUser() user: AuthenticatedUser,
     @Param('id') id: string,
     @Body() dto: CreateDisputeCommentDto,
+    @UploadedFiles() files: StorageUploadFile[] = [],
   ) {
-    return this.disputesService.addComment(user.id, user.role, id, dto);
+    return this.disputesService.addComment(user.id, user.role, id, dto, files);
   }
 
   @Patch(':id/status')

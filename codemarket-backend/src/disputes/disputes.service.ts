@@ -19,6 +19,7 @@ import {
 } from '@prisma/client';
 import { PrismaClientKnownRequestError } from '@prisma/client/runtime/library';
 import { randomUUID } from 'crypto';
+import type { PrivateFileStream } from '../storage/storage.interface';
 import { PrismaService } from '../prisma/prisma.service';
 import { AdminNotificationService } from '../notifications/admin-notification.service';
 import { SellerApprovalService } from '../seller/seller-approval.service';
@@ -30,6 +31,7 @@ import { UpdateDisputeDto } from './dto/update-dispute.dto';
 import {
   createDisputeAttachmentMetadata,
   type DisputeAttachmentMetadata,
+  normalizeDisputeAttachmentMetadata,
   toPublicDisputeAttachmentMetadata,
 } from './attachments/dispute-attachment.metadata';
 import { DisputeAttachmentCleanupService } from './attachments/dispute-attachment-cleanup.service';
@@ -38,6 +40,7 @@ import {
   validateDisputeAttachmentFiles,
 } from './attachments/dispute-attachment.validation';
 import { StorageService } from '../storage/storage.service';
+import { isDisputeStorageKeyForDispute } from '../storage/storage-key.util';
 import type { StorageUploadFile } from '../storage/storage.interface';
 
 @Injectable()
@@ -127,22 +130,7 @@ export class DisputesService {
         });
       });
     } catch (error) {
-      try {
-        await this.attachmentCleanupService?.cleanupUploadedAttachments(
-          uploadedObjects,
-          'create_dispute',
-        );
-      } catch (cleanupError) {
-        this.logger.error(
-          JSON.stringify({
-            event: 'dispute_attachment_cleanup_failed',
-            operation: 'create_dispute',
-            attachmentCount: uploadedObjects.length,
-            reason:
-              cleanupError instanceof Error ? cleanupError.message : 'unknown error',
-          }),
-        );
-      }
+      await this.cleanupUploadedAttachments(uploadedObjects, 'create_dispute');
       if (this.isDuplicateDisputeError(error)) {
         throw new ConflictException('A dispute already exists for this order item.');
       }
@@ -215,7 +203,52 @@ export class DisputesService {
     return this.serialize(dispute);
   }
 
-  async addComment(userId: string, role: RoleName, id: string, dto: CreateDisputeCommentDto) {
+  async streamAttachment(
+    userId: string,
+    role: RoleName,
+    disputeId: string,
+    attachmentId: string,
+  ): Promise<{
+    stream: PrivateFileStream['stream'];
+    originalName: string;
+    mimeType: string;
+    size: number;
+  }> {
+    const dispute = await this.prisma.dispute.findUnique({
+      where: { id: disputeId },
+      include: this.include(true),
+    });
+    if (!dispute) throw new NotFoundException('Dispute not found');
+    await this.assertCanView(userId, role, dispute);
+
+    const attachment = (dispute.comments ?? [])
+      .flatMap((comment: any) => normalizeDisputeAttachmentMetadata(comment.attachments))
+      .find(
+        (item) =>
+          item.id === attachmentId &&
+          isDisputeStorageKeyForDispute(item.storageKey, disputeId),
+      );
+    if (!attachment) throw new NotFoundException('Dispute attachment not found');
+    if (!this.storageService) {
+      throw new InternalServerErrorException('Dispute attachment storage is unavailable.');
+    }
+
+    const stored = await this.storageService.streamDisputeAttachment(attachment.storageKey);
+    return {
+      stream: stored.stream,
+      originalName: attachment.originalName,
+      mimeType: attachment.mimeType,
+      size: stored.contentLength ?? attachment.size,
+    };
+  }
+
+  async addComment(
+    userId: string,
+    role: RoleName,
+    id: string,
+    dto: CreateDisputeCommentDto,
+    files: readonly StorageUploadFile[] = [],
+  ) {
     const dispute = await this.prisma.dispute.findUnique({ where: { id }, include: this.include() });
     if (!dispute) throw new NotFoundException('Không tìm thấy tranh chấp.');
     await this.assertCanView(userId, role, dispute);
@@ -229,15 +262,65 @@ export class DisputesService {
       throw new BadRequestException('Tranh chấp đã đóng, không thể gửi phản hồi mới.');
     }
 
-    const comment = await this.prisma.disputeComment.create({
-      data: {
-        disputeId: id,
-        authorId: userId,
-        authorRole: await this.authorRole(userId, role, dispute),
-        message: dto.message,
-      },
-    });
-    return comment;
+    validateDisputeAttachmentFiles(
+      files,
+      resolveDisputeAttachmentLimits(this.configService),
+    );
+    const authorRole = await this.authorRole(userId, role, dispute);
+    const uploadedObjects: Array<{ key: string }> = [];
+    const attachmentMetadata: DisputeAttachmentMetadata[] = [];
+
+    try {
+      const storageService = this.storageService;
+      if (files.length > 0) {
+        if (!storageService || !this.attachmentCleanupService) {
+          throw new InternalServerErrorException('Dispute attachment storage is unavailable.');
+        }
+        for (const file of files) {
+          const stored = await storageService.uploadDisputeAttachment(file, id);
+          uploadedObjects.push({ key: stored.key });
+          attachmentMetadata.push(createDisputeAttachmentMetadata(stored));
+        }
+      }
+
+      const comment = await this.prisma.disputeComment.create({
+        data: {
+          disputeId: id,
+          authorId: userId,
+          authorRole,
+          message: dto.message,
+          ...(attachmentMetadata.length > 0
+            ? { attachments: attachmentMetadata as Prisma.InputJsonValue }
+            : {}),
+        },
+      });
+      if (attachmentMetadata.length === 0) return comment;
+      return {
+        ...comment,
+        attachments: toPublicDisputeAttachmentMetadata(comment.attachments),
+      };
+    } catch (error) {
+      await this.cleanupUploadedAttachments(uploadedObjects, 'add_dispute_comment');
+      throw error;
+    }
+  }
+
+  private async cleanupUploadedAttachments(
+    uploaded: readonly { key: string }[],
+    operation: string,
+  ) {
+    try {
+      await this.attachmentCleanupService?.cleanupUploadedAttachments(uploaded, operation);
+    } catch (cleanupError) {
+      this.logger.error(
+        JSON.stringify({
+          event: 'dispute_attachment_cleanup_failed',
+          operation,
+          attachmentCount: uploaded.length,
+          reason: cleanupError instanceof Error ? cleanupError.message : 'unknown error',
+        }),
+      );
+    }
   }
 
   async updateAdmin(actorId: string, id: string, dto: UpdateDisputeDto) {

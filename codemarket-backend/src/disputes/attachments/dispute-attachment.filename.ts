@@ -21,7 +21,10 @@ export function sanitizeDisputeAttachmentFilename(
   return normalized;
 }
 
-export function buildDisputeAttachmentContentDisposition(filename: unknown) {
+export function buildDisputeAttachmentContentDisposition(
+  filename: unknown,
+  disposition: 'attachment' | 'inline' = 'attachment',
+) {
   const safeFilename = sanitizeDisputeAttachmentFilename(filename);
   const asciiFilename =
     safeFilename
@@ -29,5 +32,5 @@ export function buildDisputeAttachmentContentDisposition(filename: unknown) {
       .replace(/["\\;]/g, '_')
       .trim() || 'attachment';
 
-  return `attachment; filename="${asciiFilename}"; filename*=UTF-8''${encodeURIComponent(safeFilename)}`;
+  return `${disposition}; filename="${asciiFilename}"; filename*=UTF-8''${encodeURIComponent(safeFilename)}`;
 }

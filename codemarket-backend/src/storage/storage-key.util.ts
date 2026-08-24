@@ -23,6 +23,16 @@ export function isDisputeStorageKey(value: unknown): value is string {
   );
 }
 
+export function isDisputeStorageKeyForDispute(
+  value: unknown,
+  disputeId: string,
+): value is string {
+  return (
+    isDisputeStorageKey(value) &&
+    value.startsWith(`${DISPUTE_ATTACHMENT_STORAGE_PREFIX}/${disputeId}/`)
+  );
+}
+
 export function assertDisputeStorageKey(value: string) {
   if (!isDisputeStorageKey(value)) {
     throw new Error('Invalid dispute attachment storage key.');
@@ -30,4 +40,3 @@ export function assertDisputeStorageKey(value: string) {
 
   return value;
 }
-
