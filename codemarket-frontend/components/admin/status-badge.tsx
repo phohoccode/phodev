@@ -30,11 +30,13 @@ const STATUS_CONFIG: Record<string, StatusConfig> = {
   released: { bg: "bg-grass", icon: CheckCircle },
   completed: { bg: "bg-grass", icon: CheckCircle },
   reversed: { bg: "bg-grass", icon: CheckCircle },
+  succeeded: { bg: "bg-grass", icon: CheckCircle },
 
   pending: { bg: "bg-acid", icon: Clock },
   draft: { bg: "bg-acid", icon: Clock },
   open: { bg: "bg-acid", icon: Clock },
   requested: { bg: "bg-acid", icon: Clock },
+  processing: { bg: "bg-cyber", icon: LoaderCircle },
 
   reviewing: { bg: "bg-acid", icon: LoaderCircle },
   in_review: { bg: "bg-acid", icon: LoaderCircle },
@@ -46,6 +48,7 @@ const STATUS_CONFIG: Record<string, StatusConfig> = {
   hidden: { bg: "bg-paper", icon: EyeOff },
   admin_hidden: { bg: "bg-punch", icon: EyeOff },
   inactive: { bg: "bg-paper", icon: EyeOff },
+  skipped_referenced: { bg: "bg-paper", icon: EyeOff },
 
   blocked: { bg: "bg-punch", icon: XCircle },
   suspended: { bg: "bg-punch", icon: AlertTriangle },

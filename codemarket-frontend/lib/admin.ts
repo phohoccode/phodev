@@ -15,6 +15,11 @@ import type {
   AnnouncementType,
   AuditLog,
   PageResult,
+  R2CleanupBucket,
+  R2CleanupBulkRetryResult,
+  R2CleanupJob,
+  R2CleanupJobStatus,
+  R2CleanupSummary,
 } from "@/types/admin";
 import { notifyAdminActionCountsChanged } from "./admin-action-counts";
 import type { UserRole } from "@/types/user";
@@ -34,6 +39,43 @@ function qs(params: Record<string, string | number | undefined>) {
 }
 
 export const adminApi = {
+  r2CleanupSummary() {
+    return apiRequest<R2CleanupSummary>("/admin/system/r2-cleanup/summary");
+  },
+  r2CleanupJobs(
+    params: {
+      status?: R2CleanupJobStatus | "";
+      bucket?: R2CleanupBucket | "";
+      reason?: string;
+      createdFrom?: string;
+      createdTo?: string;
+      updatedFrom?: string;
+      updatedTo?: string;
+      sortBy?: "createdAt" | "updatedAt" | "nextAttemptAt" | "attempts";
+      sortOrder?: "asc" | "desc";
+      page?: number;
+      limit?: number;
+    } = {},
+  ) {
+    return apiRequest<PageResult<R2CleanupJob>>(
+      `/admin/system/r2-cleanup/jobs${qs(params)}`,
+    );
+  },
+  r2CleanupJob(id: string) {
+    return apiRequest<R2CleanupJob>(`/admin/system/r2-cleanup/jobs/${id}`);
+  },
+  retryR2CleanupJob(id: string) {
+    return apiRequest<R2CleanupJob>(
+      `/admin/system/r2-cleanup/jobs/${id}/retry`,
+      { method: "POST" },
+    );
+  },
+  retryR2CleanupJobs(ids: string[]) {
+    return apiRequest<R2CleanupBulkRetryResult>(
+      "/admin/system/r2-cleanup/jobs/retry-failed",
+      { method: "POST", body: JSON.stringify({ ids }) },
+    );
+  },
   actionCounts() {
     return apiRequest<AdminActionCounts>("/admin/action-counts");
   },

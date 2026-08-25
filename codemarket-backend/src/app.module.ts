@@ -29,6 +29,7 @@ import { WalletModule } from "./wallet/wallet.module";
 import { AppController } from "./app.controller";
 import { MaintenanceGuard } from "./maintenance/maintenance.guard";
 import { MaintenanceModule } from "./maintenance/maintenance.module";
+import { R2CleanupOperationsModule } from "./storage/r2-cleanup-operations.module";
 
 @Module({
   imports: [
@@ -51,6 +52,7 @@ import { MaintenanceModule } from "./maintenance/maintenance.module";
     ChatModule,
     OrdersModule,
     NotificationsModule,
+    R2CleanupOperationsModule,
     PaymentsModule,
     DownloadsModule,
     DisputesModule,

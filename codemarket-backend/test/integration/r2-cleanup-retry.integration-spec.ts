@@ -23,6 +23,9 @@ describe('Persistent R2 cleanup retry queue (MySQL integration)', () => {
     ),
   };
   const references = { isReferenced: jest.fn().mockResolvedValue(false) };
+  const alerts = {
+    handleTerminalFailure: jest.fn().mockResolvedValue('DISABLED'),
+  };
   const config = {
     get: jest.fn((key: string) => {
       const values: Record<string, string> = {
@@ -48,6 +51,7 @@ describe('Persistent R2 cleanup retry queue (MySQL integration)', () => {
     jest.clearAllMocks();
     storage.deleteObject.mockResolvedValue(undefined);
     references.isReferenced.mockResolvedValue(false);
+    alerts.handleTerminalFailure.mockResolvedValue('DISABLED');
     queue = new R2CleanupQueueService(
       prisma,
       config as unknown as ConfigService,
@@ -209,6 +213,7 @@ describe('Persistent R2 cleanup retry queue (MySQL integration)', () => {
       storage as unknown as StorageService,
       references as unknown as R2ObjectReferenceService,
       queue,
+      alerts as any,
     );
   }
 

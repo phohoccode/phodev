@@ -25,9 +25,7 @@ export class R2CleanupQueueService {
       throw new Error(`Cleanup bucket is not configured: ${request.bucket}`);
     }
 
-    const dedupeKey = createHash('sha256')
-      .update(`DELETE\0${logicalBucket}\0${request.key}`)
-      .digest('hex');
+    const dedupeKey = this.dedupeKeyFor(logicalBucket, request.key);
 
     try {
       const job = await this.prisma.r2CleanupJob.create({
@@ -71,13 +69,29 @@ export class R2CleanupQueueService {
   }
 
   safeErrorMessage(error: unknown) {
-    return (error instanceof Error ? error.message : 'Unknown error')
+    return (
+      error instanceof Error
+        ? error.message
+        : typeof error === 'string'
+          ? error
+          : 'Unknown error'
+    )
       .replace(/([a-z][a-z0-9+.-]*:\/\/[^:\s/]+:)[^@\s/]+@/gi, '$1[REDACTED]@')
       .replace(
         /(pass(?:word)?|secret|token|authorization|access[_-]?key)\s*[:=]\s*[^\s,;]+/gi,
         '$1=[REDACTED]',
       )
+      .replace(
+        /([?&](?:x-amz-(?:signature|credential|security-token)|awsaccesskeyid|signature|key-pair-id)=)[^&#\s]+/gi,
+        '$1[REDACTED]',
+      )
       .slice(0, MAX_ERROR_LENGTH);
+  }
+
+  dedupeKeyFor(logicalBucket: string, storageKey: string) {
+    return createHash('sha256')
+      .update(`DELETE\0${logicalBucket}\0${storageKey}`)
+      .digest('hex');
   }
 
   private maxAttempts() {

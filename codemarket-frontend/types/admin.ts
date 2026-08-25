@@ -227,3 +227,53 @@ export interface AdminChatReportStats {
 export type AdminChatReportsResult = PageResult<AdminChatReport> & {
   stats: AdminChatReportStats;
 };
+
+export type R2CleanupJobStatus =
+  | "PENDING"
+  | "PROCESSING"
+  | "SUCCEEDED"
+  | "FAILED"
+  | "SKIPPED_REFERENCED";
+
+export type R2CleanupBucket = "PUBLIC_IMAGES" | "PRIVATE_FILES";
+
+export interface R2CleanupJob {
+  id: string;
+  logicalBucket: R2CleanupBucket;
+  storageKey: string;
+  entityType: string;
+  entityId?: string | null;
+  reason: string;
+  status: R2CleanupJobStatus;
+  attempts: number;
+  maxAttempts: number;
+  nextAttemptAt: string;
+  lockedAt?: string | null;
+  lastError?: string | null;
+  completedAt?: string | null;
+  manualRetryCount: number;
+  lastManualRetryAt?: string | null;
+  lastManualRetryBy?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface R2CleanupSummary {
+  counts: Record<R2CleanupJobStatus, number>;
+  total: number;
+  failedLast24h: number;
+  failedLast7d: number;
+  retryScheduled: number;
+  processingStale: number;
+  oldestPendingAt?: string | null;
+  oldestPendingAgeSeconds?: number | null;
+  generatedAt: string;
+}
+
+export interface R2CleanupBulkRetryResult {
+  requestedCount: number;
+  acceptedCount: number;
+  skippedCount: number;
+  acceptedIds: string[];
+  skipped: Array<{ id: string; reason: string }>;
+}

@@ -10,6 +10,7 @@ import { randomUUID } from 'crypto';
 import { hostname } from 'os';
 import { PrismaService } from '../prisma/prisma.service';
 import { R2CleanupQueueService } from './r2-cleanup-queue.service';
+import { R2CleanupAlertService } from './r2-cleanup-alert.service';
 import { R2ObjectReferenceService } from './r2-object-reference.service';
 import { StorageService } from './storage.service';
 
@@ -34,6 +35,7 @@ export class R2CleanupWorker implements OnModuleInit, OnModuleDestroy {
     private readonly storageService: StorageService,
     private readonly referenceService: R2ObjectReferenceService,
     private readonly queueService: R2CleanupQueueService,
+    private readonly alertService: R2CleanupAlertService,
   ) {}
 
   onModuleInit() {
@@ -224,6 +226,7 @@ export class R2CleanupWorker implements OnModuleInit, OnModuleDestroy {
       retryable,
       reason,
     });
+    await this.alertService.handleTerminalFailure(job.id);
   }
 
   private async finish(

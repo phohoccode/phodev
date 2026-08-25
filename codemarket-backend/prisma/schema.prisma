@@ -1147,6 +1147,9 @@ model R2CleanupJob {
   lockedBy      String?            @map("locked_by") @db.VarChar(191)
   lastError     String?            @map("last_error") @db.VarChar(1000)
   completedAt   DateTime?          @map("completed_at")
+  manualRetryCount Int             @default(0) @map("manual_retry_count")
+  lastManualRetryAt DateTime?      @map("last_manual_retry_at")
+  lastManualRetryBy String?        @map("last_manual_retry_by") @db.VarChar(191)
 
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
@@ -1154,6 +1157,9 @@ model R2CleanupJob {
   @@index([status, nextAttemptAt, createdAt], map: "r2_cleanup_status_next_created_idx")
   @@index([status, lockedAt], map: "r2_cleanup_status_locked_idx")
   @@index([logicalBucket, createdAt], map: "r2_cleanup_bucket_created_idx")
+  @@index([status, updatedAt], map: "r2_cleanup_status_updated_idx")
+  @@index([status, createdAt], map: "r2_cleanup_status_created_idx")
+  @@index([logicalBucket, status, updatedAt], map: "r2_cleanup_bucket_status_updated_idx")
   @@map("r2_cleanup_jobs")
 }
 

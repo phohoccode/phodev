@@ -1,11 +1,19 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { AlertTriangle, Clock3, RefreshCw, Save, Settings } from "lucide-react";
+import Link from "next/link";
+import {
+  AlertTriangle,
+  Clock3,
+  HardDrive,
+  RefreshCw,
+  Save,
+  Settings,
+} from "lucide-react";
 import { useAdminMaintenance } from "@/components/admin/admin-maintenance-context";
 import { AdminErrorState } from "@/components/admin/admin-error-state";
 import { AdminLoadingState } from "@/components/admin/admin-loading-state";
-import { Button } from "@/components/ui/button";
+import { Button, buttonClassName } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
 import { Toast } from "@/components/ui/toast";
@@ -210,6 +218,28 @@ export default function AdminSystemPage() {
             <Settings aria-hidden="true" className="h-6 w-6" />
           </span>
         </div>
+      </section>
+
+      <section className="neo-card flex flex-col gap-4 bg-white p-5 sm:flex-row sm:items-center sm:justify-between">
+        <div className="min-w-0">
+          <p className="text-xs font-black uppercase text-muted">
+            Vận hành lưu trữ
+          </p>
+          <h2 className="mt-1 text-xl font-black uppercase text-black">
+            Dọn dẹp Cloudflare R2
+          </h2>
+          <p className="mt-2 text-sm font-semibold leading-6 text-muted">
+            Theo dõi retry queue, lỗi terminal và đưa tác vụ FAILED vào hàng đợi
+            lại an toàn.
+          </p>
+        </div>
+        <Link
+          href="/admin/system/r2-cleanup"
+          className={buttonClassName("yellow", "shrink-0")}
+        >
+          <HardDrive aria-hidden="true" className="h-4 w-4" />
+          Mở vận hành R2
+        </Link>
       </section>
 
       <section className="grid gap-4 lg:grid-cols-2">
