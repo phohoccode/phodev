@@ -11,6 +11,7 @@ import { DownloadsService } from '../../src/downloads/downloads.service';
 import { PrismaService } from '../../src/prisma/prisma.service';
 import { SellerService } from '../../src/seller/seller.service';
 import { R2OrphanAuditService } from '../../src/storage/r2-orphan-audit.service';
+import { R2ObjectReferenceService } from '../../src/storage/r2-object-reference.service';
 import { StorageCleanupService } from '../../src/storage/storage-cleanup.service';
 import type { StorageObject } from '../../src/storage/storage.interface';
 import { StorageService } from '../../src/storage/storage.service';
@@ -345,6 +346,33 @@ describe('Safe R2 cleanup lifecycle (MySQL integration)', () => {
     );
   });
 
+  it('protects the active source but not an inactive historical source', async () => {
+    await createSource('products/active-source.zip', true);
+    await createSource('products/inactive-source.zip', false);
+    const referenceStorage = {
+      resolveBucket: jest.fn((kind: string) =>
+        kind === 'PRIVATE_FILES' ? 'files' : 'images',
+      ),
+    };
+    const referenceService = new R2ObjectReferenceService(
+      prisma,
+      config as unknown as ConfigService,
+      referenceStorage as unknown as StorageService,
+    );
+
+    const references = await referenceService.checkReferences([
+      { logicalBucket: 'PRIVATE_FILES', key: 'products/active-source.zip' },
+      { logicalBucket: 'PRIVATE_FILES', key: 'products/inactive-source.zip' },
+    ]);
+
+    expect(references).toContain(
+      'PRIVATE_FILES\u0000products/active-source.zip',
+    );
+    expect(references).not.toContain(
+      'PRIVATE_FILES\u0000products/inactive-source.zip',
+    );
+  });
+
   async function seedProduct() {
     sequence += 1;
     const sellerRole = await prisma.role.create({
@@ -584,10 +612,10 @@ describe('R2 orphan audit safeguards', () => {
         findMany: jest.fn().mockResolvedValue([
           {
             bucket: 'images',
-            storageKey: 'referenced-image.png',
+            storageKey: 'products/referenced-image.png',
             storageDriver: 'r2',
-            path: 'referenced-image.png',
-            url: 'https://images.example/referenced-image.png',
+            path: 'products/referenced-image.png',
+            url: 'https://images.example/products/referenced-image.png',
           },
         ]),
       },
@@ -595,9 +623,9 @@ describe('R2 orphan audit safeguards', () => {
         findMany: jest.fn().mockResolvedValue([
           {
             bucket: 'files',
-            storageKey: 'referenced-source.zip',
+            storageKey: 'products/referenced-source.zip',
             storageDriver: 'r2',
-            path: 'referenced-source.zip',
+            path: 'products/referenced-source.zip',
           },
         ]),
       },
@@ -614,16 +642,18 @@ describe('R2 orphan audit safeguards', () => {
         objects:
           bucket === 'images'
             ? [
-                { key: 'referenced-image.png', size: 100, lastModified: old },
-                { key: 'orphan.png', size: 200, lastModified: old },
-                { key: 'recent.png', size: 300, lastModified: recent },
+                { key: 'products/referenced-image.png', size: 100, lastModified: old },
+                { key: 'products/orphan.png', size: 200, lastModified: old },
+                { key: 'products/recent.png', size: 300, lastModified: recent },
               ]
             : [
-                { key: 'referenced-source.zip', size: 400, lastModified: old },
+                { key: 'products/referenced-source.zip', size: 400, lastModified: old },
               ],
       })),
     };
-    const cleanup = { safeDeleteObject: jest.fn().mockResolvedValue(true) };
+    const cleanup = {
+      cleanupObject: jest.fn().mockResolvedValue({ deleted: true, queued: false }),
+    };
     const config = {
       get: jest.fn((key: string) => {
         if (key === 'R2_IMAGES_BUCKET') return 'images';
@@ -632,13 +662,24 @@ describe('R2 orphan audit safeguards', () => {
         return undefined;
       }),
     };
-    const service = new R2OrphanAuditService(
+    const storageService = {
+      ...storage,
+      resolveBucket: jest.fn((kind: string) =>
+        kind === 'PUBLIC_IMAGES' ? 'images' : 'files',
+      ),
+    } as unknown as StorageService;
+    const referenceService = new R2ObjectReferenceService(
       prisma as any,
       config as unknown as ConfigService,
-      storage as unknown as StorageService,
-      cleanup as unknown as StorageCleanupService,
+      storageService,
     );
-    return { service, cleanup, prisma };
+    const service = new R2OrphanAuditService(
+      config as unknown as ConfigService,
+      storageService,
+      cleanup as unknown as StorageCleanupService,
+      referenceService,
+    );
+    return { service, cleanup, prisma, referenceService };
   }
 
   it('reports only old unreferenced objects and never deletes in dry-run', async () => {
@@ -651,12 +692,13 @@ describe('R2 orphan audit safeguards', () => {
       dryRun: true,
       scanned: 4,
       referenced: 2,
-      candidateOrphans: 1,
+      candidateOrphans: 2,
+      eligibleCandidates: 1,
       skippedByGracePeriod: 1,
       bytesRecoverable: 200,
       deleted: 0,
     });
-    expect(cleanup.safeDeleteObject).not.toHaveBeenCalled();
+    expect(cleanup.cleanupObject).not.toHaveBeenCalled();
   });
 
   it('requires delete mode and keeps repeated deletion idempotent', async () => {
@@ -669,16 +711,17 @@ describe('R2 orphan audit safeguards', () => {
     };
     await expect(service.run(options)).resolves.toMatchObject({ deleted: 1 });
     await expect(service.run(options)).resolves.toMatchObject({ deleted: 1 });
-    expect(cleanup.safeDeleteObject).toHaveBeenCalledTimes(2);
-    expect(cleanup.safeDeleteObject).toHaveBeenCalledWith(
-      expect.objectContaining({ bucket: 'images', key: 'orphan.png' }),
+    expect(cleanup.cleanupObject).toHaveBeenCalledTimes(2);
+    expect(cleanup.cleanupObject).toHaveBeenCalledWith(
+      expect.objectContaining({ bucket: 'images', key: 'products/orphan.png' }),
     );
   });
 
   it('protects reported chat evidence and private dispute attachment references', async () => {
-    const { service, prisma } = harness();
+    const { referenceService, prisma } = harness();
     prisma.message.findMany.mockResolvedValue([
       {
+        id: 'reported-message',
         conversationId: 'reported-conversation',
         imageUrl: null,
         imageBucket: 'images',
@@ -686,20 +729,10 @@ describe('R2 orphan audit safeguards', () => {
         imageMeta: null,
         isRevoked: true,
       },
-      {
-        conversationId: 'unreported-conversation',
-        imageUrl: null,
-        imageBucket: 'images',
-        imageKey: 'recalled-chat.png',
-        imageMeta: null,
-        isRevoked: true,
-      },
-    ]);
-    prisma.conversationReport.findMany.mockResolvedValue([
-      { conversationId: 'reported-conversation' },
     ]);
     prisma.disputeComment.findMany.mockResolvedValue([
       {
+        id: 'comment-1',
         attachments: [
           {
             id: 'attachment-1',
@@ -712,11 +745,18 @@ describe('R2 orphan audit safeguards', () => {
       },
     ]);
 
-    const references = await service.collectReferencedObjects();
-    expect(references).toContain('images\u0000reported-chat.png');
-    expect(references).not.toContain('images\u0000recalled-chat.png');
+    const references = await referenceService.checkReferences([
+      { logicalBucket: 'PUBLIC_IMAGES', key: 'reported-chat.png' },
+      { logicalBucket: 'PUBLIC_IMAGES', key: 'recalled-chat.png' },
+      {
+        logicalBucket: 'PRIVATE_FILES',
+        key: 'disputes/dispute-1/evidence.png',
+      },
+    ]);
+    expect(references).toContain('PUBLIC_IMAGES\u0000reported-chat.png');
+    expect(references).not.toContain('PUBLIC_IMAGES\u0000recalled-chat.png');
     expect(references).toContain(
-      'files\u0000disputes/dispute-1/evidence.png',
+      'PRIVATE_FILES\u0000disputes/dispute-1/evidence.png',
     );
   });
 });

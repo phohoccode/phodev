@@ -189,6 +189,19 @@ enum AdminNotificationDeliveryStatus {
   SKIPPED
 }
 
+enum R2CleanupBucket {
+  PUBLIC_IMAGES
+  PRIVATE_FILES
+}
+
+enum R2CleanupJobStatus {
+  PENDING
+  PROCESSING
+  SUCCEEDED
+  FAILED
+  SKIPPED_REFERENCED
+}
+
 enum MaintenanceMode {
   OFF
   HARD
@@ -1116,6 +1129,32 @@ model AdminNotificationDelivery {
   @@index([status, createdAt])
   @@index([status, nextAttemptAt, createdAt], map: "admin_notif_status_next_created_idx")
   @@map("admin_notification_deliveries")
+}
+
+model R2CleanupJob {
+  id            String             @id @default(cuid())
+  logicalBucket R2CleanupBucket    @map("logical_bucket")
+  storageKey    String             @map("storage_key") @db.VarChar(1024)
+  dedupeKey     String?            @unique @map("dedupe_key") @db.VarChar(64)
+  entityType    String             @map("entity_type") @db.VarChar(100)
+  entityId      String?            @map("entity_id") @db.VarChar(191)
+  reason        String             @db.VarChar(191)
+  status        R2CleanupJobStatus @default(PENDING)
+  attempts      Int                @default(0)
+  maxAttempts   Int                @default(8) @map("max_attempts")
+  nextAttemptAt DateTime           @default(now()) @map("next_attempt_at")
+  lockedAt      DateTime?          @map("locked_at")
+  lockedBy      String?            @map("locked_by") @db.VarChar(191)
+  lastError     String?            @map("last_error") @db.VarChar(1000)
+  completedAt   DateTime?          @map("completed_at")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@index([status, nextAttemptAt, createdAt], map: "r2_cleanup_status_next_created_idx")
+  @@index([status, lockedAt], map: "r2_cleanup_status_locked_idx")
+  @@index([logicalBucket, createdAt], map: "r2_cleanup_bucket_created_idx")
+  @@map("r2_cleanup_jobs")
 }
 
 model Announcement {

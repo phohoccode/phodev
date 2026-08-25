@@ -72,12 +72,14 @@ export class R2StorageDriver implements StorageDriver {
     bucket: string,
     continuationToken?: string,
     maxKeys = 1000,
+    prefix?: string,
   ) {
     const result = await this.getClient().send(
       new ListObjectsV2Command({
         Bucket: bucket,
         ContinuationToken: continuationToken,
         MaxKeys: Math.max(1, Math.min(1000, Math.floor(maxKeys))),
+        Prefix: prefix,
       }),
     );
 

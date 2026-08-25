@@ -1,0 +1,25 @@
+CREATE TABLE `r2_cleanup_jobs` (
+  `id` VARCHAR(191) NOT NULL,
+  `logical_bucket` ENUM('PUBLIC_IMAGES', 'PRIVATE_FILES') NOT NULL,
+  `storage_key` VARCHAR(1024) NOT NULL,
+  `dedupe_key` VARCHAR(64) NULL,
+  `entity_type` VARCHAR(100) NOT NULL,
+  `entity_id` VARCHAR(191) NULL,
+  `reason` VARCHAR(191) NOT NULL,
+  `status` ENUM('PENDING', 'PROCESSING', 'SUCCEEDED', 'FAILED', 'SKIPPED_REFERENCED') NOT NULL DEFAULT 'PENDING',
+  `attempts` INTEGER NOT NULL DEFAULT 0,
+  `max_attempts` INTEGER NOT NULL DEFAULT 8,
+  `next_attempt_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  `locked_at` DATETIME(3) NULL,
+  `locked_by` VARCHAR(191) NULL,
+  `last_error` VARCHAR(1000) NULL,
+  `completed_at` DATETIME(3) NULL,
+  `created_at` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  `updated_at` DATETIME(3) NOT NULL,
+
+  UNIQUE INDEX `r2_cleanup_jobs_dedupe_key_key`(`dedupe_key`),
+  INDEX `r2_cleanup_status_next_created_idx`(`status`, `next_attempt_at`, `created_at`),
+  INDEX `r2_cleanup_status_locked_idx`(`status`, `locked_at`),
+  INDEX `r2_cleanup_bucket_created_idx`(`logical_bucket`, `created_at`),
+  PRIMARY KEY (`id`)
+) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;

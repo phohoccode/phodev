@@ -1,7 +1,12 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { R2StorageDriver } from './drivers/r2-storage.driver';
-import type { StorageDriver, StorageUploadFile, UploadOptions } from './storage.interface';
+import type {
+  StorageBucketKind,
+  StorageDriver,
+  StorageUploadFile,
+  UploadOptions,
+} from './storage.interface';
 
 @Injectable()
 export class StorageService implements StorageDriver {
@@ -26,8 +31,23 @@ export class StorageService implements StorageDriver {
     return this.driver().deleteObject(bucket, key);
   }
 
-  listObjects(bucket: string, continuationToken?: string, maxKeys?: number) {
-    return this.driver().listObjects(bucket, continuationToken, maxKeys);
+  listObjects(
+    bucket: string,
+    continuationToken?: string,
+    maxKeys?: number,
+    prefix?: string,
+  ) {
+    return this.driver().listObjects(bucket, continuationToken, maxKeys, prefix);
+  }
+
+  resolveBucket(kind: StorageBucketKind) {
+    return kind === 'PUBLIC_IMAGES' ? this.imagesBucket() : this.filesBucket();
+  }
+
+  logicalBucketFor(bucket: string): StorageBucketKind | null {
+    if (bucket === this.imagesBucket()) return 'PUBLIC_IMAGES';
+    if (bucket === this.filesBucket()) return 'PRIVATE_FILES';
+    return null;
   }
 
   deleteDisputeAttachment(key: string) {
@@ -56,5 +76,18 @@ export class StorageService implements StorageDriver {
       throw new BadRequestException(`Unsupported upload driver: ${driver}`);
     }
     return this.r2StorageDriver;
+  }
+
+  private imagesBucket() {
+    return (
+      this.configService.get<string>('R2_IMAGES_BUCKET') ??
+      'codemarket-images'
+    );
+  }
+
+  private filesBucket() {
+    return (
+      this.configService.get<string>('R2_FILES_BUCKET') ?? 'codemarket-files'
+    );
   }
 }

@@ -1,32 +1,66 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { normalizeDisputeAttachmentMetadata } from '../disputes/attachments/dispute-attachment.metadata';
-import { PrismaService } from '../prisma/prisma.service';
+import { R2ObjectReferenceService } from './r2-object-reference.service';
 import { StorageCleanupService } from './storage-cleanup.service';
-import type { StorageListedObject } from './storage.interface';
+import type {
+  StorageBucketKind,
+  StorageListedObject,
+} from './storage.interface';
 import { StorageService } from './storage.service';
 
-type OrphanCandidate = StorageListedObject & { bucket: string };
+export type R2OrphanCandidateReport = {
+  logicalBucket: StorageBucketKind;
+  key: string;
+  size: number;
+  lastModified: string | null;
+  ageHours: number | null;
+  namespace: string;
+  reason: 'NO_CURRENT_DB_REFERENCE' | 'UNKNOWN_NAMESPACE';
+  referenceCheckResult: 'UNREFERENCED';
+  deleteEligible: boolean;
+  eligibilityReason:
+    | 'ELIGIBLE'
+    | 'MISSING_LAST_MODIFIED'
+    | 'WITHIN_GRACE_PERIOD'
+    | 'OUTSIDE_ALLOWLIST'
+    | 'DENYLIST_MATCH'
+    | 'UNKNOWN_NAMESPACE'
+    | 'DELETE_BATCH_LIMIT_REACHED';
+};
 
 export type R2OrphanAuditOptions = {
   deleteMode?: boolean;
   graceHours?: number;
   batchSize?: number;
+  prefix?: string;
+  allowPrefixes?: string[];
+  denyPrefixes?: string[];
   now?: Date;
+  onCandidate?: (candidate: R2OrphanCandidateReport) => void | Promise<void>;
 };
 
 export type R2OrphanAuditSummary = {
   dryRun: boolean;
+  configuredMinimumGraceHours: number;
   graceHours: number;
   batchSize: number;
+  prefix: string | null;
+  allowPrefixes: string[];
+  denyPrefixes: string[];
   scanned: number;
   referenced: number;
   candidateOrphans: number;
+  eligibleCandidates: number;
   skippedByGracePeriod: number;
   skippedWithoutLastModified: number;
+  skippedOutsideAllowlist: number;
+  skippedByDenylist: number;
+  skippedUnknownNamespace: number;
+  skippedByDeleteBatchLimit: number;
   skippedReferencedAfterScan: number;
   deleted: number;
   failed: number;
+  queuedForRetry: number;
   bytesRecoverable: number;
   bytesRecoverableFormatted: string;
 };
@@ -36,18 +70,26 @@ export class R2OrphanAuditService {
   private readonly logger = new Logger(R2OrphanAuditService.name);
 
   constructor(
-    private readonly prisma: PrismaService,
     private readonly configService: ConfigService,
     private readonly storageService: StorageService,
     private readonly storageCleanupService: StorageCleanupService,
+    private readonly referenceService: R2ObjectReferenceService,
   ) {}
 
   async run(options: R2OrphanAuditOptions = {}): Promise<R2OrphanAuditSummary> {
     const deleteMode = options.deleteMode === true;
-    const graceHours = this.positiveNumber(
-      options.graceHours,
+    const configuredMinimumGraceHours = this.positiveNumber(
+      undefined,
       this.configService.get<string>('R2_ORPHAN_CLEANUP_GRACE_HOURS'),
       24,
+    );
+    const graceHours = Math.max(
+      configuredMinimumGraceHours,
+      this.positiveNumber(
+        options.graceHours,
+        undefined,
+        configuredMinimumGraceHours,
+      ),
     );
     const batchSize = Math.floor(
       this.positiveNumber(
@@ -56,232 +98,127 @@ export class R2OrphanAuditService {
         100,
       ),
     );
+    const prefix = this.normalizePrefix(options.prefix);
+    const allowPrefixes = this.normalizePrefixes(options.allowPrefixes);
+    const denyPrefixes = this.normalizePrefixes(options.denyPrefixes);
     const now = options.now ?? new Date();
     const cutoff = new Date(now.getTime() - graceHours * 60 * 60 * 1000);
-    const references = await this.collectReferencedObjects();
-    const candidates: OrphanCandidate[] = [];
     const summary: R2OrphanAuditSummary = {
       dryRun: !deleteMode,
+      configuredMinimumGraceHours,
       graceHours,
       batchSize,
+      prefix: prefix || null,
+      allowPrefixes,
+      denyPrefixes,
       scanned: 0,
       referenced: 0,
       candidateOrphans: 0,
+      eligibleCandidates: 0,
       skippedByGracePeriod: 0,
       skippedWithoutLastModified: 0,
+      skippedOutsideAllowlist: 0,
+      skippedByDenylist: 0,
+      skippedUnknownNamespace: 0,
+      skippedByDeleteBatchLimit: 0,
       skippedReferencedAfterScan: 0,
       deleted: 0,
       failed: 0,
+      queuedForRetry: 0,
       bytesRecoverable: 0,
       bytesRecoverableFormatted: '0 Bytes',
     };
 
-    for (const bucket of this.configuredBuckets()) {
-      for await (const object of this.listBucket(bucket)) {
-        summary.scanned += 1;
-        if (references.has(this.identity(bucket, object.key))) {
-          summary.referenced += 1;
-          continue;
-        }
-        if (!object.lastModified) {
-          summary.skippedWithoutLastModified += 1;
-          continue;
-        }
-        if (object.lastModified > cutoff) {
-          summary.skippedByGracePeriod += 1;
-          continue;
-        }
-        candidates.push({ ...object, bucket });
-        summary.candidateOrphans += 1;
-        summary.bytesRecoverable += object.size;
-        this.logger.log(
-          JSON.stringify({
+    for (const logicalBucket of this.configuredBuckets()) {
+      for await (const page of this.listBucketPages(logicalBucket, prefix)) {
+        summary.scanned += page.length;
+        if (page.length === 0) continue;
+        const references = page.map((object) => ({
+          logicalBucket,
+          key: object.key,
+        }));
+        const referenced = await this.referenceService.checkReferences(references);
+
+        for (const object of page) {
+          const identity = this.referenceService.identity({
+            logicalBucket,
+            key: object.key,
+          });
+          if (referenced.has(identity)) {
+            summary.referenced += 1;
+            continue;
+          }
+
+          summary.candidateOrphans += 1;
+          const report = this.candidateReport({
+            logicalBucket,
+            object,
+            now,
+            cutoff,
+            allowPrefixes,
+            denyPrefixes,
+            deleteBatchLimitReached:
+              deleteMode && summary.deleted + summary.failed >= batchSize,
+          });
+          this.countEligibility(summary, report);
+          if (report.deleteEligible) {
+            summary.eligibleCandidates += 1;
+            summary.bytesRecoverable += object.size;
+          }
+          await options.onCandidate?.(report);
+          this.logger.log({
             event: 'r2_orphan_candidate',
             dryRun: !deleteMode,
-            bucket,
-            key: object.key,
-            size: object.size,
-            lastModified: object.lastModified.toISOString(),
-          }),
-        );
-      }
-    }
+            ...report,
+          });
 
-    if (deleteMode && candidates.length > 0) {
-      const refreshedReferences = await this.collectReferencedObjects();
-      for (const candidate of candidates.slice(0, batchSize)) {
-        if (
-          refreshedReferences.has(
-            this.identity(candidate.bucket, candidate.key),
-          )
-        ) {
-          summary.skippedReferencedAfterScan += 1;
-          continue;
+          if (!deleteMode || !report.deleteEligible) continue;
+
+          const referencedNow = await this.referenceService.isReferenced({
+            logicalBucket,
+            key: object.key,
+          });
+          if (referencedNow) {
+            summary.skippedReferencedAfterScan += 1;
+            continue;
+          }
+
+          const cleanup = await this.storageCleanupService.cleanupObject({
+            bucket: this.storageService.resolveBucket(logicalBucket),
+            key: object.key,
+            entityType: 'r2_orphan',
+            reason: 'explicit_orphan_cleanup_cli',
+          });
+          if (cleanup.deleted) summary.deleted += 1;
+          else {
+            summary.failed += 1;
+            if (cleanup.queued) summary.queuedForRetry += 1;
+          }
         }
-        const deleted = await this.storageCleanupService.safeDeleteObject({
-          bucket: candidate.bucket,
-          key: candidate.key,
-          entityType: 'r2_orphan',
-          reason: 'explicit_orphan_cleanup_cli',
-        });
-        if (deleted) summary.deleted += 1;
-        else summary.failed += 1;
       }
     }
 
     summary.bytesRecoverableFormatted = this.formatBytes(
       summary.bytesRecoverable,
     );
-
-    this.logger.log(
-      JSON.stringify({ event: 'r2_orphan_audit_completed', ...summary }),
-    );
+    this.logger.log({ event: 'r2_orphan_audit_completed', ...summary });
     return summary;
   }
 
-  async collectReferencedObjects(): Promise<Set<string>> {
-    const imagesBucket = this.imagesBucket();
-    const filesBucket = this.filesBucket();
-    const [
-      productImages,
-      activeProductFiles,
-      sellerProfiles,
-      users,
-      categories,
-      products,
-      messages,
-      conversationReports,
-      disputeComments,
-    ] = await Promise.all([
-      this.prisma.productImage.findMany({
-        select: {
-          bucket: true,
-          storageKey: true,
-          storageDriver: true,
-          path: true,
-          url: true,
-        },
-      }),
-      this.prisma.productFile.findMany({
-        // Historical purchases receive the current active product version in
-        // DownloadsService. Inactive rows remain audit history, not live R2 refs.
-        where: { isActive: true, deletedAt: null },
-        select: {
-          bucket: true,
-          storageKey: true,
-          storageDriver: true,
-          path: true,
-        },
-      }),
-      this.prisma.sellerProfile.findMany({
-        select: {
-          avatarBucket: true,
-          avatarStorageKey: true,
-          avatarUrl: true,
-        },
-      }),
-      this.prisma.user.findMany({ select: { avatarUrl: true } }),
-      this.prisma.category.findMany({ select: { iconUrl: true } }),
-      this.prisma.product.findMany({ select: { demoUrl: true } }),
-      this.prisma.message.findMany({
-        select: {
-          conversationId: true,
-          imageUrl: true,
-          imageBucket: true,
-          imageKey: true,
-          imageMeta: true,
-          isRevoked: true,
-        },
-      }),
-      this.prisma.conversationReport.findMany({
-        select: { conversationId: true },
-        distinct: ['conversationId'],
-      }),
-      this.prisma.disputeComment.findMany({ select: { attachments: true } }),
-    ]);
-    const references = new Set<string>();
-
-    for (const image of productImages) {
-      this.addReference(
-        references,
-        image.bucket ?? imagesBucket,
-        image.storageKey ??
-          (image.storageDriver === 'r2' ? image.path : undefined),
-      );
-      this.addTrustedPublicUrlReference(references, image.url);
-    }
-    for (const file of activeProductFiles) {
-      this.addReference(
-        references,
-        file.bucket ?? filesBucket,
-        file.storageKey ??
-          (file.storageDriver === 'r2' ? file.path : undefined),
-      );
-    }
-    for (const seller of sellerProfiles) {
-      this.addReference(
-        references,
-        seller.avatarBucket ?? imagesBucket,
-        seller.avatarStorageKey,
-      );
-      this.addTrustedPublicUrlReference(references, seller.avatarUrl);
-    }
-    for (const user of users) {
-      this.addTrustedPublicUrlReference(references, user.avatarUrl);
-    }
-    for (const category of categories) {
-      this.addTrustedPublicUrlReference(references, category.iconUrl);
-    }
-    for (const product of products) {
-      this.addTrustedPublicUrlReference(references, product.demoUrl);
-    }
-
-    const reportedConversations = new Set(
-      conversationReports.map((report) => report.conversationId),
-    );
-    for (const message of messages) {
-      if (
-        message.isRevoked &&
-        !reportedConversations.has(message.conversationId)
-      ) {
-        continue;
-      }
-      this.addReference(
-        references,
-        message.imageBucket ?? imagesBucket,
-        message.imageKey,
-      );
-      this.addTrustedPublicUrlReference(references, message.imageUrl);
-      for (const image of this.chatImageMetadata(message.imageMeta)) {
-        this.addReference(
-          references,
-          image.bucket ?? imagesBucket,
-          image.key,
-        );
-        this.addTrustedPublicUrlReference(references, image.url);
-      }
-    }
-
-    for (const comment of disputeComments) {
-      for (const attachment of normalizeDisputeAttachmentMetadata(
-        comment.attachments,
-      )) {
-        this.addReference(references, filesBucket, attachment.storageKey);
-      }
-    }
-
-    return references;
-  }
-
-  private async *listBucket(bucket: string) {
+  private async *listBucketPages(
+    logicalBucket: StorageBucketKind,
+    prefix?: string,
+  ) {
+    const bucket = this.storageService.resolveBucket(logicalBucket);
     let continuationToken: string | undefined;
     do {
       const page = await this.storageService.listObjects(
         bucket,
         continuationToken,
-        1000,
+        1_000,
+        prefix,
       );
-      for (const object of page.objects) yield object;
+      yield page.objects;
       if (
         page.continuationToken &&
         page.continuationToken === continuationToken
@@ -292,81 +229,119 @@ export class R2OrphanAuditService {
     } while (continuationToken);
   }
 
-  private configuredBuckets() {
-    return Array.from(new Set([this.imagesBucket(), this.filesBucket()]));
+  private candidateReport(input: {
+    logicalBucket: StorageBucketKind;
+    object: StorageListedObject;
+    now: Date;
+    cutoff: Date;
+    allowPrefixes: string[];
+    denyPrefixes: string[];
+    deleteBatchLimitReached: boolean;
+  }): R2OrphanCandidateReport {
+    const namespace = this.namespace(input.logicalBucket, input.object.key);
+    const ageHours = input.object.lastModified
+      ? Math.max(
+          0,
+          (input.now.getTime() - input.object.lastModified.getTime()) /
+            (60 * 60 * 1_000),
+        )
+      : null;
+    let eligibilityReason: R2OrphanCandidateReport['eligibilityReason'] =
+      'ELIGIBLE';
+    if (!input.object.lastModified) eligibilityReason = 'MISSING_LAST_MODIFIED';
+    else if (input.object.lastModified > input.cutoff) {
+      eligibilityReason = 'WITHIN_GRACE_PERIOD';
+    } else if (
+      input.allowPrefixes.length > 0 &&
+      !this.matchesAny(input.object.key, input.allowPrefixes)
+    ) eligibilityReason = 'OUTSIDE_ALLOWLIST';
+    else if (this.matchesAny(input.object.key, input.denyPrefixes)) {
+      eligibilityReason = 'DENYLIST_MATCH';
+    } else if (namespace === 'UNKNOWN') eligibilityReason = 'UNKNOWN_NAMESPACE';
+    else if (input.deleteBatchLimitReached) {
+      eligibilityReason = 'DELETE_BATCH_LIMIT_REACHED';
+    }
+
+    return {
+      logicalBucket: input.logicalBucket,
+      key: input.object.key,
+      size: input.object.size,
+      lastModified: input.object.lastModified?.toISOString() ?? null,
+      ageHours,
+      namespace,
+      reason:
+        namespace === 'UNKNOWN'
+          ? 'UNKNOWN_NAMESPACE'
+          : 'NO_CURRENT_DB_REFERENCE',
+      referenceCheckResult: 'UNREFERENCED',
+      deleteEligible: eligibilityReason === 'ELIGIBLE',
+      eligibilityReason,
+    };
   }
 
-  private imagesBucket() {
-    return (
-      this.configService.get<string>('R2_IMAGES_BUCKET') ??
-      'codemarket-images'
-    );
-  }
-
-  private filesBucket() {
-    return (
-      this.configService.get<string>('R2_FILES_BUCKET') ?? 'codemarket-files'
-    );
-  }
-
-  private addReference(
-    references: Set<string>,
-    bucket: string | null | undefined,
-    key: string | null | undefined,
+  private countEligibility(
+    summary: R2OrphanAuditSummary,
+    report: R2OrphanCandidateReport,
   ) {
-    if (!bucket?.trim() || !key?.trim()) return;
-    references.add(this.identity(bucket, key));
-  }
-
-  private addTrustedPublicUrlReference(
-    references: Set<string>,
-    value: string | null | undefined,
-  ) {
-    const key = this.keyFromTrustedPublicUrl(value);
-    if (key) this.addReference(references, this.imagesBucket(), key);
-  }
-
-  private keyFromTrustedPublicUrl(value: string | null | undefined) {
-    const configuredBase = this.configService.get<string>(
-      'R2_PUBLIC_IMAGES_URL',
-    );
-    if (!value || !configuredBase) return null;
-
-    try {
-      const base = new URL(configuredBase);
-      const candidate = new URL(value);
-      const basePath = `${base.pathname.replace(/\/+$/, '')}/`;
-      if (
-        candidate.origin !== base.origin ||
-        !candidate.pathname.startsWith(basePath)
-      ) {
-        return null;
-      }
-      const encodedKey = candidate.pathname.slice(basePath.length);
-      return encodedKey ? decodeURIComponent(encodedKey) : null;
-    } catch {
-      return null;
+    switch (report.eligibilityReason) {
+      case 'MISSING_LAST_MODIFIED':
+        summary.skippedWithoutLastModified += 1;
+        break;
+      case 'WITHIN_GRACE_PERIOD':
+        summary.skippedByGracePeriod += 1;
+        break;
+      case 'OUTSIDE_ALLOWLIST':
+        summary.skippedOutsideAllowlist += 1;
+        break;
+      case 'DENYLIST_MATCH':
+        summary.skippedByDenylist += 1;
+        break;
+      case 'UNKNOWN_NAMESPACE':
+        summary.skippedUnknownNamespace += 1;
+        break;
+      case 'DELETE_BATCH_LIMIT_REACHED':
+        summary.skippedByDeleteBatchLimit += 1;
+        break;
     }
   }
 
-  private chatImageMetadata(value: unknown) {
-    if (!Array.isArray(value)) return [];
-    return value.flatMap((item) => {
-      if (!item || typeof item !== 'object') return [];
-      const record = item as Record<string, unknown>;
-      return [
-        {
-          bucket:
-            typeof record.bucket === 'string' ? record.bucket : undefined,
-          key: typeof record.key === 'string' ? record.key : undefined,
-          url: typeof record.url === 'string' ? record.url : undefined,
-        },
-      ];
-    });
+  private configuredBuckets(): StorageBucketKind[] {
+    return ['PUBLIC_IMAGES', 'PRIVATE_FILES'];
   }
 
-  private identity(bucket: string, key: string) {
-    return `${bucket}\u0000${key}`;
+  private namespace(logicalBucket: StorageBucketKind, key: string) {
+    if (logicalBucket === 'PUBLIC_IMAGES') {
+      if (key.startsWith('products/')) return 'PRODUCT_IMAGE';
+      if (key.startsWith('sellers/')) return 'SELLER_AVATAR';
+      if (key.startsWith('chat/')) return 'CHAT_IMAGE';
+      return 'UNKNOWN';
+    }
+    if (key.startsWith('products/')) return 'PRODUCT_SOURCE';
+    if (key.startsWith('disputes/')) return 'DISPUTE_ATTACHMENT';
+    return 'UNKNOWN';
+  }
+
+  private normalizePrefixes(values: string[] | undefined) {
+    return Array.from(
+      new Set(
+        (values ?? [])
+          .map((value) => this.normalizePrefix(value))
+          .filter((value): value is string => Boolean(value)),
+      ),
+    );
+  }
+
+  private normalizePrefix(value: string | undefined) {
+    if (!value) return undefined;
+    const normalized = value.trim().replace(/^\/+/, '');
+    if (!normalized || normalized.includes('..') || normalized.includes('\\')) {
+      throw new Error(`Invalid storage prefix: ${value}`);
+    }
+    return normalized;
+  }
+
+  private matchesAny(key: string, prefixes: string[]) {
+    return prefixes.some((prefix) => key.startsWith(prefix));
   }
 
   private positiveNumber(

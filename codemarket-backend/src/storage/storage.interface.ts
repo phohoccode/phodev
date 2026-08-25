@@ -42,6 +42,8 @@ export type StorageListPage = {
   continuationToken?: string;
 };
 
+export type StorageBucketKind = 'PUBLIC_IMAGES' | 'PRIVATE_FILES';
+
 export interface StorageDriver {
   uploadPublicImage(file: StorageUploadFile, options: UploadOptions): Promise<StorageObject>;
   uploadPrivateFile(file: StorageUploadFile, options: UploadOptions): Promise<StorageObject>;
@@ -51,6 +53,7 @@ export interface StorageDriver {
     bucket: string,
     continuationToken?: string,
     maxKeys?: number,
+    prefix?: string,
   ): Promise<StorageListPage>;
   deleteDisputeAttachment(key: string): Promise<void>;
   getPublicImageUrl(key: string): string;
