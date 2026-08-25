@@ -1,14 +1,17 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import type { StorageObject } from '../../storage/storage.interface';
-import { StorageService } from '../../storage/storage.service';
+import { StorageCleanupService } from '../../storage/storage-cleanup.service';
+import { assertDisputeStorageKey } from '../../storage/storage-key.util';
 
 export type UploadedDisputeAttachment = Pick<StorageObject, 'key'>;
 
 @Injectable()
 export class DisputeAttachmentCleanupService {
-  private readonly logger = new Logger(DisputeAttachmentCleanupService.name);
-
-  constructor(private readonly storageService: StorageService) {}
+  constructor(
+    private readonly storageCleanupService: StorageCleanupService,
+    private readonly configService: ConfigService,
+  ) {}
 
   async cleanupUploadedAttachments(
     uploaded: readonly UploadedDisputeAttachment[],
@@ -16,19 +19,20 @@ export class DisputeAttachmentCleanupService {
   ) {
     await Promise.all(
       uploaded.map(async ({ key }) => {
-        try {
-          await this.storageService.deleteDisputeAttachment(key);
-        } catch (error) {
-          this.logger.error(
-            JSON.stringify({
-              event: 'dispute_attachment_cleanup_failed',
-              operation,
-              attachmentCount: 1,
-              reason: error instanceof Error ? error.message : 'unknown error',
-            }),
-          );
-        }
+        assertDisputeStorageKey(key);
+        await this.storageCleanupService.safeDeleteObject({
+          bucket: this.filesBucket(),
+          key,
+          entityType: 'dispute_attachment',
+          reason: operation,
+        });
       }),
+    );
+  }
+
+  private filesBucket() {
+    return (
+      this.configService.get<string>('R2_FILES_BUCKET') ?? 'codemarket-files'
     );
   }
 }

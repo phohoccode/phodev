@@ -4,6 +4,7 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  Optional,
 } from "@nestjs/common";
 import {
   ConversationReportStatus,
@@ -15,6 +16,7 @@ import { PrismaClientKnownRequestError } from "@prisma/client/runtime/library";
 import { PrismaService } from "../prisma/prisma.service";
 import { AdminNotificationService } from "../notifications/admin-notification.service";
 import { StorageService } from "../storage/storage.service";
+import { StorageCleanupService } from "../storage/storage-cleanup.service";
 import { SellerApprovalService } from "../seller/seller-approval.service";
 import { CreateConversationDto } from "./dto/create-conversation.dto";
 import { ListConversationsQueryDto } from "./dto/list-conversations-query.dto";
@@ -60,6 +62,8 @@ export class ChatService {
     private readonly storageService: StorageService,
     private readonly adminNotificationService: AdminNotificationService,
     private readonly sellerApprovalService: SellerApprovalService,
+    @Optional()
+    private readonly storageCleanupService?: StorageCleanupService,
   ) {}
 
   async createConversation(buyerId: string, dto: CreateConversationDto) {
@@ -741,6 +745,7 @@ export class ChatService {
     }
 
     const revokedAt = new Date();
+    const recalledImages = this.storedImagesFromMessage(message);
     const updated = await this.prisma.$transaction(async (tx) => {
       const revoked = await tx.message.update({
         where: { id: message.id },
@@ -789,8 +794,24 @@ export class ChatService {
         },
       });
 
-      return { revoked, isLatestMessage };
+      const reportCount = await tx.conversationReport.count({
+        where: { conversationId: message.conversationId },
+      });
+
+      return {
+        revoked,
+        isLatestMessage,
+        retainImagesForModeration: reportCount > 0,
+      };
     });
+
+    if (!updated.retainImagesForModeration && recalledImages.length > 0) {
+      await this.cleanupStoredImages(
+        recalledImages,
+        "chat_message_recalled",
+        message.id,
+      );
+    }
 
     return {
       ...this.serializeMessage(updated.revoked, message.conversation),
@@ -1468,25 +1489,95 @@ export class ChatService {
     );
 
     if (firstError) {
-      await this.cleanupStoredImages(storedImages);
+      await this.cleanupStoredImages(
+        storedImages,
+        "chat_image_upload_failed",
+        conversationId,
+      );
       throw firstError;
     }
 
     return storedImages;
   }
 
-  private async cleanupStoredImages(images: StoredChatImage[]) {
+  private async cleanupStoredImages(
+    images: StoredChatImage[],
+    reason = "chat_message_db_persistence_failed",
+    entityId?: string,
+  ) {
     await Promise.all(
-      images.map((image) =>
-        this.storageService
-          .deleteObject(image.bucket, image.key)
-          .catch((error) => {
-            this.logger.warn(
-              `chat.image.cleanup_failed bucket=${image.bucket} key=${image.key} error=${error instanceof Error ? error.message : error}`,
-            );
-          }),
-      ),
+      images.map(async (image) => {
+        if (this.storageCleanupService) {
+          await this.storageCleanupService.safeDeleteObject({
+            bucket: image.bucket,
+            key: image.key,
+            entityType: "chat_message",
+            entityId,
+            reason,
+          });
+          return;
+        }
+
+        try {
+          await this.storageService.deleteObject(image.bucket, image.key);
+        } catch (error) {
+          this.logger.error(
+            JSON.stringify({
+              event: "r2_cleanup_failed",
+              bucket: image.bucket,
+              key: image.key,
+              entityType: "chat_message",
+              entityId: entityId ?? null,
+              reason,
+              attempt: 1,
+              error: error instanceof Error ? error.message : "unknown error",
+            }),
+          );
+        }
+      }),
     );
+  }
+
+  private storedImagesFromMessage(message: any): StoredChatImage[] {
+    const candidates = Array.isArray(message.imageMeta)
+      ? message.imageMeta
+      : message.imageBucket && message.imageKey
+        ? [
+            {
+              url: message.imageUrl ?? undefined,
+              bucket: message.imageBucket,
+              key: message.imageKey,
+              mimeType: message.imageMimeType,
+              size: message.imageSize,
+            },
+          ]
+        : [];
+    const unique = new Map<string, StoredChatImage>();
+
+    for (const image of candidates) {
+      if (
+        !image ||
+        typeof image.bucket !== "string" ||
+        !image.bucket ||
+        typeof image.key !== "string" ||
+        !image.key
+      ) {
+        continue;
+      }
+      const identity = `${image.bucket}\u0000${image.key}`;
+      unique.set(identity, {
+        url: typeof image.url === "string" ? image.url : undefined,
+        bucket: image.bucket,
+        key: image.key,
+        mimeType:
+          typeof image.mimeType === "string"
+            ? image.mimeType
+            : "application/octet-stream",
+        size: Number.isFinite(image.size) ? Number(image.size) : 0,
+      });
+    }
+
+    return Array.from(unique.values());
   }
 
   private validateQuickReplyContent(title: string, content: string) {

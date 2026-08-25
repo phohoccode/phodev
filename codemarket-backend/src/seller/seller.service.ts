@@ -3,10 +3,18 @@ import {
   ConflictException,
   ForbiddenException,
   Injectable,
+  Logger,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { OrderStatus, ProductStatus, RoleName, SellerStatus } from '@prisma/client';
+import {
+  OrderStatus,
+  Prisma,
+  ProductStatus,
+  RoleName,
+  SellerStatus,
+} from '@prisma/client';
 import {
   DEFAULT_MAX_PRODUCT_PRICE,
   DEFAULT_MIN_PRODUCT_PRICE,
@@ -15,6 +23,7 @@ import {
 import { PrismaService } from '../prisma/prisma.service';
 import { CouponsService } from '../coupons/coupons.service';
 import { StorageService } from '../storage/storage.service';
+import { StorageCleanupService } from '../storage/storage-cleanup.service';
 import type { StorageObject } from '../storage/storage.interface';
 import { CreateSellerProductDto } from './dto/create-seller-product.dto';
 import { UpdateSellerProductDto } from './dto/update-seller-product.dto';
@@ -30,11 +39,15 @@ const ADMIN_HIDDEN_PRODUCT_MESSAGE =
 
 @Injectable()
 export class SellerService {
+  private readonly logger = new Logger(SellerService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly configService: ConfigService,
     private readonly storageService: StorageService,
     private readonly couponsService: CouponsService,
+    @Optional()
+    private readonly storageCleanupService?: StorageCleanupService,
   ) {}
 
   async getProfile(userId: string) {
@@ -99,6 +112,10 @@ export class SellerService {
   }
 
   private async uploadSellerAvatar(sellerId: string, file: any) {
+    const previous = await this.prisma.sellerProfile.findUniqueOrThrow({
+      where: { id: sellerId },
+      select: { avatarBucket: true, avatarStorageKey: true },
+    });
     const stored = await this.storageService.uploadPublicImage(file, {
       keyPrefix: `sellers/${sellerId}/avatar`,
       allowedExts: ['.jpg', '.jpeg', '.png', '.webp'],
@@ -106,14 +123,44 @@ export class SellerService {
       maxSizeBytes: this.maxUploadBytes('MAX_IMAGE_SIZE_MB', 2),
     });
 
-    return this.prisma.sellerProfile.update({
-      where: { id: sellerId },
-      data: {
-        avatarUrl: stored.url,
-        avatarBucket: stored.bucket,
-        avatarStorageKey: stored.key,
-      },
-    });
+    let updated;
+    try {
+      updated = await this.prisma.sellerProfile.update({
+        where: { id: sellerId },
+        data: {
+          avatarUrl: stored.url,
+          avatarBucket: stored.bucket,
+          avatarStorageKey: stored.key,
+        },
+      });
+    } catch (error) {
+      await this.cleanupStorageObject(
+        stored,
+        'seller_profile',
+        sellerId,
+        'avatar_db_persistence_failed',
+      );
+      throw error;
+    }
+
+    if (
+      previous.avatarBucket &&
+      previous.avatarStorageKey &&
+      (previous.avatarBucket !== stored.bucket ||
+        previous.avatarStorageKey !== stored.key)
+    ) {
+      await this.cleanupStorageObject(
+        {
+          bucket: previous.avatarBucket,
+          key: previous.avatarStorageKey,
+        },
+        'seller_profile',
+        sellerId,
+        'avatar_replaced',
+      );
+    }
+
+    return updated;
   }
 
   async listProducts(userId: string, role: RoleName) {
@@ -222,6 +269,8 @@ export class SellerService {
         return created.id;
       });
 
+      uploadedObjects.length = 0;
+
       const product = await this.prisma.product.findUniqueOrThrow({
         where: { id: productId },
         include: {
@@ -277,6 +326,11 @@ export class SellerService {
     }
 
     const uploadedObjects: Array<{ bucket: string; key: string }> = [];
+    let replacedSourceFiles: Array<{
+      id: string;
+      bucket: string | null;
+      storageKey: string | null;
+    }> = [];
 
     try {
       const uploadedImages = await this.uploadProductImages(files.demoImages ?? [], `products/${productId}/images`, uploadedObjects);
@@ -286,8 +340,13 @@ export class SellerService {
 
       await this.prisma.$transaction(async (tx) => {
         if (uploadedSource) {
+          await this.lockProductAssets(tx, productId);
+          replacedSourceFiles = await tx.productFile.findMany({
+            where: { productId, isActive: true, deletedAt: null },
+            select: { id: true, bucket: true, storageKey: true },
+          });
           await tx.productFile.updateMany({
-            where: { productId, deletedAt: null },
+            where: { productId, isActive: true, deletedAt: null },
             data: { isActive: false },
           });
           await tx.productFile.create({
@@ -343,6 +402,13 @@ export class SellerService {
           },
         });
       });
+
+      uploadedObjects.length = 0;
+      await this.cleanupReplacedSourceFiles(
+        replacedSourceFiles,
+        productId,
+        'product_source_replaced',
+      );
 
       const product = await this.prisma.product.findUniqueOrThrow({
         where: { id: productId },
@@ -442,35 +508,56 @@ export class SellerService {
       throw new BadRequestException(`Tối đa ${maxProductImages} ảnh cho mỗi sản phẩm`);
     }
 
-    const created: any[] = [];
-    for (const [index, file] of files.entries()) {
-      const stored = await this.storageService.uploadPublicImage(file, {
-        keyPrefix: `products/${productId}/images`,
-        allowedExts: ['.jpg', '.jpeg', '.png', '.webp'],
-        allowedMimeTypes: ['image/jpeg', 'image/png', 'image/webp'],
-        maxSizeBytes: this.maxUploadBytes('MAX_IMAGE_SIZE_MB', 2),
+    const uploadedObjects: Array<{ bucket: string; key: string }> = [];
+    try {
+      const uploaded = await this.uploadProductImages(
+        files,
+        `products/${productId}/images`,
+        uploadedObjects,
+      );
+
+      await this.prisma.$transaction(async (tx) => {
+        await this.lockProductAssets(tx, productId);
+        const authoritativeCount = await tx.productImage.count({
+          where: { productId },
+        });
+        if (authoritativeCount + uploaded.length > maxProductImages) {
+          throw new BadRequestException(
+            `Tối đa ${maxProductImages} ảnh cho mỗi sản phẩm`,
+          );
+        }
+
+        await tx.productImage.createMany({
+          data: uploaded.map((stored, index) => ({
+            productId,
+            url:
+              stored.url ?? this.storageService.getPublicImageUrl(stored.key),
+            path: stored.key,
+            storageDriver: stored.driver,
+            bucket: stored.bucket,
+            storageKey: stored.key,
+            originalName: stored.originalName,
+            mimeType: stored.mimeType,
+            size: stored.size,
+            altText: stored.originalName,
+            sortOrder: authoritativeCount + index,
+            isThumbnail: authoritativeCount === 0 && index === 0,
+          })),
+        });
       });
 
-      const image = await this.prisma.productImage.create({
-        data: {
+      uploadedObjects.length = 0;
+      return this.prisma.productImage.findMany({
+        where: {
           productId,
-          url: stored.url ?? this.storageService.getPublicImageUrl(stored.key),
-          path: stored.key,
-          storageDriver: stored.driver,
-          bucket: stored.bucket,
-          storageKey: stored.key,
-          originalName: stored.originalName,
-          mimeType: stored.mimeType,
-          size: stored.size,
-          altText: file.originalname,
-          sortOrder: currentCount + index,
-          isThumbnail: currentCount === 0 && index === 0,
+          storageKey: { in: uploaded.map((object) => object.key) },
         },
+        orderBy: { sortOrder: 'asc' },
       });
-      created.push(image);
+    } catch (error) {
+      await this.cleanupUploadedObjects(uploadedObjects);
+      throw error;
     }
-
-    return created;
   }
 
   async deleteImage(userId: string, role: RoleName, productId: string, imageId: string) {
@@ -483,7 +570,12 @@ export class SellerService {
 
     await this.prisma.productImage.delete({ where: { id: image.id } });
     if (image.bucket && image.storageKey) {
-      await this.storageService.deleteObject(image.bucket, image.storageKey).catch(() => undefined);
+      await this.cleanupStorageObject(
+        { bucket: image.bucket, key: image.storageKey },
+        'product_image',
+        image.id,
+        'product_image_deleted',
+      );
     }
 
     return { message: 'Đã xóa ảnh demo' };
@@ -534,21 +626,55 @@ export class SellerService {
       maxSizeBytes: this.maxUploadBytes('MAX_SOURCE_FILE_SIZE_MB', 50),
     });
 
-    return this.prisma.productFile.create({
-      data: {
+    let replacedSourceFiles: Array<{
+      id: string;
+      bucket: string | null;
+      storageKey: string | null;
+    }> = [];
+    let created;
+    try {
+      created = await this.prisma.$transaction(async (tx) => {
+        await this.lockProductAssets(tx, productId);
+        replacedSourceFiles = await tx.productFile.findMany({
+          where: { productId, isActive: true, deletedAt: null },
+          select: { id: true, bucket: true, storageKey: true },
+        });
+        await tx.productFile.updateMany({
+          where: { productId, isActive: true, deletedAt: null },
+          data: { isActive: false },
+        });
+        return tx.productFile.create({
+          data: {
+            productId,
+            originalName: file.originalname,
+            fileName: stored.key.split('/').pop() ?? stored.key,
+            fileExt: stored.ext,
+            mimeType: stored.mimeType,
+            size: stored.size,
+            path: stored.key,
+            storageDriver: stored.driver,
+            bucket: stored.bucket,
+            storageKey: stored.key,
+            isActive: true,
+          },
+        });
+      });
+    } catch (error) {
+      await this.cleanupStorageObject(
+        stored,
+        'product_file',
         productId,
-        originalName: file.originalname,
-        fileName: stored.key.split('/').pop() ?? stored.key,
-        fileExt: stored.ext,
-        mimeType: stored.mimeType,
-        size: stored.size,
-        path: stored.key,
-        storageDriver: stored.driver,
-        bucket: stored.bucket,
-        storageKey: stored.key,
-        isActive: true,
-      },
-    });
+        'source_db_persistence_failed',
+      );
+      throw error;
+    }
+
+    await this.cleanupReplacedSourceFiles(
+      replacedSourceFiles,
+      productId,
+      'standalone_product_source_replaced',
+    );
+    return created;
   }
 
   async listOrders(userId: string, role: RoleName) {
@@ -937,9 +1063,89 @@ export class SellerService {
   private async cleanupUploadedObjects(objects: Array<{ bucket: string; key: string }>) {
     await Promise.all(
       objects.map((object) =>
-        this.storageService.deleteObject(object.bucket, object.key).catch(() => undefined),
+        this.cleanupStorageObject(
+          object,
+          'uploaded_object',
+          undefined,
+          'db_persistence_failed',
+        ),
       ),
     );
+  }
+
+  private async cleanupReplacedSourceFiles(
+    files: Array<{
+      id: string;
+      bucket: string | null;
+      storageKey: string | null;
+    }>,
+    productId: string,
+    reason: string,
+  ) {
+    await Promise.all(
+      files.map((file) =>
+        file.bucket && file.storageKey
+          ? this.cleanupStorageObject(
+              { bucket: file.bucket, key: file.storageKey },
+              'product_file',
+              file.id,
+              reason,
+            )
+          : Promise.resolve(false),
+      ),
+    );
+    if (files.length > 0) {
+      this.logger.log(
+        JSON.stringify({
+          event: 'product_source_replacement_committed',
+          productId,
+          replacedFileCount: files.length,
+        }),
+      );
+    }
+  }
+
+  private async cleanupStorageObject(
+    object: { bucket: string; key: string },
+    entityType: string,
+    entityId: string | undefined,
+    reason: string,
+  ) {
+    if (this.storageCleanupService) {
+      return this.storageCleanupService.safeDeleteObject({
+        bucket: object.bucket,
+        key: object.key,
+        entityType,
+        entityId,
+        reason,
+      });
+    }
+
+    try {
+      await this.storageService.deleteObject(object.bucket, object.key);
+      return true;
+    } catch (error) {
+      this.logger.error(
+        JSON.stringify({
+          event: 'r2_cleanup_failed',
+          bucket: object.bucket,
+          key: object.key,
+          entityType,
+          entityId: entityId ?? null,
+          reason,
+          attempt: 1,
+          error: error instanceof Error ? error.message : 'unknown error',
+        }),
+      );
+      return false;
+    }
+  }
+
+  private async lockProductAssets(
+    tx: Prisma.TransactionClient,
+    productId: string,
+  ) {
+    await tx.$queryRaw`SELECT id FROM products WHERE id = ${productId} FOR UPDATE`;
   }
 
   private normalizeTechnologies(value: unknown) {

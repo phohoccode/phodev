@@ -31,11 +31,27 @@ export type PrivateFileStream = {
   contentType?: string;
 };
 
+export type StorageListedObject = {
+  key: string;
+  size: number;
+  lastModified?: Date;
+};
+
+export type StorageListPage = {
+  objects: StorageListedObject[];
+  continuationToken?: string;
+};
+
 export interface StorageDriver {
   uploadPublicImage(file: StorageUploadFile, options: UploadOptions): Promise<StorageObject>;
   uploadPrivateFile(file: StorageUploadFile, options: UploadOptions): Promise<StorageObject>;
   uploadDisputeAttachment(file: StorageUploadFile, disputeId: string): Promise<StorageObject>;
   deleteObject(bucket: string, key: string): Promise<void>;
+  listObjects(
+    bucket: string,
+    continuationToken?: string,
+    maxKeys?: number,
+  ): Promise<StorageListPage>;
   deleteDisputeAttachment(key: string): Promise<void>;
   getPublicImageUrl(key: string): string;
   getSignedDownloadUrl(key: string, expiresIn?: number): Promise<string>;

@@ -3,6 +3,7 @@ import { ConfigService } from "@nestjs/config";
 import {
   DeleteObjectCommand,
   GetObjectCommand,
+  ListObjectsV2Command,
   PutObjectCommand,
   S3Client,
 } from "@aws-sdk/client-s3";
@@ -65,6 +66,35 @@ export class R2StorageDriver implements StorageDriver {
     await this.getClient().send(
       new DeleteObjectCommand({ Bucket: bucket, Key: key }),
     );
+  }
+
+  async listObjects(
+    bucket: string,
+    continuationToken?: string,
+    maxKeys = 1000,
+  ) {
+    const result = await this.getClient().send(
+      new ListObjectsV2Command({
+        Bucket: bucket,
+        ContinuationToken: continuationToken,
+        MaxKeys: Math.max(1, Math.min(1000, Math.floor(maxKeys))),
+      }),
+    );
+
+    return {
+      objects: (result.Contents ?? [])
+        .filter((object): object is typeof object & { Key: string } =>
+          Boolean(object.Key),
+        )
+        .map((object) => ({
+          key: object.Key,
+          size: object.Size ?? 0,
+          lastModified: object.LastModified,
+        })),
+      continuationToken: result.IsTruncated
+        ? result.NextContinuationToken
+        : undefined,
+    };
   }
 
   async deleteDisputeAttachment(key: string) {

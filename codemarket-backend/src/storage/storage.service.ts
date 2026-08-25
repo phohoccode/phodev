@@ -26,6 +26,10 @@ export class StorageService implements StorageDriver {
     return this.driver().deleteObject(bucket, key);
   }
 
+  listObjects(bucket: string, continuationToken?: string, maxKeys?: number) {
+    return this.driver().listObjects(bucket, continuationToken, maxKeys);
+  }
+
   deleteDisputeAttachment(key: string) {
     return this.driver().deleteDisputeAttachment(key);
   }
