@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import {
   AlertTriangle,
@@ -43,6 +43,13 @@ const STATUSES: R2CleanupJobStatus[] = [
   "SKIPPED_REFERENCED",
 ];
 const BUCKETS: R2CleanupBucket[] = ["PUBLIC_IMAGES", "PRIVATE_FILES"];
+const TERMINAL_STATUSES = new Set<R2CleanupJobStatus>([
+  "SUCCEEDED",
+  "FAILED",
+  "SKIPPED_REFERENCED",
+]);
+const ACTIVE_POLL_INTERVAL_MS = 5_000;
+const IDLE_POLL_INTERVAL_MS = 30_000;
 
 type Filters = {
   status: R2CleanupJobStatus | "";
@@ -60,6 +67,14 @@ type Confirmation =
   | { type: "single"; job: R2CleanupJob }
   | { type: "bulk"; count: number }
   | null;
+
+type RefreshRequest = {
+  page: number;
+  activeFilters: Filters;
+  silent: boolean;
+  force: boolean;
+  viewVersion: number;
+};
 
 const emptyFilters: Filters = {
   status: "",
@@ -102,12 +117,39 @@ export function R2CleanupOperations() {
     type: "success" | "error" | "warning";
   } | null>(null);
 
-  const load = useCallback(
-    async (page = 1, activeFilters = filters) => {
-      setLoading(true);
-      setError("");
+  const filtersRef = useRef(filters);
+  const pageRef = useRef(meta.page);
+  const summaryRef = useRef(summary);
+  const detailRef = useRef(detail);
+  const viewVersionRef = useRef(0);
+  const detailVersionRef = useRef(0);
+  const refreshInFlightRef = useRef(false);
+  const pendingRefreshRef = useRef<RefreshRequest | null>(null);
+  const mountedRef = useRef(true);
+  filtersRef.current = filters;
+  pageRef.current = meta.page;
+  summaryRef.current = summary;
+  detailRef.current = detail;
+
+  const refreshData = useCallback(
+    async ({ page, activeFilters, silent, force, viewVersion }: RefreshRequest) => {
+      if (refreshInFlightRef.current) {
+        if (force) pendingRefreshRef.current = { page, activeFilters, silent, force, viewVersion };
+        return;
+      }
+      refreshInFlightRef.current = true;
+      if (!silent) {
+        setLoading(true);
+        setError("");
+      }
+      const detailToRefresh = detailRef.current;
+      const detailVersion = detailVersionRef.current;
       try {
-        const [nextSummary, result] = await Promise.all([
+        const detailPromise =
+          detailToRefresh && !TERMINAL_STATUSES.has(detailToRefresh.status)
+            ? adminApi.r2CleanupJob(detailToRefresh.id).catch(() => null)
+            : Promise.resolve(null);
+        const [nextSummary, result, nextDetail] = await Promise.all([
           adminApi.r2CleanupSummary(),
           adminApi.r2CleanupJobs({
             status: activeFilters.status,
@@ -122,25 +164,87 @@ export function R2CleanupOperations() {
             page,
             limit: 20,
           }),
+          detailPromise,
         ]);
+        if (viewVersion !== viewVersionRef.current) return;
         setSummary(nextSummary);
         setJobs(result.items);
         setMeta(pageMeta(result));
-        setSelectedIds(new Set());
+        if (silent) {
+          const pageStatuses = new Map(result.items.map((job) => [job.id, job.status]));
+          setSelectedIds((current) => {
+            const next = new Set(
+              [...current].filter(
+                (id) => !pageStatuses.has(id) || pageStatuses.get(id) === "FAILED",
+              ),
+            );
+            return next.size === current.size ? current : next;
+          });
+        } else setSelectedIds(new Set());
+        if (
+          nextDetail &&
+          detailVersion === detailVersionRef.current &&
+          detailRef.current?.id === nextDetail.id
+        ) {
+          setDetail(nextDetail);
+        }
       } catch (requestError) {
-        setError(
+        if (!silent) setError(
           errorMessage(requestError, "Không thể tải tác vụ dọn dẹp R2."),
         );
       } finally {
-        setLoading(false);
+        refreshInFlightRef.current = false;
+        if (!silent) setLoading(false);
+        if (mountedRef.current && pendingRefreshRef.current) {
+          const nextRequest = pendingRefreshRef.current;
+          pendingRefreshRef.current = null;
+          void refreshData(nextRequest);
+        }
       }
     },
-    [filters],
+    [],
   );
 
   useEffect(() => {
-    void load(1, filters);
-  }, [filters, load]);
+    const viewVersion = ++viewVersionRef.current;
+    void refreshData({ page: 1, activeFilters: filters, silent: false, force: true, viewVersion });
+  }, [filters, refreshData]);
+
+  useEffect(() => {
+    let disposed = false;
+    let timer: number | null = null;
+    const clearTimer = () => {
+      if (timer !== null) window.clearTimeout(timer);
+      timer = null;
+    };
+    const schedule = () => {
+      if (disposed || document.visibilityState === "hidden") return;
+      clearTimer();
+      const currentSummary = summaryRef.current;
+      const active = !currentSummary || currentSummary.counts.PENDING > 0 || currentSummary.counts.PROCESSING > 0;
+      timer = window.setTimeout(async () => {
+        timer = null;
+        if (disposed || document.visibilityState === "hidden") return;
+        await refreshData({ page: pageRef.current, activeFilters: filtersRef.current, silent: true, force: false, viewVersion: viewVersionRef.current });
+        schedule();
+      }, active ? ACTIVE_POLL_INTERVAL_MS : IDLE_POLL_INTERVAL_MS);
+    };
+    const onVisibilityChange = () => {
+      if (document.visibilityState === "hidden") clearTimer();
+      else void refreshData({ page: pageRef.current, activeFilters: filtersRef.current, silent: true, force: false, viewVersion: viewVersionRef.current }).then(schedule);
+    };
+    document.addEventListener("visibilitychange", onVisibilityChange);
+    schedule();
+    return () => {
+      disposed = true;
+      clearTimer();
+      document.removeEventListener("visibilitychange", onVisibilityChange);
+    };
+  }, [refreshData]);
+
+  useEffect(() => () => {
+    mountedRef.current = false;
+  }, []);
 
   useEffect(() => {
     if (!toast) return;
@@ -163,18 +267,46 @@ export function R2CleanupOperations() {
     setFilters(emptyFilters);
   }
 
+  function manualRefresh() {
+    void refreshData({
+      page: pageRef.current,
+      activeFilters: filtersRef.current,
+      silent: false,
+      force: true,
+      viewVersion: viewVersionRef.current,
+    });
+  }
+
+  function changePage(page: number) {
+    const viewVersion = ++viewVersionRef.current;
+    void refreshData({
+      page,
+      activeFilters: filtersRef.current,
+      silent: false,
+      force: true,
+      viewVersion,
+    });
+  }
+
   async function openDetail(id: string) {
+    const version = ++detailVersionRef.current;
     setDetailLoading(true);
     try {
-      setDetail(await adminApi.r2CleanupJob(id));
+      const nextDetail = await adminApi.r2CleanupJob(id);
+      if (version === detailVersionRef.current) setDetail(nextDetail);
     } catch (requestError) {
       setToast({
         message: errorMessage(requestError, "Không thể tải chi tiết tác vụ."),
         type: "error",
       });
     } finally {
-      setDetailLoading(false);
+      if (version === detailVersionRef.current) setDetailLoading(false);
     }
+  }
+
+  function closeDetail() {
+    detailVersionRef.current += 1;
+    setDetail(null);
   }
 
   async function confirmRetry() {
@@ -198,7 +330,13 @@ export function R2CleanupOperations() {
         });
       }
       setConfirmation(null);
-      await load(meta.page, filters);
+      await refreshData({
+        page: pageRef.current,
+        activeFilters: filtersRef.current,
+        silent: false,
+        force: true,
+        viewVersion: viewVersionRef.current,
+      });
     } catch (requestError) {
       setToast({
         message: errorMessage(
@@ -234,7 +372,7 @@ export function R2CleanupOperations() {
     return <AdminLoadingState label="Đang tải trạng thái dọn dẹp R2..." />;
   }
   if (error && !summary) {
-    return <AdminErrorState message={error} onRetry={() => void load()} />;
+    return <AdminErrorState message={error} onRetry={manualRefresh} />;
   }
 
   return (
@@ -256,7 +394,7 @@ export function R2CleanupOperations() {
           <Button
             type="button"
             variant="secondary"
-            onClick={() => void load(meta.page)}
+            onClick={manualRefresh}
             disabled={loading}
           >
             <RefreshCw
@@ -437,7 +575,7 @@ export function R2CleanupOperations() {
       </form>
 
       {error ? (
-        <AdminErrorState message={error} onRetry={() => void load(meta.page)} />
+        <AdminErrorState message={error} onRetry={manualRefresh} />
       ) : null}
       {loading && summary ? (
         <AdminLoadingState label="Đang cập nhật danh sách..." />
@@ -555,7 +693,7 @@ export function R2CleanupOperations() {
           </div>
         ) : null}
         <div className="px-4 pb-4">
-          <AdminPagination {...meta} onPageChange={(page) => void load(page)} />
+          <AdminPagination {...meta} onPageChange={changePage} />
         </div>
       </section>
 
@@ -563,7 +701,7 @@ export function R2CleanupOperations() {
         open={Boolean(detail)}
         title="Chi tiết tác vụ dọn dẹp R2"
         size="3xl"
-        onClose={() => setDetail(null)}
+        onClose={closeDetail}
         closeOnEscape={!acting}
         lockBodyScroll
       >
@@ -581,7 +719,7 @@ export function R2CleanupOperations() {
                   disabled={acting}
                   onClick={() => {
                     setConfirmation({ type: "single", job: detail });
-                    setDetail(null);
+                    closeDetail();
                   }}
                 >
                   <RotateCcw aria-hidden="true" className="h-4 w-4" />
@@ -614,11 +752,19 @@ export function R2CleanupOperations() {
               />
               <Detail
                 label="Lần thử kế tiếp"
-                value={formatDateTime(detail.nextAttemptAt)}
+                value={
+                  TERMINAL_STATUSES.has(detail.status)
+                    ? "-"
+                    : formatDateTime(detail.nextAttemptAt)
+                }
               />
               <Detail
                 label="Lease xử lý"
-                value={formatDateTime(detail.lockedAt)}
+                value={
+                  detail.status === "PROCESSING"
+                    ? formatDateTime(detail.lockedAt)
+                    : "-"
+                }
               />
               <Detail
                 label="Tạo lúc"

@@ -451,7 +451,7 @@ export function SellerProductForm({ productId }: SellerProductFormProps) {
                       />
                       <button
                         type="button"
-                        className="absolute right-1 top-1 grid h-8 w-8 place-items-center border-2 border-black bg-punch shadow-brutal-sm"
+                        className="absolute z-10 right-1 top-1 grid h-8 w-8 place-items-center border-2 border-black bg-punch shadow-brutal-sm"
                         onClick={() => void deleteExistingImage(image.id)}
                         aria-label="Xóa ảnh demo"
                       >
@@ -472,7 +472,7 @@ export function SellerProductForm({ productId }: SellerProductFormProps) {
                       />
                       <button
                         type="button"
-                        className="absolute right-1 top-1 grid h-8 w-8 place-items-center border-2 border-black bg-punch shadow-brutal-sm"
+                        className="absolute z-10 right-1 top-1 grid h-8 w-8 place-items-center border-2 border-black bg-punch shadow-brutal-sm"
                         onClick={() =>
                           setImageFiles((current) =>
                             current.filter(
