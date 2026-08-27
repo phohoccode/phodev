@@ -66,25 +66,25 @@ export function DisputeAttachmentPicker({
   }
 
   return (
-    <div className="flex w-full min-w-0 max-w-full gap-3 md:flex-row flex-col">
-      <button
-        type="button"
-        disabled={disabled || files.length >= DISPUTE_ATTACHMENT_MAX_FILES}
-        onClick={() => inputRef.current?.click()}
-        className="inline-flex min-h-11 items-center justify-center gap-2 border-2 border-black bg-paper px-4 py-2 text-sm font-black uppercase shadow-brutal-sm transition hover:-translate-x-0.5 hover:-translate-y-0.5 hover:bg-acid hover:shadow-brutal disabled:cursor-not-allowed disabled:opacity-60"
-      >
-        <Paperclip aria-hidden="true" className="h-4 w-4" />
-        Chọn tệp ({files.length}/{DISPUTE_ATTACHMENT_MAX_FILES})
-      </button>
+    <div className="flex w-full min-w-0 max-w-full gap-3 flex-col items-start">
       <div className="min-w-0 max-w-full">
         <label htmlFor={inputId} className="text-sm font-black uppercase">
           Đính kèm bằng chứng
         </label>
-        <p className="mt-1 break-words text-sm font-semibold text-muted [overflow-wrap:anywhere]">
+        <p className="mt-1 text-sm font-semibold text-muted [overflow-wrap:anywhere]">
           Bạn có thể đính kèm ảnh hoặc tài liệu hỗ trợ cho tranh chấp. Tối đa{" "}
           {DISPUTE_ATTACHMENT_MAX_FILES} tệp, 10 MB mỗi tệp.
         </p>
       </div>
+      <button
+        type="button"
+        disabled={disabled || files.length >= DISPUTE_ATTACHMENT_MAX_FILES}
+        onClick={() => inputRef.current?.click()}
+        className="inline-flex min-h-11 whitespace-nowrap items-center justify-center gap-2 border-2 border-black bg-paper px-4 py-2 text-sm font-black uppercase shadow-brutal-sm transition hover:-translate-x-0.5 hover:-translate-y-0.5 hover:bg-acid hover:shadow-brutal disabled:cursor-not-allowed disabled:opacity-60"
+      >
+        <Paperclip aria-hidden="true" className="h-4 w-4 shrink-0" />
+        Chọn tệp ({files.length}/{DISPUTE_ATTACHMENT_MAX_FILES})
+      </button>
 
       <input
         ref={inputRef}

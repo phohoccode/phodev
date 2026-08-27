@@ -12,6 +12,22 @@ export type UserNotification = {
   updatedAt: string;
 };
 
+export type NotificationPreferenceCategory =
+  | "ORDERS_AND_PAYMENTS"
+  | "REFUNDS_AND_DISPUTES"
+  | "SELLER_SALES"
+  | "SELLER_ACCOUNT"
+  | "PRODUCT_MODERATION"
+  | "PAYOUTS";
+
+export type NotificationPreference = {
+  category: NotificationPreferenceCategory;
+  label: string;
+  description: string;
+  emailEnabled: boolean;
+  emailCanDisable: boolean;
+};
+
 export type UserNotificationList = {
   items: UserNotification[];
   page: number;

@@ -585,7 +585,7 @@ export class WalletService {
       id,
       UserNotificationType.PAYOUT_PAID,
     );
-    await this.notifySellerPayoutPaid(id, actorId);
+    // PAYOUT_PAID email is delivered by UserEmailDeliveryWorker.
     return this.serializePayout(paid);
   }
 

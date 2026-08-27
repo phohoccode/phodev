@@ -172,10 +172,6 @@ export class PaymentsService {
     // The transaction has committed before realtime invalidation is emitted.
     this.userNotificationService?.emitRealtime(result.realtimeNotifications);
 
-    if (shouldSucceed) {
-      await this.notifySellerSaleSuccess(order.id);
-    }
-
     return this.serializePayment(result.payment);
   }
 
@@ -668,16 +664,6 @@ export class PaymentsService {
           ...issue,
         }),
       );
-    }
-
-    if (paidOrderId) {
-      void this.notifySellerSaleSuccess(paidOrderId).catch((error) => {
-        this.logger.warn(
-          `Đã xảy ra lỗi khi gửi email thông báo bán hàng sau khi nhận webhook Payos cho đơn hàng ${paidOrderId}: ${
-            error instanceof Error ? error.message : "unknown error"
-          }`,
-        );
-      });
     }
 
     return { success: true };

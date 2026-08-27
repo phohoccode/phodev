@@ -2,12 +2,28 @@ import type {
   UnreadCountResponse,
   UserNotification,
   UserNotificationList,
+  NotificationPreference,
+  NotificationPreferenceCategory,
 } from "@/types/notification";
 import { apiRequest } from "./api";
 
 export const NOTIFICATIONS_CHANGED_EVENT = "codemarket:notifications-changed";
 
 export const notificationsApi = {
+  getPreferences() {
+    return apiRequest<{ preferences: NotificationPreference[] }>(
+      "/notifications/preferences",
+    );
+  },
+  updatePreference(
+    category: NotificationPreferenceCategory,
+    emailEnabled: boolean,
+  ) {
+    return apiRequest<{ preferences: NotificationPreference[] }>(
+      `/notifications/preferences/${category}`,
+      { method: "PATCH", body: JSON.stringify({ emailEnabled }) },
+    );
+  },
   getUnreadCount() {
     return apiRequest<UnreadCountResponse>("/notifications/unread-count");
   },

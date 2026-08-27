@@ -189,6 +189,42 @@ enum AdminNotificationDeliveryStatus {
   SKIPPED
 }
 
+enum UserEmailDeliveryType {
+  ORDER_PAID
+  ORDER_CANCELLED
+  REFUND_APPROVED
+  REFUND_REJECTED
+  REFUND_COMPLETED
+  DISPUTE_RESOLVED
+  NEW_SALE
+  SELLER_APPROVED
+  SELLER_REJECTED
+  SELLER_SUSPENDED
+  PRODUCT_REJECTED
+  PRODUCT_ADMIN_HIDDEN
+  DISPUTE_OPENED
+  PAYOUT_APPROVED
+  PAYOUT_REJECTED
+  PAYOUT_PAID
+}
+
+enum UserEmailDeliveryStatus {
+  PENDING
+  PROCESSING
+  SENT
+  FAILED
+  SKIPPED
+}
+
+enum UserNotificationPreferenceCategory {
+  ORDERS_AND_PAYMENTS
+  REFUNDS_AND_DISPUTES
+  SELLER_SALES
+  SELLER_ACCOUNT
+  PRODUCT_MODERATION
+  PAYOUTS
+}
+
 enum UserNotificationType {
   ORDER_PAID
   ORDER_CANCELLED
@@ -303,6 +339,8 @@ model User {
   requestedRefunds        Refund[]                 @relation("RefundBuyer")
   processedRefunds        Refund[]                 @relation("RefundAdmin")
   notifications           UserNotification[]
+  emailDeliveries         UserEmailDelivery[]
+  notificationPreferences UserNotificationPreference[]
 
   createdAt  DateTime  @default(now()) @map("created_at")
   updatedAt  DateTime  @updatedAt @map("updated_at")
@@ -1184,6 +1222,45 @@ model UserNotification {
   @@index([userId, createdAt], map: "user_notifications_user_created_idx")
   @@index([userId, readAt, createdAt], map: "user_notifications_user_read_created_idx")
   @@map("user_notifications")
+}
+
+model UserEmailDelivery {
+  id             String                  @id @default(cuid())
+  userId         String                  @map("user_id")
+  type           UserEmailDeliveryType
+  entityType     String?                 @map("entity_type") @db.VarChar(100)
+  entityId       String?                 @map("entity_id") @db.VarChar(191)
+  payload        Json?
+  idempotencyKey String                  @unique @map("idempotency_key") @db.VarChar(191)
+  status         UserEmailDeliveryStatus @default(PENDING)
+  attempts       Int                     @default(0)
+  nextAttemptAt  DateTime                @default(now()) @map("next_attempt_at")
+  lockedAt       DateTime?               @map("locked_at")
+  lockedBy       String?                 @map("locked_by") @db.VarChar(191)
+  lastError      String?                 @map("last_error") @db.VarChar(1000)
+  sentAt         DateTime?               @map("sent_at")
+  user           User                    @relation(fields: [userId], references: [id])
+  createdAt      DateTime                @default(now()) @map("created_at")
+  updatedAt      DateTime                @updatedAt @map("updated_at")
+
+  @@index([userId, createdAt])
+  @@index([status, nextAttemptAt, createdAt], map: "user_email_status_next_created_idx")
+  @@index([status, lockedAt], map: "user_email_status_locked_idx")
+  @@map("user_email_deliveries")
+}
+
+model UserNotificationPreference {
+  id           String                                  @id @default(cuid())
+  userId       String                                  @map("user_id")
+  category     UserNotificationPreferenceCategory
+  emailEnabled Boolean                                 @default(true) @map("email_enabled")
+  user         User                                   @relation(fields: [userId], references: [id])
+  createdAt    DateTime                                @default(now()) @map("created_at")
+  updatedAt    DateTime                                @updatedAt @map("updated_at")
+
+  @@unique([userId, category])
+  @@index([userId])
+  @@map("user_notification_preferences")
 }
 
 model R2CleanupJob {

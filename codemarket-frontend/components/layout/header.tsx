@@ -13,6 +13,7 @@ import {
   MessageCircle,
   ReceiptText,
   Search,
+  Settings,
   Shield,
   ShieldAlert,
   ShoppingCart,
@@ -300,6 +301,13 @@ export function Header() {
                   >
                     <ReceiptText className="h-4 w-4" />
                     Đơn mua
+                  </DropdownLink>
+                  <DropdownLink
+                    href="/dashboard/settings/notifications"
+                    onClick={() => setAccountOpen(false)}
+                  >
+                    <Settings className="h-4 w-4" />
+                    Cài đặt thông báo
                   </DropdownLink>
                   <DropdownLink
                     href="/notifications"

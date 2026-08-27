@@ -15,6 +15,7 @@ import {
   UserNotificationRealtimeService,
   type RealtimeNotification,
 } from "./user-notification-realtime.service";
+import { UserEmailDeliveryService } from "./user-email-delivery.service";
 
 const DEFAULT_PAGE_SIZE = 20;
 const MAX_PAGE_SIZE = 100;
@@ -68,6 +69,7 @@ export class UserNotificationService {
   constructor(
     private readonly prisma: PrismaService,
     @Optional() private readonly realtime?: UserNotificationRealtimeService,
+    @Optional() private readonly emailDelivery?: UserEmailDeliveryService,
   ) {}
 
   emitRealtime(notifications: RealtimeNotification[] = []) {
@@ -104,6 +106,7 @@ export class UserNotificationService {
       const notification = await client.userNotification.create({ data });
       const publicNotification = this.toPublic(notification);
       if (!transactional) this.realtime?.emitCreated(publicNotification);
+      await this.emailDelivery?.enqueueFromNotification(input, client);
       return { notification: publicNotification, created: true };
     }
 
@@ -111,6 +114,7 @@ export class UserNotificationService {
       const notification = await client.userNotification.create({ data });
       const publicNotification = this.toPublic(notification);
       if (!transactional) this.realtime?.emitCreated(publicNotification);
+      await this.emailDelivery?.enqueueFromNotification(input, client);
       return { notification: publicNotification, created: true };
     } catch (error) {
       if (!this.isUniqueConstraintError(error)) throw error;

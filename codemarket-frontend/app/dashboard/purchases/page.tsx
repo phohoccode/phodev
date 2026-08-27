@@ -313,6 +313,7 @@ export default function PurchasesPage() {
           setDescription("");
           setDisputeAttachments([]);
         }}
+        size="lg"
       >
         <div className="grid gap-4">
           <p className="font-black text-black">

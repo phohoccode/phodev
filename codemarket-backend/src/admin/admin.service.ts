@@ -741,15 +741,6 @@ export class AdminService {
       },
     });
 
-    // Fine-and-forget
-    void this.notifySellerSaleSuccess(order.id, actorId).catch((error) => {
-      this.logger.warn(
-        `Đã xảy ra lỗi khi gửi email thông báo bán hàng sau khi duyệt thủ công đơn hàng ${order.id}: ${
-          error instanceof Error ? error.message : "unknown error"
-        }`,
-      );
-    });
-
     return this.orderSerialize(order);
   }
 
