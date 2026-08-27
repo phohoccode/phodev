@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import {
+  Bell,
   ChevronDown,
   Code2,
   Compass,
@@ -37,6 +38,8 @@ import { cartApi } from "@/lib/commerce";
 import { APP_NAME } from "@/lib/constants";
 import { cn } from "@/lib/utils";
 import type { Cart } from "@/types/order";
+import { NotificationBell } from "@/components/notifications/notification-bell";
+import { useNotifications } from "@/components/notifications/notification-provider";
 
 const mainNav = [
   { href: "/", label: "Trang chủ" },
@@ -59,6 +62,7 @@ const hideHeaderOnPaths = [
 export function Header() {
   const router = useRouter();
   const { user, loading, logout } = useAuth();
+  const { unreadCount } = useNotifications();
   const [loggingOut, setLoggingOut] = useState(false);
   const [exploreOpen, setExploreOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
@@ -233,6 +237,7 @@ export function Header() {
               </IconLink>
             </div>
           ) : null}
+          {user ? <NotificationBell className="hidden md:block" /> : null}
           <IconLink
             href="/cart"
             label="Giỏ hàng"
@@ -295,6 +300,15 @@ export function Header() {
                   >
                     <ReceiptText className="h-4 w-4" />
                     Đơn mua
+                  </DropdownLink>
+                  <DropdownLink
+                    href="/notifications"
+                    onClick={() => setAccountOpen(false)}
+                    className="md:hidden"
+                    badgeCount={unreadCount}
+                  >
+                    <Bell className="h-4 w-4" />
+                    Thông báo
                   </DropdownLink>
                   <DropdownLink
                     href="/dashboard/downloads"
@@ -465,19 +479,34 @@ function DropdownPanel({
 function DropdownLink({
   href,
   onClick,
+  className,
+  badgeCount,
   children,
 }: {
   href: string;
   onClick?: () => void;
+  className?: string;
+  badgeCount?: number | null;
   children: React.ReactNode;
 }) {
   return (
     <Link
       href={href}
       onClick={onClick}
-      className="flex min-w-0 items-center gap-2 border-2 border-black bg-paper px-3 py-2 text-sm font-black uppercase leading-tight shadow-brutal-sm transition hover:-translate-x-0.5 hover:-translate-y-0.5 hover:bg-surface"
+      className={cn(
+        "flex min-w-0 items-center gap-2 border-2 border-black bg-paper px-3 py-2 text-sm font-black uppercase leading-tight shadow-brutal-sm transition hover:-translate-x-0.5 hover:-translate-y-0.5 hover:bg-surface",
+        className,
+      )}
     >
       {children}
+      {badgeCount != null && badgeCount > 0 ? (
+        <span
+          className="ml-auto inline-flex min-w-5 items-center justify-center border-2 border-black bg-punch px-1 text-[10px] font-black leading-none shadow-[2px_2px_0_#000]"
+          aria-label={`${badgeCount > 99 ? "99+" : badgeCount} thông báo chưa đọc`}
+        >
+          {badgeCount > 99 ? "99+" : badgeCount}
+        </span>
+      ) : null}
     </Link>
   );
 }
