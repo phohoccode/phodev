@@ -5,9 +5,10 @@ import {
   RefundsController,
 } from "./refunds.controller";
 import { RefundsService } from "./refunds.service";
+import { NotificationsModule } from "../notifications/notifications.module";
 
 @Module({
-  imports: [WalletModule],
+  imports: [WalletModule, NotificationsModule],
   controllers: [RefundsController, AdminRefundsController],
   providers: [RefundsService],
   exports: [RefundsService],

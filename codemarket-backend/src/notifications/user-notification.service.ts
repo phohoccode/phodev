@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
-import { Prisma, UserNotificationPriority, UserNotificationType } from "@prisma/client";
+import { Prisma, SellerStatus, UserNotificationPriority, UserNotificationType } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
 
 const DEFAULT_PAGE_SIZE = 20;
@@ -149,6 +149,105 @@ export class UserNotificationService {
     return this.prisma.userNotification
       .updateMany({ where: { userId, readAt: null }, data: { readAt: new Date() } })
       .then(({ count }) => ({ updatedCount: count }));
+  }
+
+  async notifyOrderPaid(
+    orderId: string,
+    client: UserNotificationTransactionClient | PrismaService = this.prisma,
+  ) {
+    const order = await client.order.findUnique({
+      where: { id: orderId },
+      select: {
+        id: true,
+        userId: true,
+        orderNumber: true,
+        items: {
+          select: {
+            id: true,
+            productTitle: true,
+            seller: { select: { userId: true } },
+          },
+        },
+      },
+    });
+    if (!order) return;
+    await this.notify({
+      userId: order.userId,
+      type: UserNotificationType.ORDER_PAID,
+      title: "Thanh toán thành công",
+      message: `Thanh toán cho đơn hàng #${order.orderNumber} đã được xác nhận.`,
+      href: "/dashboard/purchases",
+      entityType: "ORDER",
+      entityId: order.id,
+      dedupeKey: `buyer:order-paid:${order.id}:${order.userId}`,
+    }, client);
+    for (const item of order.items) {
+      await this.notify({
+        userId: item.seller.userId,
+        type: UserNotificationType.NEW_SALE,
+        title: "Có đơn hàng mới",
+        message: `Sản phẩm “${item.productTitle}” vừa có đơn hàng mới #${order.orderNumber}.`,
+        href: "/seller/orders",
+        entityType: "ORDER",
+        entityId: order.id,
+        dedupeKey: `seller:new-sale:${item.id}:${item.seller.userId}`,
+      }, client);
+    }
+  }
+
+  async notifyOrderCancelled(orderId: string, client: UserNotificationTransactionClient | PrismaService = this.prisma) {
+    const order = await client.order.findUnique({ where: { id: orderId }, select: { id: true, userId: true, orderNumber: true } });
+    if (!order) return;
+    await this.notify({ userId: order.userId, type: UserNotificationType.ORDER_CANCELLED, title: "Đơn hàng đã hủy", message: `Đơn hàng #${order.orderNumber} đã được hủy.`, href: "/dashboard/purchases", entityType: "ORDER", entityId: order.id, dedupeKey: `buyer:order-cancelled:${order.id}:${order.userId}` }, client);
+  }
+
+  async notifyRefundTransition(refundId: string, type: "REFUND_APPROVED" | "REFUND_REJECTED" | "REFUND_COMPLETED", client: UserNotificationTransactionClient | PrismaService = this.prisma) {
+    const refund = await client.refund.findUnique({ where: { id: refundId }, select: { id: true, buyerId: true, orderId: true, reason: true, order: { select: { orderNumber: true } } } });
+    if (!refund) return;
+    const content = {
+      [UserNotificationType.REFUND_APPROVED]: ["Hoàn tiền đã được duyệt", `Yêu cầu hoàn tiền cho đơn hàng #${refund.order.orderNumber} đã được Admin duyệt.`],
+      [UserNotificationType.REFUND_REJECTED]: ["Yêu cầu hoàn tiền bị từ chối", `Yêu cầu hoàn tiền cho đơn hàng #${refund.order.orderNumber} đã bị từ chối.`],
+      [UserNotificationType.REFUND_COMPLETED]: ["Hoàn tiền đã hoàn tất", `Khoản hoàn tiền cho đơn hàng #${refund.order.orderNumber} đã được hoàn tất.`],
+    }[type];
+    await this.notify({ userId: refund.buyerId, type, title: content[0], message: content[1], href: `/dashboard/refunds/${refund.id}`, entityType: "REFUND", entityId: refund.id, dedupeKey: `buyer:${type.toLowerCase().replaceAll("_", "-")}:${refund.id}:${refund.buyerId}` }, client);
+  }
+
+  async notifyDisputeOpened(disputeId: string, client: UserNotificationTransactionClient | PrismaService = this.prisma) {
+    const dispute = await client.dispute.findUnique({ where: { id: disputeId }, select: { id: true, seller: { select: { userId: true } }, order: { select: { orderNumber: true } } } });
+    if (!dispute) return;
+    await this.notify({ userId: dispute.seller.userId, type: UserNotificationType.DISPUTE_OPENED, title: "Có tranh chấp mới", message: `Đơn hàng #${dispute.order.orderNumber} vừa có tranh chấp cần xử lý.`, href: `/seller/disputes/${dispute.id}`, entityType: "DISPUTE", entityId: dispute.id, dedupeKey: `seller:dispute-opened:${dispute.id}:${dispute.seller.userId}` }, client);
+  }
+
+  async notifyDisputeResolved(disputeId: string, client: UserNotificationTransactionClient | PrismaService = this.prisma) {
+    const dispute = await client.dispute.findUnique({ where: { id: disputeId }, select: { id: true, buyerId: true, seller: { select: { userId: true } }, order: { select: { orderNumber: true } } } });
+    if (!dispute) return;
+    const recipients = [{ userId: dispute.buyerId, href: `/dashboard/disputes/${dispute.id}`, prefix: "buyer" }, { userId: dispute.seller.userId, href: `/seller/disputes/${dispute.id}`, prefix: "seller" }];
+    for (const recipient of recipients) {
+      await this.notify({ userId: recipient.userId, type: UserNotificationType.DISPUTE_RESOLVED, title: "Tranh chấp đã được giải quyết", message: `Tranh chấp của đơn hàng #${dispute.order.orderNumber} đã được giải quyết.`, href: recipient.href, entityType: "DISPUTE", entityId: dispute.id, dedupeKey: `${recipient.prefix}:dispute-resolved:${dispute.id}:${recipient.userId}` }, client);
+    }
+  }
+
+  async notifySellerStatus(sellerId: string, type: "SELLER_APPROVED" | "SELLER_REJECTED" | "SELLER_SUSPENDED", client: UserNotificationTransactionClient | PrismaService = this.prisma, previousStatus?: SellerStatus) {
+    const seller = await client.sellerProfile.findUnique({ where: { id: sellerId }, select: { id: true, userId: true, updatedAt: true } });
+    if (!seller) return;
+    const restoredContent = ["Tài khoản người bán đã được khôi phục", "Quyền người bán của bạn đã được Admin khôi phục."];
+    const content = { [UserNotificationType.SELLER_APPROVED]: ["Hồ sơ người bán đã được duyệt", "Hồ sơ người bán của bạn đã được Admin chấp thuận."], [UserNotificationType.SELLER_REJECTED]: ["Hồ sơ người bán bị từ chối", "Hồ sơ người bán của bạn chưa được chấp thuận."], [UserNotificationType.SELLER_SUSPENDED]: ["Tài khoản người bán bị tạm ngưng", "Quyền người bán của bạn đang bị tạm ngưng. Vui lòng liên hệ Admin để biết thêm thông tin."] }[type];
+    const displayContent = previousStatus === SellerStatus.suspended && type === UserNotificationType.SELLER_APPROVED ? restoredContent : content;
+    await this.notify({ userId: seller.userId, type, title: displayContent[0], message: displayContent[1], href: "/seller/profile", entityType: "SELLER", entityId: seller.id, dedupeKey: `seller:${type.toLowerCase().replaceAll("_", "-")}:${seller.id}:${seller.userId}:${seller.updatedAt.toISOString()}` }, client);
+  }
+
+  async notifyProductTransition(productId: string, type: "PRODUCT_APPROVED" | "PRODUCT_REJECTED" | "PRODUCT_ADMIN_HIDDEN", client: UserNotificationTransactionClient | PrismaService = this.prisma) {
+    const product = await client.product.findUnique({ where: { id: productId }, select: { id: true, title: true, updatedAt: true, seller: { select: { userId: true } } } });
+    if (!product) return;
+    const content = { [UserNotificationType.PRODUCT_APPROVED]: ["Sản phẩm đã được duyệt", `Sản phẩm “${product.title}” đã được Admin duyệt.`], [UserNotificationType.PRODUCT_REJECTED]: ["Sản phẩm bị từ chối", `Sản phẩm “${product.title}” chưa được Admin chấp thuận.`], [UserNotificationType.PRODUCT_ADMIN_HIDDEN]: ["Sản phẩm đã bị ẩn", `Admin đã ẩn sản phẩm “${product.title}”.`] }[type];
+    await this.notify({ userId: product.seller.userId, type, title: content[0], message: content[1], href: "/seller/products", entityType: "PRODUCT", entityId: product.id, dedupeKey: `seller:${type.toLowerCase().replaceAll("_", "-")}:${product.id}:${product.seller.userId}:${product.updatedAt.toISOString()}` }, client);
+  }
+
+  async notifyPayoutTransition(payoutId: string, type: "PAYOUT_APPROVED" | "PAYOUT_REJECTED" | "PAYOUT_PAID", client: UserNotificationTransactionClient | PrismaService = this.prisma) {
+    const payout = await client.payoutRequest.findUnique({ where: { id: payoutId }, select: { id: true, seller: { select: { userId: true } }, amount: true } });
+    if (!payout) return;
+    const content = { [UserNotificationType.PAYOUT_APPROVED]: ["Yêu cầu rút tiền đã được duyệt", "Yêu cầu rút tiền của bạn đã được Admin duyệt."], [UserNotificationType.PAYOUT_REJECTED]: ["Yêu cầu rút tiền bị từ chối", "Yêu cầu rút tiền của bạn đã bị từ chối."], [UserNotificationType.PAYOUT_PAID]: ["Yêu cầu rút tiền đã được thanh toán", "Yêu cầu rút tiền của bạn đã được thanh toán."] }[type];
+    await this.notify({ userId: payout.seller.userId, type, title: content[0], message: content[1], href: "/seller/payouts", entityType: "PAYOUT", entityId: payout.id, dedupeKey: `seller:${type.toLowerCase().replaceAll("_", "-")}:${payout.id}:${payout.seller.userId}` }, client);
   }
 
   private validateInput(input: UserNotificationInput) {

@@ -5,6 +5,7 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import {
   CouponRedemptionStatus,
@@ -15,6 +16,7 @@ import {
 } from '@prisma/client';
 import { PrismaClientKnownRequestError } from '@prisma/client/runtime/library';
 import { PrismaService } from '../prisma/prisma.service';
+import { UserNotificationService } from '../notifications/user-notification.service';
 import { normalizeCouponCode } from './coupon-code.util';
 import { CreateProductCouponDto } from './dto/create-product-coupon.dto';
 import { UpdateProductCouponDto } from './dto/update-product-coupon.dto';
@@ -62,7 +64,10 @@ interface CouponCounterTransition extends LockedCouponRedemption {
 export class CouponsService {
   private readonly logger = new Logger(CouponsService.name);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly userNotificationService?: UserNotificationService,
+  ) {}
 
   async listSellerCoupons(userId: string, productId: string) {
     await this.expireReservations();
@@ -923,6 +928,13 @@ export class CouponsService {
       (orderId) => !remainingOrderIds.has(orderId),
     );
     if (exhaustedOrderIds.length) {
+      const pendingOrders = await tx.order.findMany({
+        where: {
+          id: { in: exhaustedOrderIds },
+          status: OrderStatus.pending,
+        },
+        select: { id: true },
+      });
       await tx.order.updateMany({
         where: {
           id: { in: exhaustedOrderIds },
@@ -930,6 +942,9 @@ export class CouponsService {
         },
         data: { status: OrderStatus.cancelled },
       });
+      for (const order of pendingOrders) {
+        await this.userNotificationService?.notifyOrderCancelled(order.id, tx);
+      }
     }
 
     return { selectedCount: expired.length, expiredCount: locked.length };

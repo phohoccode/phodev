@@ -3,12 +3,19 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  Optional,
 } from "@nestjs/common";
-import { Prisma, ProductReportStatus, ProductStatus } from "@prisma/client";
+import {
+  Prisma,
+  ProductReportStatus,
+  ProductStatus,
+  UserNotificationType,
+} from "@prisma/client";
 import {
   HIGH_RISK_PRODUCT_REPORT_REASONS,
   ProductReportNotificationService,
 } from "../notifications/product-report-notification.service";
+import { UserNotificationService } from "../notifications/user-notification.service";
 import { PrismaService } from "../prisma/prisma.service";
 import { CreateProductReportDto } from "./dto/create-product-report.dto";
 import { ReportQueryDto } from "./dto/report-query.dto";
@@ -21,6 +28,7 @@ export class ReportsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly productReportNotifications: ProductReportNotificationService,
+    @Optional() private readonly userNotificationService?: UserNotificationService,
   ) {}
 
   async create(
@@ -278,6 +286,11 @@ export class ReportsService {
 
     await this.prisma.$transaction(async (tx) => {
       await this.lockProduct(tx, report.productId);
+      const product = await tx.product.findUnique({
+        where: { id: report.productId },
+        select: { status: true },
+      });
+      if (!product) throw new NotFoundException("Product not found");
       const current = await tx.productReport.findUnique({
         where: { id },
         select: { incidentId: true },
@@ -310,6 +323,13 @@ export class ReportsService {
           metadata: { productId: report.productId },
         },
       });
+      if (product.status !== ProductStatus.admin_hidden) {
+        await this.userNotificationService?.notifyProductTransition(
+          report.productId,
+          UserNotificationType.PRODUCT_ADMIN_HIDDEN,
+          tx,
+        );
+      }
     });
 
     return this.getAdmin(id);

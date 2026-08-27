@@ -6,6 +6,7 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  Optional,
 } from "@nestjs/common";
 import {
   DisputeStatus,
@@ -18,6 +19,7 @@ import {
   RefundWalletStatus,
   SellerTransactionStatus,
   SellerTransactionType,
+  UserNotificationType,
 } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
 import { findBankByCode } from "../wallet/banks";
@@ -30,6 +32,7 @@ import {
   UpdateRefundDestinationDto,
 } from "./dto/refund-destination.dto";
 import { ReviewRefundDto } from "./dto/review-refund.dto";
+import { UserNotificationService } from "../notifications/user-notification.service";
 
 const ACTIVE_REFUND_STATUSES: RefundStatus[] = [
   RefundStatus.REQUESTED,
@@ -45,6 +48,7 @@ export class RefundsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly walletService: WalletService,
+    @Optional() private readonly userNotificationService?: UserNotificationService,
   ) {}
 
   async request(buyerId: string, dto: CreateRefundRequestDto) {
@@ -361,6 +365,11 @@ export class RefundsService {
           metadata: { provider: "manual" },
         },
       });
+      await this.userNotificationService?.notifyRefundTransition(
+        id,
+        UserNotificationType.REFUND_APPROVED,
+        tx,
+      );
     });
     return this.getAdmin(id);
   }
@@ -415,6 +424,11 @@ export class RefundsService {
           metadata: { sellerFundsRestored: restored },
         },
       });
+      await this.userNotificationService?.notifyRefundTransition(
+        id,
+        UserNotificationType.REFUND_REJECTED,
+        tx,
+      );
     }, REFUND_FINANCIAL_TRANSACTION_OPTIONS);
     return this.getAdmin(id);
   }
@@ -511,6 +525,10 @@ export class RefundsService {
               resolvedAt: completedAt,
             },
           });
+          await this.userNotificationService?.notifyDisputeResolved(
+            refund.disputeId,
+            tx,
+          );
         }
 
         await tx.auditLog.create({
@@ -527,6 +545,11 @@ export class RefundsService {
             },
           },
         });
+        await this.userNotificationService?.notifyRefundTransition(
+          id,
+          UserNotificationType.REFUND_COMPLETED,
+          tx,
+        );
       }, REFUND_FINANCIAL_TRANSACTION_OPTIONS);
     } catch (error) {
       await this.markFailed(id, actorId, error);

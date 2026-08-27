@@ -22,6 +22,7 @@ import { randomUUID } from 'crypto';
 import type { PrivateFileStream } from '../storage/storage.interface';
 import { PrismaService } from '../prisma/prisma.service';
 import { AdminNotificationService } from '../notifications/admin-notification.service';
+import { UserNotificationService } from '../notifications/user-notification.service';
 import { SellerApprovalService } from '../seller/seller-approval.service';
 import { WalletService } from '../wallet/wallet.service';
 import { CreateDisputeCommentDto } from './dto/create-dispute-comment.dto';
@@ -56,6 +57,7 @@ export class DisputesService {
     @Optional()
     private readonly attachmentCleanupService?: DisputeAttachmentCleanupService,
     @Optional() private readonly configService?: ConfigService,
+    @Optional() private readonly userNotificationService?: UserNotificationService,
   ) {}
 
   async create(
@@ -128,6 +130,7 @@ export class DisputesService {
           prisma: tx,
           required: true,
         });
+        await this.userNotificationService?.notifyDisputeOpened(created.id, tx);
       });
     } catch (error) {
       await this.cleanupUploadedAttachments(uploadedObjects, 'create_dispute');
@@ -339,6 +342,7 @@ export class DisputesService {
         'Không thể đóng tranh chấp khi quy trình hoàn tiền chưa hoàn tất.',
       );
     }
+    const wasResolved = current.status === DisputeStatus.resolved;
     const dispute = await this.prisma.dispute.update({
       where: { id },
       data: {
@@ -366,6 +370,9 @@ export class DisputesService {
         metadata: dto as any,
       },
     });
+    if (!wasResolved && dto.status === DisputeStatus.resolved) {
+      await this.userNotificationService?.notifyDisputeResolved(id);
+    }
     return this.serialize(dispute);
   }
 

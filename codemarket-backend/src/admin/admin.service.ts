@@ -5,6 +5,7 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  Optional,
 } from "@nestjs/common";
 import {
   ConversationReportStatus,
@@ -20,6 +21,7 @@ import {
   SellerStatus,
   SellerTransactionType,
   SellerTransactionStatus,
+  UserNotificationType,
   UserStatus,
 } from "@prisma/client";
 import { PrismaClientKnownRequestError } from "@prisma/client/runtime/library";
@@ -42,6 +44,7 @@ import { UpdateChatReportStatusDto } from "./dto/update-chat-report-status.dto";
 import { UpdateUserRoleDto } from "./dto/update-user-role.dto";
 import { UpdateUserStatusDto } from "./dto/update-user-status.dto";
 import { UpdateSellerStatusDto } from "./dto/update-seller-status.dto";
+import { UserNotificationService } from "../notifications/user-notification.service";
 import {
   ACTIONABLE_CHAT_REPORT_STATUSES,
   ACTIONABLE_DISPUTE_STATUSES,
@@ -56,6 +59,7 @@ export class AdminService {
     private readonly prisma: PrismaService,
     private readonly mailService: MailService,
     private readonly couponsService: CouponsService,
+    @Optional() private readonly userNotificationService?: UserNotificationService,
   ) {}
 
   async users(query: AdminQueryDto) {
@@ -256,6 +260,16 @@ export class AdminService {
           },
         },
       });
+      await this.userNotificationService?.notifySellerStatus(
+        id,
+        dto.status === SellerStatus.approved
+          ? UserNotificationType.SELLER_APPROVED
+          : dto.status === SellerStatus.rejected
+            ? UserNotificationType.SELLER_REJECTED
+            : UserNotificationType.SELLER_SUSPENDED,
+        tx,
+        seller.status,
+      );
     });
 
     return this.seller(id);
@@ -305,6 +319,11 @@ export class AdminService {
         "Sản phẩm cần có file ZIP nguồn trước khi duyệt.",
       );
     }
+    const current = await this.prisma.product.findUnique({
+      where: { id },
+      select: { status: true },
+    });
+    if (!current) throw new NotFoundException("Product not found");
 
     const product = await this.prisma.product.update({
       where: { id },
@@ -316,10 +335,21 @@ export class AdminService {
       },
     });
     await this.audit(actorId, "admin.product.approve", "product", id);
+    if (current.status !== ProductStatus.approved) {
+      await this.userNotificationService?.notifyProductTransition(
+        id,
+        UserNotificationType.PRODUCT_APPROVED,
+      );
+    }
     return this.product(product);
   }
 
   async rejectProduct(actorId: string, id: string, dto: RejectProductDto) {
+    const current = await this.prisma.product.findUnique({
+      where: { id },
+      select: { status: true },
+    });
+    if (!current) throw new NotFoundException("Product not found");
     const product = await this.prisma.product.update({
       where: { id },
       data: {
@@ -328,15 +358,32 @@ export class AdminService {
       },
     });
     await this.audit(actorId, "admin.product.reject", "product", id, dto);
+    if (current.status !== ProductStatus.rejected) {
+      await this.userNotificationService?.notifyProductTransition(
+        id,
+        UserNotificationType.PRODUCT_REJECTED,
+      );
+    }
     return this.product(product);
   }
 
   async hideProduct(actorId: string, id: string) {
+    const current = await this.prisma.product.findUnique({
+      where: { id },
+      select: { status: true },
+    });
+    if (!current) throw new NotFoundException("Product not found");
     const product = await this.prisma.product.update({
       where: { id },
       data: { status: ProductStatus.admin_hidden },
     });
     await this.audit(actorId, "admin.product.hide", "product", id);
+    if (current.status !== ProductStatus.admin_hidden) {
+      await this.userNotificationService?.notifyProductTransition(
+        id,
+        UserNotificationType.PRODUCT_ADMIN_HIDDEN,
+      );
+    }
     return this.product(product);
   }
 
@@ -628,6 +675,7 @@ export class AdminService {
         await tx.cartItem.deleteMany({
           where: { cart: { userId: currentOrder.userId } },
         });
+        await this.userNotificationService?.notifyOrderPaid(currentOrder.id, tx);
 
         await tx.auditLog.create({
           data: {

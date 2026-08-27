@@ -5,6 +5,7 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  Optional,
 } from "@nestjs/common";
 import {
   DisputeStatus,
@@ -13,11 +14,13 @@ import {
   RefundWalletStatus,
   SellerTransactionStatus,
   SellerTransactionType,
+  UserNotificationType,
 } from "@prisma/client";
 import { PrismaClientKnownRequestError } from "@prisma/client/runtime/library";
 import { PrismaService } from "../prisma/prisma.service";
 import { MailService } from "../auth/mail.service";
 import { AdminNotificationService } from "../notifications/admin-notification.service";
+import { UserNotificationService } from "../notifications/user-notification.service";
 import { CreatePayoutRequestDto } from "./dto/create-payout-request.dto";
 import { MarkPayoutPaidDto } from "./dto/mark-payout-paid.dto";
 import { RejectPayoutDto } from "./dto/reject-payout.dto";
@@ -68,6 +71,7 @@ export class WalletService {
     private readonly prisma: PrismaService,
     private readonly mailService: MailService,
     private readonly adminNotificationService: AdminNotificationService,
+    @Optional() private readonly userNotificationService?: UserNotificationService,
   ) {}
 
   async recordPayosSale(
@@ -468,6 +472,10 @@ export class WalletService {
       include: this.payoutInclude(),
     });
     await this.audit(actorId, "admin.payout.approve", "payout_request", id);
+    await this.userNotificationService?.notifyPayoutTransition(
+      id,
+      UserNotificationType.PAYOUT_APPROVED,
+    );
     return this.serializePayout(payout);
   }
 
@@ -497,6 +505,10 @@ export class WalletService {
     await this.audit(actorId, "admin.payout.reject", "payout_request", id, {
       adminNote: dto.adminNote,
     });
+    await this.userNotificationService?.notifyPayoutTransition(
+      id,
+      UserNotificationType.PAYOUT_REJECTED,
+    );
     return this.serializePayout(payout);
   }
 
@@ -569,6 +581,10 @@ export class WalletService {
     await this.audit(actorId, "admin.payout.paid", "payout_request", id, {
       payoutReference: dto.payoutReference,
     });
+    await this.userNotificationService?.notifyPayoutTransition(
+      id,
+      UserNotificationType.PAYOUT_PAID,
+    );
     await this.notifySellerPayoutPaid(id, actorId);
     return this.serializePayout(paid);
   }

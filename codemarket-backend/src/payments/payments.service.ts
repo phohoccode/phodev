@@ -5,6 +5,7 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  Optional,
 } from "@nestjs/common";
 import {
   OrderStatus,
@@ -21,6 +22,7 @@ import { MockPaymentDto } from "./dto/mock-payment.dto";
 import { PayosService } from "./payos.service";
 import { CouponsService } from "../coupons/coupons.service";
 import { RefundsService } from "../refunds/refunds.service";
+import { UserNotificationService } from "../notifications/user-notification.service";
 
 export const ORDER_NOT_PAYABLE_CODE = "ORDER_NOT_PAYABLE";
 
@@ -35,6 +37,7 @@ export class PaymentsService {
     private readonly mailService: MailService,
     private readonly couponsService: CouponsService,
     private readonly refundsService: RefundsService,
+    @Optional() private readonly userNotificationService?: UserNotificationService,
   ) {}
 
   async payMock(userId: string, dto: MockPaymentDto) {
@@ -150,6 +153,7 @@ export class PaymentsService {
         await tx.cartItem.deleteMany({
           where: { cart: { userId: currentOrder.userId } },
         });
+        await this.userNotificationService?.notifyOrderPaid(currentOrder.id, tx);
       } else {
         await this.couponsService.releaseOrderRedemptions(tx, currentOrder.id);
       }
@@ -250,6 +254,7 @@ export class PaymentsService {
           },
         },
       });
+      await this.userNotificationService?.notifyOrderCancelled(orderId, tx);
     });
 
     for (const payment of snapshot.payments) {
@@ -625,6 +630,7 @@ export class PaymentsService {
         await tx.cartItem.deleteMany({
           where: { cart: { userId: payment.order.userId } },
         });
+        await this.userNotificationService?.notifyOrderPaid(payment.orderId, tx);
       }
     });
 

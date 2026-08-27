@@ -4,9 +4,10 @@ import { WalletModule } from '../wallet/wallet.module';
 import { CouponsModule } from '../coupons/coupons.module';
 import { AdminController } from './admin.controller';
 import { AdminService } from './admin.service';
+import { NotificationsModule } from '../notifications/notifications.module';
 
 @Module({
-  imports: [WalletModule, CouponsModule, MailModule],
+  imports: [WalletModule, CouponsModule, MailModule, NotificationsModule],
   controllers: [AdminController],
   providers: [AdminService],
 })
