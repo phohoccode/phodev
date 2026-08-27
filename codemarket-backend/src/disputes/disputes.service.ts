@@ -7,8 +7,8 @@ import {
   Logger,
   NotFoundException,
   Optional,
-} from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
+} from "@nestjs/common";
+import { ConfigService } from "@nestjs/config";
 import {
   DisputeAuthorRole,
   DisputeStatus,
@@ -16,33 +16,34 @@ import {
   Prisma,
   RefundStatus,
   RoleName,
-} from '@prisma/client';
-import { PrismaClientKnownRequestError } from '@prisma/client/runtime/library';
-import { randomUUID } from 'crypto';
-import type { PrivateFileStream } from '../storage/storage.interface';
-import { PrismaService } from '../prisma/prisma.service';
-import { AdminNotificationService } from '../notifications/admin-notification.service';
-import { UserNotificationService } from '../notifications/user-notification.service';
-import { SellerApprovalService } from '../seller/seller-approval.service';
-import { WalletService } from '../wallet/wallet.service';
-import { CreateDisputeCommentDto } from './dto/create-dispute-comment.dto';
-import { CreateDisputeDto } from './dto/create-dispute.dto';
-import { DisputeQueryDto } from './dto/dispute-query.dto';
-import { UpdateDisputeDto } from './dto/update-dispute.dto';
+} from "@prisma/client";
+import { PrismaClientKnownRequestError } from "@prisma/client/runtime/library";
+import { randomUUID } from "crypto";
+import type { PrivateFileStream } from "../storage/storage.interface";
+import { PrismaService } from "../prisma/prisma.service";
+import { AdminNotificationService } from "../notifications/admin-notification.service";
+import { UserNotificationService } from "../notifications/user-notification.service";
+import type { RealtimeNotification } from "../notifications/user-notification-realtime.service";
+import { SellerApprovalService } from "../seller/seller-approval.service";
+import { WalletService } from "../wallet/wallet.service";
+import { CreateDisputeCommentDto } from "./dto/create-dispute-comment.dto";
+import { CreateDisputeDto } from "./dto/create-dispute.dto";
+import { DisputeQueryDto } from "./dto/dispute-query.dto";
+import { UpdateDisputeDto } from "./dto/update-dispute.dto";
 import {
   createDisputeAttachmentMetadata,
   type DisputeAttachmentMetadata,
   normalizeDisputeAttachmentMetadata,
   toPublicDisputeAttachmentMetadata,
-} from './attachments/dispute-attachment.metadata';
-import { DisputeAttachmentCleanupService } from './attachments/dispute-attachment-cleanup.service';
+} from "./attachments/dispute-attachment.metadata";
+import { DisputeAttachmentCleanupService } from "./attachments/dispute-attachment-cleanup.service";
 import {
   resolveDisputeAttachmentLimits,
   validateDisputeAttachmentFiles,
-} from './attachments/dispute-attachment.validation';
-import { StorageService } from '../storage/storage.service';
-import { isDisputeStorageKeyForDispute } from '../storage/storage-key.util';
-import type { StorageUploadFile } from '../storage/storage.interface';
+} from "./attachments/dispute-attachment.validation";
+import { StorageService } from "../storage/storage.service";
+import { isDisputeStorageKeyForDispute } from "../storage/storage-key.util";
+import type { StorageUploadFile } from "../storage/storage.interface";
 
 @Injectable()
 export class DisputesService {
@@ -57,7 +58,8 @@ export class DisputesService {
     @Optional()
     private readonly attachmentCleanupService?: DisputeAttachmentCleanupService,
     @Optional() private readonly configService?: ConfigService,
-    @Optional() private readonly userNotificationService?: UserNotificationService,
+    @Optional()
+    private readonly userNotificationService?: UserNotificationService,
   ) {}
 
   async create(
@@ -66,18 +68,28 @@ export class DisputesService {
     files: readonly StorageUploadFile[] = [],
   ) {
     const order = await this.prisma.order.findFirst({
-      where: { id: dto.orderId, userId: buyerId, status: OrderStatus.paid, deletedAt: null },
+      where: {
+        id: dto.orderId,
+        userId: buyerId,
+        status: OrderStatus.paid,
+        deletedAt: null,
+      },
       include: { items: { where: { id: dto.orderItemId } } },
     });
-    if (!order) throw new BadRequestException('Chỉ đơn hàng đã thanh toán mới có thể tạo tranh chấp.');
+    if (!order)
+      throw new BadRequestException(
+        "Chỉ đơn hàng đã thanh toán mới có thể tạo tranh chấp.",
+      );
     const item = order.items[0];
-    if (!item) throw new NotFoundException('Không tìm thấy sản phẩm trong đơn hàng.');
+    if (!item)
+      throw new NotFoundException("Không tìm thấy sản phẩm trong đơn hàng.");
 
     const existing = await this.prisma.dispute.findUnique({
       where: { orderItemId_buyerId: { orderItemId: item.id, buyerId } },
       select: { id: true },
     });
-    if (existing) throw new ConflictException('Bạn đã tạo tranh chấp cho sản phẩm này.');
+    if (existing)
+      throw new ConflictException("Bạn đã tạo tranh chấp cho sản phẩm này.");
 
     validateDisputeAttachmentFiles(
       files,
@@ -92,50 +104,70 @@ export class DisputesService {
       const storageService = this.storageService;
       if (files.length > 0) {
         if (!storageService || !this.attachmentCleanupService) {
-          throw new InternalServerErrorException('Dispute attachment storage is unavailable.');
+          throw new InternalServerErrorException(
+            "Dispute attachment storage is unavailable.",
+          );
         }
         for (const file of files) {
-          const stored = await storageService.uploadDisputeAttachment(file, disputeId);
+          const stored = await storageService.uploadDisputeAttachment(
+            file,
+            disputeId,
+          );
           uploadedObjects.push({ key: stored.key });
           attachmentMetadata.push(createDisputeAttachmentMetadata(stored));
         }
       }
 
-      await this.prisma.$transaction(async (tx) => {
-        await this.walletService.holdSaleTransactionForDispute(tx, item.id);
-        const created = await tx.dispute.create({
-          data: {
-            id: disputeId,
-            orderId: order.id,
-            orderItemId: item.id,
-            productId: item.productId,
-            buyerId,
-            sellerId: item.sellerId,
-            reason: dto.reason,
-            description: dto.description,
-            status: DisputeStatus.open,
-            comments: {
-              create: {
-                authorId: buyerId,
-                authorRole: DisputeAuthorRole.buyer,
-                message: dto.description,
-                ...(attachmentMetadata.length > 0
-                  ? { attachments: attachmentMetadata as Prisma.InputJsonValue }
-                  : {}),
+      const realtimeNotifications = await this.prisma.$transaction(
+        async (tx) => {
+          await this.walletService.holdSaleTransactionForDispute(tx, item.id);
+          const created = await tx.dispute.create({
+            data: {
+              id: disputeId,
+              orderId: order.id,
+              orderItemId: item.id,
+              productId: item.productId,
+              buyerId,
+              sellerId: item.sellerId,
+              reason: dto.reason,
+              description: dto.description,
+              status: DisputeStatus.open,
+              comments: {
+                create: {
+                  authorId: buyerId,
+                  authorRole: DisputeAuthorRole.buyer,
+                  message: dto.description,
+                  ...(attachmentMetadata.length > 0
+                    ? {
+                        attachments:
+                          attachmentMetadata as Prisma.InputJsonValue,
+                      }
+                    : {}),
+                },
               },
             },
-          },
-        });
-        await this.adminNotificationService.disputeOpened(created.id, {
-          prisma: tx,
-          required: true,
-        });
-        await this.userNotificationService?.notifyDisputeOpened(created.id, tx);
-      });
+          });
+          await this.adminNotificationService.disputeOpened(created.id, {
+            prisma: tx,
+            required: true,
+          });
+          return (
+            (await this.userNotificationService?.notifyDisputeOpened(
+              created.id,
+              tx,
+            )) ?? []
+          );
+        },
+      );
+      this.userNotificationService?.emitRealtime(
+        realtimeNotifications as RealtimeNotification[],
+      );
     } catch (error) {
-      await this.cleanupUploadedAttachments(uploadedObjects, 'create_dispute');
+      await this.cleanupUploadedAttachments(uploadedObjects, "create_dispute");
       if (this.isDuplicateDisputeError(error)) {
-        throw new ConflictException('A dispute already exists for this order item.');
+        throw new ConflictException(
+          "A dispute already exists for this order item.",
+        );
       }
       throw error;
     }
@@ -153,21 +185,28 @@ export class DisputesService {
       error instanceof PrismaClientKnownRequestError
         ? Array.isArray(error.meta?.target)
           ? error.meta.target
-          : typeof error.meta?.target === 'string'
+          : typeof error.meta?.target === "string"
             ? [error.meta.target]
             : []
         : [];
 
     return (
       error instanceof PrismaClientKnownRequestError &&
-      error.code === 'P2002' &&
+      error.code === "P2002" &&
       target.some((field) =>
-        ['orderItemId', 'buyerId', 'order_item_id', 'buyer_id'].includes(String(field)),
+        ["orderItemId", "buyerId", "order_item_id", "buyer_id"].includes(
+          String(field),
+        ),
       )
     );
   }
 
-  async listForUser(userId: string, role: RoleName, scope: 'buyer' | 'seller' | 'admin', query: DisputeQueryDto) {
+  async listForUser(
+    userId: string,
+    role: RoleName,
+    scope: "buyer" | "seller" | "admin",
+    query: DisputeQueryDto,
+  ) {
     const page = query.page ?? 1;
     const limit = query.limit ?? 20;
     const skip = (page - 1) * limit;
@@ -184,16 +223,29 @@ export class DisputesService {
         : {}),
     };
 
-    if (scope === 'buyer') where.buyerId = userId;
-    if (scope === 'seller') where.sellerId = (await this.requireSeller(userId)).id;
-    if (scope === 'admin' && role !== RoleName.admin) throw new ForbiddenException('Admin only');
+    if (scope === "buyer") where.buyerId = userId;
+    if (scope === "seller")
+      where.sellerId = (await this.requireSeller(userId)).id;
+    if (scope === "admin" && role !== RoleName.admin)
+      throw new ForbiddenException("Admin only");
 
     const [items, total] = await Promise.all([
-      this.prisma.dispute.findMany({ where, include: this.include(), orderBy: { createdAt: 'desc' }, skip, take: limit }),
+      this.prisma.dispute.findMany({
+        where,
+        include: this.include(),
+        orderBy: { createdAt: "desc" },
+        skip,
+        take: limit,
+      }),
       this.prisma.dispute.count({ where }),
     ]);
 
-    return this.paginate(items.map((item) => this.serialize(item)), total, page, limit);
+    return this.paginate(
+      items.map((item) => this.serialize(item)),
+      total,
+      page,
+      limit,
+    );
   }
 
   async get(userId: string, role: RoleName, id: string) {
@@ -201,7 +253,7 @@ export class DisputesService {
       where: { id },
       include: this.include(true),
     });
-    if (!dispute) throw new NotFoundException('Không tìm thấy tranh chấp.');
+    if (!dispute) throw new NotFoundException("Không tìm thấy tranh chấp.");
     await this.assertCanView(userId, role, dispute);
     return this.serialize(dispute);
   }
@@ -212,7 +264,7 @@ export class DisputesService {
     disputeId: string,
     attachmentId: string,
   ): Promise<{
-    stream: PrivateFileStream['stream'];
+    stream: PrivateFileStream["stream"];
     originalName: string;
     mimeType: string;
     size: number;
@@ -221,22 +273,29 @@ export class DisputesService {
       where: { id: disputeId },
       include: this.include(true),
     });
-    if (!dispute) throw new NotFoundException('Dispute not found');
+    if (!dispute) throw new NotFoundException("Dispute not found");
     await this.assertCanView(userId, role, dispute);
 
     const attachment = (dispute.comments ?? [])
-      .flatMap((comment: any) => normalizeDisputeAttachmentMetadata(comment.attachments))
+      .flatMap((comment: any) =>
+        normalizeDisputeAttachmentMetadata(comment.attachments),
+      )
       .find(
         (item) =>
           item.id === attachmentId &&
           isDisputeStorageKeyForDispute(item.storageKey, disputeId),
       );
-    if (!attachment) throw new NotFoundException('Dispute attachment not found');
+    if (!attachment)
+      throw new NotFoundException("Dispute attachment not found");
     if (!this.storageService) {
-      throw new InternalServerErrorException('Dispute attachment storage is unavailable.');
+      throw new InternalServerErrorException(
+        "Dispute attachment storage is unavailable.",
+      );
     }
 
-    const stored = await this.storageService.streamDisputeAttachment(attachment.storageKey);
+    const stored = await this.storageService.streamDisputeAttachment(
+      attachment.storageKey,
+    );
     return {
       stream: stored.stream,
       originalName: attachment.originalName,
@@ -252,17 +311,22 @@ export class DisputesService {
     dto: CreateDisputeCommentDto,
     files: readonly StorageUploadFile[] = [],
   ) {
-    const dispute = await this.prisma.dispute.findUnique({ where: { id }, include: this.include() });
-    if (!dispute) throw new NotFoundException('Không tìm thấy tranh chấp.');
+    const dispute = await this.prisma.dispute.findUnique({
+      where: { id },
+      include: this.include(),
+    });
+    if (!dispute) throw new NotFoundException("Không tìm thấy tranh chấp.");
     await this.assertCanView(userId, role, dispute);
     if (!dto.message.trim()) {
-      throw new BadRequestException('Nội dung phản hồi không được để trống.');
+      throw new BadRequestException("Nội dung phản hồi không được để trống.");
     }
     if (
       dispute.status === DisputeStatus.resolved ||
       dispute.status === DisputeStatus.rejected
     ) {
-      throw new BadRequestException('Tranh chấp đã đóng, không thể gửi phản hồi mới.');
+      throw new BadRequestException(
+        "Tranh chấp đã đóng, không thể gửi phản hồi mới.",
+      );
     }
 
     validateDisputeAttachmentFiles(
@@ -277,7 +341,9 @@ export class DisputesService {
       const storageService = this.storageService;
       if (files.length > 0) {
         if (!storageService || !this.attachmentCleanupService) {
-          throw new InternalServerErrorException('Dispute attachment storage is unavailable.');
+          throw new InternalServerErrorException(
+            "Dispute attachment storage is unavailable.",
+          );
         }
         for (const file of files) {
           const stored = await storageService.uploadDisputeAttachment(file, id);
@@ -303,7 +369,10 @@ export class DisputesService {
         attachments: toPublicDisputeAttachmentMetadata(comment.attachments),
       };
     } catch (error) {
-      await this.cleanupUploadedAttachments(uploadedObjects, 'add_dispute_comment');
+      await this.cleanupUploadedAttachments(
+        uploadedObjects,
+        "add_dispute_comment",
+      );
       throw error;
     }
   }
@@ -313,14 +382,20 @@ export class DisputesService {
     operation: string,
   ) {
     try {
-      await this.attachmentCleanupService?.cleanupUploadedAttachments(uploaded, operation);
+      await this.attachmentCleanupService?.cleanupUploadedAttachments(
+        uploaded,
+        operation,
+      );
     } catch (cleanupError) {
       this.logger.error(
         JSON.stringify({
-          event: 'dispute_attachment_cleanup_failed',
+          event: "dispute_attachment_cleanup_failed",
           operation,
           attachmentCount: uploaded.length,
-          reason: cleanupError instanceof Error ? cleanupError.message : 'unknown error',
+          reason:
+            cleanupError instanceof Error
+              ? cleanupError.message
+              : "unknown error",
         }),
       );
     }
@@ -331,7 +406,7 @@ export class DisputesService {
       where: { id },
       include: { refund: { select: { status: true } } },
     });
-    if (!current) throw new NotFoundException('Không tìm thấy tranh chấp.');
+    if (!current) throw new NotFoundException("Không tìm thấy tranh chấp.");
     if (
       current.refund &&
       current.refund.status !== RefundStatus.COMPLETED &&
@@ -339,7 +414,7 @@ export class DisputesService {
         dto.status === DisputeStatus.rejected)
     ) {
       throw new BadRequestException(
-        'Không thể đóng tranh chấp khi quy trình hoàn tiền chưa hoàn tất.',
+        "Không thể đóng tranh chấp khi quy trình hoàn tiền chưa hoàn tất.",
       );
     }
     const wasResolved = current.status === DisputeStatus.resolved;
@@ -350,11 +425,13 @@ export class DisputesService {
         adminNote: dto.adminNote,
         resolution: dto.resolution,
         resolvedById:
-          dto.status === DisputeStatus.resolved || dto.status === DisputeStatus.rejected
+          dto.status === DisputeStatus.resolved ||
+          dto.status === DisputeStatus.rejected
             ? actorId
             : undefined,
         resolvedAt:
-          dto.status === DisputeStatus.resolved || dto.status === DisputeStatus.rejected
+          dto.status === DisputeStatus.resolved ||
+          dto.status === DisputeStatus.rejected
             ? new Date()
             : undefined,
       },
@@ -365,7 +442,7 @@ export class DisputesService {
       data: {
         actorId,
         action: `admin.dispute.${dto.status}`,
-        entityType: 'dispute',
+        entityType: "dispute",
         entityId: id,
         metadata: dto as any,
       },
@@ -378,16 +455,38 @@ export class DisputesService {
 
   private include(withComments = false) {
     return {
-      order: { select: { id: true, orderNumber: true, status: true, paidAt: true } },
-      orderItem: { select: { id: true, productTitle: true, productSlug: true, totalPrice: true } },
+      order: {
+        select: { id: true, orderNumber: true, status: true, paidAt: true },
+      },
+      orderItem: {
+        select: {
+          id: true,
+          productTitle: true,
+          productSlug: true,
+          totalPrice: true,
+        },
+      },
       product: { select: { id: true, title: true, slug: true } },
-      buyer: { select: { id: true, email: true, fullName: true, username: true } },
-      seller: { select: { id: true, shopName: true, slug: true, userId: true } },
+      buyer: {
+        select: { id: true, email: true, fullName: true, username: true },
+      },
+      seller: {
+        select: { id: true, shopName: true, slug: true, userId: true },
+      },
       resolvedBy: { select: { id: true, email: true, fullName: true } },
       comments: withComments
         ? {
-            include: { author: { select: { id: true, email: true, fullName: true, username: true } } },
-            orderBy: { createdAt: 'asc' as const },
+            include: {
+              author: {
+                select: {
+                  id: true,
+                  email: true,
+                  fullName: true,
+                  username: true,
+                },
+              },
+            },
+            orderBy: { createdAt: "asc" as const },
           }
         : false,
     };
@@ -402,7 +501,7 @@ export class DisputesService {
         return;
       }
     }
-    throw new ForbiddenException('Bạn không có quyền xem tranh chấp này.');
+    throw new ForbiddenException("Bạn không có quyền xem tranh chấp này.");
   }
 
   private async authorRole(userId: string, role: RoleName, dispute: any) {
@@ -415,25 +514,44 @@ export class DisputesService {
         return DisputeAuthorRole.seller;
       }
     }
-    throw new ForbiddenException('Bạn không có quyền phản hồi tranh chấp này.');
+    throw new ForbiddenException("Bạn không có quyền phản hồi tranh chấp này.");
   }
 
   private async requireSeller(userId: string) {
-    const seller = await this.prisma.sellerProfile.findUnique({ where: { userId }, select: { id: true } });
-    if (!seller) throw new NotFoundException('Seller profile not found');
+    const seller = await this.prisma.sellerProfile.findUnique({
+      where: { userId },
+      select: { id: true },
+    });
+    if (!seller) throw new NotFoundException("Seller profile not found");
     return seller;
   }
 
-  private paginate(items: unknown[], total: number, page: number, limit: number) {
+  private paginate(
+    items: unknown[],
+    total: number,
+    page: number,
+    limit: number,
+  ) {
     const totalPages = Math.max(1, Math.ceil(total / limit));
-    return { items, total, page, limit, totalPages, hasNext: page < totalPages, hasPrev: page > 1 };
+    return {
+      items,
+      total,
+      page,
+      limit,
+      totalPages,
+      hasNext: page < totalPages,
+      hasPrev: page > 1,
+    };
   }
 
   private serialize(dispute: any) {
     return {
       ...dispute,
       orderItem: dispute.orderItem
-        ? { ...dispute.orderItem, totalPrice: Number(dispute.orderItem.totalPrice) }
+        ? {
+            ...dispute.orderItem,
+            totalPrice: Number(dispute.orderItem.totalPrice),
+          }
         : null,
       comments: dispute.comments?.map((comment: any) => ({
         ...comment,
@@ -442,7 +560,7 @@ export class DisputesService {
         senderName:
           comment.author?.fullName ??
           comment.author?.username ??
-          comment.author?.email?.split('@')[0] ??
+          comment.author?.email?.split("@")[0] ??
           null,
       })),
     };

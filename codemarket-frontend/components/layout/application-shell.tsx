@@ -18,15 +18,15 @@ export function ApplicationShell({ children }: { children: React.ReactNode }) {
 
   return (
     <AuthProvider>
-      <NotificationProvider>
-        <ChatSocketProvider>
+      <ChatSocketProvider>
+        <NotificationProvider>
           <AnnouncementPopup />
           <Header />
           <MaintenanceBanner />
           <main>{children}</main>
           <Footer />
-        </ChatSocketProvider>
-      </NotificationProvider>
+        </NotificationProvider>
+      </ChatSocketProvider>
     </AuthProvider>
   );
 }

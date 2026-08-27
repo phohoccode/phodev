@@ -6,20 +6,21 @@ import {
   Logger,
   NotFoundException,
   Optional,
-} from '@nestjs/common';
+} from "@nestjs/common";
 import {
   CouponRedemptionStatus,
   CouponType,
   OrderStatus,
   Prisma,
   ProductStatus,
-} from '@prisma/client';
-import { PrismaClientKnownRequestError } from '@prisma/client/runtime/library';
-import { PrismaService } from '../prisma/prisma.service';
-import { UserNotificationService } from '../notifications/user-notification.service';
-import { normalizeCouponCode } from './coupon-code.util';
-import { CreateProductCouponDto } from './dto/create-product-coupon.dto';
-import { UpdateProductCouponDto } from './dto/update-product-coupon.dto';
+} from "@prisma/client";
+import { PrismaClientKnownRequestError } from "@prisma/client/runtime/library";
+import { PrismaService } from "../prisma/prisma.service";
+import { UserNotificationService } from "../notifications/user-notification.service";
+import type { RealtimeNotification } from "../notifications/user-notification-realtime.service";
+import { normalizeCouponCode } from "./coupon-code.util";
+import { CreateProductCouponDto } from "./dto/create-product-coupon.dto";
+import { UpdateProductCouponDto } from "./dto/update-product-coupon.dto";
 
 type DbClient = PrismaService | Prisma.TransactionClient;
 const MAX_DECIMAL_12_2 = 9_999_999_999.99;
@@ -35,8 +36,8 @@ export interface CouponPaidReconciliationIssue {
   orderId: string;
   couponId: string;
   redemptionId: string | null;
-  previousStatus: CouponRedemptionStatus | 'missing';
-  resultingStatus: CouponRedemptionStatus | 'missing';
+  previousStatus: CouponRedemptionStatus | "missing";
+  resultingStatus: CouponRedemptionStatus | "missing";
   expiresAt: Date | null;
   observedAt: Date;
 }
@@ -66,7 +67,8 @@ export class CouponsService {
 
   constructor(
     private readonly prisma: PrismaService,
-    @Optional() private readonly userNotificationService?: UserNotificationService,
+    @Optional()
+    private readonly userNotificationService?: UserNotificationService,
   ) {}
 
   async listSellerCoupons(userId: string, productId: string) {
@@ -74,7 +76,7 @@ export class CouponsService {
     await this.requireOwnedProduct(userId, productId);
     const coupons = await this.prisma.coupon.findMany({
       where: { productId, deletedAt: null },
-      orderBy: { createdAt: 'desc' },
+      orderBy: { createdAt: "desc" },
     });
     return coupons.map((coupon) => this.serializeCoupon(coupon));
   }
@@ -108,7 +110,7 @@ export class CouponsService {
     const existing = await this.prisma.coupon.findFirst({
       where: { id: couponId, productId, deletedAt: null },
     });
-    if (!existing) throw new NotFoundException('Không tìm thấy mã giảm giá.');
+    if (!existing) throw new NotFoundException("Không tìm thấy mã giảm giá.");
 
     const candidate = {
       code: dto.code ?? existing.code,
@@ -131,11 +133,11 @@ export class CouponsService {
       startsAt:
         dto.startsAt === undefined
           ? existing.startsAt?.toISOString()
-          : dto.startsAt ?? undefined,
+          : (dto.startsAt ?? undefined),
       endsAt:
         dto.endsAt === undefined
           ? existing.endsAt?.toISOString()
-          : dto.endsAt ?? undefined,
+          : (dto.endsAt ?? undefined),
       isActive: dto.isActive ?? existing.isActive,
       isPublic: dto.isPublic ?? existing.isPublic,
     } satisfies CreateProductCouponDto;
@@ -143,7 +145,7 @@ export class CouponsService {
 
     if (data.usageLimit < existing.usedCount + existing.reservedCount) {
       throw new BadRequestException(
-        'Giới hạn sử dụng không được nhỏ hơn tổng số lượt đã dùng và đang giữ chỗ.',
+        "Giới hạn sử dụng không được nhỏ hơn tổng số lượt đã dùng và đang giữ chỗ.",
       );
     }
 
@@ -158,7 +160,7 @@ export class CouponsService {
         )
       ) {
         throw new BadRequestException(
-          'Giới hạn mỗi tài khoản thấp hơn số lượt đã dùng hoặc đang giữ chỗ.',
+          "Giới hạn mỗi tài khoản thấp hơn số lượt đã dùng hoặc đang giữ chỗ.",
         );
       }
     }
@@ -185,7 +187,7 @@ export class CouponsService {
       data: { isActive: false },
     });
     if (updated.count === 0) {
-      throw new NotFoundException('Không tìm thấy mã giảm giá.');
+      throw new NotFoundException("Không tìm thấy mã giảm giá.");
     }
     const coupon = await this.prisma.coupon.findUniqueOrThrow({
       where: { id: couponId },
@@ -211,10 +213,10 @@ export class CouponsService {
     const perUserLimit = Number(dto.perUserLimit ?? 1);
 
     if (startsAt && endsAt && endsAt <= startsAt) {
-      throw new BadRequestException('Ngày hết hạn phải sau ngày bắt đầu.');
+      throw new BadRequestException("Ngày hết hạn phải sau ngày bắt đầu.");
     }
     if (!Number.isFinite(value) || value <= 0) {
-      throw new BadRequestException('Mức giảm phải lớn hơn 0.');
+      throw new BadRequestException("Mức giảm phải lớn hơn 0.");
     }
     if (
       minOrderAmount !== null &&
@@ -222,7 +224,7 @@ export class CouponsService {
         minOrderAmount < 0 ||
         minOrderAmount > MAX_DECIMAL_12_2)
     ) {
-      throw new BadRequestException('Giá trị đơn hàng tối thiểu không hợp lệ.');
+      throw new BadRequestException("Giá trị đơn hàng tối thiểu không hợp lệ.");
     }
     if (
       maxDiscount !== null &&
@@ -230,30 +232,30 @@ export class CouponsService {
         maxDiscount <= 0 ||
         maxDiscount > MAX_DECIMAL_12_2)
     ) {
-      throw new BadRequestException('Mức giảm tối đa không hợp lệ.');
+      throw new BadRequestException("Mức giảm tối đa không hợp lệ.");
     }
     if (!Number.isInteger(usageLimit) || usageLimit < 1) {
-      throw new BadRequestException('Giới hạn sử dụng phải ít nhất 1.');
+      throw new BadRequestException("Giới hạn sử dụng phải ít nhất 1.");
     }
     if (!Number.isInteger(perUserLimit) || perUserLimit < 1) {
-      throw new BadRequestException('Giới hạn mỗi tài khoản phải ít nhất 1.');
+      throw new BadRequestException("Giới hạn mỗi tài khoản phải ít nhất 1.");
     }
     if (perUserLimit > usageLimit) {
       throw new BadRequestException(
-        'Giới hạn mỗi tài khoản không được vượt quá giới hạn sử dụng.',
+        "Giới hạn mỗi tài khoản không được vượt quá giới hạn sử dụng.",
       );
     }
     if (dto.type === CouponType.percent && value >= 100) {
-      throw new BadRequestException('Mức giảm phần trăm phải nhỏ hơn 100%.');
+      throw new BadRequestException("Mức giảm phần trăm phải nhỏ hơn 100%.");
     }
     if (dto.type === CouponType.fixed && value >= productPrice) {
       throw new BadRequestException(
-        'Mức giảm cố định phải nhỏ hơn giá sản phẩm.',
+        "Mức giảm cố định phải nhỏ hơn giá sản phẩm.",
       );
     }
     if (dto.type === CouponType.fixed && maxDiscount !== null) {
       throw new BadRequestException(
-        'Mức giảm tối đa chỉ áp dụng cho mã giảm theo phần trăm.',
+        "Mức giảm tối đa chỉ áp dụng cho mã giảm theo phần trăm.",
       );
     }
 
@@ -283,7 +285,7 @@ export class CouponsService {
       return {
         discountAmount: 0,
         finalPrice: productPrice,
-        error: 'Giá sản phẩm hiện tại không hợp lệ.',
+        error: "Giá sản phẩm hiện tại không hợp lệ.",
       };
     }
 
@@ -301,14 +303,14 @@ export class CouponsService {
       return {
         discountAmount: 0,
         finalPrice: productPrice,
-        error: `Giá sản phẩm tối thiểu để sử dụng mã này là ${Math.round(minOrderAmount).toLocaleString('vi-VN')} ₫.`,
+        error: `Giá sản phẩm tối thiểu để sử dụng mã này là ${Math.round(minOrderAmount).toLocaleString("vi-VN")} ₫.`,
       };
     }
     if (coupon.type === CouponType.fixed && maxDiscount !== null) {
       return {
         discountAmount: 0,
         finalPrice: productPrice,
-        error: 'Mức giảm tối đa chỉ áp dụng cho mã giảm theo phần trăm.',
+        error: "Mức giảm tối đa chỉ áp dụng cho mã giảm theo phần trăm.",
       };
     }
 
@@ -323,14 +325,14 @@ export class CouponsService {
       return {
         discountAmount: 0,
         finalPrice: productPrice,
-        error: 'Mức giảm phải lớn hơn 0 ₫ sau khi làm tròn.',
+        error: "Mức giảm phải lớn hơn 0 ₫ sau khi làm tròn.",
       };
     }
     if (discountAmount >= productPrice) {
       return {
         discountAmount: 0,
         finalPrice: productPrice,
-        error: 'Mã giảm giá không còn phù hợp với giá hiện tại của sản phẩm.',
+        error: "Mã giảm giá không còn phù hợp với giá hiện tại của sản phẩm.",
       };
     }
     return {
@@ -355,7 +357,7 @@ export class CouponsService {
       ? normalizeCouponCode(params.code)
       : undefined;
     if (!params.couponId && !normalizedCode) {
-      throw new BadRequestException('Mã giảm giá không hợp lệ.');
+      throw new BadRequestException("Mã giảm giá không hợp lệ.");
     }
     let coupon = await client.coupon.findFirst({
       where: {
@@ -368,7 +370,7 @@ export class CouponsService {
 
     if (!coupon) {
       throw new BadRequestException(
-        'Mã giảm giá không hợp lệ hoặc không thể áp dụng cho sản phẩm này.',
+        "Mã giảm giá không hợp lệ hoặc không thể áp dụng cho sản phẩm này.",
       );
     }
 
@@ -382,7 +384,7 @@ export class CouponsService {
         },
       });
     }
-    if (!coupon) throw new NotFoundException('Mã giảm giá không tồn tại.');
+    if (!coupon) throw new NotFoundException("Mã giảm giá không tồn tại.");
 
     const availabilityError = this.availabilityError(coupon);
     if (availabilityError) throw new BadRequestException(availabilityError);
@@ -392,12 +394,9 @@ export class CouponsService {
         couponId_userId: { couponId: coupon.id, userId: params.userId },
       },
     });
-    if (
-      usage &&
-      usage.usedCount + usage.reservedCount >= coupon.perUserLimit
-    ) {
+    if (usage && usage.usedCount + usage.reservedCount >= coupon.perUserLimit) {
       throw new BadRequestException(
-        'Bạn đã sử dụng mã giảm giá này đủ số lần cho phép.',
+        "Bạn đã sử dụng mã giảm giá này đủ số lần cho phép.",
       );
     }
 
@@ -438,7 +437,7 @@ export class CouponsService {
         AND (usage_limit IS NULL OR used_count + reserved_count < usage_limit)
     `;
     if (globalReserved !== 1) {
-      throw new ConflictException('Mã giảm giá đã hết lượt sử dụng.');
+      throw new ConflictException("Mã giảm giá đã hết lượt sử dụng.");
     }
 
     await tx.$executeRaw`
@@ -455,7 +454,7 @@ export class CouponsService {
     `;
     if (userReserved !== 1) {
       throw new ConflictException(
-        'Bạn đã sử dụng mã giảm giá này đủ số lần cho phép.',
+        "Bạn đã sử dụng mã giảm giá này đủ số lần cho phép.",
       );
     }
 
@@ -472,10 +471,7 @@ export class CouponsService {
     });
   }
 
-  async assertOrderReservations(
-    tx: Prisma.TransactionClient,
-    orderId: string,
-  ) {
+  async assertOrderReservations(tx: Prisma.TransactionClient, orderId: string) {
     const now = new Date();
     const items = await tx.orderItem.findMany({
       where: { orderId, couponId: { not: null } },
@@ -497,15 +493,12 @@ export class CouponsService {
     });
     if (valid !== items.length) {
       throw new BadRequestException(
-        'Mã giảm giá của đơn hàng đã hết thời gian giữ chỗ. Vui lòng tạo đơn hàng mới.',
+        "Mã giảm giá của đơn hàng đã hết thời gian giữ chỗ. Vui lòng tạo đơn hàng mới.",
       );
     }
   }
 
-  async consumeOrderRedemptions(
-    tx: Prisma.TransactionClient,
-    orderId: string,
-  ) {
+  async consumeOrderRedemptions(tx: Prisma.TransactionClient, orderId: string) {
     const couponItems = await tx.orderItem.findMany({
       where: { orderId, couponId: { not: null } },
       select: { id: true },
@@ -518,7 +511,7 @@ export class CouponsService {
     );
     if (redemptions.length !== couponItems.length) {
       throw new BadRequestException(
-        'Mã giảm giá của đơn hàng không còn giữ chỗ hợp lệ.',
+        "Mã giảm giá của đơn hàng không còn giữ chỗ hợp lệ.",
       );
     }
     const consumedAt = new Date();
@@ -526,7 +519,7 @@ export class CouponsService {
 
     for (const redemption of redemptions) {
       if (redemption.status === CouponRedemptionStatus.consumed) {
-        this.logLifecycle('debug', 'coupon.redemption.consume_duplicate', {
+        this.logLifecycle("debug", "coupon.redemption.consume_duplicate", {
           orderId,
           couponId: redemption.couponId,
           redemptionId: redemption.id,
@@ -535,27 +528,35 @@ export class CouponsService {
         continue;
       }
       if (redemption.status !== CouponRedemptionStatus.reserved) {
-        this.logLifecycle('warn', 'coupon.redemption.consume_terminal_rejected', {
-          orderId,
-          couponId: redemption.couponId,
-          redemptionId: redemption.id,
-          status: redemption.status,
-        });
+        this.logLifecycle(
+          "warn",
+          "coupon.redemption.consume_terminal_rejected",
+          {
+            orderId,
+            couponId: redemption.couponId,
+            redemptionId: redemption.id,
+            status: redemption.status,
+          },
+        );
         throw new BadRequestException(
-          'Mã giảm giá của đơn hàng không còn giữ chỗ hợp lệ.',
+          "Mã giảm giá của đơn hàng không còn giữ chỗ hợp lệ.",
         );
       }
       if (redemption.expiresAt <= consumedAt) {
-        this.logLifecycle('warn', 'coupon.redemption.consume_expired_rejected', {
-          orderId,
-          couponId: redemption.couponId,
-          redemptionId: redemption.id,
-          status: redemption.status,
-          expiresAt: redemption.expiresAt,
-          observedAt: consumedAt,
-        });
+        this.logLifecycle(
+          "warn",
+          "coupon.redemption.consume_expired_rejected",
+          {
+            orderId,
+            couponId: redemption.couponId,
+            redemptionId: redemption.id,
+            status: redemption.status,
+            expiresAt: redemption.expiresAt,
+            observedAt: consumedAt,
+          },
+        );
         throw new BadRequestException(
-          'Mã giảm giá của đơn hàng đã hết thời gian giữ chỗ. Vui lòng tạo đơn hàng mới.',
+          "Mã giảm giá của đơn hàng đã hết thời gian giữ chỗ. Vui lòng tạo đơn hàng mới.",
         );
       }
 
@@ -591,8 +592,8 @@ export class CouponsService {
           orderId,
           couponId: item.couponId!,
           redemptionId: null,
-          previousStatus: 'missing',
-          resultingStatus: 'missing',
+          previousStatus: "missing",
+          resultingStatus: "missing",
           expiresAt: null,
           observedAt,
         });
@@ -647,10 +648,7 @@ export class CouponsService {
     return issues;
   }
 
-  async releaseOrderRedemptions(
-    tx: Prisma.TransactionClient,
-    orderId: string,
-  ) {
+  async releaseOrderRedemptions(tx: Prisma.TransactionClient, orderId: string) {
     const order = await tx.order.findUnique({
       where: { id: orderId },
       select: { status: true },
@@ -658,8 +656,7 @@ export class CouponsService {
     if (!order || order.status === OrderStatus.paid) return 0;
 
     const redemptions = (await this.lockOrderRedemptions(tx, orderId)).filter(
-      (redemption) =>
-        redemption.status === CouponRedemptionStatus.reserved,
+      (redemption) => redemption.status === CouponRedemptionStatus.reserved,
     );
     const observedAt = new Date();
     await this.transitionLockedRedemptions(
@@ -686,14 +683,21 @@ export class CouponsService {
         const result = await this.prisma.$transaction((tx) =>
           this.expireReservationBatch(tx, { batchSize }),
         );
+        this.userNotificationService?.emitRealtime(
+          result.realtimeNotifications,
+        );
         expiredCount += result.expiredCount;
         if (result.selectedCount < batchSize) break;
       }
       return expiredCount;
     } catch (error) {
-      this.logLifecycle('error', 'coupon.redemption.expiration_cleanup_failed', {
-        error: error instanceof Error ? error.message : 'unknown error',
-      });
+      this.logLifecycle(
+        "error",
+        "coupon.redemption.expiration_cleanup_failed",
+        {
+          error: error instanceof Error ? error.message : "unknown error",
+        },
+      );
       throw error;
     }
   }
@@ -708,19 +712,19 @@ export class CouponsService {
     reservedCount: number;
   }) {
     const now = new Date();
-    if (coupon.deletedAt) return 'Mã giảm giá không còn khả dụng.';
-    if (!coupon.isActive) return 'Mã giảm giá hiện đang tạm dừng.';
+    if (coupon.deletedAt) return "Mã giảm giá không còn khả dụng.";
+    if (!coupon.isActive) return "Mã giảm giá hiện đang tạm dừng.";
     if (coupon.startsAt && coupon.startsAt > now) {
-      return 'Mã giảm giá chưa bắt đầu.';
+      return "Mã giảm giá chưa bắt đầu.";
     }
     if (coupon.endsAt && coupon.endsAt <= now) {
-      return 'Mã giảm giá đã hết hạn.';
+      return "Mã giảm giá đã hết hạn.";
     }
     if (
       coupon.usageLimit !== null &&
       coupon.usedCount + coupon.reservedCount >= coupon.usageLimit
     ) {
-      return 'Mã giảm giá đã hết lượt sử dụng.';
+      return "Mã giảm giá đã hết lượt sử dụng.";
     }
     return null;
   }
@@ -729,14 +733,14 @@ export class CouponsService {
     const now = new Date();
     const committedUses = coupon.usedCount + coupon.reservedCount;
     const status = !coupon.isActive
-      ? 'PAUSED'
+      ? "PAUSED"
       : coupon.startsAt && coupon.startsAt > now
-        ? 'SCHEDULED'
+        ? "SCHEDULED"
         : coupon.endsAt && coupon.endsAt <= now
-          ? 'EXPIRED'
+          ? "EXPIRED"
           : coupon.usageLimit !== null && committedUses >= coupon.usageLimit
-            ? 'SOLD_OUT'
-            : 'ACTIVE';
+            ? "SOLD_OUT"
+            : "ACTIVE";
     return {
       id: coupon.id,
       productId: coupon.productId,
@@ -765,15 +769,15 @@ export class CouponsService {
     };
   }
 
-  private async expireCouponReservations(
-    client: DbClient,
-    couponId: string,
-  ) {
+  private async expireCouponReservations(client: DbClient, couponId: string) {
     if (client instanceof PrismaService) {
       const batchSize = 100;
       while (true) {
         const result = await client.$transaction((tx) =>
           this.expireReservationBatch(tx, { couponId, batchSize }),
+        );
+        this.userNotificationService?.emitRealtime(
+          result.realtimeNotifications,
         );
         if (result.selectedCount < batchSize) return;
       }
@@ -820,7 +824,7 @@ export class CouponsService {
         orderId: true,
         expiresAt: true,
       },
-      orderBy: { expiresAt: 'asc' },
+      orderBy: { expiresAt: "asc" },
       take: batchSize,
     });
     if (!expired.length) return { selectedCount: 0, expiredCount: 0 };
@@ -865,10 +869,12 @@ export class CouponsService {
       SET reserved_count = GREATEST(
             reserved_count - CASE id
               ${Prisma.join(
-                Array.from(couponCounts, ([couponId, count]) =>
-                  Prisma.sql`WHEN ${couponId} THEN ${count}`,
+                Array.from(
+                  couponCounts,
+                  ([couponId, count]) =>
+                    Prisma.sql`WHEN ${couponId} THEN ${count}`,
                 ),
-                ' ',
+                " ",
               )}
               ELSE 0
             END,
@@ -883,7 +889,7 @@ export class CouponsService {
       (item) => `${item.couponId}\u0000${item.userId}`,
     );
     const usageEntries = Array.from(usageCounts, ([key, count]) => {
-      const [couponId, userId] = key.split('\u0000');
+      const [couponId, userId] = key.split("\u0000");
       return { couponId, userId, count };
     });
     await tx.$executeRaw(Prisma.sql`
@@ -895,7 +901,7 @@ export class CouponsService {
                   (item) =>
                     Prisma.sql`WHEN coupon_id = ${item.couponId} AND user_id = ${item.userId} THEN ${item.count}`,
                 ),
-                ' ',
+                " ",
               )}
               ELSE 0
             END,
@@ -907,7 +913,7 @@ export class CouponsService {
           (item) =>
             Prisma.sql`(coupon_id = ${item.couponId} AND user_id = ${item.userId})`,
         ),
-        ' OR ',
+        " OR ",
       )}
     `);
 
@@ -915,7 +921,7 @@ export class CouponsService {
       new Set(locked.map((item) => item.orderId)),
     );
     const ordersWithReservations = await tx.couponRedemption.groupBy({
-      by: ['orderId'],
+      by: ["orderId"],
       where: {
         orderId: { in: touchedOrderIds },
         status: CouponRedemptionStatus.reserved,
@@ -927,6 +933,7 @@ export class CouponsService {
     const exhaustedOrderIds = touchedOrderIds.filter(
       (orderId) => !remainingOrderIds.has(orderId),
     );
+    const realtimeNotifications: RealtimeNotification[] = [];
     if (exhaustedOrderIds.length) {
       const pendingOrders = await tx.order.findMany({
         where: {
@@ -943,11 +950,20 @@ export class CouponsService {
         data: { status: OrderStatus.cancelled },
       });
       for (const order of pendingOrders) {
-        await this.userNotificationService?.notifyOrderCancelled(order.id, tx);
+        realtimeNotifications.push(
+          ...((await this.userNotificationService?.notifyOrderCancelled(
+            order.id,
+            tx,
+          )) ?? []),
+        );
       }
     }
 
-    return { selectedCount: expired.length, expiredCount: locked.length };
+    return {
+      selectedCount: expired.length,
+      expiredCount: locked.length,
+      realtimeNotifications,
+    };
   }
 
   private async lockOrderRedemptions(
@@ -998,7 +1014,7 @@ export class CouponsService {
       });
       if (consumed.count !== toConsume.length) {
         throw new ConflictException(
-          'Mã giảm giá vừa hết thời gian giữ chỗ. Vui lòng tạo đơn hàng mới.',
+          "Mã giảm giá vừa hết thời gian giữ chỗ. Vui lòng tạo đơn hàng mới.",
         );
       }
     }
@@ -1020,7 +1036,7 @@ export class CouponsService {
       });
       if (released.count !== ids.length) {
         throw new ConflictException(
-          'Trạng thái giữ chỗ mã giảm giá vừa thay đổi. Vui lòng thử lại.',
+          "Trạng thái giữ chỗ mã giảm giá vừa thay đổi. Vui lòng thử lại.",
         );
       }
     }
@@ -1032,10 +1048,7 @@ export class CouponsService {
         consume: false,
       })),
     ];
-    const couponCounts = this.countBy(
-      transitions,
-      (item) => item.couponId,
-    );
+    const couponCounts = this.countBy(transitions, (item) => item.couponId);
     const consumedCouponCounts = this.countBy(
       transitions.filter((item) => item.consume),
       (item) => item.couponId,
@@ -1043,10 +1056,11 @@ export class CouponsService {
     const couponUsedIncrement = consumedCouponCounts.size
       ? Prisma.sql`CASE id
           ${Prisma.join(
-            Array.from(consumedCouponCounts, ([couponId, count]) =>
-              Prisma.sql`WHEN ${couponId} THEN ${count}`,
+            Array.from(
+              consumedCouponCounts,
+              ([couponId, count]) => Prisma.sql`WHEN ${couponId} THEN ${count}`,
             ),
-            ' ',
+            " ",
           )}
           ELSE 0
         END`
@@ -1056,10 +1070,12 @@ export class CouponsService {
       SET reserved_count = GREATEST(
             reserved_count - CASE id
               ${Prisma.join(
-                Array.from(couponCounts, ([couponId, count]) =>
-                  Prisma.sql`WHEN ${couponId} THEN ${count}`,
+                Array.from(
+                  couponCounts,
+                  ([couponId, count]) =>
+                    Prisma.sql`WHEN ${couponId} THEN ${count}`,
                 ),
-                ' ',
+                " ",
               )}
               ELSE 0
             END,
@@ -1078,7 +1094,7 @@ export class CouponsService {
       usageKey,
     );
     const usageEntries = Array.from(usageCounts, ([key, count]) => {
-      const [couponId, userId] = key.split('\u0000');
+      const [couponId, userId] = key.split("\u0000");
       return {
         couponId,
         userId,
@@ -1095,7 +1111,7 @@ export class CouponsService {
                   (item) =>
                     Prisma.sql`WHEN coupon_id = ${item.couponId} AND user_id = ${item.userId} THEN ${item.count}`,
                 ),
-                ' ',
+                " ",
               )}
               ELSE 0
             END,
@@ -1107,7 +1123,7 @@ export class CouponsService {
                 (item) =>
                   Prisma.sql`WHEN coupon_id = ${item.couponId} AND user_id = ${item.userId} THEN ${item.consumed}`,
               ),
-              ' ',
+              " ",
             )}
             ELSE 0
           END,
@@ -1117,7 +1133,7 @@ export class CouponsService {
           (item) =>
             Prisma.sql`(coupon_id = ${item.couponId} AND user_id = ${item.userId})`,
         ),
-        ' OR ',
+        " OR ",
       )}
     `);
   }
@@ -1132,7 +1148,7 @@ export class CouponsService {
   }
 
   private logLifecycle(
-    level: 'debug' | 'warn' | 'error',
+    level: "debug" | "warn" | "error",
     event: string,
     metadata: Record<string, unknown>,
   ) {
@@ -1150,7 +1166,7 @@ export class CouponsService {
     });
     if (!product) {
       throw new ForbiddenException(
-        'Không tìm thấy sản phẩm hoặc bạn không sở hữu sản phẩm này.',
+        "Không tìm thấy sản phẩm hoặc bạn không sở hữu sản phẩm này.",
       );
     }
     return product;
@@ -1159,11 +1175,9 @@ export class CouponsService {
   private rethrowCouponConflict(error: unknown): never {
     if (
       error instanceof PrismaClientKnownRequestError &&
-      error.code === 'P2002'
+      error.code === "P2002"
     ) {
-      throw new ConflictException(
-        'Mã giảm giá này đã tồn tại cho sản phẩm.',
-      );
+      throw new ConflictException("Mã giảm giá này đã tồn tại cho sản phẩm.");
     }
     throw error;
   }

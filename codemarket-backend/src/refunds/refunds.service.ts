@@ -33,6 +33,7 @@ import {
 } from "./dto/refund-destination.dto";
 import { ReviewRefundDto } from "./dto/review-refund.dto";
 import { UserNotificationService } from "../notifications/user-notification.service";
+import type { RealtimeNotification } from "../notifications/user-notification-realtime.service";
 
 const ACTIVE_REFUND_STATUSES: RefundStatus[] = [
   RefundStatus.REQUESTED,
@@ -48,7 +49,8 @@ export class RefundsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly walletService: WalletService,
-    @Optional() private readonly userNotificationService?: UserNotificationService,
+    @Optional()
+    private readonly userNotificationService?: UserNotificationService,
   ) {}
 
   async request(buyerId: string, dto: CreateRefundRequestDto) {
@@ -262,7 +264,7 @@ export class RefundsService {
     dto: UpdateRefundDestinationDto,
   ) {
     const destination = this.normalizeDestination(dto);
-    await this.prisma.$transaction(async (tx) => {
+    const realtimeNotifications = await this.prisma.$transaction(async (tx) => {
       await this.lockRefund(tx, id);
       const refund = await tx.refund.findUnique({ where: { id } });
       if (!refund) {
@@ -337,7 +339,7 @@ export class RefundsService {
     }
 
     this.assertManualDestination(current);
-    await this.prisma.$transaction(async (tx) => {
+    const realtimeNotifications = await this.prisma.$transaction(async (tx) => {
       await this.lockRefund(tx, id);
       const refund = await tx.refund.findUniqueOrThrow({ where: { id } });
       this.assertManualDestination(refund);
@@ -365,12 +367,15 @@ export class RefundsService {
           metadata: { provider: "manual" },
         },
       });
-      await this.userNotificationService?.notifyRefundTransition(
-        id,
-        UserNotificationType.REFUND_APPROVED,
-        tx,
+      return (
+        (await this.userNotificationService?.notifyRefundTransition(
+          id,
+          UserNotificationType.REFUND_APPROVED,
+          tx,
+        )) ?? []
       );
     });
+    this.userNotificationService?.emitRealtime(realtimeNotifications);
     return this.getAdmin(id);
   }
 
@@ -388,10 +393,10 @@ export class RefundsService {
       throw new BadRequestException("Yêu cầu hoàn tiền không thể bị từ chối.");
     }
 
-    await this.prisma.$transaction(async (tx) => {
+    const realtimeNotifications = await this.prisma.$transaction(async (tx) => {
       await this.lockRefund(tx, id);
       const refund = await tx.refund.findUniqueOrThrow({ where: { id } });
-      if (refund.status === RefundStatus.REJECTED) return;
+      if (refund.status === RefundStatus.REJECTED) return [];
       if (!ACTIVE_REFUND_STATUSES.includes(refund.status)) {
         throw new BadRequestException("Yêu cầu hoàn tiền đã được xử lý.");
       }
@@ -424,12 +429,15 @@ export class RefundsService {
           metadata: { sellerFundsRestored: restored },
         },
       });
-      await this.userNotificationService?.notifyRefundTransition(
-        id,
-        UserNotificationType.REFUND_REJECTED,
-        tx,
+      return (
+        (await this.userNotificationService?.notifyRefundTransition(
+          id,
+          UserNotificationType.REFUND_REJECTED,
+          tx,
+        )) ?? []
       );
     }, REFUND_FINANCIAL_TRANSACTION_OPTIONS);
+    this.userNotificationService?.emitRealtime(realtimeNotifications);
     return this.getAdmin(id);
   }
 
@@ -456,101 +464,117 @@ export class RefundsService {
     this.assertManualDestination(current);
 
     try {
-      await this.prisma.$transaction(async (tx) => {
-        await this.lockRefund(tx, id);
-        const refund = await tx.refund.findUniqueOrThrow({ where: { id } });
-        if (refund.status === RefundStatus.COMPLETED) return;
-        if (
-          refund.status !== RefundStatus.APPROVED &&
-          refund.status !== RefundStatus.FAILED
-        ) {
-          throw new BadRequestException("Yêu cầu hoàn tiền đã đổi trạng thái.");
-        }
-        this.assertManualDestination(refund);
-        const payment = await tx.payment.findUnique({
-          where: { id: refund.paymentId },
-          select: { status: true },
-        });
-        if (payment?.status !== PaymentStatus.success) {
-          throw new BadRequestException(
-            "Không thể hoàn một giao dịch chưa được xác nhận thanh toán.",
-          );
-        }
-
-        const ledger = await this.walletService.reverseSaleTransactionForRefund(
-          tx,
-          refund,
-        );
-        const completedAt = new Date();
-        await tx.refund.update({
-          where: { id },
-          data: {
-            status: RefundStatus.COMPLETED,
-            walletStatus: RefundWalletStatus.REVERSED,
-            ledgerTransactionId: ledger.id,
-            provider: "manual",
-            manualRefundReference: reference,
-            providerStatus: "completed",
-            adminNote: dto.adminNote?.trim() || refund.adminNote,
-            processedById: actorId,
-            reviewedAt: refund.reviewedAt ?? completedAt,
-            completedAt,
-            failureReason: null,
-          },
-        });
-
-        const [orderItemCount, completedRefundCount] = await Promise.all([
-          tx.orderItem.count({ where: { orderId: refund.orderId } }),
-          tx.refund.count({
-            where: { orderId: refund.orderId, status: RefundStatus.COMPLETED },
-          }),
-        ]);
-        if (orderItemCount > 0 && completedRefundCount === orderItemCount) {
-          await tx.order.updateMany({
-            where: { id: refund.orderId, status: OrderStatus.paid },
-            data: { status: OrderStatus.refunded },
+      const realtimeNotifications = await this.prisma.$transaction(
+        async (tx) => {
+          const events: RealtimeNotification[] = [];
+          await this.lockRefund(tx, id);
+          const refund = await tx.refund.findUniqueOrThrow({ where: { id } });
+          if (refund.status === RefundStatus.COMPLETED) return events;
+          if (
+            refund.status !== RefundStatus.APPROVED &&
+            refund.status !== RefundStatus.FAILED
+          ) {
+            throw new BadRequestException(
+              "Yêu cầu hoàn tiền đã đổi trạng thái.",
+            );
+          }
+          this.assertManualDestination(refund);
+          const payment = await tx.payment.findUnique({
+            where: { id: refund.paymentId },
+            select: { status: true },
           });
-        }
+          if (payment?.status !== PaymentStatus.success) {
+            throw new BadRequestException(
+              "Không thể hoàn một giao dịch chưa được xác nhận thanh toán.",
+            );
+          }
 
-        if (refund.disputeId) {
-          await tx.dispute.updateMany({
-            where: {
-              id: refund.disputeId,
-              status: { in: [DisputeStatus.open, DisputeStatus.in_review] },
-            },
+          const ledger =
+            await this.walletService.reverseSaleTransactionForRefund(
+              tx,
+              refund,
+            );
+          const completedAt = new Date();
+          await tx.refund.update({
+            where: { id },
             data: {
-              status: DisputeStatus.resolved,
-              resolution: "Đã hoàn tiền cho người mua.",
-              resolvedById: actorId,
-              resolvedAt: completedAt,
-            },
-          });
-          await this.userNotificationService?.notifyDisputeResolved(
-            refund.disputeId,
-            tx,
-          );
-        }
-
-        await tx.auditLog.create({
-          data: {
-            actorId,
-            action: "refund.completed",
-            entityType: "refund",
-            entityId: id,
-            metadata: {
-              ...this.auditMetadata(refund),
+              status: RefundStatus.COMPLETED,
+              walletStatus: RefundWalletStatus.REVERSED,
               ledgerTransactionId: ledger.id,
               provider: "manual",
-              providerReference: reference,
+              manualRefundReference: reference,
+              providerStatus: "completed",
+              adminNote: dto.adminNote?.trim() || refund.adminNote,
+              processedById: actorId,
+              reviewedAt: refund.reviewedAt ?? completedAt,
+              completedAt,
+              failureReason: null,
             },
-          },
-        });
-        await this.userNotificationService?.notifyRefundTransition(
-          id,
-          UserNotificationType.REFUND_COMPLETED,
-          tx,
-        );
-      }, REFUND_FINANCIAL_TRANSACTION_OPTIONS);
+          });
+
+          const [orderItemCount, completedRefundCount] = await Promise.all([
+            tx.orderItem.count({ where: { orderId: refund.orderId } }),
+            tx.refund.count({
+              where: {
+                orderId: refund.orderId,
+                status: RefundStatus.COMPLETED,
+              },
+            }),
+          ]);
+          if (orderItemCount > 0 && completedRefundCount === orderItemCount) {
+            await tx.order.updateMany({
+              where: { id: refund.orderId, status: OrderStatus.paid },
+              data: { status: OrderStatus.refunded },
+            });
+          }
+
+          if (refund.disputeId) {
+            await tx.dispute.updateMany({
+              where: {
+                id: refund.disputeId,
+                status: { in: [DisputeStatus.open, DisputeStatus.in_review] },
+              },
+              data: {
+                status: DisputeStatus.resolved,
+                resolution: "Đã hoàn tiền cho người mua.",
+                resolvedById: actorId,
+                resolvedAt: completedAt,
+              },
+            });
+            events.push(
+              ...((await this.userNotificationService?.notifyDisputeResolved(
+                refund.disputeId,
+                tx,
+              )) ?? []),
+            );
+          }
+
+          await tx.auditLog.create({
+            data: {
+              actorId,
+              action: "refund.completed",
+              entityType: "refund",
+              entityId: id,
+              metadata: {
+                ...this.auditMetadata(refund),
+                ledgerTransactionId: ledger.id,
+                provider: "manual",
+                providerReference: reference,
+              },
+            },
+          });
+          events.push(
+            ...((await this.userNotificationService?.notifyRefundTransition(
+              id,
+              UserNotificationType.REFUND_COMPLETED,
+              tx,
+            )) ?? []),
+          );
+          return events;
+        },
+        REFUND_FINANCIAL_TRANSACTION_OPTIONS,
+      );
+      this.userNotificationService?.emitRealtime(realtimeNotifications);
     } catch (error) {
       await this.markFailed(id, actorId, error);
       throw error;

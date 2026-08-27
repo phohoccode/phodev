@@ -28,7 +28,8 @@ export class ReportsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly productReportNotifications: ProductReportNotificationService,
-    @Optional() private readonly userNotificationService?: UserNotificationService,
+    @Optional()
+    private readonly userNotificationService?: UserNotificationService,
   ) {}
 
   async create(
@@ -272,7 +273,6 @@ export class ReportsService {
           },
         },
       });
-
     });
     return this.getAdmin(id);
   }
@@ -284,7 +284,7 @@ export class ReportsService {
     });
     if (!report) throw new NotFoundException("Report not found");
 
-    await this.prisma.$transaction(async (tx) => {
+    const realtimeNotifications = await this.prisma.$transaction(async (tx) => {
       await this.lockProduct(tx, report.productId);
       const product = await tx.product.findUnique({
         where: { id: report.productId },
@@ -324,13 +324,17 @@ export class ReportsService {
         },
       });
       if (product.status !== ProductStatus.admin_hidden) {
-        await this.userNotificationService?.notifyProductTransition(
-          report.productId,
-          UserNotificationType.PRODUCT_ADMIN_HIDDEN,
-          tx,
+        return (
+          (await this.userNotificationService?.notifyProductTransition(
+            report.productId,
+            UserNotificationType.PRODUCT_ADMIN_HIDDEN,
+            tx,
+          )) ?? []
         );
       }
+      return [];
     });
+    this.userNotificationService?.emitRealtime(realtimeNotifications);
 
     return this.getAdmin(id);
   }

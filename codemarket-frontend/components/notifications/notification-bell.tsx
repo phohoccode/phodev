@@ -3,7 +3,10 @@
 import { Bell } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { notificationsApi } from "@/lib/notifications";
+import {
+  notificationsApi,
+  NOTIFICATIONS_CHANGED_EVENT,
+} from "@/lib/notifications";
 import type { UserNotification } from "@/types/notification";
 import { cn } from "@/lib/utils";
 import { useNotifications } from "./notification-provider";
@@ -32,6 +35,15 @@ export function NotificationBell({ className }: { className?: string }) {
       document.removeEventListener("mousedown", closeOnOutside);
       document.removeEventListener("keydown", closeOnEscape);
     };
+  }, [open]);
+
+  useEffect(() => {
+    const refresh = () => {
+      if (open) void loadRecent();
+    };
+    window.addEventListener(NOTIFICATIONS_CHANGED_EVENT, refresh);
+    return () =>
+      window.removeEventListener(NOTIFICATIONS_CHANGED_EVENT, refresh);
   }, [open]);
 
   async function loadRecent() {

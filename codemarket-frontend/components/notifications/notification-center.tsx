@@ -4,7 +4,10 @@ import { CheckCheck, RefreshCw } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
-import { notificationsApi } from "@/lib/notifications";
+import {
+  notificationsApi,
+  NOTIFICATIONS_CHANGED_EVENT,
+} from "@/lib/notifications";
 import type { UserNotification } from "@/types/notification";
 import { NotificationList } from "./notification-list";
 import { useNotifications } from "./notification-provider";
@@ -48,6 +51,13 @@ export function NotificationCenter() {
 
   useEffect(() => {
     void load(1, false);
+  }, [load]);
+
+  useEffect(() => {
+    const refresh = () => void load(1, false);
+    window.addEventListener(NOTIFICATIONS_CHANGED_EVENT, refresh);
+    return () =>
+      window.removeEventListener(NOTIFICATIONS_CHANGED_EVENT, refresh);
   }, [load]);
 
   async function activate(notification: UserNotification) {

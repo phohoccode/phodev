@@ -23,6 +23,7 @@ import { PayosService } from "./payos.service";
 import { CouponsService } from "../coupons/coupons.service";
 import { RefundsService } from "../refunds/refunds.service";
 import { UserNotificationService } from "../notifications/user-notification.service";
+import type { RealtimeNotification } from "../notifications/user-notification-realtime.service";
 
 export const ORDER_NOT_PAYABLE_CODE = "ORDER_NOT_PAYABLE";
 
@@ -37,7 +38,8 @@ export class PaymentsService {
     private readonly mailService: MailService,
     private readonly couponsService: CouponsService,
     private readonly refundsService: RefundsService,
-    @Optional() private readonly userNotificationService?: UserNotificationService,
+    @Optional()
+    private readonly userNotificationService?: UserNotificationService,
   ) {}
 
   async payMock(userId: string, dto: MockPaymentDto) {
@@ -71,6 +73,7 @@ export class PaymentsService {
       : PaymentStatus.failed;
 
     const result = await this.prisma.$transaction(async (tx) => {
+      const realtimeNotifications: RealtimeNotification[] = [];
       await tx.$queryRaw`SELECT id FROM orders WHERE id = ${order.id} FOR UPDATE`;
       const currentOrder = await tx.order.findUniqueOrThrow({
         where: { id: order.id },
@@ -153,19 +156,27 @@ export class PaymentsService {
         await tx.cartItem.deleteMany({
           where: { cart: { userId: currentOrder.userId } },
         });
-        await this.userNotificationService?.notifyOrderPaid(currentOrder.id, tx);
+        realtimeNotifications.push(
+          ...((await this.userNotificationService?.notifyOrderPaid(
+            currentOrder.id,
+            tx,
+          )) ?? []),
+        );
       } else {
         await this.couponsService.releaseOrderRedemptions(tx, currentOrder.id);
       }
 
-      return payment;
+      return { payment, realtimeNotifications };
     });
+
+    // The transaction has committed before realtime invalidation is emitted.
+    this.userNotificationService?.emitRealtime(result.realtimeNotifications);
 
     if (shouldSucceed) {
       await this.notifySellerSaleSuccess(order.id);
     }
 
-    return this.serializePayment(result);
+    return this.serializePayment(result.payment);
   }
 
   async findOne(userId: string, role: RoleName, paymentId: string) {
@@ -212,7 +223,8 @@ export class PaymentsService {
       return this.getOrderPaymentStatus(actorId, actorRole, orderId);
     }
 
-    await this.prisma.$transaction(async (tx) => {
+    const transactionResult = await this.prisma.$transaction(async (tx) => {
+      let realtimeNotifications: RealtimeNotification[] = [];
       await tx.$queryRaw`SELECT id FROM orders WHERE id = ${orderId} FOR UPDATE`;
       const current = await tx.order.findUnique({
         where: { id: orderId },
@@ -254,8 +266,14 @@ export class PaymentsService {
           },
         },
       });
-      await this.userNotificationService?.notifyOrderCancelled(orderId, tx);
+      realtimeNotifications =
+        (await this.userNotificationService?.notifyOrderCancelled(
+          orderId,
+          tx,
+        )) ?? [];
+      return realtimeNotifications;
     });
+    this.userNotificationService?.emitRealtime(transactionResult);
 
     for (const payment of snapshot.payments) {
       if (
@@ -572,7 +590,8 @@ export class PaymentsService {
       ReturnType<CouponsService["reconcilePaidOrderRedemptions"]>
     > = [];
 
-    await this.prisma.$transaction(async (tx) => {
+    const transactionResult = await this.prisma.$transaction(async (tx) => {
+      const realtimeNotifications: RealtimeNotification[] = [];
       await tx.$queryRaw`SELECT id FROM orders WHERE id = ${payment.orderId} FOR UPDATE`;
       const currentOrder = await tx.order.findUniqueOrThrow({
         where: { id: payment.orderId },
@@ -630,9 +649,16 @@ export class PaymentsService {
         await tx.cartItem.deleteMany({
           where: { cart: { userId: payment.order.userId } },
         });
-        await this.userNotificationService?.notifyOrderPaid(payment.orderId, tx);
+        realtimeNotifications.push(
+          ...((await this.userNotificationService?.notifyOrderPaid(
+            payment.orderId,
+            tx,
+          )) ?? []),
+        );
       }
+      return realtimeNotifications;
     });
+    this.userNotificationService?.emitRealtime(transactionResult);
 
     for (const issue of couponReconciliationIssues) {
       this.logger.warn(
@@ -859,8 +885,10 @@ export class PaymentsService {
       UPDATE products
       SET sales_count = sales_count + CASE id
         ${Prisma.join(
-          Array.from(increments, ([productId, quantity]) =>
-            Prisma.sql`WHEN ${productId} THEN ${quantity}`,
+          Array.from(
+            increments,
+            ([productId, quantity]) =>
+              Prisma.sql`WHEN ${productId} THEN ${quantity}`,
           ),
           " ",
         )}

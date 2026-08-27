@@ -45,6 +45,7 @@ import { UpdateUserRoleDto } from "./dto/update-user-role.dto";
 import { UpdateUserStatusDto } from "./dto/update-user-status.dto";
 import { UpdateSellerStatusDto } from "./dto/update-seller-status.dto";
 import { UserNotificationService } from "../notifications/user-notification.service";
+import type { RealtimeNotification } from "../notifications/user-notification-realtime.service";
 import {
   ACTIONABLE_CHAT_REPORT_STATUSES,
   ACTIONABLE_DISPUTE_STATUSES,
@@ -59,7 +60,8 @@ export class AdminService {
     private readonly prisma: PrismaService,
     private readonly mailService: MailService,
     private readonly couponsService: CouponsService,
-    @Optional() private readonly userNotificationService?: UserNotificationService,
+    @Optional()
+    private readonly userNotificationService?: UserNotificationService,
   ) {}
 
   async users(query: AdminQueryDto) {
@@ -234,7 +236,7 @@ export class AdminService {
     }
 
     const action = this.sellerStatusAuditAction(seller.status, dto.status);
-    await this.prisma.$transaction(async (tx) => {
+    const realtimeNotifications = await this.prisma.$transaction(async (tx) => {
       const transition = await tx.sellerProfile.updateMany({
         where: { id, deletedAt: null, status: seller.status },
         data: { status: dto.status },
@@ -260,17 +262,20 @@ export class AdminService {
           },
         },
       });
-      await this.userNotificationService?.notifySellerStatus(
-        id,
-        dto.status === SellerStatus.approved
-          ? UserNotificationType.SELLER_APPROVED
-          : dto.status === SellerStatus.rejected
-            ? UserNotificationType.SELLER_REJECTED
-            : UserNotificationType.SELLER_SUSPENDED,
-        tx,
-        seller.status,
+      return (
+        (await this.userNotificationService?.notifySellerStatus(
+          id,
+          dto.status === SellerStatus.approved
+            ? UserNotificationType.SELLER_APPROVED
+            : dto.status === SellerStatus.rejected
+              ? UserNotificationType.SELLER_REJECTED
+              : UserNotificationType.SELLER_SUSPENDED,
+          tx,
+          seller.status,
+        )) ?? []
       );
     });
+    this.userNotificationService?.emitRealtime(realtimeNotifications);
 
     return this.seller(id);
   }
@@ -597,8 +602,9 @@ export class AdminService {
     );
 
     let orderId: string;
+    let realtimeNotifications: RealtimeNotification[] = [];
     try {
-      orderId = await this.prisma.$transaction(async (tx) => {
+      const result = await this.prisma.$transaction(async (tx) => {
         await tx.$queryRaw`SELECT id FROM orders WHERE id = ${id} FOR UPDATE`;
         const currentOrder = await tx.order.findUnique({
           where: { id },
@@ -675,7 +681,11 @@ export class AdminService {
         await tx.cartItem.deleteMany({
           where: { cart: { userId: currentOrder.userId } },
         });
-        await this.userNotificationService?.notifyOrderPaid(currentOrder.id, tx);
+        const transactionNotifications =
+          (await this.userNotificationService?.notifyOrderPaid(
+            currentOrder.id,
+            tx,
+          )) ?? [];
 
         await tx.auditLog.create({
           data: {
@@ -693,8 +703,10 @@ export class AdminService {
           },
         });
 
-        return currentOrder.id;
+        return { orderId: currentOrder.id, transactionNotifications };
       });
+      orderId = result.orderId;
+      realtimeNotifications = result.transactionNotifications;
     } catch (error) {
       this.logManualApproveError(id, error);
 
@@ -716,6 +728,7 @@ export class AdminService {
 
       throw error;
     }
+    this.userNotificationService?.emitRealtime(realtimeNotifications);
 
     const order = await this.prisma.order.findUniqueOrThrow({
       where: { id: orderId },
@@ -1790,31 +1803,33 @@ export class AdminService {
       const grossAmount = Number(item.totalPrice);
       const platformFee = this.platformFee(grossAmount, platformFeeRate);
       const netAmount = grossAmount - platformFee;
-      return [{
-        id: randomUUID(),
-        sellerId: item.sellerId,
-        walletId: wallet.id,
-        orderId: params.orderId,
-        orderItemId: item.id,
-        productId: item.productId,
-        paymentId: params.paymentId,
-        grossAmount,
-        platformFee,
-        platformFeeRate,
-        netAmount,
-        type: SellerTransactionType.sale,
-        status: params.openDisputeItemIds.has(item.id)
-          ? SellerTransactionStatus.held
-          : SellerTransactionStatus.pending,
-        availableAt,
-        quantity: item.quantity,
-        metadata: {
-          source: "admin_manual_approval",
-          transactionId: params.transactionId,
-          approvedByAdminId: params.actorId,
-          note: params.note,
-        } as any,
-      }];
+      return [
+        {
+          id: randomUUID(),
+          sellerId: item.sellerId,
+          walletId: wallet.id,
+          orderId: params.orderId,
+          orderItemId: item.id,
+          productId: item.productId,
+          paymentId: params.paymentId,
+          grossAmount,
+          platformFee,
+          platformFeeRate,
+          netAmount,
+          type: SellerTransactionType.sale,
+          status: params.openDisputeItemIds.has(item.id)
+            ? SellerTransactionStatus.held
+            : SellerTransactionStatus.pending,
+          availableAt,
+          quantity: item.quantity,
+          metadata: {
+            source: "admin_manual_approval",
+            transactionId: params.transactionId,
+            approvedByAdminId: params.actorId,
+            note: params.note,
+          } as any,
+        },
+      ];
     });
     if (!candidates.length) return;
 
@@ -1898,8 +1913,10 @@ export class AdminService {
         UPDATE products
         SET sales_count = sales_count + CASE id
           ${Prisma.join(
-            Array.from(productIncrements, ([productId, quantity]) =>
-              Prisma.sql`WHEN ${productId} THEN ${quantity}`,
+            Array.from(
+              productIncrements,
+              ([productId, quantity]) =>
+                Prisma.sql`WHEN ${productId} THEN ${quantity}`,
             ),
             " ",
           )}

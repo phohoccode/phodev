@@ -5,6 +5,8 @@ import type {
 } from "@/types/notification";
 import { apiRequest } from "./api";
 
+export const NOTIFICATIONS_CHANGED_EVENT = "codemarket:notifications-changed";
+
 export const notificationsApi = {
   getUnreadCount() {
     return apiRequest<UnreadCountResponse>("/notifications/unread-count");

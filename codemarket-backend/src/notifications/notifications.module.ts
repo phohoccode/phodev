@@ -5,6 +5,7 @@ import { AdminNotificationDeliveryWorker } from "./admin-notification-delivery.w
 import { ProductReportNotificationService } from "./product-report-notification.service";
 import { UserNotificationController } from "./user-notification.controller";
 import { UserNotificationService } from "./user-notification.service";
+import { UserNotificationRealtimeService } from "./user-notification-realtime.service";
 
 @Module({
   imports: [MailModule],
@@ -13,12 +14,14 @@ import { UserNotificationService } from "./user-notification.service";
     AdminNotificationDeliveryWorker,
     ProductReportNotificationService,
     UserNotificationService,
+    UserNotificationRealtimeService,
   ],
   controllers: [UserNotificationController],
   exports: [
     AdminNotificationService,
     ProductReportNotificationService,
     UserNotificationService,
+    UserNotificationRealtimeService,
   ],
 })
 export class NotificationsModule {}

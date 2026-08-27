@@ -5,6 +5,7 @@ import {
   MessageBody,
   OnGatewayConnection,
   OnGatewayDisconnect,
+  OnGatewayInit,
   SubscribeMessage,
   WebSocketGateway,
   WebSocketServer,
@@ -25,8 +26,9 @@ import {
 } from "../maintenance/maintenance.constants";
 import { MaintenanceModeException } from "../maintenance/maintenance-mode.exception";
 import { MaintenanceService } from "../maintenance/maintenance.service";
+import { UserNotificationRealtimeService } from "../notifications/user-notification-realtime.service";
 import { ChatService } from "./chat.service";
-import { Logger } from "@nestjs/common";
+import { Logger, Optional } from "@nestjs/common";
 
 type AuthenticatedSocket = Socket & {
   data: {
@@ -73,7 +75,9 @@ function parseAllowedOrigins() {
     credentials: true,
   },
 })
-export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
+export class ChatGateway
+  implements OnGatewayConnection, OnGatewayDisconnect, OnGatewayInit
+{
   private readonly logger = new Logger(ChatGateway.name);
 
   @WebSocketServer()
@@ -92,7 +96,13 @@ export class ChatGateway implements OnGatewayConnection, OnGatewayDisconnect {
     private readonly jwtService: JwtService,
     private readonly prisma: PrismaService,
     private readonly maintenanceService: MaintenanceService,
+    @Optional()
+    private readonly userNotificationRealtime?: UserNotificationRealtimeService,
   ) {}
+
+  afterInit(server: Server) {
+    this.userNotificationRealtime?.attachServer(server);
+  }
 
   emitMessageRevoked(payload: {
     conversationId: string;
