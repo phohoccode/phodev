@@ -15,8 +15,8 @@ import type {
 import { API_BASE_URL } from './constants';
 import {
   apiRequest,
-  getMaintenanceModeError,
-  getUserFacingApiMessage,
+  authenticatedFetch,
+  apiErrorFromResponse,
 } from './api';
 
 export const cartApi = {
@@ -127,24 +127,12 @@ export const downloadApi = {
     return apiRequest<DownloadFile[]>(`/downloads/products/${productId}`);
   },
   async downloadFile(fileId: string, fileName: string) {
-    const response = await fetch(`${API_BASE_URL}/downloads/files/${fileId}`, {
-      credentials: 'include',
-    });
+    const response = await authenticatedFetch(`${API_BASE_URL}/downloads/files/${fileId}`);
 
     if (!response.ok) {
-      const data = await response.json().catch(() => null);
-      const maintenanceError = getMaintenanceModeError(
-        response.status,
-        data,
+      throw await apiErrorFromResponse(
+        response,
         'Không thể tải sản phẩm xuống. Vui lòng thử lại.',
-      );
-      if (maintenanceError) throw maintenanceError;
-      throw new Error(
-        getUserFacingApiMessage(
-          response.status,
-          data,
-          'Không thể tải sản phẩm xuống. Vui lòng thử lại.',
-        ),
       );
     }
 

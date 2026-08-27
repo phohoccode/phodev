@@ -150,7 +150,117 @@ const ACCOUNT_BLOCKED_MESSAGE =
   'Tài khoản của bạn đã bị khóa. Vui lòng liên hệ quản trị viên.';
 
 function shouldAttemptRefresh(endpoint: string) {
-  return endpoint !== '/auth/refresh' && endpoint !== '/auth/login';
+  const path = endpoint.split('?')[0];
+  return !new Set([
+    '/auth/login',
+    '/auth/register',
+    '/auth/refresh',
+    '/auth/forgot-password',
+    '/auth/reset-password',
+    '/auth/verify-email',
+    '/auth/resend-verification-email',
+  ]).has(path);
+}
+
+let refreshPromise: Promise<boolean> | null = null;
+
+export function refreshSession(): Promise<boolean> {
+  if (refreshPromise) return refreshPromise;
+  refreshPromise = fetch(`${API_BASE_URL}/auth/refresh`, {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({}),
+  })
+    .then((response) => response.ok)
+    .catch(() => false)
+    .finally(() => {
+      refreshPromise = null;
+    });
+  return refreshPromise;
+}
+
+type AuthenticatedFetchOptions = { retryOn401?: boolean };
+
+function requestPath(input: RequestInfo | URL) {
+  if (typeof input === 'string') {
+    try {
+      return new URL(input, API_BASE_URL).pathname;
+    } catch {
+      return input.split('?')[0];
+    }
+  }
+  if (input instanceof URL) return input.pathname;
+  return input.url;
+}
+
+function isReplayableBody(body: BodyInit | null | undefined) {
+  if (!body || typeof ReadableStream === 'undefined') return true;
+  return !(body instanceof ReadableStream);
+}
+
+export async function authenticatedFetch(
+  input: RequestInfo | URL,
+  init: RequestInit = {},
+  options: AuthenticatedFetchOptions = {},
+): Promise<Response> {
+  const retryOn401 = options.retryOn401 ?? true;
+  const request = () => fetch(input, { ...init, credentials: 'include' });
+  let response = await request();
+  if (
+    response.status === 401 &&
+    retryOn401 &&
+    shouldAttemptRefresh(requestPath(input)) &&
+    isReplayableBody(init.body)
+  ) {
+    const refreshed = await refreshSession();
+    if (refreshed) response = await request();
+  }
+  return response;
+}
+
+async function parseResponseBody(response: Response): Promise<unknown> {
+  const contentType = response.headers.get('content-type')?.toLowerCase() ?? '';
+  if (contentType.includes('json')) return response.json().catch(() => null);
+  if (!contentType) {
+    const text = await response.text().catch(() => '');
+    if (text.trim().startsWith('{')) {
+      try {
+        return JSON.parse(text);
+      } catch {
+        return null;
+      }
+    }
+  }
+  return null;
+}
+
+export async function apiErrorFromResponse(
+  response: Response,
+  fallback: string,
+  skipMaintenanceRedirect = false,
+): Promise<ApiError> {
+  const data = await parseResponseBody(response);
+  const rawMessage = getPayloadMessage(data);
+  const maintenanceError = getMaintenanceModeError(
+    response.status,
+    data,
+    rawMessage ?? fallback,
+    skipMaintenanceRedirect,
+  );
+  if (maintenanceError) return maintenanceError;
+  if (response.status === 401 && isAccountBlockedMessage(rawMessage)) {
+    handleBlockedSession();
+  }
+  const payloadCode =
+    data && typeof data === 'object' && typeof (data as { code?: unknown }).code === 'string'
+      ? (data as { code: string }).code
+      : undefined;
+  return new ApiError(
+    getUserFacingApiMessage(response.status, data, fallback),
+    response.status,
+    payloadCode,
+  );
 }
 
 function isAccountBlockedMessage(message?: string) {
@@ -186,28 +296,10 @@ export async function apiRequest<T>(
     requestHeaders.set('Content-Type', 'application/json');
   }
 
-  let response = await fetch(`${API_BASE_URL}${endpoint}`, {
+  const response = await authenticatedFetch(`${API_BASE_URL}${endpoint}`, {
     ...rest,
-    credentials: 'include',
     headers: requestHeaders,
   });
-
-  if (response.status === 401 && shouldAttemptRefresh(endpoint)) {
-    const refreshed = await fetch(`${API_BASE_URL}/auth/refresh`, {
-        method: 'POST',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({}),
-      }).then((res) => (res.ok ? res.json() : null));
-
-      if (refreshed) {
-        response = await fetch(`${API_BASE_URL}${endpoint}`, {
-          ...rest,
-          credentials: 'include',
-          headers: requestHeaders,
-        });
-      }
-  }
 
   if (!response.ok) {
     const data = await response.json().catch(() => null);

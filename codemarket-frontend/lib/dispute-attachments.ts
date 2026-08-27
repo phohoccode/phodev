@@ -1,6 +1,6 @@
 import type { DisputeAttachment } from "@/types/marketplace";
 import { API_BASE_URL } from "@/lib/constants";
-import { getUserFacingApiMessage } from "@/lib/api";
+import { authenticatedFetch, apiErrorFromResponse } from "@/lib/api";
 
 export const DISPUTE_ATTACHMENT_MAX_FILES = 5;
 export const DISPUTE_ATTACHMENT_MAX_SIZE_BYTES = 10 * 1024 * 1024;
@@ -83,28 +83,10 @@ export async function loadDisputeAttachment(
   attachmentId: string,
 ) {
   const url = disputeAttachmentUrl(disputeId, attachmentId);
-  const request = () => fetch(url, { credentials: "include" });
-  let response = await request();
-
-  if (response.status === 401) {
-    const refreshed = await fetch(`${API_BASE_URL}/auth/refresh`, {
-      method: "POST",
-      credentials: "include",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({}),
-    });
-    if (refreshed.ok) response = await request();
-  }
+  const response = await authenticatedFetch(url);
 
   if (!response.ok) {
-    const payload = await response.json().catch(() => null);
-    throw new Error(
-      getUserFacingApiMessage(
-        response.status,
-        payload,
-        "Không thể tải tệp đính kèm.",
-      ),
-    );
+    throw await apiErrorFromResponse(response, "Không thể tải tệp đính kèm.");
   }
 
   return response.blob();

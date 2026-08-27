@@ -18,28 +18,20 @@ import type { PageResult } from "@/types/admin";
 import { API_BASE_URL } from "./constants";
 import {
   apiRequest,
-  getMaintenanceModeError,
-  getUserFacingApiMessage,
+  authenticatedFetch,
+  apiErrorFromResponse,
 } from "./api";
 
 async function responseError(response: Response, fallback: string) {
-  const data = await response.json().catch(() => null);
-  const maintenanceError = getMaintenanceModeError(
-    response.status,
-    data,
-    fallback,
-  );
-  if (maintenanceError) return maintenanceError;
-  return new Error(getUserFacingApiMessage(response.status, data, fallback));
+  return apiErrorFromResponse(response, fallback);
 }
 
 async function upload(endpoint: string, file: File) {
   const formData = new FormData();
   formData.append("file", file);
 
-  const response = await fetch(`${API_BASE_URL}${endpoint}`, {
+  const response = await authenticatedFetch(`${API_BASE_URL}${endpoint}`, {
     method: "POST",
-    credentials: "include",
     body: formData,
   });
 
@@ -73,9 +65,8 @@ async function submitProductForm<T>(
   payload: Partial<SellerProductPayload>,
   assets: { sourceFile?: File | null; imageFiles?: File[] } = {},
 ) {
-  const response = await fetch(`${API_BASE_URL}${endpoint}`, {
+  const response = await authenticatedFetch(`${API_BASE_URL}${endpoint}`, {
     method,
-    credentials: "include",
     body: productFormData(payload, assets),
   });
 
@@ -105,9 +96,8 @@ export const sellerApi = {
     if (payload.bio) formData.append("bio", payload.bio);
     if (payload.avatar) formData.append("avatar", payload.avatar);
 
-    const response = await fetch(`${API_BASE_URL}/seller/become`, {
+    const response = await authenticatedFetch(`${API_BASE_URL}/seller/become`, {
       method: "POST",
-      credentials: "include",
       body: formData,
     });
 
@@ -180,9 +170,8 @@ export const sellerApi = {
     const formData = new FormData();
     files.forEach((file) => formData.append("demoImages", file));
 
-    return fetch(`${API_BASE_URL}/seller/products/${productId}/images`, {
+    return authenticatedFetch(`${API_BASE_URL}/seller/products/${productId}/images`, {
       method: "POST",
-      credentials: "include",
       body: formData,
     }).then(async (response) => {
       if (!response.ok) {

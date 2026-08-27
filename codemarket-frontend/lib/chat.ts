@@ -1,6 +1,7 @@
 import { API_BASE_URL } from "./constants";
 import {
   apiRequest,
+  refreshSession,
   getMaintenanceModeError,
   getUserFacingApiMessage,
 } from "./api";
@@ -65,7 +66,14 @@ function uploadFormData<T>(
     };
 
     xhr.onload = () => {
-      const data = xhr.responseText ? JSON.parse(xhr.responseText) : null;
+      let data: unknown = null;
+      if (xhr.responseText) {
+        try {
+          data = JSON.parse(xhr.responseText);
+        } catch {
+          data = null;
+        }
+      }
       if (xhr.status >= 200 && xhr.status < 300) {
         onUploadProgress?.(100);
         resolve(data as T);
@@ -194,14 +202,7 @@ export const chatApi = {
       if (!(error instanceof ChatHttpError) || error.status !== 401) {
         throw error;
       }
-      const refreshed = await fetch(`${API_BASE_URL}/auth/refresh`, {
-        method: "POST",
-        credentials: "include",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({}),
-      }).then((res) => (res.ok ? res.json() : null));
-
-      if (refreshed) {
+      if (await refreshSession()) {
         return request();
       }
 
