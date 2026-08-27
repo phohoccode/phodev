@@ -189,6 +189,37 @@ enum AdminNotificationDeliveryStatus {
   SKIPPED
 }
 
+enum UserNotificationType {
+  ORDER_PAID
+  ORDER_CANCELLED
+  REFUND_REQUESTED
+  REFUND_APPROVED
+  REFUND_REJECTED
+  REFUND_COMPLETED
+  DISPUTE_OPENED
+  DISPUTE_UPDATED
+  DISPUTE_RESOLVED
+  DISPUTE_REJECTED
+  NEW_SALE
+  PRODUCT_APPROVED
+  PRODUCT_REJECTED
+  PRODUCT_ADMIN_HIDDEN
+  PRODUCT_RESTORED
+  SELLER_APPROVED
+  SELLER_REJECTED
+  SELLER_SUSPENDED
+  SELLER_RESTORED
+  PAYOUT_APPROVED
+  PAYOUT_REJECTED
+  PAYOUT_PAID
+}
+
+enum UserNotificationPriority {
+  LOW
+  NORMAL
+  HIGH
+}
+
 enum R2CleanupBucket {
   PUBLIC_IMAGES
   PRIVATE_FILES
@@ -271,6 +302,7 @@ model User {
   couponUserUsages        CouponUserUsage[]
   requestedRefunds        Refund[]                 @relation("RefundBuyer")
   processedRefunds        Refund[]                 @relation("RefundAdmin")
+  notifications           UserNotification[]
 
   createdAt  DateTime  @default(now()) @map("created_at")
   updatedAt  DateTime  @updatedAt @map("updated_at")
@@ -1129,6 +1161,29 @@ model AdminNotificationDelivery {
   @@index([status, createdAt])
   @@index([status, nextAttemptAt, createdAt], map: "admin_notif_status_next_created_idx")
   @@map("admin_notification_deliveries")
+}
+
+model UserNotification {
+  id         String                   @id @default(cuid())
+  userId     String                   @map("user_id")
+  type       UserNotificationType
+  title      String                   @db.VarChar(255)
+  message    String                   @db.Text
+  href       String?                  @db.VarChar(500)
+  entityType String?                  @map("entity_type") @db.VarChar(100)
+  entityId   String?                  @map("entity_id") @db.VarChar(191)
+  priority   UserNotificationPriority @default(NORMAL)
+  readAt     DateTime?                @map("read_at")
+  dedupeKey  String?                  @unique @map("dedupe_key") @db.VarChar(191)
+  metadata   Json?
+
+  user      User     @relation(fields: [userId], references: [id])
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@index([userId, createdAt], map: "user_notifications_user_created_idx")
+  @@index([userId, readAt, createdAt], map: "user_notifications_user_read_created_idx")
+  @@map("user_notifications")
 }
 
 model R2CleanupJob {

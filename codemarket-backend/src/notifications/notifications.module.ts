@@ -3,6 +3,8 @@ import { MailModule } from "../mail/mail.module";
 import { AdminNotificationService } from "./admin-notification.service";
 import { AdminNotificationDeliveryWorker } from "./admin-notification-delivery.worker";
 import { ProductReportNotificationService } from "./product-report-notification.service";
+import { UserNotificationController } from "./user-notification.controller";
+import { UserNotificationService } from "./user-notification.service";
 
 @Module({
   imports: [MailModule],
@@ -10,10 +12,13 @@ import { ProductReportNotificationService } from "./product-report-notification.
     AdminNotificationService,
     AdminNotificationDeliveryWorker,
     ProductReportNotificationService,
+    UserNotificationService,
   ],
+  controllers: [UserNotificationController],
   exports: [
     AdminNotificationService,
     ProductReportNotificationService,
+    UserNotificationService,
   ],
 })
 export class NotificationsModule {}
