@@ -22,6 +22,7 @@ export type DisputeReason =
   | "other";
 
 export type DisputeStatus = "open" | "in_review" | "resolved" | "rejected";
+export type DisputeResolutionOutcome = "SELLER_WON" | "BUYER_WON";
 
 export interface DisputeAttachment {
   id: string;
@@ -96,6 +97,7 @@ export interface Dispute {
   status: DisputeStatus;
   adminNote?: string | null;
   resolution?: string | null;
+  outcome?: DisputeResolutionOutcome | null;
   resolvedAt?: string | null;
   createdAt: string;
   order: {

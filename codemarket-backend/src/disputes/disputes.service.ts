@@ -29,7 +29,10 @@ import { WalletService } from "../wallet/wallet.service";
 import { CreateDisputeCommentDto } from "./dto/create-dispute-comment.dto";
 import { CreateDisputeDto } from "./dto/create-dispute.dto";
 import { DisputeQueryDto } from "./dto/dispute-query.dto";
-import { UpdateDisputeDto } from "./dto/update-dispute.dto";
+import {
+  DisputeResolutionOutcome,
+  UpdateDisputeDto,
+} from "./dto/update-dispute.dto";
 import {
   createDisputeAttachmentMetadata,
   type DisputeAttachmentMetadata,
@@ -402,55 +405,108 @@ export class DisputesService {
   }
 
   async updateAdmin(actorId: string, id: string, dto: UpdateDisputeDto) {
-    const current = await this.prisma.dispute.findUnique({
-      where: { id },
-      include: { refund: { select: { status: true } } },
-    });
-    if (!current) throw new NotFoundException("Không tìm thấy tranh chấp.");
-    if (
-      current.refund &&
-      current.refund.status !== RefundStatus.COMPLETED &&
-      (dto.status === DisputeStatus.resolved ||
-        dto.status === DisputeStatus.rejected)
-    ) {
-      throw new BadRequestException(
-        "Không thể đóng tranh chấp khi quy trình hoàn tiền chưa hoàn tất.",
-      );
-    }
-    const wasResolved = current.status === DisputeStatus.resolved;
-    const dispute = await this.prisma.dispute.update({
-      where: { id },
-      data: {
-        status: dto.status,
-        adminNote: dto.adminNote,
-        resolution: dto.resolution,
-        resolvedById:
-          dto.status === DisputeStatus.resolved ||
-          dto.status === DisputeStatus.rejected
-            ? actorId
-            : undefined,
-        resolvedAt:
-          dto.status === DisputeStatus.resolved ||
-          dto.status === DisputeStatus.rejected
-            ? new Date()
-            : undefined,
-      },
-      include: this.include(true),
-    });
+    return this.updateAdminTransactional(actorId, id, dto);
+  }
 
-    await this.prisma.auditLog.create({
-      data: {
-        actorId,
-        action: `admin.dispute.${dto.status}`,
-        entityType: "dispute",
-        entityId: id,
-        metadata: dto as any,
-      },
+  private async updateAdminTransactional(
+    actorId: string,
+    id: string,
+    dto: UpdateDisputeDto,
+  ) {
+    const events = await this.prisma.$transaction(async (tx) => {
+      const reference = await tx.dispute.findUnique({
+        where: { id },
+        select: { orderItemId: true },
+      });
+      if (!reference) throw new NotFoundException("Không tìm thấy tranh chấp.");
+      await tx.$queryRaw`SELECT id FROM order_items WHERE id = ${reference.orderItemId} FOR UPDATE`;
+      await tx.$queryRaw`SELECT id FROM disputes WHERE id = ${id} FOR UPDATE`;
+      const current = await tx.dispute.findUniqueOrThrow({
+        where: { id },
+        include: { refund: { select: { status: true } } },
+      });
+      const terminal =
+        current.status === DisputeStatus.resolved ||
+        current.status === DisputeStatus.rejected;
+      if (terminal) {
+        if (dto.status !== current.status) {
+          throw new BadRequestException("Tranh chấp đã được đóng.");
+        }
+        return [];
+      }
+
+      if (dto.status === DisputeStatus.in_review) {
+        if (current.status !== DisputeStatus.open) {
+          throw new BadRequestException("Trạng thái tranh chấp không hợp lệ.");
+        }
+      } else if (dto.status === DisputeStatus.rejected) {
+        const outcome = dto.outcome ?? DisputeResolutionOutcome.SELLER_WON;
+        if (outcome !== DisputeResolutionOutcome.SELLER_WON) {
+          throw new BadRequestException("Tranh chấp bị từ chối phải ghi nhận người bán thắng.");
+        }
+        if (current.refund && current.refund.status !== RefundStatus.REJECTED) {
+          throw new BadRequestException(
+            "Hãy từ chối yêu cầu hoàn tiền liên kết trước khi ghi nhận người bán thắng.",
+          );
+        }
+        await this.walletService.restoreSaleTransactionAfterDisputeResolution(
+          tx,
+          { id, orderItemId: current.orderItemId },
+        );
+      } else if (dto.status === DisputeStatus.resolved) {
+        if (dto.outcome !== DisputeResolutionOutcome.BUYER_WON) {
+          throw new BadRequestException(
+            "Người mua thắng phải có outcome=BUYER_WON và khoản hoàn tiền đã hoàn tất.",
+          );
+        }
+        if (current.refund?.status !== RefundStatus.COMPLETED) {
+          throw new BadRequestException("Yêu cầu hoàn tiền liên kết phải hoàn tất trước.");
+        }
+      } else {
+        throw new BadRequestException("Trạng thái tranh chấp không hợp lệ.");
+      }
+
+      const terminalUpdate =
+        dto.status === DisputeStatus.resolved ||
+        dto.status === DisputeStatus.rejected;
+      await tx.dispute.update({
+        where: { id },
+        data: {
+          status: dto.status,
+          adminNote: dto.adminNote,
+          resolution:
+            dto.resolution?.trim() ||
+            (dto.status === DisputeStatus.rejected
+              ? "Người bán thắng tranh chấp; tiền được giải phóng theo thời hạn giữ tiền."
+              : dto.status === DisputeStatus.resolved
+                ? "Người mua thắng tranh chấp; khoản hoàn tiền đã hoàn tất."
+                : undefined),
+          resolvedById: terminalUpdate ? actorId : undefined,
+          resolvedAt: terminalUpdate ? new Date() : undefined,
+        },
+      });
+      await tx.auditLog.create({
+        data: {
+          actorId,
+          action: `admin.dispute.${dto.status}`,
+          entityType: "dispute",
+          entityId: id,
+          metadata: {
+            ...(dto as any),
+            outcome:
+              dto.outcome ??
+              (dto.status === DisputeStatus.rejected
+                ? DisputeResolutionOutcome.SELLER_WON
+                : undefined),
+          },
+        },
+      });
+      return terminalUpdate
+        ? ((await this.userNotificationService?.notifyDisputeResolved(id, tx)) ?? [])
+        : [];
     });
-    if (!wasResolved && dto.status === DisputeStatus.resolved) {
-      await this.userNotificationService?.notifyDisputeResolved(id);
-    }
-    return this.serialize(dispute);
+    this.userNotificationService?.emitRealtime(events);
+    return this.get(actorId, RoleName.admin, id);
   }
 
   private include(withComments = false) {
@@ -547,6 +603,12 @@ export class DisputesService {
   private serialize(dispute: any) {
     return {
       ...dispute,
+      outcome:
+        dispute.status === DisputeStatus.rejected
+          ? DisputeResolutionOutcome.SELLER_WON
+          : dispute.status === DisputeStatus.resolved
+            ? DisputeResolutionOutcome.BUYER_WON
+            : null,
       orderItem: dispute.orderItem
         ? {
             ...dispute.orderItem,

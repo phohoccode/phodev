@@ -13,7 +13,11 @@ import { Toast } from "@/components/ui/toast";
 import { DisputeAttachmentList } from "@/components/marketplace/dispute-attachment-list";
 import { DisputeAttachmentPicker } from "@/components/marketplace/dispute-attachment-picker";
 import { disputeApi } from "@/lib/marketplace";
-import type { Dispute, DisputeStatus } from "@/types/marketplace";
+import type {
+  Dispute,
+  DisputeResolutionOutcome,
+  DisputeStatus,
+} from "@/types/marketplace";
 
 const roleLabels: Record<string, string> = {
   buyer: "Người mua",
@@ -81,11 +85,19 @@ export function DisputeDetailPage({ admin = false }: { admin?: boolean }) {
     }
   }
 
-  async function update(status: DisputeStatus) {
+  async function update(
+    status: DisputeStatus,
+    outcome?: DisputeResolutionOutcome,
+  ) {
     try {
       setSaving(true);
       setDispute(
-        await disputeApi.adminUpdate(id, { status, adminNote, resolution }),
+        await disputeApi.adminUpdate(id, {
+          status,
+          outcome,
+          adminNote,
+          resolution,
+        }),
       );
       setToastType("success");
       setMessage("Đã cập nhật tranh chấp.");
@@ -261,17 +273,17 @@ export function DisputeDetailPage({ admin = false }: { admin?: boolean }) {
                   type="button"
                   variant="yellow"
                   disabled={saving}
-                  onClick={() => update("resolved")}
+                  onClick={() => update("resolved", "BUYER_WON")}
                 >
-                  Xử lý xong
+                  Người mua thắng (đã hoàn tiền)
                 </Button>
                 <Button
                   type="button"
                   variant="pink"
                   disabled={saving}
-                  onClick={() => update("rejected")}
+                  onClick={() => update("rejected", "SELLER_WON")}
                 >
-                  Từ chối
+                  Người bán thắng
                 </Button>
               </>
             )}

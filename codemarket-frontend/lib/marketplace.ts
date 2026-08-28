@@ -2,6 +2,7 @@ import { apiRequest } from './api';
 import { notifyAdminActionCountsChanged } from './admin-action-counts';
 import type {
   Dispute,
+  DisputeResolutionOutcome,
   DisputePage,
   DisputeReason,
   DisputeStatus,
@@ -100,7 +101,7 @@ export const disputeApi = {
       body: formData,
     });
   },
-  async adminUpdate(id: string, payload: { status: DisputeStatus; adminNote?: string; resolution?: string }) {
+  async adminUpdate(id: string, payload: { status: DisputeStatus; outcome?: DisputeResolutionOutcome; adminNote?: string; resolution?: string }) {
     const result = await apiRequest<Dispute>(`/admin/disputes/${id}/status`, {
       method: 'PATCH',
       body: JSON.stringify(payload),

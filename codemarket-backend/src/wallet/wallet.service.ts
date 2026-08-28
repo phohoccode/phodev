@@ -842,6 +842,115 @@ export class WalletService {
     return true;
   }
 
+  /**
+   * Releases funds held by an active dispute when the dispute is decided for
+   * the seller.  The lock order intentionally matches every other financial
+   * transition: OrderItem -> SellerTransaction -> SellerWallet.
+   */
+  async restoreSaleTransactionAfterDisputeResolution(
+    tx: any,
+    dispute: { id: string; orderItemId: string },
+    options: { now?: Date } = {},
+  ) {
+    const now = options.now ?? new Date();
+    await this.lockOrderItem(tx, dispute.orderItemId);
+
+    const activeRefund = await tx.refund.findFirst({
+      where: {
+        orderItemId: dispute.orderItemId,
+        status: {
+          in: [
+            RefundStatus.REQUESTED,
+            RefundStatus.APPROVED,
+            RefundStatus.FAILED,
+          ],
+        },
+      },
+      select: { id: true },
+    });
+    if (activeRefund) {
+      throw new BadRequestException(
+        "Không thể giải phóng tiền khi yêu cầu hoàn tiền còn đang xử lý.",
+      );
+    }
+
+    const reference = await tx.sellerTransaction.findFirst({
+      where: {
+        orderItemId: dispute.orderItemId,
+        type: SellerTransactionType.sale,
+      },
+      select: { id: true },
+    });
+    if (!reference) return false;
+
+    await this.lockSellerTransaction(tx, reference.id);
+    const txItem = await tx.sellerTransaction.findUnique({
+      where: { id: reference.id },
+      include: { wallet: true },
+    });
+    if (!txItem || txItem.status !== SellerTransactionStatus.held) {
+      return false;
+    }
+
+    const targetStatus =
+      txItem.availableAt && txItem.availableAt <= now
+        ? SellerTransactionStatus.available
+        : SellerTransactionStatus.pending;
+    await this.lockSellerWallet(tx, txItem.walletId);
+    const walletMoved = await tx.sellerWallet.updateMany({
+      where: {
+        id: txItem.walletId,
+        heldBalance: { gte: txItem.netAmount },
+      },
+      data: {
+        heldBalance: { decrement: txItem.netAmount },
+        ...(targetStatus === SellerTransactionStatus.available
+          ? { availableBalance: { increment: txItem.netAmount } }
+          : { pendingBalance: { increment: txItem.netAmount } }),
+      },
+    });
+    if (walletMoved.count !== 1) {
+      throw new BadRequestException("Seller held balance is inconsistent.");
+    }
+
+    const updated = await tx.sellerTransaction.updateMany({
+      where: {
+        id: txItem.id,
+        status: SellerTransactionStatus.held,
+      },
+      data: {
+        status: targetStatus,
+        releasedAt:
+          targetStatus === SellerTransactionStatus.available ? now : null,
+        releasedByAdminId: null,
+      },
+    });
+    if (updated.count !== 1) {
+      throw new BadRequestException("Seller transaction changed concurrently.");
+    }
+
+    await tx.auditLog.create({
+      data: {
+        action: "seller_transaction.dispute_resolved_seller",
+        entityType: "seller_transaction",
+        entityId: txItem.id,
+        metadata: {
+          disputeId: dispute.id,
+          orderItemId: dispute.orderItemId,
+          amount: Number(txItem.netAmount),
+          previousStatus: SellerTransactionStatus.held,
+          newStatus: targetStatus,
+          availableAt: txItem.availableAt?.toISOString() ?? null,
+          releasedAt:
+            targetStatus === SellerTransactionStatus.available
+              ? now.toISOString()
+              : null,
+        },
+      },
+    });
+    return true;
+  }
+
   async reverseSaleTransactionForRefund(
     tx: any,
     refund: {
@@ -1209,7 +1318,12 @@ export class WalletService {
     const { page, limit, skip } = this.page(query);
     const where = {
       type: SellerTransactionType.sale,
-      status: SellerTransactionStatus.pending,
+      status:
+        query.status === SellerTransactionStatus.held
+          ? SellerTransactionStatus.held
+          : query.status === SellerTransactionStatus.pending
+            ? SellerTransactionStatus.pending
+            : { in: [SellerTransactionStatus.pending, SellerTransactionStatus.held] },
     };
     const [items, total] = await Promise.all([
       this.prisma.sellerTransaction.findMany({

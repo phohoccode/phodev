@@ -340,6 +340,9 @@ export class RefundsService {
 
     this.assertManualDestination(current);
     const realtimeNotifications = await this.prisma.$transaction(async (tx) => {
+      // Lock the order item before the refund row to preserve the financial
+      // lock order used by dispute and wallet transitions.
+      await tx.$queryRaw`SELECT id FROM order_items WHERE id = ${current.orderItemId} FOR UPDATE`;
       await this.lockRefund(tx, id);
       const refund = await tx.refund.findUniqueOrThrow({ where: { id } });
       this.assertManualDestination(refund);
@@ -394,48 +397,114 @@ export class RefundsService {
     }
 
     const realtimeNotifications = await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM order_items WHERE id = ${current.orderItemId} FOR UPDATE`;
       await this.lockRefund(tx, id);
       const refund = await tx.refund.findUniqueOrThrow({ where: { id } });
       if (refund.status === RefundStatus.REJECTED) return [];
       if (!ACTIVE_REFUND_STATUSES.includes(refund.status)) {
         throw new BadRequestException("Yêu cầu hoàn tiền đã được xử lý.");
       }
-      const restored =
-        await this.walletService.restoreSaleTransactionAfterRefundRejection(
+      const events: RealtimeNotification[] = [];
+      const linkedDispute = refund.disputeId
+        ? await tx.dispute.findUnique({
+            where: { id: refund.disputeId },
+            select: { id: true, orderItemId: true, status: true },
+          })
+        : null;
+      const activeDispute =
+        linkedDispute &&
+        (linkedDispute.status === DisputeStatus.open ||
+          linkedDispute.status === DisputeStatus.in_review)
+          ? linkedDispute
+          : null;
+
+      // Rejecting a refund attached to an active dispute is an explicit
+      // seller-win outcome. Resolve the hold and dispute atomically so the
+      // buyer claim cannot remain permanently deadlocked.
+      let restored = false;
+      if (activeDispute) {
+        await tx.refund.update({
+          where: { id },
+          data: {
+            status: RefundStatus.REJECTED,
+            walletStatus: refund.walletStatus,
+            providerStatus: "rejected",
+            adminNote: dto.adminNote?.trim() || null,
+            reviewedAt: new Date(),
+            rejectedAt: new Date(),
+            processedById: actorId,
+            failureReason: null,
+          },
+        });
+        restored = await this.walletService.restoreSaleTransactionAfterDisputeResolution(
           tx,
-          refund,
+          { id: activeDispute.id, orderItemId: activeDispute.orderItemId },
         );
-      await tx.refund.update({
-        where: { id },
-        data: {
-          status: RefundStatus.REJECTED,
-          walletStatus: restored
-            ? RefundWalletStatus.RELEASED
-            : refund.walletStatus,
-          providerStatus: "rejected",
-          adminNote: dto.adminNote?.trim() || null,
-          reviewedAt: new Date(),
-          rejectedAt: new Date(),
-          processedById: actorId,
-          failureReason: null,
-        },
-      });
+        if (restored) {
+          await tx.refund.update({
+            where: { id },
+            data: { walletStatus: RefundWalletStatus.RELEASED },
+          });
+        }
+        await tx.dispute.update({
+          where: { id: activeDispute.id },
+          data: {
+            status: DisputeStatus.rejected,
+            resolution: "Người bán thắng tranh chấp; yêu cầu hoàn tiền bị từ chối và tiền giữ đã được khôi phục.",
+            resolvedById: actorId,
+            resolvedAt: new Date(),
+          },
+        });
+        events.push(
+          ...((await this.userNotificationService?.notifyDisputeResolved(
+            activeDispute.id,
+            tx,
+          )) ?? []),
+        );
+      } else {
+        restored =
+          await this.walletService.restoreSaleTransactionAfterRefundRejection(
+            tx,
+            refund,
+          );
+      }
+      if (!activeDispute) {
+        await tx.refund.update({
+          where: { id },
+          data: {
+            status: RefundStatus.REJECTED,
+            walletStatus: restored
+              ? RefundWalletStatus.RELEASED
+              : refund.walletStatus,
+            providerStatus: "rejected",
+            adminNote: dto.adminNote?.trim() || null,
+            reviewedAt: new Date(),
+            rejectedAt: new Date(),
+            processedById: actorId,
+            failureReason: null,
+          },
+        });
+      }
       await tx.auditLog.create({
         data: {
           actorId,
           action: "refund.rejected",
           entityType: "refund",
           entityId: id,
-          metadata: { sellerFundsRestored: restored },
+          metadata: {
+            sellerFundsRestored: restored,
+            disputeResolvedForSeller: Boolean(activeDispute),
+          },
         },
       });
-      return (
-        (await this.userNotificationService?.notifyRefundTransition(
+      return [
+        ...events,
+        ...((await this.userNotificationService?.notifyRefundTransition(
           id,
           UserNotificationType.REFUND_REJECTED,
           tx,
-        )) ?? []
-      );
+        )) ?? []),
+      ];
     }, REFUND_FINANCIAL_TRANSACTION_OPTIONS);
     this.userNotificationService?.emitRealtime(realtimeNotifications);
     return this.getAdmin(id);
@@ -467,6 +536,7 @@ export class RefundsService {
       const realtimeNotifications = await this.prisma.$transaction(
         async (tx) => {
           const events: RealtimeNotification[] = [];
+          await tx.$queryRaw`SELECT id FROM order_items WHERE id = ${current.orderItemId} FOR UPDATE`;
           await this.lockRefund(tx, id);
           const refund = await tx.refund.findUniqueOrThrow({ where: { id } });
           if (refund.status === RefundStatus.COMPLETED) return events;

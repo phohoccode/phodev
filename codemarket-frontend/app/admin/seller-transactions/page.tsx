@@ -185,13 +185,13 @@ export default function AdminSellerTransactionsPage() {
                       >
                         {actionId === item.id ? "Đang xử lý..." : "Duyệt tiền"}
                       </Button>
-                      <Button
+                      {item.status === "pending" ? <Button
                         variant="secondary"
                         disabled={actionId === item.id}
                         onClick={() => void handleHold(item.id)}
                       >
                         Giữ tiền
-                      </Button>
+                      </Button> : null}
                     </div>
                   </td>
                 </tr>
