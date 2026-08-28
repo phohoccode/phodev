@@ -24,6 +24,11 @@
   import type { SellerProfile } from "@/types/seller";
   import { SellerApprovalNotice } from "./seller-approval-notice";
   import { Button } from "@/components/ui/button";
+  import {
+    SellerActionCountsProvider,
+    useSellerActionCounts,
+  } from "./seller-action-counts-context";
+  import { formatActionBadgeCount } from "@/lib/admin-action-counts";
 
   const navItems = [
     { href: "/seller", label: VI.SELLER.OVERVIEW, icon: Home },
@@ -37,6 +42,43 @@
     { href: "/seller/payout-method", label: "Ngân hàng", icon: Landmark },
     { href: "/seller/profile", label: VI.NAV.PROFILE, icon: UserRound },
   ] satisfies DashboardNavigationItem[];
+
+  function SellerApprovedLayout({ children }: { children: ReactNode }) {
+    const { counts } = useSellerActionCounts();
+    const badgeByHref: Partial<Record<string, number>> = counts
+      ? {
+          "/seller/products": counts.productsNeedAttention,
+          "/seller/disputes": counts.disputes,
+        }
+      : {};
+    const approvedNavItems = navItems.map((item) => {
+      const count = badgeByHref[item.href];
+      return count && count > 0
+        ? {
+            ...item,
+            badge: formatActionBadgeCount(count),
+            badgeLabel: `${count} việc cần xử lý`,
+          }
+        : item;
+    });
+
+    return (
+      <DashboardLayoutShell
+        drawerId="seller-mobile-sidebar"
+        triggerLabel="Người bán"
+        title="Trang người bán"
+        subtitle={VI.NAV.DASHBOARD}
+        icon={Store}
+        navigationLabel="Menu người bán"
+        openMenuLabel="Mở menu người bán"
+        closeMenuLabel="Đóng menu người bán"
+        navItems={approvedNavItems}
+        highlightActiveRoute
+      >
+        {children}
+      </DashboardLayoutShell>
+    );
+  }
 
   export function SellerLayoutShell({ children }: { children: ReactNode }) {
     const pathname = usePathname();
@@ -70,6 +112,14 @@
     const visibleNavItems = approved
       ? navItems
       : navItems.filter((item) => item.href === "/seller/profile");
+
+    if (approved) {
+      return (
+        <SellerActionCountsProvider>
+          <SellerApprovedLayout>{children}</SellerApprovedLayout>
+        </SellerActionCountsProvider>
+      );
+    }
 
     return (
       <DashboardLayoutShell
@@ -105,8 +155,6 @@
               Thử lại
             </Button>
           </div>
-        ) : approved ? (
-          children
         ) : (
           <>
             <SellerApprovalNotice

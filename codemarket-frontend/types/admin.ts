@@ -88,6 +88,9 @@ export interface AdminReport {
 }
 
 export interface AdminActionCounts {
+  sellersPending: number;
+  refundsActionable: number;
+  sellerTransactionsActionable: number;
   disputes: number;
   payouts: {
     pendingReview: number;

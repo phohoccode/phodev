@@ -50,6 +50,8 @@ import {
   ACTIONABLE_CHAT_REPORT_STATUSES,
   ACTIONABLE_DISPUTE_STATUSES,
   ACTIONABLE_PRODUCT_REPORT_STATUSES,
+  ACTIONABLE_REFUND_STATUSES,
+  ACTIONABLE_SELLER_STATUSES,
 } from "./admin-action-counts.constants";
 
 @Injectable()
@@ -838,6 +840,10 @@ export class AdminService {
 
   async actionCounts() {
     const [
+      sellersPending,
+      refundsActionable,
+      sellerTransactionsPending,
+      sellerTransactionsHeld,
       disputes,
       pendingReview,
       approvedAwaitingPayment,
@@ -845,6 +851,37 @@ export class AdminService {
       chatReports,
       pendingProducts,
     ] = await Promise.all([
+      this.prisma.sellerProfile.count({
+        where: { status: { in: [...ACTIONABLE_SELLER_STATUSES] } },
+      }),
+      this.prisma.refund.count({
+        where: { status: { in: [...ACTIONABLE_REFUND_STATUSES] } },
+      }),
+      this.prisma.sellerTransaction.count({
+        where: {
+          type: SellerTransactionType.sale,
+          status: SellerTransactionStatus.pending,
+        },
+      }),
+      this.prisma.sellerTransaction.count({
+        where: {
+          type: SellerTransactionType.sale,
+          status: SellerTransactionStatus.held,
+          OR: [
+            { orderItemId: null },
+            {
+              orderItem: {
+                disputes: {
+                  none: { status: { in: [...ACTIONABLE_DISPUTE_STATUSES] } },
+                },
+                refunds: {
+                  none: { status: { in: [...ACTIONABLE_REFUND_STATUSES] } },
+                },
+              },
+            },
+          ],
+        },
+      }),
       this.prisma.dispute.count({
         where: { status: { in: [...ACTIONABLE_DISPUTE_STATUSES] } },
       }),
@@ -865,8 +902,13 @@ export class AdminService {
       }),
     ]);
     const payouts = pendingReview + approvedAwaitingPayment;
+    const sellerTransactionsActionable =
+      sellerTransactionsPending + sellerTransactionsHeld;
 
     return {
+      sellersPending,
+      refundsActionable,
+      sellerTransactionsActionable,
       disputes,
       payouts: {
         pendingReview,
@@ -877,7 +919,14 @@ export class AdminService {
       chatReports,
       pendingProducts,
       total:
-        disputes + payouts + productReports + chatReports + pendingProducts,
+        sellersPending +
+        refundsActionable +
+        sellerTransactionsActionable +
+        disputes +
+        payouts +
+        productReports +
+        chatReports +
+        pendingProducts,
     };
   }
 

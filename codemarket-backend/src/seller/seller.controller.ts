@@ -53,6 +53,12 @@ export class SellerController {
     return this.sellerService.getProfile(userId);
   }
 
+  @Get("action-counts")
+  @ApiOperation({ summary: "Số lượng công việc người bán cần xử lý" })
+  actionCounts(@CurrentUser() user: AuthenticatedUser) {
+    return this.sellerService.actionCounts(user.id, user.role);
+  }
+
   @Patch("profile")
   @AllowUnapprovedSeller()
   @MaintenanceScopes(MaintenanceScope.SELLER_OPERATIONS)

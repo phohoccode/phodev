@@ -104,11 +104,13 @@ export const adminApi = {
   seller(id: string) {
     return apiRequest<AdminSeller>(`/admin/sellers/${id}`);
   },
-  updateSellerStatus(id: string, status: SellerStatus) {
-    return apiRequest<AdminSeller>(`/admin/sellers/${id}/status`, {
+  async updateSellerStatus(id: string, status: SellerStatus) {
+    const result = await apiRequest<AdminSeller>(`/admin/sellers/${id}/status`, {
       method: "PATCH",
       body: JSON.stringify({ status }),
     });
+    notifyAdminActionCountsChanged();
+    return result;
   },
   products(params: { q?: string; page?: number } = {}) {
     return apiRequest<PageResult<AdminProduct>>(`/admin/products${qs(params)}`);
@@ -369,28 +371,34 @@ export const adminApi = {
     notifyAdminActionCountsChanged();
     return result;
   },
-  releaseWalletTransaction(id: string) {
-    return apiRequest<SellerTransaction>(
+  async releaseWalletTransaction(id: string) {
+    const result = await apiRequest<SellerTransaction>(
       `/admin/wallet-transactions/${id}/release`,
       { method: "PATCH" },
     );
+    notifyAdminActionCountsChanged();
+    return result;
   },
   pendingSellerTransactions(params: { page?: number; limit?: number } = {}) {
     return apiRequest<PageResult<SellerTransaction>>(
       `/admin/seller-transactions/pending${qs(params)}`,
     );
   },
-  releaseSellerTransaction(id: string) {
-    return apiRequest<SellerTransaction>(
+  async releaseSellerTransaction(id: string) {
+    const result = await apiRequest<SellerTransaction>(
       `/admin/seller-transactions/${id}/release`,
       { method: "POST" },
     );
+    notifyAdminActionCountsChanged();
+    return result;
   },
-  holdSellerTransaction(id: string) {
-    return apiRequest<SellerTransaction>(
+  async holdSellerTransaction(id: string) {
+    const result = await apiRequest<SellerTransaction>(
       `/admin/seller-transactions/${id}/hold`,
       { method: "POST" },
     );
+    notifyAdminActionCountsChanged();
+    return result;
   },
   refunds(
     params: { page?: number; limit?: number; status?: RefundStatus | "" } = {},
@@ -400,25 +408,31 @@ export const adminApi = {
   refund(id: string) {
     return apiRequest<Refund>(`/admin/refunds/${id}`);
   },
-  approveRefund(id: string, adminNote?: string) {
-    return apiRequest<Refund>(`/admin/refunds/${id}/approve`, {
+  async approveRefund(id: string, adminNote?: string) {
+    const result = await apiRequest<Refund>(`/admin/refunds/${id}/approve`, {
       method: "POST",
       body: JSON.stringify({ adminNote }),
     });
+    notifyAdminActionCountsChanged();
+    return result;
   },
-  rejectRefund(id: string, adminNote: string) {
-    return apiRequest<Refund>(`/admin/refunds/${id}/reject`, {
+  async rejectRefund(id: string, adminNote: string) {
+    const result = await apiRequest<Refund>(`/admin/refunds/${id}/reject`, {
       method: "POST",
       body: JSON.stringify({ adminNote }),
     });
+    notifyAdminActionCountsChanged();
+    return result;
   },
-  completeRefund(
+  async completeRefund(
     id: string,
     payload: { manualRefundReference: string; adminNote?: string },
   ) {
-    return apiRequest<Refund>(`/admin/refunds/${id}/complete`, {
+    const result = await apiRequest<Refund>(`/admin/refunds/${id}/complete`, {
       method: "POST",
       body: JSON.stringify(payload),
     });
+    notifyAdminActionCountsChanged();
+    return result;
   },
 };

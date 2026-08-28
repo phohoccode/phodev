@@ -12,6 +12,8 @@ import {
   ProductReportReason,
   ProductReportStatus,
   ProductStatus,
+  RefundStatus,
+  RefundWalletStatus,
   RoleName,
   SellerStatus,
 } from "@prisma/client";
@@ -23,6 +25,11 @@ import { JwtAuthGuard } from "../../src/common/guards/jwt-auth.guard";
 import { RolesGuard } from "../../src/common/guards/roles.guard";
 import { CouponsService } from "../../src/coupons/coupons.service";
 import { PrismaService } from "../../src/prisma/prisma.service";
+import { SellerService } from "../../src/seller/seller.service";
+import { SellerController } from "../../src/seller/seller.controller";
+import { SellerApprovalGuard } from "../../src/seller/seller-approval.guard";
+import { SellerApprovalService } from "../../src/seller/seller-approval.service";
+import { StorageService } from "../../src/storage/storage.service";
 import { ConfigService } from "@nestjs/config";
 
 describe("Admin action counts (MySQL integration)", () => {
@@ -30,6 +37,7 @@ describe("Admin action counts (MySQL integration)", () => {
   const prisma = new PrismaService();
   let app: INestApplication;
   let jwtService: JwtService;
+  let sellerService: SellerService;
   let baseUrl: string;
   let adminId: string;
   let sellerUserId: string;
@@ -48,7 +56,7 @@ describe("Admin action counts (MySQL integration)", () => {
         PassportModule.register({ defaultStrategy: "jwt" }),
         JwtModule.register({ secret: jwtSecret }),
       ],
-      controllers: [AdminController],
+      controllers: [AdminController, SellerController],
       providers: [
         AdminService,
         JwtStrategy,
@@ -64,6 +72,10 @@ describe("Admin action counts (MySQL integration)", () => {
         },
         { provide: MailService, useValue: {} },
         { provide: CouponsService, useValue: {} },
+        SellerApprovalService,
+        SellerApprovalGuard,
+        SellerService,
+        { provide: StorageService, useValue: {} },
       ],
     }).compile();
 
@@ -72,6 +84,7 @@ describe("Admin action counts (MySQL integration)", () => {
     await app.listen(0);
     baseUrl = await app.getUrl();
     jwtService = moduleRef.get(JwtService);
+    sellerService = moduleRef.get(SellerService);
   });
 
   beforeEach(async () => {
@@ -144,6 +157,7 @@ describe("Admin action counts (MySQL integration)", () => {
   async function seedQueues() {
     const admin = await createUser(RoleName.admin);
     const sellerUser = await createUser(RoleName.seller);
+    const pendingSellerUser = await createUser(RoleName.seller);
     const buyer = await createUser(RoleName.user);
     adminId = admin.id;
     sellerUserId = sellerUser.id;
@@ -157,8 +171,30 @@ describe("Admin action counts (MySQL integration)", () => {
         status: SellerStatus.approved,
       },
     });
+    await prisma.sellerProfile.create({
+      data: {
+        userId: pendingSellerUser.id,
+        shopName: "Pending Action Queue Shop",
+        slug: "pending-action-queue-shop",
+        status: SellerStatus.pending,
+      },
+    });
     const category = await prisma.category.create({
       data: { name: "Action Queue", slug: "action-queue" },
+    });
+    const pendingSeller = await prisma.sellerProfile.findUniqueOrThrow({
+      where: { userId: pendingSellerUser.id },
+    });
+    await prisma.product.create({
+      data: {
+        sellerId: pendingSeller.id,
+        categoryId: category.id,
+        title: "Pending Seller Rejected Product",
+        slug: "pending-seller-rejected-product",
+        description: "Must not leak into another seller count",
+        price: 100_000,
+        status: ProductStatus.rejected,
+      },
     });
     const baseProduct = await prisma.product.create({
       data: {
@@ -231,6 +267,56 @@ describe("Admin action counts (MySQL integration)", () => {
         totalPrice: 100_000,
       },
     });
+    const payment = await prisma.payment.create({
+      data: {
+        orderId: order.id,
+        userId: buyer.id,
+        amount: 100_000,
+        method: "mock",
+        status: "success",
+        paidAt: new Date(),
+      },
+    });
+    const extraOrderItems: Array<{ id: string }> = [];
+    for (let index = 0; index < 6; index += 1) {
+      extraOrderItems.push(
+        await prisma.orderItem.create({
+          data: {
+            orderId: order.id,
+            productId: baseProduct.id,
+            sellerId: seller.id,
+            productTitle: baseProduct.title,
+            productSlug: baseProduct.slug,
+            unitPrice: 100_000,
+            totalPrice: 100_000,
+          },
+        }),
+      );
+    }
+
+    const refundStatuses = [
+      RefundStatus.REQUESTED,
+      RefundStatus.APPROVED,
+      RefundStatus.FAILED,
+      RefundStatus.COMPLETED,
+      RefundStatus.REJECTED,
+    ];
+    for (const [index, status] of refundStatuses.entries()) {
+      await prisma.refund.create({
+        data: {
+          idempotencyKey: `action-count-refund-${index}`,
+          orderId: order.id,
+          orderItemId: extraOrderItems[index].id,
+          paymentId: payment.id,
+          buyerId: buyer.id,
+          sellerId: seller.id,
+          amount: 100_000,
+          reason: `Refund ${index}`,
+          status,
+          walletStatus: RefundWalletStatus.MANUAL_REQUIRED,
+        },
+      });
+    }
 
     const disputeStatuses = [
       DisputeStatus.open,
@@ -259,6 +345,52 @@ describe("Admin action counts (MySQL integration)", () => {
 
     const wallet = await prisma.sellerWallet.create({
       data: { sellerId: seller.id, availableBalance: 1_000_000 },
+    });
+    await prisma.sellerTransaction.createMany({
+      data: [
+        {
+          sellerId: seller.id,
+          walletId: wallet.id,
+          orderId: order.id,
+          orderItemId: extraOrderItems[5].id,
+          productId: baseProduct.id,
+          paymentId: payment.id,
+          grossAmount: 100_000,
+          platformFee: 0,
+          platformFeeRate: 0,
+          netAmount: 100_000,
+          type: "sale",
+          status: "pending",
+        },
+        {
+          sellerId: seller.id,
+          walletId: wallet.id,
+          orderId: order.id,
+          orderItemId: extraOrderItems[4].id,
+          productId: baseProduct.id,
+          paymentId: payment.id,
+          grossAmount: 100_000,
+          platformFee: 0,
+          platformFeeRate: 0,
+          netAmount: 100_000,
+          type: "sale",
+          status: "held",
+        },
+        {
+          sellerId: seller.id,
+          walletId: wallet.id,
+          orderId: order.id,
+          orderItemId: orderItem.id,
+          productId: baseProduct.id,
+          paymentId: payment.id,
+          grossAmount: 100_000,
+          platformFee: 0,
+          platformFeeRate: 0,
+          netAmount: 100_000,
+          type: "sale",
+          status: "held",
+        },
+      ],
     });
     const payoutStatuses = [
       PayoutRequestStatus.pending,
@@ -341,11 +473,20 @@ describe("Admin action counts (MySQL integration)", () => {
     });
   }
 
+  async function requestSellerActionCounts(token?: string) {
+    return fetch(`${baseUrl}/api/seller/action-counts`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+    });
+  }
+
   it("counts only actionable business statuses and preserves payout stages", async () => {
     const response = await requestActionCounts(tokenFor(adminId));
 
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({
+      sellersPending: 1,
+      refundsActionable: 3,
+      sellerTransactionsActionable: 2,
       disputes: 3,
       payouts: {
         pendingReview: 2,
@@ -355,7 +496,7 @@ describe("Admin action counts (MySQL integration)", () => {
       productReports: 6,
       chatReports: 3,
       pendingProducts: 5,
-      total: 22,
+      total: 28,
     });
   });
 
@@ -371,13 +512,16 @@ describe("Admin action counts (MySQL integration)", () => {
 
     let response = await requestActionCounts(tokenFor(adminId));
     expect(await response.json()).toMatchObject({
+      sellersPending: 1,
+      refundsActionable: 3,
+      sellerTransactionsActionable: 2,
       disputes: 2,
       payouts: {
         pendingReview: 1,
         approvedAwaitingPayment: 4,
         totalActionable: 5,
       },
-      total: 21,
+      total: 27,
     });
 
     await Promise.all([
@@ -401,13 +545,34 @@ describe("Admin action counts (MySQL integration)", () => {
 
     response = await requestActionCounts(tokenFor(adminId));
     expect(await response.json()).toMatchObject({
+      sellersPending: 1,
+      refundsActionable: 3,
+      sellerTransactionsActionable: 2,
       disputes: 2,
       payouts: { totalActionable: 4 },
       productReports: 5,
       chatReports: 2,
       pendingProducts: 4,
-      total: 17,
+      total: 23,
     });
+  });
+
+  it("scopes seller action counts to the authenticated seller", async () => {
+    await expect(
+      sellerService.actionCounts(sellerUserId, RoleName.seller),
+    ).resolves.toEqual({ disputes: 3, productsNeedAttention: 0 });
+
+    const response = await requestSellerActionCounts(tokenFor(sellerUserId));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({
+      disputes: 3,
+      productsNeedAttention: 0,
+    });
+  });
+
+  it("protects seller action counts from buyers and anonymous callers", async () => {
+    expect((await requestSellerActionCounts(tokenFor(buyerId))).status).toBe(403);
+    expect((await requestSellerActionCounts()).status).toBe(401);
   });
 
   it.each([

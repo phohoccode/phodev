@@ -21,6 +21,7 @@ import {
   authenticatedFetch,
   apiErrorFromResponse,
 } from "./api";
+import { notifySellerActionCountsChanged } from "@/lib/seller-action-counts";
 
 async function responseError(response: Response, fallback: string) {
   return apiErrorFromResponse(response, fallback);
@@ -80,6 +81,11 @@ async function submitProductForm<T>(
 export const sellerApi = {
   getProfile() {
     return apiRequest<SellerProfile | null>("/seller/profile");
+  },
+  actionCounts() {
+    return apiRequest<{ disputes: number; productsNeedAttention: number }>(
+      "/seller/action-counts",
+    );
   },
   upsertProfile(payload: {
     shopName: string;
@@ -146,10 +152,12 @@ export const sellerApi = {
       { method: "DELETE" },
     );
   },
-  submitProduct(id: string) {
-    return apiRequest<SellerProduct>(`/seller/products/${id}/submit`, {
+  async submitProduct(id: string) {
+    const result = await apiRequest<SellerProduct>(`/seller/products/${id}/submit`, {
       method: "PATCH",
     });
+    notifySellerActionCountsChanged();
+    return result;
   },
   hideProduct(id: string) {
     return apiRequest<SellerProduct>(`/seller/products/${id}/hide`, {

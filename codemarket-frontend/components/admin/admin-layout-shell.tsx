@@ -79,7 +79,10 @@ function AdminLayoutContent({ children }: { children: ReactNode }) {
   const { status: maintenanceStatus } = useAdminMaintenance();
   const badgeByHref: Partial<Record<string, number>> = counts
     ? {
+        "/admin/sellers": counts.sellersPending,
         "/admin/products": counts.pendingProducts,
+        "/admin/refunds": counts.refundsActionable,
+        "/admin/seller-transactions": counts.sellerTransactionsActionable,
         "/admin/reports": counts.productReports,
         "/admin/chat-reports": counts.chatReports,
         "/admin/disputes": counts.disputes,

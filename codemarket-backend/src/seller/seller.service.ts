@@ -9,6 +9,7 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import {
+  DisputeStatus,
   OrderStatus,
   Prisma,
   ProductStatus,
@@ -54,6 +55,27 @@ export class SellerService {
     return this.prisma.sellerProfile.findUnique({
       where: { userId },
     });
+  }
+
+  async actionCounts(userId: string, role: RoleName) {
+    const seller = await this.requireSellerProfile(userId, role);
+    const [disputes, productsNeedAttention] = await Promise.all([
+      this.prisma.dispute.count({
+        where: {
+          sellerId: seller.id,
+          status: { in: [DisputeStatus.open, DisputeStatus.in_review] },
+        },
+      }),
+      this.prisma.product.count({
+        where: {
+          sellerId: seller.id,
+          deletedAt: null,
+          status: ProductStatus.rejected,
+        },
+      }),
+    ]);
+
+    return { disputes, productsNeedAttention };
   }
 
   async upsertProfile(userId: string, dto: UpsertSellerProfileDto) {

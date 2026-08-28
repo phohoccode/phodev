@@ -215,7 +215,7 @@ export default function AdminOrdersPage() {
       <ConfirmDialog
         open={!!orderToCancel}
         title="Hủy đơn hàng chưa thanh toán"
-        description="Đơn hàng và payment intent đang chờ sẽ bị hủy; coupon reservation sẽ được giải phóng. Đơn đã thanh toán không thể dùng thao tác này."
+        description="Các đơn hàng đang chờ thanh toán sẽ bị hủy và mã giảm giá đã giữ sẽ được hoàn lại. Các đơn hàng đã thanh toán sẽ không bị ảnh hưởng."
         confirmText="Hủy đơn hàng"
         cancelText="Giữ đơn"
         variant="danger"
