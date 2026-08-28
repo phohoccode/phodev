@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { AdminLoadingState } from "@/components/admin/admin-loading-state";
+import { AdminPageHeader } from "@/components/admin/admin-page-header";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Toast } from "@/components/ui/toast";
@@ -68,19 +69,22 @@ export default function AdminUsersPage() {
 
   return (
     <div>
-      <div className="neo-panel mb-6 bg-acid p-6">
-        <h1 className="neo-page-title">Người dùng</h1>
-        <div className="mt-4 grid gap-3 sm:grid-cols-[1fr_auto]">
-          <Input
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            placeholder="Tìm email, tên đăng nhập..."
-          />
-          <Button type="button" variant="pink" onClick={() => load(1)}>
-            Tìm kiếm
-          </Button>
-        </div>
-      </div>
+      <AdminPageHeader
+        title="Quản lý người dùng"
+        description="Danh sách người dùng, vai trò và trạng thái của họ."
+        toolbar={
+          <div className="grid gap-3 sm:grid-cols-[1fr_auto]">
+            <Input
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              placeholder="Tìm email, tên đăng nhập..."
+            />
+            <Button type="button" variant="pink" onClick={() => load(1)}>
+              Tìm kiếm
+            </Button>
+          </div>
+        }
+      />
       <div className="neo-card overflow-x-auto bg-white p-4">
         <table className="w-full min-w-[820px] table-fixed text-left">
           <colgroup>

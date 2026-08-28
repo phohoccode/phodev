@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { AdminEmptyState } from "@/components/admin/admin-empty-state";
 import { AdminErrorState } from "@/components/admin/admin-error-state";
+import { AdminPageHeader } from "@/components/admin/admin-page-header";
 import { AdminLoadingState } from "@/components/admin/admin-loading-state";
 import { AdminPagination, pageMeta } from "@/components/admin/admin-pagination";
 import { AdminStatCard } from "@/components/admin/admin-stat-card";
@@ -132,9 +133,22 @@ export function R2CleanupOperations() {
   detailRef.current = detail;
 
   const refreshData = useCallback(
-    async ({ page, activeFilters, silent, force, viewVersion }: RefreshRequest) => {
+    async ({
+      page,
+      activeFilters,
+      silent,
+      force,
+      viewVersion,
+    }: RefreshRequest) => {
       if (refreshInFlightRef.current) {
-        if (force) pendingRefreshRef.current = { page, activeFilters, silent, force, viewVersion };
+        if (force)
+          pendingRefreshRef.current = {
+            page,
+            activeFilters,
+            silent,
+            force,
+            viewVersion,
+          };
         return;
       }
       refreshInFlightRef.current = true;
@@ -171,11 +185,14 @@ export function R2CleanupOperations() {
         setJobs(result.items);
         setMeta(pageMeta(result));
         if (silent) {
-          const pageStatuses = new Map(result.items.map((job) => [job.id, job.status]));
+          const pageStatuses = new Map(
+            result.items.map((job) => [job.id, job.status]),
+          );
           setSelectedIds((current) => {
             const next = new Set(
               [...current].filter(
-                (id) => !pageStatuses.has(id) || pageStatuses.get(id) === "FAILED",
+                (id) =>
+                  !pageStatuses.has(id) || pageStatuses.get(id) === "FAILED",
               ),
             );
             return next.size === current.size ? current : next;
@@ -189,9 +206,10 @@ export function R2CleanupOperations() {
           setDetail(nextDetail);
         }
       } catch (requestError) {
-        if (!silent) setError(
-          errorMessage(requestError, "Không thể tải tác vụ dọn dẹp R2."),
-        );
+        if (!silent)
+          setError(
+            errorMessage(requestError, "Không thể tải tác vụ dọn dẹp R2."),
+          );
       } finally {
         refreshInFlightRef.current = false;
         if (!silent) setLoading(false);
@@ -207,7 +225,13 @@ export function R2CleanupOperations() {
 
   useEffect(() => {
     const viewVersion = ++viewVersionRef.current;
-    void refreshData({ page: 1, activeFilters: filters, silent: false, force: true, viewVersion });
+    void refreshData({
+      page: 1,
+      activeFilters: filters,
+      silent: false,
+      force: true,
+      viewVersion,
+    });
   }, [filters, refreshData]);
 
   useEffect(() => {
@@ -221,17 +245,36 @@ export function R2CleanupOperations() {
       if (disposed || document.visibilityState === "hidden") return;
       clearTimer();
       const currentSummary = summaryRef.current;
-      const active = !currentSummary || currentSummary.counts.PENDING > 0 || currentSummary.counts.PROCESSING > 0;
-      timer = window.setTimeout(async () => {
-        timer = null;
-        if (disposed || document.visibilityState === "hidden") return;
-        await refreshData({ page: pageRef.current, activeFilters: filtersRef.current, silent: true, force: false, viewVersion: viewVersionRef.current });
-        schedule();
-      }, active ? ACTIVE_POLL_INTERVAL_MS : IDLE_POLL_INTERVAL_MS);
+      const active =
+        !currentSummary ||
+        currentSummary.counts.PENDING > 0 ||
+        currentSummary.counts.PROCESSING > 0;
+      timer = window.setTimeout(
+        async () => {
+          timer = null;
+          if (disposed || document.visibilityState === "hidden") return;
+          await refreshData({
+            page: pageRef.current,
+            activeFilters: filtersRef.current,
+            silent: true,
+            force: false,
+            viewVersion: viewVersionRef.current,
+          });
+          schedule();
+        },
+        active ? ACTIVE_POLL_INTERVAL_MS : IDLE_POLL_INTERVAL_MS,
+      );
     };
     const onVisibilityChange = () => {
       if (document.visibilityState === "hidden") clearTimer();
-      else void refreshData({ page: pageRef.current, activeFilters: filtersRef.current, silent: true, force: false, viewVersion: viewVersionRef.current }).then(schedule);
+      else
+        void refreshData({
+          page: pageRef.current,
+          activeFilters: filtersRef.current,
+          silent: true,
+          force: false,
+          viewVersion: viewVersionRef.current,
+        }).then(schedule);
     };
     document.addEventListener("visibilitychange", onVisibilityChange);
     schedule();
@@ -242,9 +285,12 @@ export function R2CleanupOperations() {
     };
   }, [refreshData]);
 
-  useEffect(() => () => {
-    mountedRef.current = false;
-  }, []);
+  useEffect(
+    () => () => {
+      mountedRef.current = false;
+    },
+    [],
+  );
 
   useEffect(() => {
     if (!toast) return;
@@ -377,20 +423,10 @@ export function R2CleanupOperations() {
 
   return (
     <div className="space-y-6">
-      <section className="neo-panel bg-paper p-5 sm:p-6">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div className="min-w-0">
-            <p className="text-xs font-black uppercase text-muted">
-              Vận hành hệ thống
-            </p>
-            <h1 className="mt-1 neo-page-title">Dọn dẹp Cloudflare R2</h1>
-            <p className="mt-2 max-w-3xl text-sm font-semibold leading-6 text-muted">
-              Theo dõi hàng đợi xóa object sau khi MySQL đã được cập nhật thành
-              công. Khi thử lại, hệ thống chỉ đưa tác vụ trở lại hàng đợi;
-              worker sẽ kiểm tra object còn được dữ liệu nào tham chiếu hay
-              không trước khi thực hiện xóa.
-            </p>
-          </div>
+      <AdminPageHeader
+        title="Dọn dẹp Cloudflare R2"
+        description="Theo dõi hàng đợi xóa object sau khi MySQL đã được cập nhật thành công. Khi thử lại, hệ thống chỉ đưa tác vụ trở lại hàng đợi; worker sẽ kiểm tra object còn được dữ liệu nào tham chiếu hay không trước khi thực hiện xóa."
+        actions={
           <Button
             type="button"
             variant="secondary"
@@ -403,8 +439,8 @@ export function R2CleanupOperations() {
             />
             Làm mới
           </Button>
-        </div>
-      </section>
+        }
+      />
 
       {summary ? (
         <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-5">

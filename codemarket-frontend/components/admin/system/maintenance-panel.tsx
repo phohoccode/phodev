@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { AlertTriangle, Clock3, RefreshCw, Save, Settings } from "lucide-react";
 import { useAdminMaintenance } from "@/components/admin/admin-maintenance-context";
 import { AdminErrorState } from "@/components/admin/admin-error-state";
+import { AdminPageHeader } from "@/components/admin/admin-page-header";
 import { AdminLoadingState } from "@/components/admin/admin-loading-state";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -194,23 +195,15 @@ export default function MaintenancePanel() {
     <div className="space-y-6">
       {toast ? <Toast message={toast.message} type={toast.type} /> : null}
 
-      <section className="neo-panel bg-paper p-5 sm:p-6">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-          <div className="min-w-0">
-            <p className="text-xs font-black uppercase text-muted">
-              Quản trị viên
-            </p>
-            <h1 className="mt-1 neo-page-title">Chế độ bảo trì</h1>
-            <p className="mt-2 max-w-2xl text-sm font-semibold leading-6 text-muted">
-              Chọn chế độ bảo trì, các chức năng bị ảnh hưởng và thời gian áp
-              dụng. Hệ thống sẽ tự động xử lý thời gian chính xác.
-            </p>
-          </div>
+      <AdminPageHeader
+        title="Chế độ bảo trì"
+        description="Chọn chế độ bảo trì, các chức năng bị ảnh hưởng và thời gian áp dụng. Hệ thống sẽ tự động xử lý thời gian chính xác."
+        actions={
           <span className="grid h-14 w-14 shrink-0 place-items-center border-2 border-black bg-acid shadow-brutal-sm">
             <Settings aria-hidden="true" className="h-6 w-6" />
           </span>
-        </div>
-      </section>
+        }
+      />
 
       <section className="grid gap-4 lg:grid-cols-2">
         <StatusCard

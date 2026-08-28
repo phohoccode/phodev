@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { AdminEmptyState } from "@/components/admin/admin-empty-state";
 import { AdminLoadingState } from "@/components/admin/admin-loading-state";
+import { AdminPageHeader } from "@/components/admin/admin-page-header";
 import { AdminPagination, pageMeta } from "@/components/admin/admin-pagination";
 import { StatusBadge } from "@/components/admin/status-badge";
 import { buttonClassName } from "@/components/ui/button";
@@ -54,20 +55,18 @@ export default function AdminRefundsPage() {
 
   return (
     <div>
-      <div className="neo-panel mb-6 bg-paper p-6">
-        <p className="text-sm font-black uppercase text-black">Tài chính</p>
-        <h1 className="mt-2 neo-page-title">Yêu cầu hoàn tiền</h1>
-        <p className="mt-2 font-semibold text-muted">
-          Duyệt yêu cầu, theo dõi tiền người bán và xác nhận giao dịch hoàn tiền
-          thủ công.
-        </p>
-      </div>
+      <AdminPageHeader
+        title="Yêu cầu hoàn tiền"
+        description="Duyệt yêu cầu, theo dõi tiền người bán và xác nhận giao dịch hoàn tiền thủ công."
+      />
 
       <label className="mb-5 grid max-w-sm gap-2">
         <span className="text-sm font-black uppercase">Trạng thái</span>
         <select
           value={status}
-          onChange={(event) => setStatus(event.target.value as RefundStatus | "")}
+          onChange={(event) =>
+            setStatus(event.target.value as RefundStatus | "")
+          }
           className="border-2 border-black bg-white px-3 py-3 font-bold shadow-brutal-sm outline-none focus:ring-4 focus:ring-acid"
         >
           <option value="">Tất cả trạng thái</option>
@@ -79,7 +78,9 @@ export default function AdminRefundsPage() {
         </select>
       </label>
 
-      {loading ? <AdminLoadingState label="ĐANG TẢI YÊU CẦU HOÀN TIỀN..." /> : null}
+      {loading ? (
+        <AdminLoadingState label="ĐANG TẢI YÊU CẦU HOÀN TIỀN..." />
+      ) : null}
 
       <div className="grid gap-4">
         {items.map((refund) => (
@@ -103,7 +104,9 @@ export default function AdminRefundsPage() {
             </div>
             <div className="mt-3 grid gap-1 text-sm font-semibold text-muted sm:grid-cols-2">
               <p>Nguồn: {getRefundSourceLabel(refund.source)}</p>
-              <p>Yêu cầu: {new Date(refund.requestedAt).toLocaleString("vi-VN")}</p>
+              <p>
+                Yêu cầu: {new Date(refund.requestedAt).toLocaleString("vi-VN")}
+              </p>
             </div>
             <Link
               href={`/admin/refunds/${refund.id}`}

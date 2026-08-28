@@ -3,11 +3,11 @@
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import { MessageSquareWarning, Search } from "lucide-react";
+import { Search } from "lucide-react";
 import { AdminEmptyState } from "@/components/admin/admin-empty-state";
 import { AdminLoadingState } from "@/components/admin/admin-loading-state";
 import { AdminPagination, pageMeta } from "@/components/admin/admin-pagination";
-import { AdminStatCard } from "@/components/admin/admin-stat-card";
+import { AdminPageHeader } from "@/components/admin/admin-page-header";
 import {
   chatReportStatusLabels,
   displayChatUserName,
@@ -18,11 +18,7 @@ import { Button, buttonClassName } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Toast } from "@/components/ui/toast";
 import { adminApi } from "@/lib/admin";
-import type {
-  AdminChatReport,
-  AdminChatReportStats,
-  AdminChatReportStatus,
-} from "@/types/admin";
+import type { AdminChatReport, AdminChatReportStatus } from "@/types/admin";
 
 type Filters = {
   q: string;
@@ -38,14 +34,6 @@ const initialFilters: Filters = {
   fromDate: "",
   toDate: "",
   sortOrder: "desc",
-};
-
-const emptyStats: AdminChatReportStats = {
-  total: 0,
-  open: 0,
-  processing: 0,
-  resolved: 0,
-  rejected: 0,
 };
 
 function isReportStatus(value: string): value is AdminChatReportStatus {
@@ -92,7 +80,6 @@ export default function AdminChatReportsPage() {
   );
 
   const [items, setItems] = useState<AdminChatReport[]>([]);
-  const [stats, setStats] = useState<AdminChatReportStats>(emptyStats);
   const [filters, setFilters] = useState<Filters>(parsedQuery.filters);
   const [appliedFilters, setAppliedFilters] = useState<Filters>(
     parsedQuery.filters,
@@ -111,7 +98,6 @@ export default function AdminChatReportsPage() {
         limit: 20,
       });
       setItems(result.items);
-      setStats(result.stats);
       setMeta(pageMeta(result));
     } catch (error) {
       showToast(
@@ -182,36 +168,10 @@ export default function AdminChatReportsPage() {
 
   return (
     <div>
-      <div className="neo-panel mb-6 bg-paper p-6">
-        <div className="flex items-center gap-3">
-          <span className="grid h-11 w-11 place-items-center border-2 border-black bg-acid shadow-brutal-sm">
-            <MessageSquareWarning aria-hidden="true" className="h-5 w-5" />
-          </span>
-          <div>
-            <p className="text-sm font-black uppercase text-black">Quản trị</p>
-            <h1 className="neo-page-title">Báo cáo chat</h1>
-          </div>
-        </div>
-        <p className="mt-3 max-w-3xl text-sm font-bold leading-6 text-muted">
-          Admin chỉ xem nội dung trò chuyện khi cuộc trò chuyện đã có báo cáo.
-        </p>
-      </div>
-
-      <div className="mb-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-5">
-        <AdminStatCard label="Tổng báo cáo" value={stats.total} />
-        <AdminStatCard label="Chờ xử lý" value={stats.open} tone="yellow" />
-        <AdminStatCard
-          label="Đang xử lý"
-          value={stats.processing}
-          tone="blue"
-        />
-        <AdminStatCard
-          label="Đã giải quyết"
-          value={stats.resolved}
-          tone="green"
-        />
-        <AdminStatCard label="Đã từ chối" value={stats.rejected} tone="pink" />
-      </div>
+      <AdminPageHeader
+        title="Báo cáo chat"
+        description="Admin chỉ xem nội dung trò chuyện khi cuộc trò chuyện đã có báo cáo."
+      />
 
       <form onSubmit={submitFilters} className="neo-card mb-6 bg-white p-4">
         <div className="grid grid-cols-1 gap-3 lg:grid-cols-5">
@@ -338,7 +298,10 @@ export default function AdminChatReportsPage() {
                         <td className="p-3">
                           <StatusBadge
                             value={item.status}
-                            label={chatReportStatusLabels[item.status] ?? "Chưa xác định"}
+                            label={
+                              chatReportStatusLabels[item.status] ??
+                              "Chưa xác định"
+                            }
                           />
                         </td>
                         <td className="p-3 font-semibold">

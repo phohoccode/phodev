@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { AdminEmptyState } from "@/components/admin/admin-empty-state";
 import { AdminLoadingState } from "@/components/admin/admin-loading-state";
+import { AdminPageHeader } from "@/components/admin/admin-page-header";
 import Link from "next/link";
 import { AdminPagination, pageMeta } from "@/components/admin/admin-pagination";
 import { StatusBadge } from "@/components/admin/status-badge";
@@ -23,11 +24,19 @@ export default function AdminProductReportsPage() {
   async function load(nextPage = 1) {
     try {
       setLoading(true);
-      const result = await productReportApi.adminList({ q, status: status || undefined, page: nextPage });
+      const result = await productReportApi.adminList({
+        q,
+        status: status || undefined,
+        page: nextPage,
+      });
       setItems(result.items);
       setMeta(pageMeta(result));
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Không thể tải báo cáo sản phẩm.");
+      setMessage(
+        error instanceof Error
+          ? error.message
+          : "Không thể tải báo cáo sản phẩm.",
+      );
     } finally {
       setLoading(false);
     }
@@ -39,24 +48,35 @@ export default function AdminProductReportsPage() {
 
   return (
     <div>
-      <div className="neo-panel mb-6 bg-paper p-6">
-        <h1 className="neo-page-title">Báo cáo sản phẩm</h1>
-        <div className="mt-4 grid gap-3 md:grid-cols-[1fr_220px_auto]">
-          <Input value={q} onChange={(event) => setQ(event.target.value)} placeholder="Tìm sản phẩm, người bán, user" />
-          <select
-            value={status}
-            onChange={(event) => setStatus(event.target.value as ProductReportStatus | "")}
-            className="border-2 border-black bg-white px-3 py-3 font-bold shadow-brutal-sm outline-none focus:ring-4 focus:ring-acid"
-          >
-            <option value="">Tất cả trạng thái</option>
-            <option value="pending">Chờ xử lý</option>
-            <option value="reviewing">Đang xem xét</option>
-            <option value="resolved">Đã xử lý</option>
-            <option value="rejected">Từ chối</option>
-          </select>
-          <Button type="button" onClick={() => load(1)}>Lọc</Button>
-        </div>
-      </div>
+      <AdminPageHeader
+        title="Báo cáo sản phẩm"
+        description="Quản lý báo cáo sản phẩm từ khách hàng"
+        toolbar={
+          <div className="grid gap-3 md:grid-cols-[1fr_220px_auto]">
+            <Input
+              value={q}
+              onChange={(event) => setQ(event.target.value)}
+              placeholder="Tìm sản phẩm, người bán, user"
+            />
+            <select
+              value={status}
+              onChange={(event) =>
+                setStatus(event.target.value as ProductReportStatus | "")
+              }
+              className="border-2 border-black bg-white px-3 py-3 font-bold shadow-brutal-sm outline-none focus:ring-4 focus:ring-acid"
+            >
+              <option value="">Tất cả trạng thái</option>
+              <option value="pending">Chờ xử lý</option>
+              <option value="reviewing">Đang xem xét</option>
+              <option value="resolved">Đã xử lý</option>
+              <option value="rejected">Từ chối</option>
+            </select>
+            <Button type="button" onClick={() => load(1)}>
+              Lọc
+            </Button>
+          </div>
+        }
+      />
 
       {loading ? <AdminLoadingState label="ĐANG TẢI BÁO CÁO..." /> : null}
       {!loading && items.length === 0 ? (
@@ -68,7 +88,10 @@ export default function AdminProductReportsPage() {
           <article key={item.id} className="neo-card bg-white p-5">
             <div className="flex flex-col justify-between gap-3 sm:flex-row">
               <div className="min-w-0">
-                <p className="line-clamp-2 break-words text-lg font-black uppercase text-black sm:text-xl" title={item.product.title}>
+                <p
+                  className="line-clamp-2 break-words text-lg font-black uppercase text-black sm:text-xl"
+                  title={item.product.title}
+                >
                   {item.product.title}
                 </p>
                 <p className="mt-1 break-all text-sm font-semibold text-muted">
@@ -77,8 +100,13 @@ export default function AdminProductReportsPage() {
               </div>
               <StatusBadge value={item.status} />
             </div>
-            <p className="mt-3 line-clamp-3 break-words font-semibold text-black">{item.description || "Không có mô tả"}</p>
-            <Link href={`/admin/reports/${item.id}`} className={buttonClassName("yellow", "mt-4")}>
+            <p className="mt-3 line-clamp-3 break-words font-semibold text-black">
+              {item.description || "Không có mô tả"}
+            </p>
+            <Link
+              href={`/admin/reports/${item.id}`}
+              className={buttonClassName("yellow", "mt-4")}
+            >
               Xem chi tiết
             </Link>
           </article>

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { AdminLoadingState } from "@/components/admin/admin-loading-state";
+import { AdminPageHeader } from "@/components/admin/admin-page-header";
 import { StatusBadge } from "@/components/admin/status-badge";
 import { Button } from "@/components/ui/button";
 import { Toast } from "@/components/ui/toast";
@@ -77,16 +78,12 @@ export default function AdminSellerTransactionsPage() {
 
   return (
     <div>
-      <div className="neo-panel mb-6 bg-paper p-6">
-        <p className="text-sm font-black uppercase text-black">Ví người bán</p>
-        <h1 className="mt-2 neo-page-title">
-          Giao dịch chờ duyệt
-        </h1>
-        <p className="mt-3 max-w-3xl text-sm font-bold leading-6 text-muted">
-          Duyệt doanh thu đã thanh toán từ trạng thái đang chờ sang khả dụng cho
-          seller.
-        </p>
-      </div>
+      <AdminPageHeader
+        title="Giao dịch chờ duyệt"
+        description={
+          "Duyệt doanh thu đã thanh toán từ trạng thái đang chờ sang khả dụng cho seller."
+        }
+      />
 
       <section className="neo-card bg-white p-5">
         {loading ? <AdminLoadingState label="ĐANG TẢI GIAO DỊCH..." /> : null}
@@ -185,13 +182,15 @@ export default function AdminSellerTransactionsPage() {
                       >
                         {actionId === item.id ? "Đang xử lý..." : "Duyệt tiền"}
                       </Button>
-                      {item.status === "pending" ? <Button
-                        variant="secondary"
-                        disabled={actionId === item.id}
-                        onClick={() => void handleHold(item.id)}
-                      >
-                        Giữ tiền
-                      </Button> : null}
+                      {item.status === "pending" ? (
+                        <Button
+                          variant="secondary"
+                          disabled={actionId === item.id}
+                          onClick={() => void handleHold(item.id)}
+                        >
+                          Giữ tiền
+                        </Button>
+                      ) : null}
                     </div>
                   </td>
                 </tr>

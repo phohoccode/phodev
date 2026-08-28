@@ -102,3 +102,16 @@ export function getReviewStatusLabel(status: string): string {
 
   return statusMap[status?.toLowerCase()] ?? VI.MESSAGES.UNKNOWN;
 }
+
+/** Maps seller payout request status to a Vietnamese label. */
+export function getPayoutStatusLabel(status: string): string {
+  const statusMap: Record<string, string> = {
+    pending: VI.STATUS.PENDING,
+    approved: VI.STATUS.APPROVED,
+    rejected: VI.STATUS.REJECTED,
+    paid: "Đã thanh toán",
+    cancelled: VI.STATUS.CANCELLED,
+  };
+
+  return statusMap[status?.toLowerCase()] ?? VI.MESSAGES.UNKNOWN;
+}

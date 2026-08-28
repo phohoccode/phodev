@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { AdminLoadingState } from "@/components/admin/admin-loading-state";
 import { Eye, ListChecks, Search, X } from "lucide-react";
 import { AdminPagination, pageMeta } from "@/components/admin/admin-pagination";
+import { AdminPageHeader } from "@/components/admin/admin-page-header";
 import { StatusBadge } from "@/components/admin/status-badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -45,7 +46,7 @@ const actionLabels: Record<string, string> = {
   "admin.announcement.create": "Tạo thông báo",
   "admin.announcement.delete": "Xóa thông báo",
   "admin.announcement.toggle": "Bật/tắt thông báo",
-  "ORDER_MANUAL_APPROVED": "Duyệt thủ công đơn hàng",
+  ORDER_MANUAL_APPROVED: "Duyệt thủ công đơn hàng",
 };
 
 const entityLabels: Record<string, string> = {
@@ -178,22 +179,10 @@ export default function AdminAuditLogsPage() {
 
   return (
     <div>
-      <div className="neo-panel mb-6 bg-paper p-6">
-        <div className="flex items-center gap-3">
-          <span className="grid h-11 w-11 place-items-center border-2 border-black bg-acid shadow-brutal-sm">
-            <ListChecks aria-hidden="true" className="h-5 w-5" />
-          </span>
-          <div>
-            <p className="text-sm font-black uppercase text-black">Quản trị</p>
-            <h1 className="mt-1 neo-page-title">
-              Nhật ký hệ thống
-            </h1>
-          </div>
-        </div>
-        <p className="mt-3 max-w-3xl text-sm font-bold leading-6 text-muted">
-          Theo dõi các hành động quan trọng trong hệ thống.
-        </p>
-      </div>
+      <AdminPageHeader
+        title="Nhật ký hệ thống"
+        description="Theo dõi các hành động quan trọng trong hệ thống."
+      />
 
       <form onSubmit={submitFilters} className="neo-card mb-6 bg-white p-4">
         <div className="grid gap-3 lg:grid-cols-3 grid-cols-1">

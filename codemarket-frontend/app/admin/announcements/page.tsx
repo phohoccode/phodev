@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
 import { Toast } from "@/components/ui/toast";
+import { AdminPageHeader } from "@/components/admin/admin-page-header";
 
 type FormState = {
   title: string;
@@ -241,23 +242,15 @@ export default function AdminAnnouncementsPage() {
     <div className="space-y-6">
       {toast ? <Toast message={toast.message} type={toast.type} /> : null}
 
-      <div className="neo-card bg-white p-5">
-        <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
-          <div className="min-w-0">
-            <p className="text-xs font-black uppercase text-muted">Admin</p>
-            <h1 className="break-words neo-section-title">
-              Thông báo hệ thống
-            </h1>
-            <p className="mt-2 max-w-2xl text-sm font-semibold leading-6 text-muted">
-              Tạo và quản lý thông báo hiển thị cho người dùng trên toàn
-              website.
-            </p>
-          </div>
+      <AdminPageHeader
+        title="Thông báo hệ thống"
+        description="Tạo và quản lý thông báo hiển thị cho người dùng trên toàn website."
+        actions={
           <span className="grid h-14 w-14 place-items-center border-2 border-black bg-acid shadow-brutal-sm">
             <Bell className="h-6 w-6" />
           </span>
-        </div>
-      </div>
+        }
+      />
 
       <form
         onSubmit={handleSubmit}

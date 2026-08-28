@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { AdminEmptyState } from "@/components/admin/admin-empty-state";
 import { AdminErrorState } from "@/components/admin/admin-error-state";
 import { AdminLoadingState } from "@/components/admin/admin-loading-state";
+import { AdminPageHeader } from "@/components/admin/admin-page-header";
 import { AdminPagination, pageMeta } from "@/components/admin/admin-pagination";
 import { StatusBadge } from "@/components/admin/status-badge";
 import { Button } from "@/components/ui/button";
@@ -103,31 +104,34 @@ export default function AdminOrdersPage() {
 
   return (
     <div>
-      <div className="neo-panel mb-6 bg-acid p-6">
-        <h1 className="neo-page-title">Đơn hàng</h1>
-        <div className="mt-4 flex gap-3">
-          <select
-            value={status}
-            onChange={(event) => setStatus(event.target.value)}
-            className="neo-select max-w-xs"
-            disabled={isBusy}
-          >
-            <option value="">Tất cả</option>
-            <option value="pending">Chờ xử lý</option>
-            <option value="paid">Đã thanh toán</option>
-            <option value="cancelled">Đã hủy</option>
-            <option value="refunded">Đã hoàn tiền</option>
-          </select>
-          <Button
-            type="button"
-            variant="pink"
-            disabled={isBusy}
-            onClick={() => load(1, { filtering: true })}
-          >
-            {filtering ? "Đang lọc..." : "Lọc"}
-          </Button>
-        </div>
-      </div>
+      <AdminPageHeader
+        title="Quản lý đơn hàng"
+        description="Xem, lọc và quản lý các đơn hàng của người dùng."
+        toolbar={
+          <div className="flex flex-wrap gap-3">
+            <select
+              value={status}
+              onChange={(event) => setStatus(event.target.value)}
+              className="neo-select max-w-xs"
+              disabled={isBusy}
+            >
+              <option value="">Tất cả</option>
+              <option value="pending">Chờ xử lý</option>
+              <option value="paid">Đã thanh toán</option>
+              <option value="cancelled">Đã hủy</option>
+              <option value="refunded">Đã hoàn tiền</option>
+            </select>
+            <Button
+              type="button"
+              variant="pink"
+              disabled={isBusy}
+              onClick={() => load(1, { filtering: true })}
+            >
+              {filtering ? "Đang lọc..." : "Lọc"}
+            </Button>
+          </div>
+        }
+      />
 
       {isBusy ? (
         <AdminLoadingState label="ĐANG TẢI ĐƠN HÀNG..." />

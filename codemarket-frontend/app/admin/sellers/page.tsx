@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AdminLoadingState } from "@/components/admin/admin-loading-state";
+import { AdminPageHeader } from "@/components/admin/admin-page-header";
 import { AdminPagination, pageMeta } from "@/components/admin/admin-pagination";
 import { StatusBadge } from "@/components/admin/status-badge";
 import { Button } from "@/components/ui/button";
@@ -78,11 +79,7 @@ const transitions: Record<
 };
 
 type SellerModerationAction =
-  | "approve"
-  | "reject"
-  | "suspend"
-  | "restore"
-  | "reopen";
+  "approve" | "reject" | "suspend" | "restore" | "reopen";
 
 type PendingSellerAction = {
   sellerId: string;
@@ -209,44 +206,46 @@ export default function AdminSellersPage() {
 
   return (
     <div>
-      <div className="neo-panel mb-6 bg-acid p-6">
-        <h1 className="neo-page-title">Duyệt người bán</h1>
-        <p className="mt-2 font-semibold">
-          Xét duyệt, tạm ngưng và khôi phục quyền kinh doanh của gian hàng.
-        </p>
-        <form
-          className="mt-4 grid gap-3 md:grid-cols-[1fr_240px_auto]"
-          onSubmit={(event) => {
-            event.preventDefault();
-            const nextQuery = search.trim();
-            if (nextQuery === q) void load(1);
-            else setQ(nextQuery);
-          }}
-        >
-          <Input
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            placeholder="Tìm tên shop, slug, email..."
-          />
-          <select
-            value={status}
-            onChange={(event) =>
-              setStatus(event.target.value as SellerStatus | "")
-            }
-            className="h-12 border-2 border-black bg-white px-3 text-sm font-black uppercase shadow-brutal-sm outline-none focus:ring-4 focus:ring-acid"
-            aria-label="Lọc trạng thái người bán"
+      <AdminPageHeader
+        title="Duyệt người bán"
+        description={
+          "Xét duyệt, tạm ngưng và khôi phục quyền kinh doanh của gian hàng."
+        }
+        toolbar={
+          <form
+            className="grid gap-3 md:grid-cols-[1fr_240px_auto]"
+            onSubmit={(event) => {
+              event.preventDefault();
+              const nextQuery = search.trim();
+              if (nextQuery === q) void load(1);
+              else setQ(nextQuery);
+            }}
           >
-            {statusOptions.map((option) => (
-              <option key={option.value || "all"} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </select>
-          <Button type="submit" variant="pink">
-            Tìm kiếm
-          </Button>
-        </form>
-      </div>
+            <Input
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="Tìm tên shop, slug, email..."
+            />
+            <select
+              value={status}
+              onChange={(event) =>
+                setStatus(event.target.value as SellerStatus | "")
+              }
+              className="h-12 border-2 border-black bg-white px-3 text-sm font-black uppercase shadow-brutal-sm outline-none focus:ring-4 focus:ring-acid"
+              aria-label="Lọc trạng thái người bán"
+            >
+              {statusOptions.map((option) => (
+                <option key={option.value || "all"} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+            <Button type="submit" variant="pink">
+              Tìm kiếm
+            </Button>
+          </form>
+        }
+      />
 
       <div className="neo-card overflow-x-auto bg-white p-4">
         <table className="w-full min-w-[980px] text-left">

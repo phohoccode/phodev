@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { AdminLoadingState } from "@/components/admin/admin-loading-state";
+import { AdminPageHeader } from "@/components/admin/admin-page-header";
 import { AdminPagination, pageMeta } from "@/components/admin/admin-pagination";
 import { StatusBadge } from "@/components/admin/status-badge";
 import { Button } from "@/components/ui/button";
@@ -90,19 +91,22 @@ export default function AdminReviewsPage() {
 
   return (
     <div>
-      <div className="neo-panel mb-6 bg-paper p-6">
-        <h1 className="neo-page-title">Đánh giá</h1>
-        <div className="mt-4 grid gap-3 sm:grid-cols-[1fr_auto]">
-          <Input
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            placeholder="Tìm nội dung đánh giá"
-          />
-          <Button type="button" onClick={() => load(1)}>
-            Tìm kiếm
-          </Button>
-        </div>
-      </div>
+      <AdminPageHeader
+        title="Đánh giá"
+        description="Quản lý đánh giá sản phẩm từ khách hàng"
+        toolbar={
+          <div className="grid gap-3 sm:grid-cols-[1fr_auto]">
+            <Input
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              placeholder="Tìm nội dung đánh giá"
+            />
+            <Button type="button" onClick={() => load(1)}>
+              Tìm kiếm
+            </Button>
+          </div>
+        }
+      />
 
       {loading ? <AdminLoadingState label="ĐANG TẢI ĐÁNH GIÁ..." /> : null}
       {!loading && items.length === 0 ? (
