@@ -230,7 +230,7 @@ export class DisputesService {
     if (scope === "seller")
       where.sellerId = (await this.requireSeller(userId)).id;
     if (scope === "admin" && role !== RoleName.admin)
-      throw new ForbiddenException("Admin only");
+      throw new ForbiddenException("Chỉ quản trị viên mới có quyền thực hiện thao tác này.");
 
     const [items, total] = await Promise.all([
       this.prisma.dispute.findMany({
@@ -276,7 +276,7 @@ export class DisputesService {
       where: { id: disputeId },
       include: this.include(true),
     });
-    if (!dispute) throw new NotFoundException("Dispute not found");
+    if (!dispute) throw new NotFoundException("Không tìm thấy tranh chấp.");
     await this.assertCanView(userId, role, dispute);
 
     const attachment = (dispute.comments ?? [])
@@ -289,7 +289,7 @@ export class DisputesService {
           isDisputeStorageKeyForDispute(item.storageKey, disputeId),
       );
     if (!attachment)
-      throw new NotFoundException("Dispute attachment not found");
+      throw new NotFoundException("Không tìm thấy tệp đính kèm tranh chấp.");
     if (!this.storageService) {
       throw new InternalServerErrorException(
         "Dispute attachment storage is unavailable.",
@@ -578,7 +578,7 @@ export class DisputesService {
       where: { userId },
       select: { id: true },
     });
-    if (!seller) throw new NotFoundException("Seller profile not found");
+    if (!seller) throw new NotFoundException("Không tìm thấy hồ sơ người bán.");
     return seller;
   }
 

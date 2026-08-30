@@ -50,22 +50,22 @@ export class PaymentsService {
     });
 
     if (!order || order.deletedAt) {
-      throw new NotFoundException("Order not found");
+      throw new NotFoundException("Không tìm thấy đơn hàng.");
     }
 
     if (order.userId !== userId) {
-      throw new ForbiddenException("You cannot pay this order");
+      throw new ForbiddenException("Bạn không có quyền thanh toán đơn hàng này.");
     }
 
     if (order.status === OrderStatus.paid) {
-      throw new BadRequestException("Order is already paid");
+      throw new BadRequestException("Đơn hàng này đã được thanh toán.");
     }
 
     if (
       order.status !== OrderStatus.pending &&
       order.status !== OrderStatus.cancelled
     ) {
-      throw new BadRequestException("Order cannot be paid");
+      throw new BadRequestException("Đơn hàng này chưa thể thanh toán.");
     }
     const shouldSucceed = dto.shouldSucceed ?? true;
     const paymentStatus = shouldSucceed
@@ -83,7 +83,7 @@ export class PaymentsService {
         currentOrder.status !== OrderStatus.pending &&
         currentOrder.status !== OrderStatus.cancelled
       ) {
-        throw new BadRequestException("Order is already paid");
+        throw new BadRequestException("Đơn hàng này đã được thanh toán.");
       }
       const payment = await tx.payment.create({
         data: {
@@ -115,7 +115,7 @@ export class PaymentsService {
           },
         });
         if (updatedOrder.count !== 1) {
-          throw new BadRequestException("Order is already paid");
+          throw new BadRequestException("Đơn hàng này đã được thanh toán.");
         }
 
         if (latePayment) {
@@ -182,11 +182,11 @@ export class PaymentsService {
     });
 
     if (!payment) {
-      throw new NotFoundException("Payment not found");
+      throw new NotFoundException("Không tìm thấy giao dịch thanh toán.");
     }
 
     if (role !== RoleName.admin && payment.userId !== userId) {
-      throw new ForbiddenException("You cannot access this payment");
+      throw new ForbiddenException("Bạn không có quyền xem giao dịch thanh toán này.");
     }
 
     return this.serializePayment(payment);
@@ -202,10 +202,10 @@ export class PaymentsService {
       include: { payments: { orderBy: { createdAt: "desc" } } },
     });
     if (!snapshot || snapshot.deletedAt) {
-      throw new NotFoundException("Order not found");
+      throw new NotFoundException("Không tìm thấy đơn hàng.");
     }
     if (actorRole !== RoleName.admin && snapshot.userId !== actorId) {
-      throw new ForbiddenException("You cannot cancel this order");
+      throw new ForbiddenException("Bạn không có quyền hủy đơn hàng này.");
     }
     if (
       snapshot.status === OrderStatus.paid ||
@@ -226,7 +226,7 @@ export class PaymentsService {
         where: { id: orderId },
         select: { status: true },
       });
-      if (!current) throw new NotFoundException("Order not found");
+      if (!current) throw new NotFoundException("Không tìm thấy đơn hàng.");
       if (current.status === OrderStatus.cancelled) return;
       if (current.status !== OrderStatus.pending) {
         throw new BadRequestException(
@@ -306,11 +306,11 @@ export class PaymentsService {
     });
 
     if (!order) {
-      throw new NotFoundException("Order not found");
+      throw new NotFoundException("Không tìm thấy đơn hàng.");
     }
 
     if (role !== RoleName.admin && order.userId !== userId) {
-      throw new ForbiddenException("You cannot access these payments");
+      throw new ForbiddenException("Bạn không có quyền xem các giao dịch thanh toán này.");
     }
 
     const payments = await this.prisma.payment.findMany({
@@ -329,11 +329,11 @@ export class PaymentsService {
     });
 
     if (!order || order.deletedAt) {
-      throw new NotFoundException("Order not found");
+      throw new NotFoundException("Không tìm thấy đơn hàng.");
     }
 
     if (order.userId !== userId) {
-      throw new ForbiddenException("You cannot pay this order");
+      throw new ForbiddenException("Bạn không có quyền thanh toán đơn hàng này.");
     }
 
     if (order.status === OrderStatus.paid) {
@@ -374,7 +374,7 @@ export class PaymentsService {
 
     const amount = Math.round(Number(order.total));
     if (amount <= 0) {
-      throw new BadRequestException("Invalid order amount");
+      throw new BadRequestException("Số tiền đơn hàng không hợp lệ.");
     }
 
     const intent = await this.claimPayosIntent(order, userId);
@@ -527,12 +527,12 @@ export class PaymentsService {
     });
 
     if (!payment) {
-      return { success: true, message: "Payment not found, ignoring webhook" };
+      return { success: true, message: "Không tìm thấy giao dịch thanh toán, bỏ qua webhook." };
     }
 
     const amountMatched = Math.round(Number(payment.amount)) === data.amount;
     if (!amountMatched) {
-      throw new BadRequestException("Payment amount does not match");
+      throw new BadRequestException("Số tiền thanh toán không khớp với đơn hàng.");
     }
 
     const webhookSnapshot = {
@@ -676,11 +676,11 @@ export class PaymentsService {
     });
 
     if (!order || order.deletedAt) {
-      throw new NotFoundException("Order not found");
+      throw new NotFoundException("Không tìm thấy đơn hàng.");
     }
 
     if (role !== RoleName.admin && order.userId !== userId) {
-      throw new ForbiddenException("You cannot access this order");
+      throw new ForbiddenException("Bạn không có quyền xem đơn hàng này.");
     }
 
     return {

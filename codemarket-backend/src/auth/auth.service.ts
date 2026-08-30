@@ -109,7 +109,7 @@ export class AuthService {
     });
 
     if (!storedToken) {
-      throw new UnauthorizedException("Invalid refresh token");
+      throw new UnauthorizedException("Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.");
     }
 
     const user = await this.usersService.findById(payload.sub);
@@ -131,7 +131,7 @@ export class AuthService {
     const user = await this.usersService.findByIdWithPassword(userId);
 
     if (!user || !user.passwordHash) {
-      throw new UnauthorizedException("User not found");
+      throw new UnauthorizedException("Không tìm thấy người dùng.");
     }
 
     const passwordMatched = await bcrypt.compare(
@@ -140,7 +140,7 @@ export class AuthService {
     );
 
     if (!passwordMatched) {
-      throw new BadRequestException("Current password is incorrect");
+      throw new BadRequestException("Mật khẩu hiện tại không đúng.");
     }
 
     const passwordHash = await bcrypt.hash(dto.newPassword, 12);
@@ -394,7 +394,7 @@ export class AuthService {
           "change-me-refresh",
       });
     } catch {
-      throw new UnauthorizedException("Invalid refresh token");
+      throw new UnauthorizedException("Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.");
     }
   }
 

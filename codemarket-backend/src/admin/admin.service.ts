@@ -120,7 +120,7 @@ export class AdminService {
         _count: { select: { orders: true, reviews: true, downloads: true } },
       },
     });
-    if (!user) throw new NotFoundException("User not found");
+    if (!user) throw new NotFoundException("Không tìm thấy người dùng.");
     return user;
   }
 
@@ -165,7 +165,7 @@ export class AdminService {
     const role = await this.prisma.role.findUnique({
       where: { name: dto.role },
     });
-    if (!role) throw new NotFoundException("Role not found");
+    if (!role) throw new NotFoundException("Không tìm thấy vai trò.");
     const user = await this.prisma.user.update({
       where: { id },
       data: { roleId: role.id },
@@ -210,7 +210,7 @@ export class AdminService {
       where: { id, deletedAt: null },
       include: this.sellerInclude(),
     });
-    if (!seller) throw new NotFoundException("Seller profile not found");
+    if (!seller) throw new NotFoundException("Không tìm thấy hồ sơ người bán.");
     return seller;
   }
 
@@ -223,7 +223,7 @@ export class AdminService {
       where: { id, deletedAt: null },
       select: { id: true, userId: true, status: true },
     });
-    if (!seller) throw new NotFoundException("Seller profile not found");
+    if (!seller) throw new NotFoundException("Không tìm thấy hồ sơ người bán.");
 
     const allowedTransitions: Record<SellerStatus, SellerStatus[]> = {
       [SellerStatus.pending]: [SellerStatus.approved, SellerStatus.rejected],
@@ -330,7 +330,7 @@ export class AdminService {
       where: { id },
       select: { status: true },
     });
-    if (!current) throw new NotFoundException("Product not found");
+    if (!current) throw new NotFoundException("Không tìm thấy sản phẩm.");
 
     const product = await this.prisma.product.update({
       where: { id },
@@ -356,7 +356,7 @@ export class AdminService {
       where: { id },
       select: { status: true },
     });
-    if (!current) throw new NotFoundException("Product not found");
+    if (!current) throw new NotFoundException("Không tìm thấy sản phẩm.");
     const product = await this.prisma.product.update({
       where: { id },
       data: {
@@ -379,7 +379,7 @@ export class AdminService {
       where: { id },
       select: { status: true },
     });
-    if (!current) throw new NotFoundException("Product not found");
+    if (!current) throw new NotFoundException("Không tìm thấy sản phẩm.");
     const product = await this.prisma.product.update({
       where: { id },
       data: { status: ProductStatus.admin_hidden },
@@ -531,7 +531,7 @@ export class AdminService {
         payments: true,
       },
     });
-    if (!order) throw new NotFoundException("Order not found");
+    if (!order) throw new NotFoundException("Không tìm thấy đơn hàng.");
     return this.orderSerialize(order);
   }
 
@@ -1007,7 +1007,7 @@ export class AdminService {
       select: { conversationId: true },
     });
     if (!existing) {
-      throw new NotFoundException("KhÃ´ng tÃ¬m tháº¥y bÃ¡o cÃ¡o chat.");
+      throw new NotFoundException("Không tìm thấy báo cáo chat.");
     }
 
     let report;
@@ -1031,7 +1031,7 @@ export class AdminService {
         error.code === "P2002"
       ) {
         throw new BadRequestException(
-          "Cuá»c trÃ² chuyá»n nÃ y ÄÃ£ cÃ³ bÃ¡o cÃ¡o Äang chá» xá»­ lÃ½.",
+          "Cuộc trò chuyện này đã có báo cáo đang chờ xử lý.",
         );
       }
       throw error;

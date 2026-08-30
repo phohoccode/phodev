@@ -22,7 +22,7 @@ export class SellersService {
       },
     });
 
-    if (!seller) throw new NotFoundException("Seller not found");
+    if (!seller) throw new NotFoundException("Không tìm thấy người bán.");
 
     const totalProducts = seller.products.length;
     const totalSales = seller.products.reduce(
@@ -56,7 +56,7 @@ export class SellersService {
       select: { id: true },
     });
 
-    if (!seller) throw new NotFoundException("Seller not found");
+    if (!seller) throw new NotFoundException("Không tìm thấy người bán.");
 
     const page = query.page ?? 1;
     const limit = query.limit ?? 12;

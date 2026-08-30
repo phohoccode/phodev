@@ -112,7 +112,7 @@ export class ProductsService {
         },
       },
     });
-    if (!product) throw new NotFoundException("Product not found");
+    if (!product) throw new NotFoundException("Không tìm thấy sản phẩm.");
     return {
       ...this.serializeProduct(product),
       reviews: product.reviews.map((review) => this.serializeReview(review)),

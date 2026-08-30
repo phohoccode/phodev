@@ -145,7 +145,7 @@ export class R2StorageDriver implements StorageDriver {
     );
 
     if (!result.Body) {
-      throw new BadRequestException("Cannot read source file from storage");
+      throw new BadRequestException("Không thể đọc tệp nguồn. Vui lòng thử lại sau.");
     }
 
     return {

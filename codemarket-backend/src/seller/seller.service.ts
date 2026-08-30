@@ -105,7 +105,7 @@ export class SellerService {
     });
 
     if (!sellerRole) {
-      throw new NotFoundException('Seller role not found');
+      throw new NotFoundException('Không tìm thấy vai trò người bán.');
     }
 
     let profile = await this.upsertProfile(userId, dto);
@@ -129,7 +129,7 @@ export class SellerService {
 
   async uploadProfileAvatar(userId: string, role: RoleName, file: any) {
     const seller = await this.requireSellerProfile(userId, role);
-    if (!file) throw new BadRequestException('Avatar is required');
+    if (!file) throw new BadRequestException('Vui lòng chọn ảnh đại diện.');
     return this.uploadSellerAvatar(seller.id, file);
   }
 
@@ -218,7 +218,7 @@ export class SellerService {
     });
 
     if (!category) {
-      throw new NotFoundException('Category not found');
+      throw new NotFoundException('Không tìm thấy danh mục.');
     }
 
     const slug = await this.makeUniqueProductSlug(dto.title);
@@ -344,7 +344,7 @@ export class SellerService {
       const category = await this.prisma.category.findFirst({
         where: { id: dto.categoryId, deletedAt: null, isActive: true },
       });
-      if (!category) throw new NotFoundException('Category not found');
+      if (!category) throw new NotFoundException('Không tìm thấy danh mục.');
     }
 
     const uploadedObjects: Array<{ bucket: string; key: string }> = [];
@@ -588,7 +588,7 @@ export class SellerService {
       where: { id: imageId, productId },
     });
 
-    if (!image) throw new NotFoundException('Image not found');
+    if (!image) throw new NotFoundException('Không tìm thấy ảnh.');
 
     await this.prisma.productImage.delete({ where: { id: image.id } });
     if (image.bucket && image.storageKey) {
@@ -742,7 +742,7 @@ export class SellerService {
   async getOrder(userId: string, role: RoleName, orderId: string) {
     const orders = await this.listOrders(userId, role);
     const order = orders.find((item) => item.id === orderId);
-    if (!order) throw new NotFoundException('Order not found');
+    if (!order) throw new NotFoundException('Không tìm thấy đơn hàng.');
     return order;
   }
 
@@ -840,7 +840,7 @@ export class SellerService {
     });
 
     if (!product) {
-      throw new ForbiddenException('Product not found or not owned by seller');
+      throw new ForbiddenException('Không tìm thấy sản phẩm hoặc sản phẩm không thuộc quyền quản lý của bạn.');
     }
 
     return product;
@@ -937,7 +937,7 @@ export class SellerService {
         userId: { not: userId },
       },
     });
-    if (existing) throw new ConflictException('Shop name already exists');
+    if (existing) throw new ConflictException('Tên shop đã được sử dụng.');
     return base;
   }
 

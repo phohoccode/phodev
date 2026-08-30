@@ -73,7 +73,7 @@ export class StorageService implements StorageDriver {
   private driver() {
     const driver = this.configService.get<string>('UPLOAD_DRIVER') ?? 'r2';
     if (driver !== 'r2') {
-      throw new BadRequestException(`Unsupported upload driver: ${driver}`);
+      throw new BadRequestException('Cấu hình tải tệp lên chưa được hỗ trợ.');
     }
     return this.r2StorageDriver;
   }

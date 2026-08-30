@@ -97,7 +97,7 @@ export class OrdersService {
                 concurrentOrder.id,
               );
               throw new ConflictException(
-                'Checkout attempt is no longer available.',
+                'Lần thanh toán này không còn khả dụng.',
               );
             }
             return { orderId: concurrentOrder.id, reused: true };
@@ -316,7 +316,7 @@ export class OrdersService {
     });
 
     if (!seller) {
-      throw new NotFoundException('Seller profile not found');
+      throw new NotFoundException('Không tìm thấy hồ sơ người bán.');
     }
 
     const orders = await this.prisma.order.findMany({
@@ -359,7 +359,7 @@ export class OrdersService {
     });
 
     if (!order || order.deletedAt) {
-      throw new NotFoundException('Order not found');
+      throw new NotFoundException('Không tìm thấy đơn hàng.');
     }
 
     if (role === RoleName.admin || order.userId === userId) {
@@ -381,7 +381,7 @@ export class OrdersService {
       }
     }
 
-    throw new ForbiddenException('You cannot access this order');
+    throw new ForbiddenException('Bạn không có quyền xem đơn hàng này.');
   }
 
   private serializeOrder(order: any) {
@@ -465,7 +465,7 @@ export class OrdersService {
   ) {
     if (order.deletedAt) {
       this.logCheckoutEvent('conflict', userId, checkoutKey, order.id);
-      throw new ConflictException('Checkout attempt is no longer available.');
+      throw new ConflictException('Lần thanh toán này không còn khả dụng.');
     }
     this.logCheckoutEvent(event, userId, checkoutKey, order.id);
     return this.findOne(userId, RoleName.user, order.id);

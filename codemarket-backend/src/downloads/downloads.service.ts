@@ -111,7 +111,7 @@ export class DownloadsService {
     });
 
     if (!productFile) {
-      throw new NotFoundException('Product file not found');
+      throw new NotFoundException('Không tìm thấy tệp sản phẩm.');
     }
 
     const orderItem = await this.assertCanDownloadProduct(userId, productFile.productId);
@@ -148,7 +148,7 @@ export class DownloadsService {
       : path.join(process.cwd(), productFile.path);
 
     if (!existsSync(filePath)) {
-      throw new NotFoundException('Source file is missing on server');
+      throw new NotFoundException('Tệp sản phẩm không còn trên hệ thống.');
     }
 
     const stat = statSync(filePath);
@@ -176,7 +176,7 @@ export class DownloadsService {
     });
 
     if (!orderItem) {
-      throw new ForbiddenException('You must buy this product before download');
+      throw new ForbiddenException('Bạn cần mua sản phẩm trước khi tải xuống.');
     }
 
     return orderItem;

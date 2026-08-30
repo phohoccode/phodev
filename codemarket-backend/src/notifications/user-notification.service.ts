@@ -172,7 +172,7 @@ export class UserNotificationService {
     const existing = await this.prisma.userNotification.findFirst({
       where: { id, userId },
     });
-    if (!existing) throw new NotFoundException("Notification not found");
+    if (!existing) throw new NotFoundException("Không tìm thấy thông báo.");
     if (!existing.readAt) {
       await this.prisma.userNotification.updateMany({
         where: { id, userId, readAt: null },
@@ -532,40 +532,40 @@ export class UserNotificationService {
 
   private validateInput(input: UserNotificationInput) {
     if (!input.userId?.trim())
-      throw new BadRequestException("userId is required");
+      throw new BadRequestException("Thiếu thông tin người nhận.");
     if (!input.title?.trim() || input.title.trim().length > 255) {
       throw new BadRequestException(
-        "title must be between 1 and 255 characters",
+        "Tiêu đề phải có từ 1 đến 255 ký tự.",
       );
     }
     if (!input.message?.trim())
-      throw new BadRequestException("message is required");
+      throw new BadRequestException("Nội dung thông báo không được để trống.");
     if (input.href != null && !this.isSafeHref(input.href)) {
-      throw new BadRequestException("href must be an internal relative path");
+      throw new BadRequestException("Liên kết thông báo không hợp lệ.");
     }
     if (
       input.dedupeKey != null &&
       (input.dedupeKey.length === 0 || input.dedupeKey.length > 191)
     ) {
       throw new BadRequestException(
-        "dedupeKey must be between 1 and 191 characters",
+        "Mã nhận diện thông báo không hợp lệ.",
       );
     }
     if (input.entityType != null && input.entityType.length > 100) {
-      throw new BadRequestException("entityType is too long");
+      throw new BadRequestException("Loại đối tượng không hợp lệ.");
     }
     if (input.entityId != null && input.entityId.length > 191) {
-      throw new BadRequestException("entityId is too long");
+      throw new BadRequestException("Mã đối tượng không hợp lệ.");
     }
     if (input.metadata !== undefined) {
       let serialized: string;
       try {
         serialized = JSON.stringify(input.metadata);
       } catch {
-        throw new BadRequestException("metadata must be JSON serializable");
+        throw new BadRequestException("Thông tin bổ sung không hợp lệ.");
       }
       if (serialized.length > MAX_METADATA_BYTES) {
-        throw new BadRequestException("metadata is too large");
+        throw new BadRequestException("Thông tin bổ sung quá dài.");
       }
     }
   }

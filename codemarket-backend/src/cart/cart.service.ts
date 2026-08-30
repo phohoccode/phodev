@@ -55,7 +55,7 @@ export class CartService {
     });
 
     if (!product) {
-      throw new NotFoundException('Product not found or not available');
+      throw new NotFoundException('Sản phẩm không tồn tại hoặc hiện không khả dụng.');
     }
 
     const cart = await this.getOrCreateCart(userId);

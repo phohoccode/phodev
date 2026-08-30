@@ -43,7 +43,7 @@ export class ReportsService {
         where: { id: productId, deletedAt: null },
         select: { id: true, sellerId: true },
       });
-      if (!product) throw new NotFoundException("Product not found");
+      if (!product) throw new NotFoundException("Không tìm thấy sản phẩm.");
 
       const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
       const recent = await tx.productReport.findFirst({
@@ -208,7 +208,7 @@ export class ReportsService {
       where: { id, reporterId },
       include: this.userInclude(),
     });
-    if (!report) throw new NotFoundException("Report not found");
+    if (!report) throw new NotFoundException("Không tìm thấy báo cáo sản phẩm.");
     return this.serializeUserReport(report);
   }
 
@@ -217,7 +217,7 @@ export class ReportsService {
       where: { id },
       include: this.include(),
     });
-    if (!report) throw new NotFoundException("Report not found");
+    if (!report) throw new NotFoundException("Không tìm thấy báo cáo sản phẩm.");
     return report;
   }
 
@@ -226,7 +226,7 @@ export class ReportsService {
       where: { id },
       select: { productId: true },
     });
-    if (!initial) throw new NotFoundException("Report not found");
+    if (!initial) throw new NotFoundException("Không tìm thấy báo cáo sản phẩm.");
 
     await this.prisma.$transaction(async (tx) => {
       await this.lockProduct(tx, initial.productId);
@@ -234,7 +234,7 @@ export class ReportsService {
         where: { id },
         select: { incidentId: true, productId: true },
       });
-      if (!current) throw new NotFoundException("Report not found");
+      if (!current) throw new NotFoundException("Không tìm thấy báo cáo sản phẩm.");
 
       await tx.productReport.update({
         where: { id },
@@ -282,7 +282,7 @@ export class ReportsService {
       where: { id },
       select: { productId: true },
     });
-    if (!report) throw new NotFoundException("Report not found");
+    if (!report) throw new NotFoundException("Không tìm thấy báo cáo sản phẩm.");
 
     const realtimeNotifications = await this.prisma.$transaction(async (tx) => {
       await this.lockProduct(tx, report.productId);
@@ -290,12 +290,12 @@ export class ReportsService {
         where: { id: report.productId },
         select: { status: true },
       });
-      if (!product) throw new NotFoundException("Product not found");
+      if (!product) throw new NotFoundException("Không tìm thấy sản phẩm.");
       const current = await tx.productReport.findUnique({
         where: { id },
         select: { incidentId: true },
       });
-      if (!current) throw new NotFoundException("Report not found");
+      if (!current) throw new NotFoundException("Không tìm thấy báo cáo sản phẩm.");
 
       await tx.product.update({
         where: { id: report.productId },
@@ -431,7 +431,7 @@ export class ReportsService {
       WHERE id = ${productId}
       FOR UPDATE
     `);
-    if (!rows.length) throw new NotFoundException("Product not found");
+    if (!rows.length) throw new NotFoundException("Không tìm thấy sản phẩm.");
   }
 
   private async reconcileActiveIncident(

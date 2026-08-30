@@ -114,31 +114,32 @@ export function NotificationCenter() {
         </p>
       </div>
       <div className="mb-4 flex flex-wrap items-center gap-2">
-        <button
-          type="button"
-          onClick={() => setUnreadOnly(false)}
-          aria-pressed={!unreadOnly}
-          className={`border-2 border-black px-3 py-2 text-xs font-black uppercase shadow-brutal-sm ${!unreadOnly ? "bg-acid" : "bg-white"}`}
-        >
-          Tất cả
-        </button>
-        <button
-          type="button"
-          onClick={() => setUnreadOnly(true)}
-          aria-pressed={unreadOnly}
-          className={`border-2 border-black px-3 py-2 text-xs font-black uppercase shadow-brutal-sm ${unreadOnly ? "bg-acid" : "bg-white"}`}
-        >
-          Chưa đọc
-        </button>
         <Button
           type="button"
           variant="secondary"
-          className="ml-auto h-10"
+          onClick={() => setUnreadOnly(false)}
+          aria-pressed={!unreadOnly}
+          className={`h-auto py-2 ${!unreadOnly ? "bg-acid" : "bg-white"}`}
+        >
+          Tất cả
+        </Button>
+        <Button
+          type="button"
+          variant="secondary"
+          onClick={() => setUnreadOnly(true)}
+          aria-pressed={unreadOnly}
+          className={`h-auto py-2 ${unreadOnly ? "bg-acid" : "bg-white"}`}
+        >
+          Chưa đọc
+        </Button>
+        <Button
+          type="button"
+          variant="secondary"
+          className="ml-auto h-auto py-2"
           disabled={unreadCount === 0 || unreadCount === null}
           onClick={() => void markAll()}
         >
           <CheckCheck className="h-4 w-4" aria-hidden="true" /> Đánh dấu tất cả
-          đã đọc
         </Button>
       </div>
       {error ? (

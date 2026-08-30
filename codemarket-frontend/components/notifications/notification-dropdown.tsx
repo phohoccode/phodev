@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { CheckCheck, X } from "lucide-react";
 import type { UserNotification } from "@/types/notification";
-import { buttonClassName } from "@/components/ui/button";
+import { Button, buttonClassName } from "@/components/ui/button";
 import { NotificationList } from "./notification-list";
 
 export function NotificationDropdown({
@@ -56,15 +56,16 @@ export function NotificationDropdown({
         )}
       </div>
       <div className="mt-3 grid gap-2 border-t-2 border-black pt-3">
-        <button
+        <Button
           type="button"
+          variant="secondary"
           disabled={unreadCount === 0}
           onClick={onMarkAll}
-          className="inline-flex items-center justify-center gap-2 border-2 border-black bg-paper px-3 py-2 text-xs font-black uppercase shadow-brutal-sm transition hover:bg-acid disabled:cursor-not-allowed disabled:opacity-50"
+          className="h-auto w-full py-2"
         >
           <CheckCheck className="h-4 w-4" aria-hidden="true" />
           Đánh dấu tất cả đã đọc
-        </button>
+        </Button>
         <Link
           href="/notifications"
           onClick={onClose}

@@ -138,7 +138,7 @@ export class WalletService {
     const candidates = items.map((item) => {
       const wallet = walletBySellerId.get(item.sellerId);
       if (!wallet) {
-        throw new BadRequestException("Seller wallet is not ready for sale.");
+        throw new BadRequestException("Ví người bán chưa sẵn sàng để nhận tiền.");
       }
       const grossAmount = Number(item.totalPrice);
       const platformFee = this.platformFee(grossAmount, platformFeeRate);
@@ -448,7 +448,7 @@ export class WalletService {
       where: { id },
       include: this.payoutInclude(),
     });
-    if (!payout) throw new NotFoundException("Payout request not found");
+    if (!payout) throw new NotFoundException("Không tìm thấy yêu cầu rút tiền.");
     return this.serializePayout(payout);
   }
 
@@ -457,7 +457,7 @@ export class WalletService {
       where: { id },
       select: { status: true },
     });
-    if (!current) throw new NotFoundException("Payout request not found");
+    if (!current) throw new NotFoundException("Không tìm thấy yêu cầu rút tiền.");
     if (current.status !== PayoutRequestStatus.pending) {
       throw new BadRequestException("Chỉ có thể duyệt yêu cầu rút tiền đang chờ xử lý.");
     }
@@ -484,7 +484,7 @@ export class WalletService {
       where: { id },
       select: { status: true },
     });
-    if (!current) throw new NotFoundException("Payout request not found");
+    if (!current) throw new NotFoundException("Không tìm thấy yêu cầu rút tiền.");
     if (
       current.status !== PayoutRequestStatus.pending &&
       current.status !== PayoutRequestStatus.approved
@@ -517,12 +517,12 @@ export class WalletService {
       where: { id },
       include: this.payoutInclude(),
     });
-    if (!payout) throw new NotFoundException("Payout request not found");
+    if (!payout) throw new NotFoundException("Không tìm thấy yêu cầu rút tiền.");
     if (payout.status !== PayoutRequestStatus.approved) {
-      throw new BadRequestException("Only approved payouts can be marked paid");
+      throw new BadRequestException("Chỉ có thể đánh dấu đã thanh toán cho yêu cầu đã được duyệt.");
     }
     if (Number(payout.wallet.availableBalance) < Number(payout.amount)) {
-      throw new BadRequestException("Insufficient available balance");
+      throw new BadRequestException("Số dư khả dụng không đủ.");
     }
 
     const paidId = await this.prisma.$transaction(async (tx) => {
@@ -554,7 +554,7 @@ export class WalletService {
         },
       });
       if (walletMoved.count !== 1) {
-        throw new BadRequestException("Insufficient available balance");
+        throw new BadRequestException("Số dư khả dụng không đủ.");
       }
       await tx.sellerTransaction.create({
         data: {
@@ -596,13 +596,13 @@ export class WalletService {
       now: new Date(),
     });
     if (result.outcome === "not_found") {
-      throw new NotFoundException("Transaction not found");
+      throw new NotFoundException("Không tìm thấy giao dịch.");
     }
     if (result.outcome === "blocked_by_dispute") {
-      throw new BadRequestException("Transaction has an open dispute");
+      throw new BadRequestException("Giao dịch đang có tranh chấp chưa giải quyết.");
     }
     if (result.outcome !== "released") {
-      throw new BadRequestException("Transaction cannot be released");
+      throw new BadRequestException("Không thể giải ngân giao dịch này.");
     }
     await this.audit(
       actorId,
@@ -637,7 +637,7 @@ export class WalletService {
       where: { id: transactionId },
       select: { orderItemId: true },
     });
-    if (!reference) throw new NotFoundException("Transaction not found");
+    if (!reference) throw new NotFoundException("Không tìm thấy giao dịch.");
 
     const heldId = await this.prisma.$transaction(async (tx) => {
       if (reference.orderItemId) {
@@ -648,20 +648,20 @@ export class WalletService {
         where: { id: transactionId },
         include: { wallet: true },
       });
-      if (!txItem) throw new NotFoundException("Transaction not found");
+      if (!txItem) throw new NotFoundException("Không tìm thấy giao dịch.");
       if (
         txItem.type !== SellerTransactionType.sale ||
         txItem.status !== SellerTransactionStatus.pending
       ) {
         throw new BadRequestException(
-          "Only pending sale transactions can be held",
+          "Chỉ giao dịch bán hàng đang chờ mới có thể bị giữ.",
         );
       }
       await this.lockSellerWallet(tx, txItem.walletId);
       const moved = await this.moveTransactionToHeld(tx, txItem, "ADMIN");
       if (!moved) {
         throw new BadRequestException(
-          "Only pending sale transactions can be held",
+          "Chỉ giao dịch bán hàng đang chờ mới có thể bị giữ.",
         );
       }
       return transactionId;
@@ -717,7 +717,7 @@ export class WalletService {
     });
     if (!reference) {
       throw new BadRequestException(
-        "Seller transaction is not ready for refund.",
+        "Giao dịch người bán chưa sẵn sàng để hoàn tiền.",
       );
     }
 
@@ -727,7 +727,7 @@ export class WalletService {
       include: { wallet: true },
     });
     if (!txItem || txItem.type !== SellerTransactionType.sale) {
-      throw new BadRequestException("Seller transaction cannot be refunded.");
+      throw new BadRequestException("Không thể hoàn tiền cho giao dịch người bán này.");
     }
     if (
       txItem.status === SellerTransactionStatus.refunded ||
@@ -735,7 +735,7 @@ export class WalletService {
       txItem.status === SellerTransactionStatus.paid
     ) {
       throw new BadRequestException(
-        "Seller transaction is already terminal.",
+        "Giao dịch người bán đã ở trạng thái kết thúc.",
       );
     }
 
@@ -761,12 +761,12 @@ export class WalletService {
           walletStatus: RefundWalletStatus.MANUAL_REQUIRED,
         };
       }
-      throw new BadRequestException("Seller wallet balance is inconsistent.");
+      throw new BadRequestException("Số dư ví người bán không khớp. Vui lòng liên hệ quản trị viên.");
     }
 
     const moved = await this.moveTransactionToHeld(tx, txItem, "REFUND");
     if (!moved) {
-      throw new BadRequestException("Seller transaction cannot be held.");
+      throw new BadRequestException("Không thể giữ giao dịch người bán này.");
     }
     return result;
   }
@@ -827,7 +827,7 @@ export class WalletService {
       },
     });
     if (walletMoved.count !== 1) {
-      throw new BadRequestException("Seller held balance is inconsistent.");
+      throw new BadRequestException("Số tiền đang giữ của người bán không khớp. Vui lòng liên hệ quản trị viên.");
     }
     await tx.sellerTransaction.update({
       where: { id: txItem.id },
@@ -910,7 +910,7 @@ export class WalletService {
       },
     });
     if (walletMoved.count !== 1) {
-      throw new BadRequestException("Seller held balance is inconsistent.");
+      throw new BadRequestException("Số tiền đang giữ của người bán không khớp. Vui lòng liên hệ quản trị viên.");
     }
 
     const updated = await tx.sellerTransaction.updateMany({
@@ -965,7 +965,7 @@ export class WalletService {
   ) {
     if (!refund.sourceTransactionId) {
       throw new BadRequestException(
-        "Seller transaction is missing; manual reconciliation is required.",
+        "Không tìm thấy giao dịch người bán; cần đối soát thủ công.",
       );
     }
     await this.lockOrderItem(tx, refund.orderItemId);
@@ -975,7 +975,7 @@ export class WalletService {
       include: { wallet: true },
     });
     if (!txItem) {
-      throw new BadRequestException("Seller transaction not found.");
+      throw new BadRequestException("Không tìm thấy giao dịch người bán.");
     }
 
     const existingLedger = await tx.sellerTransaction.findUnique({
@@ -1005,7 +1005,7 @@ export class WalletService {
             : null;
     if (!sourceBalance) {
       throw new BadRequestException(
-        "Seller funds cannot be recovered automatically.",
+        "Không thể tự động khôi phục tiền của người bán.",
       );
     }
 
@@ -1025,7 +1025,7 @@ export class WalletService {
         Number(reserved._sum.amount ?? 0);
       if (recoverable < Number(txItem.netAmount)) {
         throw new BadRequestException(
-          "Seller funds are reserved or already paid out; manual reconciliation is required.",
+        "Tiền của người bán đang được giữ hoặc đã chi trả; cần đối soát thủ công.",
         );
       }
     }
@@ -1043,7 +1043,7 @@ export class WalletService {
     });
     if (walletMoved.count !== 1) {
       throw new BadRequestException(
-        "Seller funds are no longer recoverable automatically.",
+        "Không thể tự động thu hồi tiền của người bán.",
       );
     }
 
@@ -1202,8 +1202,8 @@ export class WalletService {
       if (walletMoved.count !== 1) {
         throw new BadRequestException(
           sourceBalance === "pendingBalance"
-            ? "Insufficient pending balance"
-            : "Insufficient held balance",
+          ? "Số dư đang chờ không đủ."
+          : "Số dư bị giữ không đủ.",
         );
       }
 
@@ -1274,8 +1274,8 @@ export class WalletService {
     if (walletMoved.count !== 1) {
       throw new BadRequestException(
         sourceBalance === "pendingBalance"
-          ? "Insufficient pending balance"
-          : "Insufficient available balance",
+          ? "Số dư đang chờ không đủ."
+          : "Số dư khả dụng không đủ.",
       );
     }
 
@@ -1403,7 +1403,7 @@ export class WalletService {
       where: { userId },
       select: { id: true },
     });
-    if (!seller) throw new NotFoundException("Seller profile not found");
+    if (!seller) throw new NotFoundException("Không tìm thấy hồ sơ người bán.");
     return seller;
   }
 

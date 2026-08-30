@@ -56,17 +56,17 @@ export function validateDisputeAttachmentFile(
   limits = resolveDisputeAttachmentLimits(),
 ) {
   if (!file) {
-    throw new BadRequestException('A dispute attachment file is required.');
+    throw new BadRequestException('Vui lòng chọn tệp đính kèm tranh chấp.');
   }
 
   validateDisputeAttachmentFileType(file);
 
   if (!Number.isSafeInteger(file.size) || file.size < 0) {
-    throw new BadRequestException('Invalid dispute attachment size.');
+    throw new BadRequestException('Kích thước tệp đính kèm tranh chấp không hợp lệ.');
   }
 
   if (file.size > limits.maxSizeBytes) {
-    throw new BadRequestException('Dispute attachment exceeds the size limit.');
+    throw new BadRequestException('Tệp đính kèm tranh chấp vượt quá dung lượng cho phép.');
   }
 }
 
@@ -74,21 +74,21 @@ export function validateDisputeAttachmentFileType(
   file: Pick<StorageUploadFile, 'originalname' | 'mimetype'> | null | undefined,
 ) {
   if (!file) {
-    throw new BadRequestException('A dispute attachment file is required.');
+    throw new BadRequestException('Vui lòng chọn tệp đính kèm tranh chấp.');
   }
 
   const extension = path.extname(file.originalname).toLowerCase();
   if (!isAllowedDisputeAttachmentExtension(extension)) {
-    throw new BadRequestException('Invalid dispute attachment file extension.');
+    throw new BadRequestException('Phần mở rộng tệp đính kèm tranh chấp không hợp lệ.');
   }
 
   if (!isAllowedDisputeAttachmentMimeType(file.mimetype)) {
-    throw new BadRequestException('Invalid dispute attachment MIME type.');
+    throw new BadRequestException('Định dạng tệp đính kèm tranh chấp không hợp lệ.');
   }
 
   const extensionsForMime = DISPUTE_ATTACHMENT_MIME_EXTENSIONS[file.mimetype];
   if (!extensionsForMime?.includes(extension)) {
-    throw new BadRequestException('Dispute attachment MIME type and extension do not match.');
+    throw new BadRequestException('Định dạng và phần mở rộng tệp đính kèm không khớp.');
   }
 }
 
@@ -97,7 +97,7 @@ export function validateDisputeAttachmentFiles(
   limits = resolveDisputeAttachmentLimits(),
 ) {
   if (files.length > limits.maxFiles) {
-    throw new BadRequestException('Too many dispute attachments.');
+    throw new BadRequestException('Số lượng tệp đính kèm tranh chấp vượt quá giới hạn.');
   }
 
   files.forEach((file) => validateDisputeAttachmentFile(file, limits));

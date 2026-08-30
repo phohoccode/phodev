@@ -17,7 +17,7 @@ export class ReviewsService {
       where: { userId_productId: { userId, productId } },
     });
     if (existing && !existing.deletedAt)
-      throw new ConflictException("You already reviewed this product");
+      throw new ConflictException("Bạn đã đánh giá sản phẩm này.");
 
     const orderItem = await this.prisma.orderItem.findFirst({
       where: {
@@ -28,7 +28,7 @@ export class ReviewsService {
       orderBy: { createdAt: "desc" },
     });
     if (!orderItem)
-      throw new ForbiddenException("Only buyers can review this product");
+      throw new ForbiddenException("Chỉ người mua sản phẩm mới có thể đánh giá.");
 
     const review = existing
       ? await this.prisma.review.update({
@@ -113,7 +113,7 @@ export class ReviewsService {
         ? null
         : await this.prisma.sellerProfile.findUnique({ where: { userId } });
     if (role !== "admin" && !seller)
-      throw new NotFoundException("Seller profile not found");
+      throw new NotFoundException("Không tìm thấy hồ sơ người bán.");
     return this.prisma.review.findMany({
       where: {
         deletedAt: null,
