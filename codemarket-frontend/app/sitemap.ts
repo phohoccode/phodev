@@ -14,6 +14,7 @@ const MAX_SITEMAP_URLS = 50_000;
 const staticRouteDefinitions = [
   { path: "/", changeFrequency: "daily", priority: 1 },
   { path: "/products", changeFrequency: "daily", priority: 0.9 },
+  { path: "/top-sellers", changeFrequency: "daily", priority: 0.8 },
   { path: "/become-seller", changeFrequency: "monthly", priority: 0.7 },
   { path: "/terms", changeFrequency: "monthly", priority: 0.5 },
   { path: "/privacy", changeFrequency: "monthly", priority: 0.5 },

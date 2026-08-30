@@ -1,0 +1,18 @@
+import { SellerRankingCard } from "./seller-ranking-card";
+import type { SellerRankingItem } from "@/types/seller-ranking";
+
+export function SellerRankingList({
+  items,
+  compact = false,
+}: {
+  items: SellerRankingItem[];
+  compact?: boolean;
+}) {
+  return (
+    <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+      {items.map((item) => (
+        <SellerRankingCard key={item.seller.id} item={item} compact={compact} />
+      ))}
+    </div>
+  );
+}

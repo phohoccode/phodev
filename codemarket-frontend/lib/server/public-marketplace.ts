@@ -13,6 +13,10 @@ import type {
   PaginatedProducts,
   ProductFilters,
 } from "@/types/product";
+import type {
+  SellerRankingPeriod,
+  SellerRankingResponse,
+} from "@/types/seller-ranking";
 
 export class PublicMarketplaceApiError extends Error {
   constructor(
@@ -70,4 +74,14 @@ export function getPublicProducts(
 ) {
   const query = buildProductListQuery(filters, page, limit);
   return publicMarketplaceRequest<PaginatedProducts>(`/products?${query}`);
+}
+
+export function getPublicSellerRanking(
+  period: SellerRankingPeriod = "month",
+  limit = 50,
+) {
+  const params = new URLSearchParams({ period, limit: String(limit) });
+  return publicMarketplaceRequest<SellerRankingResponse>(
+    `/sellers/ranking?${params.toString()}`,
+  );
 }

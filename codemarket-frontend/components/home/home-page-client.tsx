@@ -11,6 +11,8 @@ import { HeroSearch } from "@/components/product/hero-search";
 import { ProductCard } from "@/components/product/product-card";
 import { VI } from "@/lib/i18n/vi";
 import type { Category, Product } from "@/types/product";
+import type { SellerRankingItem } from "@/types/seller-ranking";
+import { SellerRankingList } from "@/components/seller-ranking/seller-ranking-list";
 import { cn } from "@/lib/utils";
 
 export interface HomePageInitialData {
@@ -19,11 +21,12 @@ export interface HomePageInitialData {
   bestSellers: Product[];
   topRated: Product[];
   total: number;
+  topSellers: SellerRankingItem[];
   error: string;
 }
 
 export function HomePageClient({ data }: { data: HomePageInitialData }) {
-  const { categories, latest, bestSellers, topRated, total, error } = data;
+  const { categories, latest, bestSellers, topRated, total, topSellers, error } = data;
 
   const featured = latest[0];
   const icons = [Code2, Box, Plug, TrendingUp];
@@ -180,6 +183,23 @@ export function HomePageClient({ data }: { data: HomePageInitialData }) {
               compact
             />
           </section>
+          {topSellers.length ? (
+            <section className="mt-12">
+              <div className="mb-5 flex items-end justify-between gap-4 border-b-2 border-black pb-3">
+                <div>
+                  <p className="text-sm font-black uppercase text-black">Top seller tháng này</p>
+                  <h2 className="mt-1 neo-section-title">Những người bán nổi bật</h2>
+                </div>
+                <Link
+                  href="/top-sellers?period=month"
+                  className="font-black uppercase underline decoration-4 underline-offset-4"
+                >
+                  Xem bảng xếp hạng
+                </Link>
+              </div>
+              <SellerRankingList items={topSellers} compact />
+            </section>
+          ) : null}
         </>
       ) : null}
     </div>

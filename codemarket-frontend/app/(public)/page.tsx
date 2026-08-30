@@ -8,8 +8,11 @@ import { buildMetadata } from "@/lib/seo";
 import {
   getPublicCategories,
   getPublicProducts,
+  getPublicSellerRanking,
   PublicMarketplaceApiError,
 } from "@/lib/server/public-marketplace";
+import { fallbackUnlessMaintenance } from "@/lib/server/maintenance";
+import type { SellerRankingItem } from "@/types/seller-ranking";
 
 export const metadata: Metadata = buildMetadata({
   title: "Marketplace mã nguồn và template",
@@ -21,7 +24,7 @@ export const metadata: Metadata = buildMetadata({
 
 async function getHomePageData(): Promise<HomePageInitialData> {
   try {
-    const [categories, latest, bestSellers, topRated] = await Promise.all([
+    const [categories, latest, bestSellers, topRated, topSellers] = await Promise.all([
       getPublicCategories(),
       getPublicProducts({ ...defaultProductFilters, sort: "latest" }, 1, 3),
       getPublicProducts(
@@ -34,6 +37,7 @@ async function getHomePageData(): Promise<HomePageInitialData> {
         1,
         3,
       ),
+      fallbackUnlessMaintenance(getPublicSellerRanking("month", 5), null),
     ]);
 
     return {
@@ -42,6 +46,7 @@ async function getHomePageData(): Promise<HomePageInitialData> {
       bestSellers: bestSellers.items,
       topRated: topRated.items,
       total: latest.total,
+      topSellers: topSellers?.items ?? [],
       error: "",
     };
   } catch (error) {
@@ -52,6 +57,7 @@ async function getHomePageData(): Promise<HomePageInitialData> {
       bestSellers: [],
       topRated: [],
       total: 0,
+      topSellers: [],
       error: "Không thể tải dữ liệu chợ mã nguồn",
     };
   }
