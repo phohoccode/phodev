@@ -1,5 +1,5 @@
 import { Injectable, NotFoundException } from "@nestjs/common";
-import { ProductStatus, ReviewStatus } from "@prisma/client";
+import { ProductStatus, ReviewStatus, SellerStatus, UserStatus } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
 import { ProductQueryDto } from "./dto/product-query.dto";
 import { CouponsService } from "../coupons/coupons.service";
@@ -20,6 +20,9 @@ export class ProductsService {
     const where: any = {
       deletedAt: null,
       status: status ?? ProductStatus.approved,
+      ...(role === "admin" || role === "seller"
+        ? {}
+        : { seller: { deletedAt: null, status: SellerStatus.approved, user: { status: UserStatus.active } } }),
       ...(query.category && query.category !== "all"
         ? { category: { slug: query.category } }
         : {}),
@@ -89,7 +92,16 @@ export class ProductsService {
   async findBySlug(slug: string) {
     await this.couponsService.expireReservations();
     const product = await this.prisma.product.findFirst({
-      where: { slug, deletedAt: null, status: ProductStatus.approved },
+      where: {
+        slug,
+        deletedAt: null,
+        status: ProductStatus.approved,
+        seller: {
+          deletedAt: null,
+          status: SellerStatus.approved,
+          user: { status: UserStatus.active },
+        },
+      },
       include: {
         ...this.productInclude(),
         coupons: {
@@ -120,10 +132,17 @@ export class ProductsService {
   }
 
   async categories() {
-    return this.prisma.category.findMany({
+    const categories = await this.prisma.category.findMany({
       where: { deletedAt: null, isActive: true },
       orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
     });
+    return categories.map(({ id, name, slug, description, iconUrl }) => ({
+      id,
+      name,
+      slug,
+      description,
+      iconUrl,
+    }));
   }
 
   private productInclude() {
@@ -172,15 +191,23 @@ export class ProductsService {
     const images = (product.images ?? []).map((image: any) => ({
       id: image.id,
       url: image.url,
-      key: image.storageKey ?? image.path,
       alt: image.altText,
       sortOrder: image.sortOrder,
     }));
     const image = images[0]?.url ?? "/placeholder-product.png";
     return {
-      ...product,
+      id: product.id,
+      title: product.title,
+      slug: product.slug,
+      shortDescription: product.shortDescription,
+      description: product.description,
       price: Number(product.price),
+      demoUrl: product.demoUrl,
       averageRating: Number(product.averageRating),
+      reviewCount: product.reviewCount,
+      salesCount: product.salesCount,
+      createdAt: product.createdAt,
+      category: product.category,
       image,
       images,
       previewImage: image,
@@ -209,7 +236,11 @@ export class ProductsService {
 
   private serializeReview(review: any) {
     return {
-      ...review,
+      id: review.id,
+      rating: review.rating,
+      content: review.content,
+      status: review.status,
+      createdAt: review.createdAt,
       user: {
         id: review.user.id,
         fullName: review.user.fullName,

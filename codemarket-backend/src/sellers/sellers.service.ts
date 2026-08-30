@@ -1,5 +1,5 @@
 import { Injectable, NotFoundException } from "@nestjs/common";
-import { ProductStatus } from "@prisma/client";
+import { ProductStatus, SellerStatus, UserStatus } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
 import { SellerProductsQueryDto } from "./dto/seller-products-query.dto";
 
@@ -9,7 +9,12 @@ export class SellersService {
 
   async findPublicProfile(slug: string) {
     const seller = await this.prisma.sellerProfile.findFirst({
-      where: { slug, deletedAt: null },
+      where: {
+        slug,
+        deletedAt: null,
+        status: SellerStatus.approved,
+        user: { status: UserStatus.active },
+      },
       include: {
         products: {
           where: { status: ProductStatus.approved, deletedAt: null },
@@ -52,7 +57,12 @@ export class SellersService {
 
   async findPublicProducts(slug: string, query: SellerProductsQueryDto) {
     const seller = await this.prisma.sellerProfile.findFirst({
-      where: { slug, deletedAt: null },
+      where: {
+        slug,
+        deletedAt: null,
+        status: SellerStatus.approved,
+        user: { status: UserStatus.active },
+      },
       select: { id: true },
     });
 
@@ -114,12 +124,28 @@ export class SellersService {
   }
 
   private serializeProduct(product: any) {
-    const image = product.images?.[0]?.url ?? "/placeholder-product.png";
+    const images = (product.images ?? []).map((image: any) => ({
+      id: image.id,
+      url: image.url,
+      alt: image.altText,
+      sortOrder: image.sortOrder,
+    }));
+    const image = images[0]?.url ?? "/placeholder-product.png";
     return {
-      ...product,
+      id: product.id,
+      title: product.title,
+      slug: product.slug,
+      shortDescription: product.shortDescription,
+      description: product.description,
       price: Number(product.price),
+      demoUrl: product.demoUrl,
       averageRating: Number(product.averageRating),
+      reviewCount: product.reviewCount,
+      salesCount: product.salesCount,
+      createdAt: product.createdAt,
+      category: product.category,
       image,
+      images,
       previewImage: image,
       previewTone: "blue",
       technologies: Array.isArray(product.technologies)
