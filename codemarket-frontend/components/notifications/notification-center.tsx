@@ -116,7 +116,7 @@ export function NotificationCenter() {
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <Button
           type="button"
-          variant="secondary"
+          variant={unreadOnly ? "secondary" : "yellow"}
           onClick={() => setUnreadOnly(false)}
           aria-pressed={!unreadOnly}
           className={`h-auto py-2 ${!unreadOnly ? "bg-acid" : "bg-white"}`}
@@ -125,7 +125,7 @@ export function NotificationCenter() {
         </Button>
         <Button
           type="button"
-          variant="secondary"
+          variant={unreadOnly ? "yellow" : "secondary"}
           onClick={() => setUnreadOnly(true)}
           aria-pressed={unreadOnly}
           className={`h-auto py-2 ${unreadOnly ? "bg-acid" : "bg-white"}`}

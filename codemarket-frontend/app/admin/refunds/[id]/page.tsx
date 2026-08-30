@@ -7,6 +7,7 @@ import { AdminLoadingState } from "@/components/admin/admin-loading-state";
 import { StatusBadge } from "@/components/admin/status-badge";
 import { Button, buttonClassName } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { ConfirmationSummary } from "@/components/ui/confirmation-summary";
 import { Dialog } from "@/components/ui/dialog";
 import { Toast } from "@/components/ui/toast";
 import { adminApi } from "@/lib/admin";
@@ -335,15 +336,36 @@ export default function AdminRefundDetailPage() {
 
       <ConfirmDialog
         open={Boolean(action && action !== "complete")}
-        title={action ? ACTION_COPY[action].title : "Xác nhận"}
+        title={
+          action === "approve"
+            ? "Duyệt yêu cầu hoàn tiền?"
+            : "Từ chối yêu cầu hoàn tiền?"
+        }
         description={action ? ACTION_COPY[action].description : ""}
-        confirmText="Xác nhận"
+        confirmText={
+          action === "approve" ? "Duyệt hoàn tiền" : "Từ chối hoàn tiền"
+        }
         cancelText="Hủy"
         variant={action === "reject" ? "danger" : "default"}
         loading={saving}
         onConfirm={runAction}
         onClose={() => setAction(null)}
-      />
+      >
+        <ConfirmationSummary
+          items={[
+            {
+              label: "Người mua",
+              value: `${refund.buyer.fullName ?? "-"} · ${refund.buyer.email}`,
+            },
+            { label: "Mã đơn hàng", value: refund.order.orderNumber },
+            { label: "Số tiền hoàn", value: formatCurrency(refund.amount) },
+            {
+              label: "Trạng thái hiện tại",
+              value: getRefundStatusLabel(refund.status),
+            },
+          ]}
+        />
+      </ConfirmDialog>
       <Dialog
         open={action === "complete"}
         title="Xác nhận đã hoàn tiền"

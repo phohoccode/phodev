@@ -1,9 +1,11 @@
 ﻿"use client";
 
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { ConfirmationSummary } from "@/components/ui/confirmation-summary";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { FileUploadField } from "@/components/ui/FileUploadField";
 import { ImageWithLoading } from "@/components/ui/image-with-loading";
 import { Input } from "@/components/ui/input";
@@ -56,6 +58,9 @@ export function SellerProductForm({ productId }: SellerProductFormProps) {
   const [sourceUploadError, setSourceUploadError] = useState("");
   const [message, setMessage] = useState("");
   const [toastType, setToastType] = useState<"success" | "error">("success");
+  const [imageToDelete, setImageToDelete] = useState<string | null>(null);
+  const [confirmSourceReplace, setConfirmSourceReplace] = useState(false);
+  const sourceConfirmBypassRef = useRef(false);
   const imagePreviews = useMemo(
     () =>
       imageFiles.map((file) => ({
@@ -207,6 +212,13 @@ export function SellerProductForm({ productId }: SellerProductFormProps) {
       initialCoupon: !productId ? (initialCoupon ?? undefined) : undefined,
     };
 
+    const hasExistingSource = Boolean(product?.files.some((file) => file.isActive) || product?.files.length);
+    if (productId && sourceFile && hasExistingSource && !sourceConfirmBypassRef.current) {
+      setSaving(false);
+      setConfirmSourceReplace(true);
+      return;
+    }
+
     try {
       const saved = productId
         ? await sellerApi.updateProduct(productId, payload, {
@@ -287,8 +299,9 @@ export function SellerProductForm({ productId }: SellerProductFormProps) {
     setSourceFile(file);
   }
 
-  async function deleteExistingImage(imageId: string) {
-    if (!productId) return;
+  async function confirmDeleteImage() {
+    if (!productId || !imageToDelete) return;
+    const imageId = imageToDelete;
     try {
       await sellerApi.deleteImage(productId, imageId);
       setProduct((current) =>
@@ -301,6 +314,7 @@ export function SellerProductForm({ productId }: SellerProductFormProps) {
       );
       setToastType("success");
       setMessage("Đã xóa ảnh demo");
+      setImageToDelete(null);
     } catch (error) {
       setToastType("error");
       setMessage(
@@ -452,7 +466,7 @@ export function SellerProductForm({ productId }: SellerProductFormProps) {
                       <button
                         type="button"
                         className="absolute z-10 right-1 top-1 grid h-8 w-8 place-items-center border-2 border-black bg-punch shadow-brutal-sm"
-                        onClick={() => void deleteExistingImage(image.id)}
+                        onClick={() => setImageToDelete(image.id)}
                         aria-label="Xóa ảnh demo"
                       >
                         <X className="h-4 w-4" />
@@ -554,6 +568,31 @@ export function SellerProductForm({ productId }: SellerProductFormProps) {
         />
       ) : null}
       <Toast message={message} type={toastType} />
+      <ConfirmDialog
+        open={Boolean(imageToDelete)}
+        title="Xóa ảnh này?"
+        description="Ảnh đã lưu sẽ bị xóa khỏi sản phẩm."
+        confirmText="Xóa ảnh"
+        variant="danger"
+        loading={saving}
+        onConfirm={confirmDeleteImage}
+        onClose={() => { if (!saving) setImageToDelete(null); }}
+      />
+      <ConfirmDialog
+        open={confirmSourceReplace}
+        title="Thay tệp sản phẩm?"
+        description="Tệp mới sẽ thay thế tệp sản phẩm hiện tại; tệp cũ sẽ không còn được sử dụng sau khi lưu."
+        confirmText="Thay tệp và lưu"
+        loading={saving}
+        onConfirm={async () => {
+          sourceConfirmBypassRef.current = true;
+          try { await handleSubmit({ preventDefault() {} } as FormEvent<HTMLFormElement>); setConfirmSourceReplace(false); }
+          finally { sourceConfirmBypassRef.current = false; }
+        }}
+        onClose={() => { if (!saving) setConfirmSourceReplace(false); }}
+      >
+        <ConfirmationSummary items={[{ label: "Tệp mới", value: sourceFile?.name ?? "-" }, { label: "Trạng thái", value: "Thay thế tệp hiện tại" }]} />
+      </ConfirmDialog>
     </>
   );
 }

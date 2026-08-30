@@ -5,12 +5,18 @@ import { AdminLoadingState } from "@/components/admin/admin-loading-state";
 import { AdminPageHeader } from "@/components/admin/admin-page-header";
 import { StatusBadge } from "@/components/admin/status-badge";
 import { Button } from "@/components/ui/button";
+import { ConfirmationSummary } from "@/components/ui/confirmation-summary";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Toast } from "@/components/ui/toast";
 import { adminApi } from "@/lib/admin";
-import { formatCurrency } from "@/lib/utils";
+import { formatCurrency, formatStatus } from "@/lib/utils";
 import type { SellerTransaction } from "@/types/seller";
 
 export default function AdminSellerTransactionsPage() {
+  const [pendingAction, setPendingAction] = useState<{
+    type: "release" | "hold";
+    transaction: SellerTransaction;
+  } | null>(null);
   const [items, setItems] = useState<SellerTransaction[]>([]);
   const [loading, setLoading] = useState(true);
   const [actionId, setActionId] = useState<string | null>(null);
@@ -44,12 +50,14 @@ export default function AdminSellerTransactionsPage() {
     window.setTimeout(() => setMessage(""), 2600);
   }
 
-  async function handleRelease(id: string) {
+  async function handleRelease(transaction: SellerTransaction) {
+    const id = transaction.id;
     setActionId(id);
     try {
       await adminApi.releaseSellerTransaction(id);
       setItems((current) => current.filter((item) => item.id !== id));
-      showToast("Đã duyệt tiền chờ cho người bán.", "success");
+      setPendingAction(null);
+      showToast("Đã giải ngân cho người bán.", "success");
     } catch (error) {
       showToast(
         error instanceof Error ? error.message : "Không thể duyệt giao dịch.",
@@ -60,11 +68,13 @@ export default function AdminSellerTransactionsPage() {
     }
   }
 
-  async function handleHold(id: string) {
+  async function handleHold(transaction: SellerTransaction) {
+    const id = transaction.id;
     setActionId(id);
     try {
       await adminApi.holdSellerTransaction(id);
       setItems((current) => current.filter((item) => item.id !== id));
+      setPendingAction(null);
       showToast("Đã chuyển giao dịch sang trạng thái giữ tiền.", "success");
     } catch (error) {
       showToast(
@@ -178,7 +188,12 @@ export default function AdminSellerTransactionsPage() {
                       <Button
                         variant="yellow"
                         disabled={actionId === item.id}
-                        onClick={() => void handleRelease(item.id)}
+                        onClick={() =>
+                          setPendingAction({
+                            type: "release",
+                            transaction: item,
+                          })
+                        }
                       >
                         {actionId === item.id ? "Đang xử lý..." : "Duyệt tiền"}
                       </Button>
@@ -186,7 +201,12 @@ export default function AdminSellerTransactionsPage() {
                         <Button
                           variant="secondary"
                           disabled={actionId === item.id}
-                          onClick={() => void handleHold(item.id)}
+                          onClick={() =>
+                            setPendingAction({
+                              type: "hold",
+                              transaction: item,
+                            })
+                          }
                         >
                           Giữ tiền
                         </Button>
@@ -205,6 +225,71 @@ export default function AdminSellerTransactionsPage() {
           </div>
         ) : null}
       </section>
+
+      <ConfirmDialog
+        open={Boolean(pendingAction)}
+        title={
+          pendingAction?.type === "release"
+            ? "Giải ngân giao dịch này?"
+            : "Giữ tiền giao dịch này?"
+        }
+        description={
+          pendingAction?.type === "release"
+            ? "Kiểm tra đúng người bán, sản phẩm và số tiền trước khi giải ngân."
+            : "Khoản tiền sẽ chưa thể chuyển vào số dư khả dụng của người bán."
+        }
+        confirmText={
+          pendingAction?.type === "release" ? "Giải ngân" : "Giữ tiền"
+        }
+        variant={pendingAction?.type === "hold" ? "danger" : "default"}
+        loading={Boolean(
+          pendingAction && actionId === pendingAction.transaction.id,
+        )}
+        onConfirm={() => {
+          if (!pendingAction) return;
+          return pendingAction.type === "release"
+            ? handleRelease(pendingAction.transaction)
+            : handleHold(pendingAction.transaction);
+        }}
+        onClose={() => {
+          if (!actionId) setPendingAction(null);
+        }}
+      >
+        {pendingAction ? (
+          <ConfirmationSummary
+            items={[
+              {
+                label: "Người bán",
+                value: pendingAction.transaction.seller?.shopName ?? "-",
+              },
+              {
+                label: "Sản phẩm",
+                value:
+                  pendingAction.transaction.product?.title ??
+                  pendingAction.transaction.orderItem?.productTitle ??
+                  "-",
+              },
+              {
+                label: "Số tiền thực nhận",
+                value: formatCurrency(pendingAction.transaction.netAmount),
+              },
+              {
+                label: "Trạng thái hiện tại",
+                value: formatStatus(pendingAction.transaction.status),
+              },
+              {
+                label: "Sau thao tác",
+                value: pendingAction.type === "release" ? "Khả dụng" : "Bị giữ",
+              },
+            ]}
+            consequence={
+              pendingAction.type === "release"
+                ? "Khoản tiền sẽ được chuyển vào số dư khả dụng của người bán."
+                : "Khoản tiền sẽ chuyển sang trạng thái bị giữ và chưa thể giải ngân."
+            }
+          />
+        ) : null}
+      </ConfirmDialog>
 
       <Toast message={message} type={toastType} />
     </div>

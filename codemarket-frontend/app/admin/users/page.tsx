@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import { AdminLoadingState } from "@/components/admin/admin-loading-state";
 import { AdminPageHeader } from "@/components/admin/admin-page-header";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { ConfirmationSummary } from "@/components/ui/confirmation-summary";
 import { Input } from "@/components/ui/input";
 import { Toast } from "@/components/ui/toast";
 import { AdminPagination, pageMeta } from "@/components/admin/admin-pagination";
@@ -21,6 +23,11 @@ export default function AdminUsersPage() {
   const [toastType, setToastType] = useState<"success" | "error">("success");
   const [loading, setLoading] = useState(true);
   const [actionId, setActionId] = useState<string | null>(null);
+  const [pendingAction, setPendingAction] = useState<{
+    user: AdminUser;
+    type: "status" | "role";
+    next: string;
+  } | null>(null);
   const { user: currentUser } = useAuth();
 
   async function load(nextPage = meta.page) {
@@ -52,6 +59,20 @@ export default function AdminUsersPage() {
     } finally {
       setActionId(null);
     }
+  }
+
+  async function confirmAction() {
+    if (!pendingAction) return;
+    const { user, type, next } = pendingAction;
+    await action(
+      user.id,
+      () =>
+        type === "status"
+          ? adminApi.updateUserStatus(user.id, next as "active" | "blocked")
+          : adminApi.updateUserRole(user.id, next as UserRole),
+      type === "status" ? "Đã cập nhật trạng thái" : "Đã cập nhật vai trò",
+    );
+    setPendingAction(null);
   }
 
   const handleCheckSelfAction = (id: string) => {
@@ -151,15 +172,12 @@ export default function AdminUsersPage() {
                         disabled={actionId === user.id}
                         onClick={() => {
                           if (handleCheckSelfAction(user.id)) return;
-                          action(
-                            user.id,
-                            () =>
-                              adminApi.updateUserStatus(
-                                user.id,
-                                user.status === "active" ? "blocked" : "active",
-                              ),
-                            "Đã cập nhật trạng thái",
-                          );
+                          setPendingAction({
+                            user,
+                            type: "status",
+                            next:
+                              user.status === "active" ? "blocked" : "active",
+                          });
                         }}
                       >
                         {user.status === "active" ? "Khóa" : "Mở khóa"}
@@ -176,14 +194,18 @@ export default function AdminUsersPage() {
                             }
                             onClick={() => {
                               if (handleCheckSelfAction(user.id)) return;
-                              action(
-                                user.id,
-                                () => adminApi.updateUserRole(user.id, role),
-                                "Đã cập nhật vai trò",
-                              );
+                              setPendingAction({
+                                user,
+                                type: "role",
+                                next: role,
+                              });
                             }}
                           >
-                            {role}
+                            {role === "admin"
+                              ? "Quản trị viên"
+                              : role === "seller"
+                                ? "Người bán"
+                                : "Người dùng"}
                           </Button>
                         ),
                       )}
@@ -195,7 +217,74 @@ export default function AdminUsersPage() {
         </table>
         <AdminPagination {...meta} onPageChange={load} />
       </div>
+      <ConfirmDialog
+        open={Boolean(pendingAction)}
+        title={
+          pendingAction?.type === "status"
+            ? pendingAction.next === "blocked"
+              ? "Khóa tài khoản này?"
+              : "Mở khóa tài khoản này?"
+            : "Xác nhận thay đổi vai trò?"
+        }
+        description={
+          pendingAction?.type === "status"
+            ? pendingAction.next === "blocked"
+              ? "Tài khoản sẽ không thể đăng nhập hoặc sử dụng các chức năng yêu cầu phiên hợp lệ."
+              : "Quyền truy cập tài khoản sẽ được khôi phục."
+            : pendingAction?.next === "admin"
+              ? "Người dùng này sẽ có quyền quản trị hệ thống."
+              : "Vai trò và quyền truy cập của người dùng sẽ được thay đổi."
+        }
+        confirmText={
+          pendingAction?.type === "status"
+            ? pendingAction.next === "blocked"
+              ? "Khóa tài khoản"
+              : "Mở khóa"
+            : "Đổi vai trò"
+        }
+        variant={
+          pendingAction?.next === "blocked" || pendingAction?.next === "admin"
+            ? "danger"
+            : "default"
+        }
+        loading={Boolean(actionId)}
+        onConfirm={confirmAction}
+        onClose={() => {
+          if (!actionId) setPendingAction(null);
+        }}
+      >
+        {pendingAction ? (
+          <ConfirmationSummary
+            items={[
+              {
+                label: "Người dùng",
+                value: `${pendingAction.user.fullName ?? "-"} · ${pendingAction.user.email}`,
+              },
+              ...(pendingAction.type === "role"
+                ? [
+                    {
+                      label: "Vai trò hiện tại",
+                      value: getRoleLabel(pendingAction.user.role.name),
+                    },
+                    {
+                      label: "Vai trò mới",
+                      value: getRoleLabel(pendingAction.next as UserRole),
+                    },
+                  ]
+                : []),
+            ]}
+          />
+        ) : null}
+      </ConfirmDialog>
       <Toast message={message} type={toastType} />
     </div>
   );
+}
+
+function getRoleLabel(role: UserRole) {
+  return role === "admin"
+    ? "Quản trị viên"
+    : role === "seller"
+      ? "Người bán"
+      : "Người dùng";
 }

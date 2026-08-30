@@ -5,6 +5,7 @@ import { AdminLoadingState } from "@/components/admin/admin-loading-state";
 import { useAuth } from "@/components/auth/auth-provider";
 import { useChatSocket } from "@/components/providers/chat-socket-provider";
 import { Button } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Dialog } from "@/components/ui/dialog";
 import { Toast } from "@/components/ui/toast";
 import { chatApi } from "@/lib/chat";
@@ -81,6 +82,7 @@ export function ChatRoom({
   const [isOtherOnline, setIsOtherOnline] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const [revokingId, setRevokingId] = useState<string | null>(null);
+  const [revokeTarget, setRevokeTarget] = useState<string | null>(null);
   const [pinningId, setPinningId] = useState<string | null>(null);
   const [inputShake, setInputShake] = useState(false);
   const [highlightedMessageId, setHighlightedMessageId] = useState<
@@ -128,11 +130,7 @@ export function ChatRoom({
   );
   const { pinnedMessages, setPinnedMessages, loadPinnedMessages } =
     usePinnedMessages(conversationId);
-  const {
-    typingLabel,
-    emitTyping,
-    handleTypingEvent,
-  } = useTyping({
+  const { typingLabel, emitTyping, handleTypingEvent } = useTyping({
     socket,
     connected,
     conversationId,
@@ -924,7 +922,7 @@ export function ChatRoom({
                   canPin={canPinMessage(message)}
                   revoking={revokingId === message.id}
                   pinning={pinningId === message.id}
-                  onRevoke={() => void revokeMessage(message.id)}
+                  onRevoke={() => setRevokeTarget(message.id)}
                   onPin={() => void pinMessage(message.id)}
                   onUnpin={() => void unpinMessage(message.id)}
                 />
@@ -994,6 +992,22 @@ export function ChatRoom({
           {reporting ? "Đang gửi..." : "Gửi báo cáo"}
         </Button>
       </Dialog>
+      <ConfirmDialog
+        open={Boolean(revokeTarget)}
+        title="Thu hồi tin nhắn?"
+        description="Tin nhắn này sẽ không còn hiển thị nội dung trong cuộc trò chuyện."
+        confirmText="Thu hồi"
+        variant="danger"
+        loading={Boolean(revokingId)}
+        onConfirm={async () => {
+          if (!revokeTarget) return;
+          await revokeMessage(revokeTarget);
+          setRevokeTarget(null);
+        }}
+        onClose={() => {
+          if (!revokingId) setRevokeTarget(null);
+        }}
+      />
       <Toast message={toast} type={toastType} />
     </div>
   );

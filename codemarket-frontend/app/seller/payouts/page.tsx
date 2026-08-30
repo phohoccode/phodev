@@ -5,6 +5,8 @@ import { useEffect, useRef, useState } from "react";
 import { Banknote, CreditCard, Landmark, Wallet } from "lucide-react";
 import { StatusBadge } from "@/components/admin/status-badge";
 import { Button } from "@/components/ui/button";
+import { ConfirmationSummary } from "@/components/ui/confirmation-summary";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Toast } from "@/components/ui/toast";
 import { sellerApi } from "@/lib/seller";
 import { cn, formatCurrency } from "@/lib/utils";
@@ -23,6 +25,12 @@ export default function SellerPayoutsPage() {
   const [limits, setLimits] = useState<SellerPayoutLimits | null>(null);
   const [selectedAmount, setSelectedAmount] = useState<number | null>(null);
   const [hasPayoutMethod, setHasPayoutMethod] = useState(false);
+  const [payoutMethod, setPayoutMethod] = useState<{
+    bankName: string;
+    bankAccountNumber: string;
+    bankAccountName: string;
+  } | null>(null);
+  const [confirmPayout, setConfirmPayout] = useState(false);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [message, setMessage] = useState("");
@@ -42,6 +50,7 @@ export default function SellerPayoutsPage() {
       setWallet(nextWallet);
       setItems(payouts.items);
       setLimits(payoutLimits);
+      setPayoutMethod(payoutMethod.payoutMethod);
       setHasPayoutMethod(
         Boolean(
           payoutMethod.configured &&
@@ -70,6 +79,11 @@ export default function SellerPayoutsPage() {
       return;
     }
 
+    setConfirmPayout(true);
+  }
+
+  async function submitPayout() {
+    if (!selectedAmount || !payoutMethod) return;
     try {
       setSubmitting(true);
       payoutAttemptKeyRef.current ??= window.crypto.randomUUID();
@@ -79,6 +93,7 @@ export default function SellerPayoutsPage() {
       });
       payoutAttemptKeyRef.current = null;
       setSelectedAmount(null);
+      setConfirmPayout(false);
       setToastType("success");
       setMessage("Tạo yêu cầu rút tiền thành công.");
       await load();
@@ -291,6 +306,40 @@ export default function SellerPayoutsPage() {
         ) : null}
       </div>
       <Toast message={message} type={toastType} />
+      <ConfirmDialog
+        open={confirmPayout}
+        title="Xác nhận yêu cầu rút tiền"
+        description="Vui lòng kiểm tra kỹ thông tin nhận tiền trước khi gửi yêu cầu."
+        confirmText="Gửi yêu cầu"
+        variant="default"
+        loading={submitting}
+        onConfirm={submitPayout}
+        onClose={() => {
+          if (!submitting) setConfirmPayout(false);
+        }}
+      >
+        {selectedAmount && payoutMethod ? (
+          <ConfirmationSummary
+            items={[
+              {
+                label: "Số tiền muốn rút",
+                value: formatCurrency(selectedAmount),
+              },
+              {
+                label: "Số dư có thể rút",
+                value: formatCurrency(withdrawableBalance),
+              },
+              { label: "Ngân hàng", value: payoutMethod.bankName },
+              {
+                label: "Tài khoản",
+                value: `******${payoutMethod.bankAccountNumber.slice(-4)}`,
+              },
+              { label: "Chủ tài khoản", value: payoutMethod.bankAccountName },
+            ]}
+            consequence="Yêu cầu sẽ được gửi đến Admin để kiểm tra và xử lý."
+          />
+        ) : null}
+      </ConfirmDialog>
     </div>
   );
 }

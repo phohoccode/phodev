@@ -32,6 +32,7 @@ import {
 } from "@/components/admin/chat-report-shared";
 import { StatusBadge } from "@/components/admin/status-badge";
 import { Button, buttonClassName } from "@/components/ui/button";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Dialog } from "@/components/ui/dialog";
 import { ImageWithLoading } from "@/components/ui/image-with-loading";
 import { Input } from "@/components/ui/input";
@@ -159,6 +160,10 @@ export function ChatReportDetail({
   const [toastType, setToastType] = useState<"success" | "error">("success");
   const [messageQuery, setMessageQuery] = useState("");
   const [messageFilter, setMessageFilter] = useState<MessageFilter>("all");
+  const [confirmStatus, setConfirmStatus] = useState<
+    "RESOLVED" | "REJECTED" | null
+  >(null);
+  const [confirmLock, setConfirmLock] = useState(false);
   const [previewImage, setPreviewImage] = useState<{
     src: string;
     alt: string;
@@ -523,7 +528,7 @@ export function ChatReportDetail({
                     type="button"
                     variant="yellow"
                     disabled={actionLoading}
-                    onClick={() => void updateStatus("RESOLVED")}
+                    onClick={() => setConfirmStatus("RESOLVED")}
                   >
                     Giải quyết
                   </Button>
@@ -531,7 +536,7 @@ export function ChatReportDetail({
                     type="button"
                     variant="pink"
                     disabled={actionLoading}
-                    onClick={() => void updateStatus("REJECTED")}
+                    onClick={() => setConfirmStatus("REJECTED")}
                   >
                     Từ chối
                   </Button>
@@ -568,7 +573,10 @@ export function ChatReportDetail({
               variant={report.conversation.isLocked ? "secondary" : "pink"}
               className="mt-3"
               disabled={actionLoading}
-              onClick={() => void toggleLock()}
+              onClick={() => {
+                if (report.conversation.isLocked) void toggleLock();
+                else setConfirmLock(true);
+              }}
             >
               {report.conversation.isLocked ? (
                 <>
@@ -802,6 +810,56 @@ export function ChatReportDetail({
         ) : null}
       </Dialog>
 
+      <ConfirmDialog
+        open={Boolean(confirmStatus)}
+        title={
+          confirmStatus === "RESOLVED"
+            ? "Giải quyết báo cáo này?"
+            : "Từ chối báo cáo này?"
+        }
+        description={
+          confirmStatus === "RESOLVED"
+            ? "Báo cáo sẽ được đánh dấu đã giải quyết theo ghi chú của Admin."
+            : "Báo cáo sẽ được đóng với kết quả từ chối."
+        }
+        confirmText={
+          confirmStatus === "RESOLVED"
+            ? "Giải quyết báo cáo"
+            : "Từ chối báo cáo"
+        }
+        variant={confirmStatus === "REJECTED" ? "danger" : "default"}
+        loading={actionLoading}
+        onConfirm={() => {
+          if (!confirmStatus) return;
+          return updateStatus(confirmStatus).then(() => setConfirmStatus(null));
+        }}
+        onClose={() => {
+          if (!actionLoading) setConfirmStatus(null);
+        }}
+      >
+        <div className="border-2 border-black bg-paper p-3 text-sm font-bold shadow-brutal-sm">
+          <p>
+            Người bị báo cáo:{" "}
+            {reportedUser ? displayChatUserName(reportedUser) : "-"}
+          </p>
+          <p>
+            Trạng thái hiện tại:{" "}
+            {chatReportStatusLabels[report.status] ?? report.status}
+          </p>
+        </div>
+      </ConfirmDialog>
+      <ConfirmDialog
+        open={confirmLock}
+        title="Khóa cuộc trò chuyện này?"
+        description="Buyer và seller vẫn xem được lịch sử nhưng sẽ không thể gửi thêm tin nhắn."
+        confirmText="Khóa cuộc trò chuyện"
+        variant="danger"
+        loading={actionLoading}
+        onConfirm={() => toggleLock().then(() => setConfirmLock(false))}
+        onClose={() => {
+          if (!actionLoading) setConfirmLock(false);
+        }}
+      />
       <Toast message={toast} type={toastType} />
     </div>
   );

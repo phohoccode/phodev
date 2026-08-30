@@ -3,6 +3,8 @@
 import { AlertTriangle, Building2, Check, Loader2 } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { ConfirmationSummary } from "@/components/ui/confirmation-summary";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { ImageWithLoading } from "@/components/ui/image-with-loading";
 import { Input } from "@/components/ui/input";
 import { Toast } from "@/components/ui/toast";
@@ -25,7 +27,10 @@ function bankLabel(bank: BankOption) {
   return `${bank.shortName || bank.name} - ${bank.name} - ${bank.bin}`;
 }
 
-function legacyBankOption(bankName: string, bankBin?: string | null): BankOption | null {
+function legacyBankOption(
+  bankName: string,
+  bankBin?: string | null,
+): BankOption | null {
   if (!bankName.trim()) return null;
   return {
     id: -1,
@@ -50,11 +55,17 @@ export default function SellerPayoutMethodPage() {
   const [bankLoadError, setBankLoadError] = useState("");
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [hasExistingMethod, setHasExistingMethod] = useState(false);
+  const [confirmChange, setConfirmChange] = useState(false);
   const [message, setMessage] = useState("");
   const [toastType, setToastType] = useState<"success" | "error">("success");
 
   const selectedBank = useMemo(
-    () => findBankBySavedValue(banks, { bankName: form.bankName, bankBin: form.bankBin }),
+    () =>
+      findBankBySavedValue(banks, {
+        bankName: form.bankName,
+        bankBin: form.bankBin,
+      }),
     [banks, form.bankBin, form.bankName],
   );
 
@@ -88,14 +99,23 @@ export default function SellerPayoutMethodPage() {
         if (!active) return;
 
         let bankOptions = fallbackBanks;
-        if (banksResult.status === "fulfilled" && banksResult.value.length > 0) {
+        if (
+          banksResult.status === "fulfilled" &&
+          banksResult.value.length > 0
+        ) {
           bankOptions = banksResult.value;
           setBankLoadError("");
         } else {
-          setBankLoadError("Không thể tải danh sách ngân hàng. Đang dùng danh sách dự phòng.");
+          setBankLoadError(
+            "Không thể tải danh sách ngân hàng. Đang dùng danh sách dự phòng.",
+          );
         }
 
-        if (methodResult.status === "fulfilled" && methodResult.value.payoutMethod) {
+        if (
+          methodResult.status === "fulfilled" &&
+          methodResult.value.payoutMethod
+        ) {
+          setHasExistingMethod(true);
           const method = methodResult.value.payoutMethod;
           const matchedBank = findBankBySavedValue(bankOptions, {
             bankName: method.bankName,
@@ -128,7 +148,9 @@ export default function SellerPayoutMethodPage() {
       } catch (error) {
         if (!active) return;
         setBanks(fallbackBanks);
-        setBankLoadError("Không thể tải danh sách ngân hàng. Đang dùng danh sách dự phòng.");
+        setBankLoadError(
+          "Không thể tải danh sách ngân hàng. Đang dùng danh sách dự phòng.",
+        );
         setToastType("error");
         setMessage(
           error instanceof Error
@@ -179,23 +201,34 @@ export default function SellerPayoutMethodPage() {
       return;
     }
 
+    if (hasExistingMethod) {
+      setConfirmChange(true);
+      return;
+    }
+    await savePayoutMethod();
+  }
+
+  async function savePayoutMethod() {
     try {
       setSaving(true);
       await sellerApi.updatePayoutMethod({
-        bankName: selectedBank?.shortName || selectedBank?.name || form.bankName,
+        bankName:
+          selectedBank?.shortName || selectedBank?.name || form.bankName,
         bankBin: selectedBank?.bin || form.bankBin,
         bankAccountNumber: form.bankAccountNumber.trim(),
         bankAccountName: form.bankAccountName.trim().toUpperCase(),
       });
       setForm((current) => ({
         ...current,
-        bankName: selectedBank?.shortName || selectedBank?.name || current.bankName,
+        bankName:
+          selectedBank?.shortName || selectedBank?.name || current.bankName,
         bankBin: selectedBank?.bin || current.bankBin,
         bankAccountNumber: current.bankAccountNumber.trim(),
         bankAccountName: current.bankAccountName.trim().toUpperCase(),
       }));
       setToastType("success");
       setMessage("Lưu thông tin ngân hàng thành công.");
+      setConfirmChange(false);
     } catch (error) {
       setToastType("error");
       setMessage(
@@ -285,7 +318,9 @@ export default function SellerPayoutMethodPage() {
               )}
               <span className="min-w-0">
                 <span className="block truncate text-sm font-black uppercase">
-                  {selectedBank ? selectedBank.shortName || selectedBank.name : "Chọn ngân hàng"}
+                  {selectedBank
+                    ? selectedBank.shortName || selectedBank.name
+                    : "Chọn ngân hàng"}
                 </span>
                 <span className="block break-words text-xs text-muted">
                   {selectedBank
@@ -350,7 +385,9 @@ export default function SellerPayoutMethodPage() {
                               {bankLabel(bank)}
                             </span>
                           </span>
-                          {isSelected ? <Check className="h-5 w-5 shrink-0" /> : null}
+                          {isSelected ? (
+                            <Check className="h-5 w-5 shrink-0" />
+                          ) : null}
                         </button>
                       );
                     })}
@@ -403,6 +440,31 @@ export default function SellerPayoutMethodPage() {
         </Button>
       </form>
       <Toast message={message} type={toastType} />
+      <ConfirmDialog
+        open={confirmChange}
+        title="Xác nhận thay đổi tài khoản nhận tiền"
+        description="Các yêu cầu rút tiền tiếp theo sẽ sử dụng thông tin nhận tiền mới."
+        confirmText="Lưu thay đổi"
+        loading={saving}
+        onConfirm={savePayoutMethod}
+        onClose={() => {
+          if (!saving) setConfirmChange(false);
+        }}
+      >
+        <ConfirmationSummary
+          items={[
+            { label: "Ngân hàng mới", value: form.bankName },
+            {
+              label: "Tài khoản mới",
+              value: `******${form.bankAccountNumber.slice(-4)}`,
+            },
+            {
+              label: "Chủ tài khoản",
+              value: form.bankAccountName.trim().toUpperCase(),
+            },
+          ]}
+        />
+      </ConfirmDialog>
     </div>
   );
 }

@@ -25,6 +25,8 @@ export default function AdminCategoriesPage() {
   const [actionId, setActionId] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<AdminCategory | null>(null);
   const [editTarget, setEditTarget] = useState<AdminCategory | null>(null);
+  const [visibilityTarget, setVisibilityTarget] =
+    useState<AdminCategory | null>(null);
 
   const editFields = useMemo(
     () => [
@@ -211,7 +213,7 @@ export default function AdminCategoriesPage() {
                         variant="yellow"
                         className="h-10"
                         disabled={actionId === c.id}
-                        onClick={() => toggle(c)}
+                        onClick={() => setVisibilityTarget(c)}
                       >
                         {c.isActive ? "Ẩn" : "Hiện"}
                       </Button>
@@ -254,6 +256,44 @@ export default function AdminCategoriesPage() {
         onConfirm={remove}
         onClose={() => setDeleteTarget(null)}
       />
+      <ConfirmDialog
+        open={Boolean(visibilityTarget)}
+        title={
+          visibilityTarget?.isActive ? "Ẩn danh mục này?" : "Hiện danh mục này?"
+        }
+        description={
+          visibilityTarget?.isActive
+            ? "Danh mục sẽ không còn hiển thị công khai cho người mua."
+            : "Danh mục sẽ hiển thị công khai trở lại cho người mua."
+        }
+        confirmText={
+          visibilityTarget?.isActive ? "Ẩn danh mục" : "Hiện danh mục"
+        }
+        variant={visibilityTarget?.isActive ? "danger" : "default"}
+        loading={Boolean(actionId)}
+        onConfirm={async () => {
+          if (!visibilityTarget) return;
+          await toggle(visibilityTarget);
+          setVisibilityTarget(null);
+        }}
+        onClose={() => {
+          if (!actionId) setVisibilityTarget(null);
+        }}
+      >
+        {visibilityTarget ? (
+          <div className="border-2 border-black bg-paper p-3 text-sm font-bold shadow-brutal-sm">
+            <p>Danh mục: {visibilityTarget.name}</p>
+            <p>
+              Trạng thái hiện tại:{" "}
+              {visibilityTarget.isActive ? "Đang hiển thị" : "Đang ẩn"}
+            </p>
+            <p>
+              Trạng thái sau thao tác:{" "}
+              {visibilityTarget.isActive ? "Ẩn" : "Hiển thị"}
+            </p>
+          </div>
+        ) : null}
+      </ConfirmDialog>
       <Toast message={message} type={toastType} />
     </div>
   );

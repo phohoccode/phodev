@@ -9,6 +9,7 @@ import { AdminPagination, pageMeta } from "@/components/admin/admin-pagination";
 import { StatusBadge } from "@/components/admin/status-badge";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { ConfirmationSummary } from "@/components/ui/confirmation-summary";
 import { Toast } from "@/components/ui/toast";
 import { adminApi } from "@/lib/admin";
 import { formatCurrency } from "@/lib/utils";
@@ -132,7 +133,6 @@ export default function AdminOrdersPage() {
           </div>
         }
       />
-
       {isBusy ? (
         <AdminLoadingState label="ĐANG TẢI ĐƠN HÀNG..." />
       ) : loadError ? (
@@ -215,7 +215,19 @@ export default function AdminOrdersPage() {
         onClose={() => {
           if (!approving) setSelectedOrder(null);
         }}
-      />
+      >
+        {selectedOrder ? (
+          <ConfirmationSummary
+            items={[
+              { label: "Mã đơn hàng", value: selectedOrder.orderNumber },
+              { label: "Người mua", value: selectedOrder.user?.email ?? "-" },
+              { label: "Số tiền", value: formatCurrency(selectedOrder.total) },
+              { label: "Trạng thái thanh toán", value: "Chờ thanh toán" },
+            ]}
+            consequence="Chỉ duyệt khi bạn đã xác minh giao dịch thanh toán thành công."
+          />
+        ) : null}
+      </ConfirmDialog>
       <ConfirmDialog
         open={!!orderToCancel}
         title="Hủy đơn hàng chưa thanh toán"

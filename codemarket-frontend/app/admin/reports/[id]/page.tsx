@@ -9,6 +9,7 @@ import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Toast } from "@/components/ui/toast";
 import { productReportApi } from "@/lib/marketplace";
+import { formatStatus } from "@/lib/utils";
 import type { ProductReport, ProductReportStatus } from "@/types/marketplace";
 
 export default function AdminProductReportDetailPage() {
@@ -20,6 +21,9 @@ export default function AdminProductReportDetailPage() {
   const [message, setMessage] = useState("");
   const [toastType, setToastType] = useState<"success" | "error">("success");
   const [confirmHide, setConfirmHide] = useState(false);
+  const [confirmStatus, setConfirmStatus] = useState<
+    "resolved" | "rejected" | null
+  >(null);
 
   async function load() {
     try {
@@ -137,7 +141,7 @@ export default function AdminProductReportDetailPage() {
                 type="button"
                 variant="yellow"
                 disabled={saving}
-                onClick={() => update("resolved")}
+                onClick={() => setConfirmStatus("resolved")}
               >
                 Xử lý xong
               </Button>
@@ -145,7 +149,7 @@ export default function AdminProductReportDetailPage() {
                 type="button"
                 variant="secondary"
                 disabled={saving}
-                onClick={() => update("rejected")}
+                onClick={() => setConfirmStatus("rejected")}
               >
                 Từ chối
               </Button>
@@ -176,6 +180,39 @@ export default function AdminProductReportDetailPage() {
         onConfirm={hideProduct}
         onClose={() => setConfirmHide(false)}
       />
+      <ConfirmDialog
+        open={Boolean(confirmStatus)}
+        title={
+          confirmStatus === "resolved"
+            ? "Giải quyết báo cáo này?"
+            : "Từ chối báo cáo này?"
+        }
+        description={
+          confirmStatus === "resolved"
+            ? "Báo cáo sẽ được đánh dấu đã xử lý theo ghi chú Admin."
+            : "Báo cáo sẽ được đóng với kết quả từ chối."
+        }
+        confirmText={
+          confirmStatus === "resolved"
+            ? "Giải quyết báo cáo"
+            : "Từ chối báo cáo"
+        }
+        variant={confirmStatus === "rejected" ? "danger" : "default"}
+        loading={saving}
+        onConfirm={() => {
+          if (!confirmStatus) return;
+          return update(confirmStatus).then(() => setConfirmStatus(null));
+        }}
+        onClose={() => {
+          if (!saving) setConfirmStatus(null);
+        }}
+      >
+        <div className="border-2 border-black bg-paper p-3 text-sm font-bold shadow-brutal-sm">
+          <p>Sản phẩm: {report.product.title}</p>
+          <p>Người bán: {report.seller.shopName}</p>
+          <p>Trạng thái hiện tại: {formatStatus(report.status)}</p>
+        </div>
+      </ConfirmDialog>
       <Toast message={message} type={toastType} />
     </div>
   );
