@@ -1,0 +1,9 @@
+import { useEffect, useState } from "react";
+import { Box, Page, Text, useNavigate } from "zmp-ui";
+import { ProtectedPage } from "@/components/auth/protected-page";
+import { EmptyState, ErrorState, LoadingState } from "@/components/feedback";
+import { disputesApi, type Dispute } from "@/services/post-purchase";
+import { ROUTES } from "@/constants/routes";
+const labels: Record<string, string> = { open: "Đang xử lý", in_review: "Đang được xem xét", resolved: "Đã giải quyết", rejected: "Không được chấp thuận" };
+function DisputesContent() { const navigate = useNavigate(); const [items, setItems] = useState<Dispute[]>([]); const [loading, setLoading] = useState(true); const [error, setError] = useState<string>(); const load = () => { setLoading(true); disputesApi.list().then((page) => { setItems(page.items); setLoading(false); }, (reason: unknown) => { setError(reason instanceof Error ? reason.message : "Không thể tải tranh chấp."); setLoading(false); }); }; useEffect(() => { load(); }, []); return <Page className="mini-page"><Text.Title size="large">Tranh chấp</Text.Title>{loading ? <LoadingState /> : error ? <ErrorState message={error} onRetry={load} /> : items.length ? <div className="order-list">{items.map((item) => <button className="order-card" type="button" key={item.id} onClick={() => navigate(ROUTES.disputeDetail(item.id))}><Box><Text className="order-card__number">{labels[item.status] ?? "Đang cập nhật"}</Text><Text size="small" className="market-muted">{item.product?.title ?? item.orderItem?.productTitle ?? "Sản phẩm"}</Text></Box><Text size="small">{new Date(item.createdAt).toLocaleDateString("vi-VN")}</Text></button>)}</div> : <EmptyState title="Chưa có tranh chấp" message="Các tranh chấp của bạn sẽ hiển thị tại đây." />}</Page>; }
+export default function DisputesPage() { return <ProtectedPage><DisputesContent /></ProtectedPage>; }

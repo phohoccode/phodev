@@ -73,11 +73,11 @@ export class ApiClient {
     return this.refreshPromise as Promise<boolean>;
   }
 
-  async request<T>(
+  private async requestResponse(
     path: string,
     options: ApiRequestOptions = {},
     hasRetried = false,
-  ): Promise<T> {
+  ): Promise<Response> {
     const baseUrl = getApiBaseUrl();
     const controller = new AbortController();
     const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
@@ -113,11 +113,17 @@ export class ApiClient {
           headers.set(key, value),
         );
 
+      const requestBody = body instanceof FormData
+        ? body
+        : body === undefined
+          ? undefined
+          : JSON.stringify(body);
+      if (body instanceof FormData) headers.delete("Content-Type");
       const response = await fetch(buildUrl(baseUrl, path, query), {
         ...requestInit,
         method: method ?? "GET",
         headers,
-        body: body === undefined ? undefined : JSON.stringify(body),
+        body: requestBody as BodyInit | null | undefined,
         credentials: options.credentials ?? "omit",
         signal: controller.signal,
       });
@@ -130,33 +136,13 @@ export class ApiClient {
         !isAuthEndpoint(path)
       ) {
         const refreshed = await this.refreshSession(this.authSessionProvider);
-        if (refreshed) return this.request<T>(path, options, true);
+        if (callerSignal?.aborted) {
+          throw new ApiError("Yêu cầu đã bị hủy.", { kind: "network" });
+        }
+        if (refreshed) return this.requestResponse(path, options, true);
         this.authSessionProvider.onSessionExpired?.();
       }
-
-      if (!response.ok) {
-        const payload = await readJson(response);
-        throw apiErrorFromPayload(response.status, payload);
-      }
-
-      if (response.status === 204) return undefined as T;
-
-      const contentType = response.headers.get("content-type") ?? "";
-      if (!contentType.toLowerCase().includes("application/json")) {
-        throw new ApiError(fallbackMessages.invalid_response, {
-          kind: "invalid_response",
-          status: response.status,
-        });
-      }
-
-      try {
-        return (await response.json()) as T;
-      } catch {
-        throw new ApiError(fallbackMessages.invalid_response, {
-          kind: "invalid_response",
-          status: response.status,
-        });
-      }
+      return response;
     } catch (error) {
       if (error instanceof ApiError) throw error;
       if (callerSignal?.aborted) {
@@ -173,6 +159,33 @@ export class ApiClient {
       globalThis.clearTimeout(timeout);
       callerSignal?.removeEventListener("abort", abortFromCaller);
     }
+  }
+
+  async request<T>(path: string, options: ApiRequestOptions = {}): Promise<T> {
+    const response = await this.requestResponse(path, options);
+    if (!response.ok) {
+      throw apiErrorFromPayload(response.status, await readJson(response));
+    }
+    if (response.status === 204) return undefined as T;
+    const contentType = response.headers.get("content-type") ?? "";
+    if (!contentType.toLowerCase().includes("application/json")) {
+      throw new ApiError(fallbackMessages.invalid_response, { kind: "invalid_response", status: response.status });
+    }
+    try { return (await response.json()) as T; } catch {
+      throw new ApiError(fallbackMessages.invalid_response, { kind: "invalid_response", status: response.status });
+    }
+  }
+
+  async requestBlob(path: string, options: Omit<ApiRequestOptions, "body" | "method"> = {}): Promise<Blob> {
+    const response = await this.requestResponse(path, { ...options, method: "GET" });
+    if (!response.ok) throw apiErrorFromPayload(response.status, await readJson(response));
+    try { return await response.blob(); } catch {
+      throw new ApiError(fallbackMessages.invalid_response, { kind: "invalid_response", status: response.status });
+    }
+  }
+
+  postForm<T>(path: string, body: FormData, options?: Omit<ApiRequestOptions, "method" | "body">): Promise<T> {
+    return this.request<T>(path, { ...options, method: "POST", body });
   }
 
   get<T>(

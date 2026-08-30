@@ -10,6 +10,8 @@ const titles: Record<string, string> = {
   [ROUTES.profile]: "Tài khoản",
   [ROUTES.checkout]: "Thanh toán",
   [ROUTES.orders]: "Đơn mua",
+  [ROUTES.refunds]: "Hoàn tiền",
+  [ROUTES.disputes]: "Tranh chấp",
 };
 
 export function MobileHeader() {

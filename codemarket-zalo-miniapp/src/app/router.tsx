@@ -8,6 +8,10 @@ import OrdersPage from "@/pages/orders";
 import ProfilePage from "@/pages/profile";
 import CheckoutPage from "@/pages/checkout";
 import OrderDetailPage from "@/pages/orders/detail";
+import RefundsPage from "@/pages/refunds";
+import RefundDetailPage from "@/pages/refunds/detail";
+import DisputesPage from "@/pages/disputes";
+import DisputeDetailPage from "@/pages/disputes/detail";
 import NotFoundPage from "@/pages/not-found";
 import { ROUTES } from "@/constants/routes";
 
@@ -22,6 +26,10 @@ export function AppRouter() {
       <Route path={ROUTES.checkout} element={<CheckoutPage />} />
       <Route path={ROUTES.orders} element={<OrdersPage />} />
       <Route path={ROUTES.orderDetailPattern} element={<OrderDetailPage />} />
+      <Route path={ROUTES.refunds} element={<RefundsPage />} />
+      <Route path={ROUTES.refundDetailPattern} element={<RefundDetailPage />} />
+      <Route path={ROUTES.disputes} element={<DisputesPage />} />
+      <Route path={ROUTES.disputeDetailPattern} element={<DisputeDetailPage />} />
       <Route path={ROUTES.profile} element={<ProfilePage />} />
       <Route path="*" element={<NotFoundPage />} />
     </AnimationRoutes>

@@ -10,5 +10,11 @@ export const ROUTES = {
   orders: "/orders",
   orderDetailPattern: "/orders/:id",
   orderDetail: (id: string): string => `/orders/${encodeURIComponent(id)}`,
+  refunds: "/refunds",
+  refundDetailPattern: "/refunds/:id",
+  refundDetail: (id: string): string => `/refunds/${encodeURIComponent(id)}`,
+  disputes: "/disputes",
+  disputeDetailPattern: "/disputes/:id",
+  disputeDetail: (id: string): string => `/disputes/${encodeURIComponent(id)}`,
   profile: "/profile",
 } as const;

@@ -34,7 +34,20 @@ export interface OrderSummary {
   total: number;
   paidAt?: string | null;
   createdAt?: string;
-  items: Array<{ id: string; productId: string; productTitle: string; productSlug: string; unitPrice: number; totalPrice: number; quantity: number }>;
+  items: Array<{
+    id: string;
+    productId: string;
+    productTitle: string;
+    productSlug: string;
+    unitPrice: number;
+    totalPrice: number;
+    quantity: number;
+    discountAmount?: number;
+    couponCode?: string | null;
+    seller?: { id: string; shopName: string; slug: string } | null;
+    refund?: { id: string; status: string; reason?: string; amount?: number; requestedAt?: string; completedAt?: string | null } | null;
+    product?: { id: string; title: string; slug: string; price?: number; files?: Array<{ id: string; originalName: string; fileExt?: string; size?: number }> } | null;
+  }>;
   payments: Payment[];
 }
 

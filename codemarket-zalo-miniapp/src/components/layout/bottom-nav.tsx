@@ -17,6 +17,7 @@ function activeTab(pathname: string): string {
   if (pathname.startsWith("/products")) return ROUTES.products;
   if (pathname.startsWith("/cart")) return ROUTES.cart;
   if (pathname.startsWith("/orders")) return ROUTES.orders;
+  if (pathname.startsWith("/refunds") || pathname.startsWith("/disputes")) return ROUTES.orders;
   if (pathname.startsWith("/profile")) return ROUTES.profile;
   return ROUTES.home;
 }

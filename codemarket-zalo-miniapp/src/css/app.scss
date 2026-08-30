@@ -91,6 +91,14 @@ body {
 .order-list { display: grid; gap: 10px; margin-top: 14px; }
 .order-card { display: flex; align-items: center; justify-content: space-between; width: 100%; padding: 14px; text-align: left; background: var(--mini-app-surface); border: 1px solid #e2e8f0; border-radius: 12px; }
 .order-card__number { font-weight: 700; }
+.post-purchase-links { display: flex; gap: 8px; margin: 12px 0; }
+.order-status { display: inline-block; margin-top: 12px; color: var(--mini-app-accent); font-weight: 700; }
+.purchase-action-card { margin-top: 12px; box-shadow: none; }
+.purchase-file { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 0; border-top: 1px solid #e2e8f0; }
+.purchase-file > *:first-child { min-width: 0; overflow-wrap: anywhere; }
+.purchase-rating { display: flex; flex-wrap: wrap; gap: 6px; margin: 10px 0; }
+.purchase-textarea, .purchase-select { width: 100%; min-height: 88px; margin: 8px 0 12px; padding: 10px; color: var(--mini-app-ink); font: inherit; border: 1px solid #cbd5e1; border-radius: 8px; background: #fff; }
+.purchase-select { min-height: auto; }
 
 @media (min-width: 640px) {
   .mini-app-main { max-width: 720px; margin: 0 auto; }
