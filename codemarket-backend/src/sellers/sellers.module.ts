@@ -6,5 +6,6 @@ import { SellerRankingService } from './seller-ranking.service';
 @Module({
   controllers: [SellersController],
   providers: [SellersService, SellerRankingService],
+  exports: [SellerRankingService],
 })
 export class SellersModule {}

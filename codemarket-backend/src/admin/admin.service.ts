@@ -45,6 +45,7 @@ import { UpdateUserRoleDto } from "./dto/update-user-role.dto";
 import { UpdateUserStatusDto } from "./dto/update-user-status.dto";
 import { UpdateSellerStatusDto } from "./dto/update-seller-status.dto";
 import { UserNotificationService } from "../notifications/user-notification.service";
+import { SellerRankingService } from "../sellers/seller-ranking.service";
 import type { RealtimeNotification } from "../notifications/user-notification-realtime.service";
 import {
   ACTIONABLE_CHAT_REPORT_STATUSES,
@@ -64,6 +65,8 @@ export class AdminService {
     private readonly couponsService: CouponsService,
     @Optional()
     private readonly userNotificationService?: UserNotificationService,
+    @Optional()
+    private readonly sellerRankingService?: SellerRankingService,
   ) {}
 
   async users(query: AdminQueryDto) {
@@ -157,6 +160,7 @@ export class AdminService {
       });
     }
 
+    this.sellerRankingService?.invalidateCache();
     await this.audit(actorId, "admin.user.status", "user", id, dto);
     return user;
   }
@@ -278,6 +282,7 @@ export class AdminService {
       );
     });
     this.userNotificationService?.emitRealtime(realtimeNotifications);
+    this.sellerRankingService?.invalidateCache();
 
     return this.seller(id);
   }
@@ -341,6 +346,7 @@ export class AdminService {
         publishedAt: new Date(),
       },
     });
+    this.sellerRankingService?.invalidateCache();
     await this.audit(actorId, "admin.product.approve", "product", id);
     if (current.status !== ProductStatus.approved) {
       await this.userNotificationService?.notifyProductTransition(
@@ -364,6 +370,7 @@ export class AdminService {
         rejectReason: dto.reason ?? "Rejected by admin",
       },
     });
+    this.sellerRankingService?.invalidateCache();
     await this.audit(actorId, "admin.product.reject", "product", id, dto);
     if (current.status !== ProductStatus.rejected) {
       await this.userNotificationService?.notifyProductTransition(
@@ -384,6 +391,7 @@ export class AdminService {
       where: { id },
       data: { status: ProductStatus.admin_hidden },
     });
+    this.sellerRankingService?.invalidateCache();
     await this.audit(actorId, "admin.product.hide", "product", id);
     if (current.status !== ProductStatus.admin_hidden) {
       await this.userNotificationService?.notifyProductTransition(
@@ -413,6 +421,7 @@ export class AdminService {
     const product = await this.prisma.product.findUniqueOrThrow({
       where: { id },
     });
+    this.sellerRankingService?.invalidateCache();
     await this.audit(actorId, "admin.product.show", "product", id);
     return this.product(product);
   }
@@ -422,6 +431,7 @@ export class AdminService {
       where: { id },
       data: { deletedAt: new Date() },
     });
+    this.sellerRankingService?.invalidateCache();
     await this.audit(actorId, "admin.product.delete", "product", id);
     return { message: "Đã xóa sản phẩm" };
   }

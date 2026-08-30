@@ -82,4 +82,43 @@ describe("Seller ranking service (aggregate contract)", () => {
     ]);
     expect(prisma.$queryRaw).toHaveBeenCalledTimes(3);
   });
+
+  it("reuses a period cache, slices limits, and isolates periods", async () => {
+    const { prisma, service } = createService();
+    setup(prisma);
+
+    const month = await service.getRanking({ period: "month", limit: 1 });
+    const monthExpanded = await service.getRanking({
+      period: "month",
+      limit: 2,
+    });
+
+    expect(month.items).toHaveLength(1);
+    expect(monthExpanded.items).toHaveLength(2);
+    expect(month.generatedAt).toBe(monthExpanded.generatedAt);
+    expect(prisma.$queryRaw).toHaveBeenCalledTimes(3);
+
+    prisma.$queryRaw
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([{ ratingSum: 0, reviewCount: 0 }]);
+    const week = await service.getRanking({ period: "week", limit: 2 });
+
+    expect(week.period).toBe("week");
+    expect(prisma.$queryRaw).toHaveBeenCalledTimes(6);
+  });
+
+  it("single-flights concurrent cache misses for the same period", async () => {
+    const { prisma, service } = createService();
+    setup(prisma);
+
+    const results = await Promise.all(
+      Array.from({ length: 20 }, () =>
+        service.getRanking({ period: "all", limit: 2 }),
+      ),
+    );
+
+    expect(new Set(results.map((result) => result.generatedAt)).size).toBe(1);
+    expect(prisma.$queryRaw).toHaveBeenCalledTimes(3);
+  });
 });

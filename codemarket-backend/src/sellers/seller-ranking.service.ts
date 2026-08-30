@@ -10,6 +10,8 @@ import {
 } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
 import {
+  SELLER_RANKING_CACHE_TTL_MS,
+  SELLER_RANKING_MAX_LIMIT,
   SELLER_RANKING_RATING_PRIOR_REVIEWS,
   SELLER_RANKING_WEIGHTS,
 } from "./seller-ranking.constants";
@@ -43,13 +45,91 @@ type MarketplaceReviewAggregateRow = {
   reviewCount: bigint | number | string;
 };
 
+type RankingItem = {
+  rank: number;
+  score: number;
+  seller: {
+    id: string;
+    slug: string;
+    shopName: string;
+    avatarUrl: string | null;
+  };
+  stats: {
+    salesCount: number;
+    averageRating: number;
+    reviewCount: number;
+    approvedProductCount: number;
+  };
+};
+
+type RankingResult = {
+  period: SellerRankingPeriod;
+  generatedAt: string;
+  items: RankingItem[];
+};
+
+type RankingCacheEntry = {
+  result: RankingResult;
+  expiresAt: number;
+};
+
 @Injectable()
 export class SellerRankingService {
+  private readonly cache = new Map<SellerRankingPeriod, RankingCacheEntry>();
+  private readonly inFlight = new Map<
+    SellerRankingPeriod,
+    Promise<RankingResult>
+  >();
+  private cacheGeneration = 0;
+
   constructor(private readonly prisma: PrismaService) {}
 
   async getRanking(query: SellerRankingQueryDto) {
     const period = query.period ?? "month";
-    const limit = query.limit ?? 10;
+    const limit = Math.min(
+      SELLER_RANKING_MAX_LIMIT,
+      Math.max(1, query.limit ?? 10),
+    );
+    const now = Date.now();
+    const cached = this.cache.get(period);
+    if (cached && cached.expiresAt > now) {
+      return this.sliceResult(cached.result, limit);
+    }
+
+    let calculation = this.inFlight.get(period);
+    if (!calculation) {
+      const generation = this.cacheGeneration;
+      calculation = this.calculateRanking(period);
+      this.inFlight.set(period, calculation);
+      void calculation
+        .then(
+          (result) => {
+            if (generation === this.cacheGeneration) {
+              this.cache.set(period, {
+                result,
+                expiresAt: Date.now() + SELLER_RANKING_CACHE_TTL_MS,
+              });
+            }
+          },
+          () => undefined,
+        )
+        .finally(() => {
+          if (this.inFlight.get(period) === calculation) {
+            this.inFlight.delete(period);
+          }
+        });
+    }
+
+    return this.sliceResult(await calculation, limit);
+  }
+
+  /** Clear local entries after a critical moderation change. */
+  invalidateCache() {
+    this.cacheGeneration += 1;
+    this.cache.clear();
+  }
+
+  private async calculateRanking(period: SellerRankingPeriod) {
     const periodStart = this.periodStart(period);
     const periodFilter = periodStart ? { gte: periodStart } : undefined;
 
@@ -200,11 +280,23 @@ export class SellerRankingService {
     return {
       period,
       generatedAt: new Date().toISOString(),
-      items: ranked.slice(0, limit).map((item, index) => ({
+      items: ranked.map((item, index) => ({
         rank: index + 1,
         score: item.score,
         seller: item.seller,
         stats: item.stats,
+      })),
+    };
+  }
+
+  private sliceResult(result: RankingResult, limit: number): RankingResult {
+    return {
+      period: result.period,
+      generatedAt: result.generatedAt,
+      items: result.items.slice(0, limit).map((item) => ({
+        ...item,
+        seller: { ...item.seller },
+        stats: { ...item.stats },
       })),
     };
   }

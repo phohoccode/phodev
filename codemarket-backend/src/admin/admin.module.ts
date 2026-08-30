@@ -5,9 +5,16 @@ import { CouponsModule } from '../coupons/coupons.module';
 import { AdminController } from './admin.controller';
 import { AdminService } from './admin.service';
 import { NotificationsModule } from '../notifications/notifications.module';
+import { SellersModule } from '../sellers/sellers.module';
 
 @Module({
-  imports: [WalletModule, CouponsModule, MailModule, NotificationsModule],
+  imports: [
+    WalletModule,
+    CouponsModule,
+    MailModule,
+    NotificationsModule,
+    SellersModule,
+  ],
   controllers: [AdminController],
   providers: [AdminService],
 })
