@@ -13,7 +13,7 @@ export class AnnouncementsService {
   async adminList() {
     const items = await this.prisma.announcement.findMany({
       include: { createdBy: { select: { id: true, email: true, fullName: true } } },
-      orderBy: { createdAt: "desc" },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     });
     return { items: items.map((item) => this.serialize(item)) };
   }
@@ -96,7 +96,7 @@ export class AnnouncementsService {
         OR: [{ startsAt: null }, { startsAt: { lte: now } }],
         AND: [{ OR: [{ endsAt: null }, { endsAt: { gte: now } }] }],
       },
-      orderBy: { createdAt: "desc" },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       take: 5,
     });
     return {
