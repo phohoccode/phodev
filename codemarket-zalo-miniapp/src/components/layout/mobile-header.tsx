@@ -1,0 +1,21 @@
+import { useLocation, useNavigate } from "zmp-ui";
+import { Header } from "zmp-ui";
+import { ROUTES } from "@/constants/routes";
+import { env } from "@/config/env";
+
+const titles: Record<string, string> = {
+  [ROUTES.home]: env.appName,
+  [ROUTES.products]: "Sản phẩm",
+  [ROUTES.cart]: "Giỏ hàng",
+  [ROUTES.orders]: "Đơn mua",
+  [ROUTES.profile]: "Tài khoản",
+};
+
+export function MobileHeader() {
+  const location = useLocation();
+  const navigate = useNavigate();
+  const isHome = location.pathname === ROUTES.home;
+  const title = titles[location.pathname] ?? (location.pathname.startsWith("/products/") ? "Chi tiết sản phẩm" : env.appName);
+
+  return <Header title={title} showBackIcon={!isHome} onBackClick={() => navigate(-1)} className="mini-app-header" />;
+}

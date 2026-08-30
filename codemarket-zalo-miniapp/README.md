@@ -1,4 +1,7 @@
-# Zalo Mini App
+# PHODEV.STORE Zalo Mini App
+
+Mobile-first Zalo Mini App foundation for CodeMarket. Business flows and Zalo
+authentication are intentionally deferred to Phase 2.
 
 ## Development
 
@@ -16,11 +19,27 @@
    ```bash
    npm install
    ```
+1. **Create local configuration** (the file is ignored by git):
+   ```bash
+   cp .env.example .env
+   ```
+   Set `VITE_API_BASE_URL` to the CodeMarket API origin. Only `VITE_*` values
+   that are safe for a client bundle belong in this file.
 1. **Start** the dev server:
    ```bash
    zmp start
    ```
 1. **Open** `localhost:3000` in your browser.
+
+## Verification scripts
+
+```bash
+npm run typecheck
+npm run build
+```
+
+`npm run build` uses Vite and does not deploy the Mini App. Do not put Zalo App
+Secrets, access tokens, or backend credentials in `VITE_*` variables.
 
 ## Deployment
 

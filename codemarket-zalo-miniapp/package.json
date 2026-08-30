@@ -2,7 +2,7 @@
   "name": "codemarket-zalo-miniapp",
   "private": true,
   "version": "1.0.0",
-  "description": "zmp-blank-templates",
+  "description": "PHODEV.STORE Zalo Mini App",
   "repository": "",
   "license": "UNLICENSED",
   "browserslist": [
@@ -15,9 +15,11 @@
     "Samsung >= 5"
   ],
   "scripts": {
+    "build": "vite build --config vite.build.config.mts",
     "login": "zmp login",
     "start": "zmp start",
-    "deploy": "zmp deploy"
+    "deploy": "zmp deploy",
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "jotai": "^2.12.1",
