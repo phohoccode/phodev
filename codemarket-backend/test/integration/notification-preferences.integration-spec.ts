@@ -236,19 +236,63 @@ describe("Notification preferences (MySQL integration)", () => {
   });
 
   it("uses one preference row under concurrent updates", async () => {
-    await Promise.all(
-      [true, false, true, false].map((emailEnabled) =>
-        request(
-          `/notifications/preferences/${UserNotificationPreferenceCategory.SELLER_SALES}`,
-          userId,
-          { method: "PATCH", body: JSON.stringify({ emailEnabled }) },
-        ),
+    const endpoint = `/notifications/preferences/${UserNotificationPreferenceCategory.SELLER_SALES}`;
+    const sameValueResponses = await Promise.all(
+      Array.from({ length: 10 }, () =>
+        request(endpoint, userId, {
+          method: "PATCH",
+          body: JSON.stringify({ emailEnabled: false }),
+        }),
       ),
+    );
+    expect(
+      sameValueResponses.every((response) => response.status === 200),
+    ).toBe(true);
+
+    const mixedResponses = await Promise.all(
+      [false, true, false, true].map((emailEnabled) =>
+        request(endpoint, userId, {
+          method: "PATCH",
+          body: JSON.stringify({ emailEnabled }),
+        }),
+      ),
+    );
+    expect(mixedResponses.every((response) => response.status === 200)).toBe(
+      true,
     );
     expect(
       await prisma.userNotificationPreference.count({
         where: {
           userId,
+          category: UserNotificationPreferenceCategory.SELLER_SALES,
+        },
+      }),
+    ).toBe(1);
+    const [row] = await prisma.userNotificationPreference.findMany({
+      where: {
+        userId,
+        category: UserNotificationPreferenceCategory.SELLER_SALES,
+      },
+    });
+    expect(typeof row.emailEnabled).toBe("boolean");
+
+    const crossUserResponses = await Promise.all([
+      request(endpoint, userId, {
+        method: "PATCH",
+        body: JSON.stringify({ emailEnabled: false }),
+      }),
+      request(endpoint, otherUserId, {
+        method: "PATCH",
+        body: JSON.stringify({ emailEnabled: true }),
+      }),
+    ]);
+    expect(
+      crossUserResponses.every((response) => response.status === 200),
+    ).toBe(true);
+    expect(
+      await prisma.userNotificationPreference.count({
+        where: {
+          userId: otherUserId,
           category: UserNotificationPreferenceCategory.SELLER_SALES,
         },
       }),

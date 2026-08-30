@@ -1,4 +1,5 @@
 import { BadRequestException, Injectable } from "@nestjs/common";
+import { randomUUID } from "node:crypto";
 import {
   Prisma,
   UserNotificationPreferenceCategory,
@@ -72,12 +73,17 @@ export class NotificationPreferenceService {
       throw new BadRequestException(
         "Không thể tắt email bắt buộc cho nhóm này.",
       );
-    return this.prisma.userNotificationPreference
-      .upsert({
-        where: { userId_category: { userId, category } },
-        create: { userId, category, emailEnabled },
-        update: { emailEnabled },
-      })
-      .then(() => this.getEffectivePreferences(userId));
+    // Use MySQL's atomic upsert to avoid the P2002 race that Prisma's
+    // read-then-create upsert can surface under concurrent requests.
+    await this.prisma.$executeRaw`
+      INSERT INTO user_notification_preferences
+        (id, user_id, category, email_enabled, created_at, updated_at)
+      VALUES
+        (${randomUUID()}, ${userId}, ${category}, ${emailEnabled}, NOW(), NOW())
+      ON DUPLICATE KEY UPDATE
+        email_enabled = ${emailEnabled},
+        updated_at = NOW()
+    `;
+    return this.getEffectivePreferences(userId);
   }
 }
