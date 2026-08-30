@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import {
   DashboardLayoutShell,
+  type DashboardNavigationEntry,
   type DashboardNavigationItem,
 } from "@/components/layout/dashboard-layout-shell";
 import {
@@ -39,40 +40,78 @@ import {
   getMaintenanceModeLabel,
 } from "@/lib/maintenance-labels";
 
-const baseNavItems = [
+const baseNavItems: DashboardNavigationEntry[] = [
   { href: "/admin", label: VI.SELLER.OVERVIEW, icon: Shield },
-  { href: "/admin/system", label: "Hệ thống", icon: Settings },
-  { href: "/admin/users", label: VI.ADMIN.MANAGE_USERS, icon: Users },
-  { href: "/admin/sellers", label: "Quản lý người bán", icon: Store },
-  { href: "/admin/products", label: VI.ADMIN.MANAGE_PRODUCTS, icon: Boxes },
   {
-    href: "/admin/categories",
-    label: VI.ADMIN.MANAGE_CATEGORIES,
-    icon: FolderTree,
+    id: "accounts",
+    label: "Tài khoản",
+    icon: Users,
+    items: [
+      { href: "/admin/users", label: "Người dùng", icon: Users },
+      { href: "/admin/sellers", label: "Người bán", icon: Store },
+    ],
   },
-  { href: "/admin/orders", label: VI.ADMIN.MANAGE_ORDERS, icon: ReceiptText },
-  { href: "/admin/refunds", label: "Hoàn tiền người mua", icon: RotateCcw },
   {
-    href: "/admin/reviews",
-    label: VI.ADMIN.MANAGE_REVIEWS,
-    icon: MessageSquare,
+    id: "catalog",
+    label: "Sản phẩm",
+    icon: Boxes,
+    items: [
+      { href: "/admin/products", label: "Sản phẩm", icon: Boxes },
+      { href: "/admin/categories", label: "Danh mục", icon: FolderTree },
+    ],
   },
-  { href: "/admin/reports", label: "Báo cáo Sản Phẩm", icon: Flag },
   {
-    href: "/admin/chat-reports",
-    label: "Báo cáo Chat",
-    icon: MessageSquareWarning,
+    id: "orders-and-cases",
+    label: "Đơn hàng & tranh chấp",
+    icon: ReceiptText,
+    items: [
+      { href: "/admin/orders", label: "Đơn hàng", icon: ReceiptText },
+      { href: "/admin/refunds", label: "Hoàn tiền", icon: RotateCcw },
+      {
+        href: "/admin/disputes",
+        label: "Tranh chấp",
+        icon: AlertTriangle,
+      },
+    ],
   },
-  { href: "/admin/disputes", label: "Tranh chấp", icon: MessageSquareWarning },
   {
-    href: "/admin/seller-transactions",
-    label: "Duyệt giao dịch",
-    icon: HandCoins,
+    id: "moderation",
+    label: "Kiểm duyệt",
+    icon: Flag,
+    items: [
+      { href: "/admin/reviews", label: "Đánh giá", icon: MessageSquare },
+      { href: "/admin/reports", label: "Báo cáo sản phẩm", icon: Flag },
+      {
+        href: "/admin/chat-reports",
+        label: "Báo cáo chat",
+        icon: MessageSquareWarning,
+      },
+    ],
   },
-  { href: "/admin/payouts", label: "Yêu cầu rút tiền", icon: CreditCard },
-  { href: "/admin/announcements", label: "Thông báo", icon: Megaphone },
-  { href: "/admin/audit-logs", label: "Nhật ký hệ thống", icon: ListChecks },
-] satisfies DashboardNavigationItem[];
+  {
+    id: "finance",
+    label: "Tài chính người bán",
+    icon: CreditCard,
+    items: [
+      {
+        href: "/admin/seller-transactions",
+        label: "Giao dịch",
+        icon: HandCoins,
+      },
+      { href: "/admin/payouts", label: "Rút tiền", icon: CreditCard },
+    ],
+  },
+  {
+    id: "operations",
+    label: "Vận hành",
+    icon: Settings,
+    items: [
+      { href: "/admin/system", label: "Hệ thống", icon: Settings },
+      { href: "/admin/announcements", label: "Thông báo", icon: Megaphone },
+      { href: "/admin/audit-logs", label: "Nhật ký", icon: ListChecks },
+    ],
+  },
+];
 
 function AdminLayoutContent({ children }: { children: ReactNode }) {
   const { counts } = useAdminActionCounts();
@@ -89,7 +128,7 @@ function AdminLayoutContent({ children }: { children: ReactNode }) {
         "/admin/payouts": counts.payouts.totalActionable,
       }
     : {};
-  const navItems = baseNavItems.map((item) => {
+  const withBadge = (item: DashboardNavigationItem) => {
     const count = badgeByHref[item.href];
     return count && count > 0
       ? {
@@ -98,6 +137,31 @@ function AdminLayoutContent({ children }: { children: ReactNode }) {
           badgeLabel: `${count} việc cần xử lý`,
         }
       : item;
+  };
+  const groupCountById: Partial<Record<string, number>> = counts
+    ? {
+        accounts: counts.sellersPending,
+        catalog: counts.pendingProducts,
+        "orders-and-cases": counts.refundsActionable + counts.disputes,
+        moderation: counts.productReports + counts.chatReports,
+        finance:
+          counts.sellerTransactionsActionable + counts.payouts.totalActionable,
+      }
+    : {};
+  const navItems = baseNavItems.map((entry) => {
+    if (!("items" in entry)) return withBadge(entry);
+
+    const count = groupCountById[entry.id];
+    return {
+      ...entry,
+      items: entry.items.map(withBadge),
+      ...(count && count > 0
+        ? {
+            badge: formatAdminBadgeCount(count),
+            badgeLabel: `${count} việc cần xử lý trong nhóm ${entry.label}`,
+          }
+        : {}),
+    };
   });
 
   return (

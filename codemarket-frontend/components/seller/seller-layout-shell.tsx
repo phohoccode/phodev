@@ -17,6 +17,7 @@
   } from "lucide-react";
   import {
     DashboardLayoutShell,
+    type DashboardNavigationEntry,
     type DashboardNavigationItem,
   } from "@/components/layout/dashboard-layout-shell";
   import { VI } from "@/lib/i18n/vi";
@@ -30,18 +31,25 @@
   } from "./seller-action-counts-context";
   import { formatActionBadgeCount } from "@/lib/admin-action-counts";
 
-  const navItems = [
+  const navItems: DashboardNavigationEntry[] = [
     { href: "/seller", label: VI.SELLER.OVERVIEW, icon: Home },
     { href: "/seller/products", label: VI.NAV.PRODUCTS, icon: Boxes },
     { href: "/seller/orders", label: VI.NAV.ORDERS, icon: ReceiptText },
     { href: "/seller/quick-replies", label: "Tin nhắn mẫu", icon: Zap },
     { href: "/seller/disputes", label: "Tranh chấp", icon: ShieldAlert },
-    { href: "/seller/revenue", label: VI.NAV.REVENUE, icon: BarChart3 },
-    { href: "/seller/wallet", label: "Ví người bán", icon: Wallet },
-    { href: "/seller/payouts", label: "Rút tiền", icon: CreditCard },
-    { href: "/seller/payout-method", label: "Ngân hàng", icon: Landmark },
+    {
+      id: "finance",
+      label: "Tài chính",
+      icon: Wallet,
+      items: [
+        { href: "/seller/revenue", label: "Doanh thu", icon: BarChart3 },
+        { href: "/seller/wallet", label: "Ví & giao dịch", icon: Wallet },
+        { href: "/seller/payouts", label: "Rút tiền", icon: CreditCard },
+        { href: "/seller/payout-method", label: "Ngân hàng", icon: Landmark },
+      ],
+    },
     { href: "/seller/profile", label: VI.NAV.PROFILE, icon: UserRound },
-  ] satisfies DashboardNavigationItem[];
+  ];
 
   function SellerApprovedLayout({ children }: { children: ReactNode }) {
     const { counts } = useSellerActionCounts();
@@ -51,7 +59,7 @@
           "/seller/disputes": counts.disputes,
         }
       : {};
-    const approvedNavItems = navItems.map((item) => {
+    const withBadge = (item: DashboardNavigationItem) => {
       const count = badgeByHref[item.href];
       return count && count > 0
         ? {
@@ -60,6 +68,14 @@
             badgeLabel: `${count} việc cần xử lý`,
           }
         : item;
+    };
+    const approvedNavItems = navItems.map((entry) => {
+      if (!("items" in entry)) return withBadge(entry);
+
+      return {
+        ...entry,
+        items: entry.items.map(withBadge),
+      };
     });
 
     return (
@@ -111,7 +127,10 @@
     const profilePage = pathname === "/seller/profile";
     const visibleNavItems = approved
       ? navItems
-      : navItems.filter((item) => item.href === "/seller/profile");
+      : navItems.filter(
+          (entry): entry is DashboardNavigationItem =>
+            "href" in entry && entry.href === "/seller/profile",
+        );
 
     if (approved) {
       return (
