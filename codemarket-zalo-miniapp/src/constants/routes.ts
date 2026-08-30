@@ -6,6 +6,9 @@ export const ROUTES = {
   sellerDetailPattern: "/sellers/:slug",
   sellerDetail: (slug: string): string => `/sellers/${encodeURIComponent(slug)}`,
   cart: "/cart",
+  checkout: "/checkout",
   orders: "/orders",
+  orderDetailPattern: "/orders/:id",
+  orderDetail: (id: string): string => `/orders/${encodeURIComponent(id)}`,
   profile: "/profile",
 } as const;

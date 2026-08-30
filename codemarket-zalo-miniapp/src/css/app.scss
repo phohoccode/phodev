@@ -80,6 +80,17 @@ body {
 .cart-summary { display: grid; gap: 8px; margin-top: 16px; }
 .cart-summary strong { float: right; }
 .cart-summary__total { padding-top: 8px; border-top: 1px solid #e2e8f0; font-weight: 700; }
+.checkout-item { padding: 12px 0; border-bottom: 1px solid #e2e8f0; }
+.checkout-item__main { display: flex; align-items: center; gap: 10px; }
+.checkout-item__main img { width: 56px; height: 48px; object-fit: cover; border-radius: 6px; background: #eef2f7; }
+.checkout-item__title { display: block; font-weight: 600; }
+.checkout-coupon { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+.checkout-coupon > :first-child { min-width: 0; flex: 1; }
+.checkout-total { display: block; margin: 12px 0; color: var(--mini-app-accent); font-size: 22px; font-weight: 800; }
+.checkout-success { text-align: center; }
+.order-list { display: grid; gap: 10px; margin-top: 14px; }
+.order-card { display: flex; align-items: center; justify-content: space-between; width: 100%; padding: 14px; text-align: left; background: var(--mini-app-surface); border: 1px solid #e2e8f0; border-radius: 12px; }
+.order-card__number { font-weight: 700; }
 
 @media (min-width: 640px) {
   .mini-app-main { max-width: 720px; margin: 0 auto; }

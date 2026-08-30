@@ -1,0 +1,11 @@
+import { openWebview } from "zmp-sdk";
+import { isZaloRuntime } from "@/services/zalo/runtime";
+
+export async function openPayosCheckout(url: string): Promise<void> {
+  const parsed = new URL(url);
+  const isLocal = parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1";
+  if (parsed.protocol !== "https:" && !(isLocal && parsed.protocol === "http:")) throw new Error("Liên kết thanh toán không hợp lệ.");
+  if (isZaloRuntime()) { await openWebview({ url, config: { style: "normal", leftButton: "back" } }); return; }
+  const opened = globalThis.open(url, "_blank", "noopener,noreferrer");
+  if (!opened) throw new Error("Không thể mở liên kết thanh toán. Vui lòng cho phép cửa sổ mới.");
+}

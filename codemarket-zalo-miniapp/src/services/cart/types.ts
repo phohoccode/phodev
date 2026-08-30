@@ -16,6 +16,7 @@ export interface CartItem {
   originalPrice: number;
   discountAmount: number;
   lineTotal: number;
+  coupon?: { id: string; code: string; type?: string; value?: number } | null;
   couponError?: string | null;
   product: CartProduct;
 }

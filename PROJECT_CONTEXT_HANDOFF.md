@@ -172,6 +172,7 @@
 - Admin/seller action badges, confirmation dialogs, standardized Vietnamese labels/list headers, and grouped sidebar navigation.
 - Zalo Mini App Phase 3 marketplace browsing: public product/category/search/detail/seller summary flows with server-backed pagination and visibility filtering.
 - Zalo Mini App Phase 4 buyer cart: authenticated persistent Cart/CartItem API integration, shared cart cache/badge, add/remove/clear UX, and CodeMarket profile/logout reuse. Favorites/Wishlist is deferred because no backend model or endpoint exists.
+- Zalo Mini App Phase 5 checkout: protected checkout route, server-authoritative cart/coupon pricing, stable session checkout idempotency, PayOS link creation/reuse, ZMP `openWebview` navigation, backend status polling, cart cleanup after paid state, and buyer order list/detail. No payment secrets are shipped to the Mini App.
 
 ## Rules for future sessions
 
@@ -199,3 +200,4 @@
 - Source audit covered backend modules/controllers/services, Prisma schema/migrations, storage/worker paths, frontend app/routes/providers/clients, package scripts and environment key inventories.
 - Real-device Zalo SDK login, production CORS/deployment configuration, and interactive Mini App browser QA remain environment-dependent follow-ups.
 - Phase 4 verification: Mini App `npm run typecheck`, Mini App `npm run build`, backend `npx prisma validate`, backend `npm run build`, and root `git diff --check` passed. Backend integration test command was not runnable without the guarded `TEST_DATABASE_URL`; no migration was applied.
+- Phase 5 verification: Mini App `npm run typecheck`, Mini App `npm run build`, and root `git diff --check` passed. No backend/schema files, migrations, production database, or provider credentials were changed. Real PayOS/Zalo payment QA was not performed.

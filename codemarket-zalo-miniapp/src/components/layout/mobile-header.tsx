@@ -7,8 +7,9 @@ const titles: Record<string, string> = {
   [ROUTES.home]: env.appName,
   [ROUTES.products]: "Sản phẩm",
   [ROUTES.cart]: "Giỏ hàng",
-  [ROUTES.orders]: "Đơn mua",
   [ROUTES.profile]: "Tài khoản",
+  [ROUTES.checkout]: "Thanh toán",
+  [ROUTES.orders]: "Đơn mua",
 };
 
 export function MobileHeader() {

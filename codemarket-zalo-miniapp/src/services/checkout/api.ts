@@ -1,0 +1,30 @@
+import { apiClient } from "@/services/api";
+import type { Cart } from "@/services/cart";
+import type { OrderPaymentStatus, OrderSummary, PayosPaymentResponse } from "./types";
+
+export const checkoutApi = {
+  getCart(signal?: AbortSignal): Promise<Cart> {
+    return apiClient.get<Cart>("/cart", { signal });
+  },
+  applyCoupon(itemId: string, code: string): Promise<Cart> {
+    return apiClient.post<Cart>(`/cart/items/${encodeURIComponent(itemId)}/coupon`, { code });
+  },
+  removeCoupon(itemId: string): Promise<Cart> {
+    return apiClient.delete<Cart>(`/cart/items/${encodeURIComponent(itemId)}/coupon`);
+  },
+  createOrder(idempotencyKey: string): Promise<OrderSummary> {
+    return apiClient.post<OrderSummary>("/orders", { idempotencyKey });
+  },
+  createPayos(orderId: string): Promise<PayosPaymentResponse> {
+    return apiClient.post<PayosPaymentResponse>("/payments/payos/create", { orderId });
+  },
+  getOrderStatus(orderId: string): Promise<OrderPaymentStatus> {
+    return apiClient.get<OrderPaymentStatus>(`/payments/orders/${encodeURIComponent(orderId)}/status`);
+  },
+  getOrder(orderId: string): Promise<OrderSummary> {
+    return apiClient.get<OrderSummary>(`/orders/${encodeURIComponent(orderId)}`);
+  },
+  getOrders(): Promise<OrderSummary[]> {
+    return apiClient.get<OrderSummary[]>("/orders");
+  },
+};
