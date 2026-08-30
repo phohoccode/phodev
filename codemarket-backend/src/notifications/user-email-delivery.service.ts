@@ -25,6 +25,7 @@ const EMAIL_TYPES = new Set<UserNotificationType>([
   UserNotificationType.PAYOUT_APPROVED,
   UserNotificationType.PAYOUT_REJECTED,
   UserNotificationType.PAYOUT_PAID,
+  UserNotificationType.WALLET_ADJUSTED,
 ]);
 
 @Injectable()

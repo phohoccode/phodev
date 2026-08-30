@@ -206,6 +206,7 @@ enum UserEmailDeliveryType {
   PAYOUT_APPROVED
   PAYOUT_REJECTED
   PAYOUT_PAID
+  WALLET_ADJUSTED
 }
 
 enum UserEmailDeliveryStatus {
@@ -248,6 +249,29 @@ enum UserNotificationType {
   PAYOUT_APPROVED
   PAYOUT_REJECTED
   PAYOUT_PAID
+  WALLET_ADJUSTED
+}
+
+enum SellerWalletAdjustmentDirection {
+  CREDIT
+  DEBIT
+}
+
+enum SellerWalletAdjustmentReason {
+  MANUAL_RECONCILIATION
+  REFUND_RECONCILIATION
+  PAYOUT_RECONCILIATION
+  TRANSACTION_CORRECTION
+  OTHER
+}
+
+enum SellerWalletAdjustmentReferenceType {
+  REFUND
+  DISPUTE
+  PAYOUT
+  ORDER
+  SELLER_TRANSACTION
+  OTHER
 }
 
 enum UserNotificationPriority {
@@ -312,35 +336,36 @@ model User {
   status          UserStatus @default(active)
   roleId          String     @map("role_id")
 
-  role                    Role                     @relation(fields: [roleId], references: [id])
-  sellerProfile           SellerProfile?
-  cart                    Cart?
-  orders                  Order[]
-  payments                Payment[]
-  reviews                 Review[]
-  downloads               Download[]
-  productReports          ProductReport[]          @relation("ProductReportReporter")
-  resolvedReports         ProductReport[]          @relation("ProductReportResolver")
-  buyerDisputes           Dispute[]                @relation("BuyerDisputes")
-  disputeComments         DisputeComment[]
-  resolvedDisputes        Dispute[]                @relation("DisputeResolver")
-  processedPayouts        PayoutRequest[]
-  refreshTokens           RefreshToken[]
-  passwordResetTokens     PasswordResetToken[]
-  emailVerificationTokens EmailVerificationToken[]
-  auditLogs               AuditLog[]
-  createdAnnouncements    Announcement[]
-  buyerConversations      Conversation[]           @relation("ConversationBuyer")
-  sentMessages            Message[]                @relation("MessageSender")
-  conversationReports     ConversationReport[]     @relation("ConversationReportReporter")
-  lockedConversations     Conversation[]           @relation("ConversationLockedByAdmin")
-  couponRedemptions       CouponRedemption[]
-  couponUserUsages        CouponUserUsage[]
-  requestedRefunds        Refund[]                 @relation("RefundBuyer")
-  processedRefunds        Refund[]                 @relation("RefundAdmin")
-  notifications           UserNotification[]
-  emailDeliveries         UserEmailDelivery[]
-  notificationPreferences UserNotificationPreference[]
+  role                       Role                         @relation(fields: [roleId], references: [id])
+  sellerProfile              SellerProfile?
+  cart                       Cart?
+  orders                     Order[]
+  payments                   Payment[]
+  reviews                    Review[]
+  downloads                  Download[]
+  productReports             ProductReport[]              @relation("ProductReportReporter")
+  resolvedReports            ProductReport[]              @relation("ProductReportResolver")
+  buyerDisputes              Dispute[]                    @relation("BuyerDisputes")
+  disputeComments            DisputeComment[]
+  resolvedDisputes           Dispute[]                    @relation("DisputeResolver")
+  processedPayouts           PayoutRequest[]
+  refreshTokens              RefreshToken[]
+  passwordResetTokens        PasswordResetToken[]
+  emailVerificationTokens    EmailVerificationToken[]
+  auditLogs                  AuditLog[]
+  createdAnnouncements       Announcement[]
+  buyerConversations         Conversation[]               @relation("ConversationBuyer")
+  sentMessages               Message[]                    @relation("MessageSender")
+  conversationReports        ConversationReport[]         @relation("ConversationReportReporter")
+  lockedConversations        Conversation[]               @relation("ConversationLockedByAdmin")
+  couponRedemptions          CouponRedemption[]
+  couponUserUsages           CouponUserUsage[]
+  requestedRefunds           Refund[]                     @relation("RefundBuyer")
+  processedRefunds           Refund[]                     @relation("RefundAdmin")
+  notifications              UserNotification[]
+  emailDeliveries            UserEmailDelivery[]
+  notificationPreferences    UserNotificationPreference[]
+  walletAdjustmentsPerformed SellerWalletAdjustment[]     @relation("WalletAdjustmentPerformer")
 
   createdAt  DateTime  @default(now()) @map("created_at")
   updatedAt  DateTime  @updatedAt @map("updated_at")
@@ -362,18 +387,19 @@ model SellerProfile {
   avatarBucket     String?      @map("avatar_bucket")
   status           SellerStatus @default(pending)
 
-  user           User                @relation(fields: [userId], references: [id])
-  products       Product[]
-  orderItems     OrderItem[]
-  reports        ProductReport[]
-  disputes       Dispute[]
-  wallet         SellerWallet?
-  transactions   SellerTransaction[]
-  payoutRequests PayoutRequest[]
-  payoutMethod   SellerPayoutMethod?
-  conversations  Conversation[]
-  quickReplies   QuickReply[]
-  refunds        Refund[]
+  user              User                     @relation(fields: [userId], references: [id])
+  products          Product[]
+  orderItems        OrderItem[]
+  reports           ProductReport[]
+  disputes          Dispute[]
+  wallet            SellerWallet?
+  transactions      SellerTransaction[]
+  walletAdjustments SellerWalletAdjustment[]
+  payoutRequests    PayoutRequest[]
+  payoutMethod      SellerPayoutMethod?
+  conversations     Conversation[]
+  quickReplies      QuickReply[]
+  refunds           Refund[]
 
   createdAt DateTime  @default(now()) @map("created_at")
   updatedAt DateTime  @updatedAt @map("updated_at")
@@ -981,14 +1007,41 @@ model SellerWallet {
   withdrawnBalance Decimal @default(0) @map("withdrawn_balance") @db.Decimal(12, 2)
   currency         String  @default("VND")
 
-  seller       SellerProfile       @relation(fields: [sellerId], references: [id])
+  seller       SellerProfile            @relation(fields: [sellerId], references: [id])
   transactions SellerTransaction[]
   payouts      PayoutRequest[]
+  adjustments  SellerWalletAdjustment[]
 
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
   @@map("seller_wallets")
+}
+
+model SellerWalletAdjustment {
+  id                 String                               @id @default(cuid())
+  sellerId           String                               @map("seller_id")
+  walletId           String                               @map("wallet_id")
+  direction          SellerWalletAdjustmentDirection
+  amount             Decimal                              @db.Decimal(12, 2)
+  balanceBefore      Decimal                              @map("balance_before") @db.Decimal(12, 2)
+  balanceAfter       Decimal                              @map("balance_after") @db.Decimal(12, 2)
+  reason             SellerWalletAdjustmentReason
+  note               String                               @db.Text
+  referenceType      SellerWalletAdjustmentReferenceType? @map("reference_type")
+  referenceId        String?                              @map("reference_id") @db.VarChar(191)
+  performedByAdminId String                               @map("performed_by_admin_id")
+  idempotencyKey     String                               @unique @map("idempotency_key") @db.VarChar(191)
+  createdAt          DateTime                             @default(now()) @map("created_at")
+
+  seller           SellerProfile @relation(fields: [sellerId], references: [id])
+  wallet           SellerWallet  @relation(fields: [walletId], references: [id])
+  performedByAdmin User          @relation("WalletAdjustmentPerformer", fields: [performedByAdminId], references: [id])
+
+  @@index([sellerId, createdAt])
+  @@index([walletId, createdAt])
+  @@index([performedByAdminId])
+  @@map("seller_wallet_adjustments")
 }
 
 model SellerTransaction {
@@ -1250,13 +1303,13 @@ model UserEmailDelivery {
 }
 
 model UserNotificationPreference {
-  id           String                                  @id @default(cuid())
-  userId       String                                  @map("user_id")
+  id           String                             @id @default(cuid())
+  userId       String                             @map("user_id")
   category     UserNotificationPreferenceCategory
-  emailEnabled Boolean                                 @default(true) @map("email_enabled")
-  user         User                                   @relation(fields: [userId], references: [id])
-  createdAt    DateTime                                @default(now()) @map("created_at")
-  updatedAt    DateTime                                @updatedAt @map("updated_at")
+  emailEnabled Boolean                            @default(true) @map("email_enabled")
+  user         User                               @relation(fields: [userId], references: [id])
+  createdAt    DateTime                           @default(now()) @map("created_at")
+  updatedAt    DateTime                           @updatedAt @map("updated_at")
 
   @@unique([userId, category])
   @@index([userId])
@@ -1264,24 +1317,24 @@ model UserNotificationPreference {
 }
 
 model R2CleanupJob {
-  id            String             @id @default(cuid())
-  logicalBucket R2CleanupBucket    @map("logical_bucket")
-  storageKey    String             @map("storage_key") @db.VarChar(1024)
-  dedupeKey     String?            @unique @map("dedupe_key") @db.VarChar(64)
-  entityType    String             @map("entity_type") @db.VarChar(100)
-  entityId      String?            @map("entity_id") @db.VarChar(191)
-  reason        String             @db.VarChar(191)
-  status        R2CleanupJobStatus @default(PENDING)
-  attempts      Int                @default(0)
-  maxAttempts   Int                @default(8) @map("max_attempts")
-  nextAttemptAt DateTime           @default(now()) @map("next_attempt_at")
-  lockedAt      DateTime?          @map("locked_at")
-  lockedBy      String?            @map("locked_by") @db.VarChar(191)
-  lastError     String?            @map("last_error") @db.VarChar(1000)
-  completedAt   DateTime?          @map("completed_at")
-  manualRetryCount Int             @default(0) @map("manual_retry_count")
-  lastManualRetryAt DateTime?      @map("last_manual_retry_at")
-  lastManualRetryBy String?        @map("last_manual_retry_by") @db.VarChar(191)
+  id                String             @id @default(cuid())
+  logicalBucket     R2CleanupBucket    @map("logical_bucket")
+  storageKey        String             @map("storage_key") @db.VarChar(1024)
+  dedupeKey         String?            @unique @map("dedupe_key") @db.VarChar(64)
+  entityType        String             @map("entity_type") @db.VarChar(100)
+  entityId          String?            @map("entity_id") @db.VarChar(191)
+  reason            String             @db.VarChar(191)
+  status            R2CleanupJobStatus @default(PENDING)
+  attempts          Int                @default(0)
+  maxAttempts       Int                @default(8) @map("max_attempts")
+  nextAttemptAt     DateTime           @default(now()) @map("next_attempt_at")
+  lockedAt          DateTime?          @map("locked_at")
+  lockedBy          String?            @map("locked_by") @db.VarChar(191)
+  lastError         String?            @map("last_error") @db.VarChar(1000)
+  completedAt       DateTime?          @map("completed_at")
+  manualRetryCount  Int                @default(0) @map("manual_retry_count")
+  lastManualRetryAt DateTime?          @map("last_manual_retry_at")
+  lastManualRetryBy String?            @map("last_manual_retry_by") @db.VarChar(191)
 
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")

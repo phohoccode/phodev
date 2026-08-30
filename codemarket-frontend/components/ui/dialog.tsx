@@ -2,7 +2,7 @@
 
 import { X } from "lucide-react";
 import { createPortal } from "react-dom";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { Button } from "./button";
 import { VI } from "@/lib/i18n/vi";
 import { cn } from "@/lib/utils";
@@ -26,6 +26,10 @@ interface DialogProps {
   closeOnBackdrop?: boolean;
   closeOnEscape?: boolean;
   lockBodyScroll?: boolean;
+  hideHeader?: boolean;
+  hideFooter?: boolean;
+  bodyClassName?: string;
+  zIndex?: number;
 }
 
 export function Dialog({
@@ -37,29 +41,78 @@ export function Dialog({
   closeOnBackdrop = false,
   closeOnEscape = false,
   lockBodyScroll = false,
+  hideHeader = false,
+  hideFooter = false,
+  bodyClassName,
+  zIndex,
 }: DialogProps) {
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const previousFocusRef = useRef<HTMLElement | null>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+
   useEffect(() => {
     if (!open || typeof document === "undefined") return;
 
     const previousOverflow = document.body.style.overflow;
+    previousFocusRef.current =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
     if (lockBodyScroll) document.body.style.overflow = "hidden";
+    window.requestAnimationFrame(() => {
+      const focusable = dialogRef.current?.querySelector<HTMLElement>(
+        'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+      );
+      (focusable ?? dialogRef.current)?.focus();
+    });
 
     function handleKeyDown(event: KeyboardEvent) {
-      if (closeOnEscape && event.key === "Escape") onClose();
+      if (closeOnEscape && event.key === "Escape") {
+        onCloseRef.current();
+        return;
+      }
+      if (event.key !== "Tab") return;
+
+      const focusable = Array.from(
+        dialogRef.current?.querySelectorAll<HTMLElement>(
+          'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+        ) ?? [],
+      );
+      if (!focusable.length) {
+        event.preventDefault();
+        dialogRef.current?.focus();
+        return;
+      }
+
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
     }
 
     document.addEventListener("keydown", handleKeyDown);
     return () => {
       document.removeEventListener("keydown", handleKeyDown);
       if (lockBodyScroll) document.body.style.overflow = previousOverflow;
+      const previousFocus = previousFocusRef.current;
+      window.requestAnimationFrame(() => {
+        if (previousFocus?.isConnected) previousFocus.focus();
+      });
     };
-  }, [closeOnEscape, lockBodyScroll, onClose, open]);
+  }, [closeOnEscape, lockBodyScroll, open]);
 
   if (!open || typeof document === "undefined") return null;
 
   return createPortal(
     <div
       className="fixed inset-0 z-[99999] overflow-y-auto bg-black/45 p-3 sm:p-4"
+      style={zIndex ? { zIndex } : undefined}
       onMouseDown={(event) => {
         if (closeOnBackdrop && event.target === event.currentTarget) onClose();
       }}
@@ -71,9 +124,11 @@ export function Dialog({
         }}
       >
         <div
+          ref={dialogRef}
           role="dialog"
           aria-modal="true"
           aria-label={title}
+          tabIndex={-1}
           onMouseDown={(event) => event.stopPropagation()}
           className={cn(
             "flex max-h-[calc(100dvh-1.5rem)] min-w-0 w-full flex-col border-2 border-black bg-white p-4 shadow-brutal-lg sm:max-h-[calc(100dvh-2rem)] sm:p-5",
@@ -91,33 +146,39 @@ export function Dialog({
             },
           )}
         >
-          <div className="flex shrink-0 items-center justify-between gap-4 border-b-2 border-black pb-3">
-            <h2 className="text-lg font-black uppercase text-black sm:text-xl">
-              {title}
-            </h2>
+          {!hideHeader ? (
+            <div className="flex shrink-0 items-center justify-between gap-4 border-b-2 border-black pb-3">
+              <h2 className="text-lg font-black uppercase text-black sm:text-xl">
+                {title}
+              </h2>
 
-            <button
-              type="button"
-              onClick={onClose}
-              className="grid h-10 w-10 shrink-0 place-items-center border-2 border-black bg-surface text-black shadow-brutal-sm transition hover:-translate-x-0.5 hover:-translate-y-0.5 hover:bg-punch"
-              aria-label={VI.COMMON.CLOSE}
-            >
-              <X className="h-5 w-5" />
-            </button>
+              <button
+                type="button"
+                onClick={onClose}
+                className="grid h-10 w-10 shrink-0 place-items-center border-2 border-black bg-surface text-black shadow-brutal-sm transition hover:-translate-x-0.5 hover:-translate-y-0.5 hover:bg-punch"
+                aria-label={VI.COMMON.CLOSE}
+              >
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+          ) : null}
+
+          <div className={cn("min-h-0 flex-1 overflow-y-auto py-5", bodyClassName)}>
+            {children}
           </div>
 
-          <div className="min-h-0 flex-1 overflow-y-auto py-5">{children}</div>
-
-          <div className="shrink-0 border-t-2 border-black pt-4">
-            <Button
-              type="button"
-              variant="secondary"
-              className="w-full"
-              onClick={onClose}
-            >
-              {VI.COMMON.CLOSE}
-            </Button>
-          </div>
+          {!hideFooter ? (
+            <div className="shrink-0 border-t-2 border-black pt-4">
+              <Button
+                type="button"
+                variant="secondary"
+                className="w-full"
+                onClick={onClose}
+              >
+                {VI.COMMON.CLOSE}
+              </Button>
+            </div>
+          ) : null}
         </div>
       </div>
     </div>,

@@ -106,6 +106,39 @@ export interface SellerWallet {
   updatedAt: string;
 }
 
+export type SellerWalletAdjustmentDirection = "CREDIT" | "DEBIT";
+export type SellerWalletAdjustmentReason =
+  | "MANUAL_RECONCILIATION"
+  | "REFUND_RECONCILIATION"
+  | "PAYOUT_RECONCILIATION"
+  | "TRANSACTION_CORRECTION"
+  | "OTHER";
+export type SellerWalletAdjustmentReferenceType =
+  | "REFUND"
+  | "DISPUTE"
+  | "PAYOUT"
+  | "ORDER"
+  | "SELLER_TRANSACTION"
+  | "OTHER";
+
+export interface SellerWalletAdjustment {
+  id: string;
+  sellerId: string;
+  walletId: string;
+  direction: SellerWalletAdjustmentDirection;
+  amount: number;
+  balanceBefore: number;
+  balanceAfter: number;
+  reason: SellerWalletAdjustmentReason;
+  note?: string;
+  referenceType?: SellerWalletAdjustmentReferenceType | null;
+  referenceId?: string | null;
+  performedByAdminId: string;
+  performedByAdmin?: { id: string; email: string; fullName?: string | null };
+  idempotencyKey: string;
+  createdAt: string;
+}
+
 export interface SellerTransaction {
   id: string;
   sellerId: string;

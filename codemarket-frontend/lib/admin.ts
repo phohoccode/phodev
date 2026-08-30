@@ -23,7 +23,15 @@ import type {
 } from "@/types/admin";
 import { notifyAdminActionCountsChanged } from "./admin-action-counts";
 import type { UserRole } from "@/types/user";
-import type { PayoutRequest, SellerTransaction } from "@/types/seller";
+import type {
+  PayoutRequest,
+  SellerTransaction,
+  SellerWalletAdjustment,
+  SellerWalletAdjustmentDirection,
+  SellerWalletAdjustmentReason,
+  SellerWalletAdjustmentReferenceType,
+  SellerWallet,
+} from "@/types/seller";
 import type { SellerStatus } from "@/types/seller";
 import type { Refund, RefundPage, RefundStatus } from "@/types/refund";
 import type { OrderPaymentStatus } from "@/types/order";
@@ -103,6 +111,31 @@ export const adminApi = {
   },
   seller(id: string) {
     return apiRequest<AdminSeller>(`/admin/sellers/${id}`);
+  },
+  sellerWallet(id: string) {
+    return apiRequest<SellerWallet>(`/admin/sellers/${id}/wallet`);
+  },
+  walletAdjustments(sellerId: string, params: { page?: number; limit?: number } = {}) {
+    return apiRequest<PageResult<SellerWalletAdjustment>>(
+      `/admin/sellers/${sellerId}/wallet-adjustments${qs(params)}`,
+    );
+  },
+  createWalletAdjustment(
+    sellerId: string,
+    payload: {
+      direction: SellerWalletAdjustmentDirection;
+      amount: string;
+      reason: SellerWalletAdjustmentReason;
+      note: string;
+      referenceType?: SellerWalletAdjustmentReferenceType;
+      referenceId?: string;
+      idempotencyKey: string;
+    },
+  ) {
+    return apiRequest<SellerWalletAdjustment>(
+      `/admin/sellers/${sellerId}/wallet-adjustments`,
+      { method: "POST", body: JSON.stringify(payload) },
+    );
   },
   async updateSellerStatus(id: string, status: SellerStatus) {
     const result = await apiRequest<AdminSeller>(`/admin/sellers/${id}/status`, {

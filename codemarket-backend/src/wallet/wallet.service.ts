@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   Injectable,
   Logger,
@@ -15,6 +16,7 @@ import {
   SellerTransactionStatus,
   SellerTransactionType,
   UserNotificationType,
+  SellerWalletAdjustmentDirection,
 } from "@prisma/client";
 import { PrismaClientKnownRequestError } from "@prisma/client/runtime/library";
 import { PrismaService } from "../prisma/prisma.service";
@@ -26,6 +28,7 @@ import { MarkPayoutPaidDto } from "./dto/mark-payout-paid.dto";
 import { RejectPayoutDto } from "./dto/reject-payout.dto";
 import { UpdatePayoutMethodDto } from "./dto/update-payout-method.dto";
 import { WalletQueryDto } from "./dto/wallet-query.dto";
+import { CreateWalletAdjustmentDto } from "./dto/create-wallet-adjustment.dto";
 import { findBankByName } from "./banks";
 import {
   ALLOWED_PAYOUT_AMOUNTS,
@@ -71,7 +74,8 @@ export class WalletService {
     private readonly prisma: PrismaService,
     private readonly mailService: MailService,
     private readonly adminNotificationService: AdminNotificationService,
-    @Optional() private readonly userNotificationService?: UserNotificationService,
+    @Optional()
+    private readonly userNotificationService?: UserNotificationService,
   ) {}
 
   async recordPayosSale(
@@ -88,9 +92,7 @@ export class WalletService {
 
     const items = payment.order.items;
     const orderItemIds = items.map((item) => item.id);
-    const sellerIds = Array.from(
-      new Set(items.map((item) => item.sellerId)),
-    );
+    const sellerIds = Array.from(new Set(items.map((item) => item.sellerId)));
     await tx.sellerWallet.createMany({
       data: sellerIds.map((sellerId) => ({ sellerId })),
       skipDuplicates: true,
@@ -138,7 +140,9 @@ export class WalletService {
     const candidates = items.map((item) => {
       const wallet = walletBySellerId.get(item.sellerId);
       if (!wallet) {
-        throw new BadRequestException("Ví người bán chưa sẵn sàng để nhận tiền.");
+        throw new BadRequestException(
+          "Ví người bán chưa sẵn sàng để nhận tiền.",
+        );
       }
       const grossAmount = Number(item.totalPrice);
       const platformFee = this.platformFee(grossAmount, platformFeeRate);
@@ -242,6 +246,15 @@ export class WalletService {
     return this.serializeWallet(wallet);
   }
 
+  async getAdminSellerWallet(sellerId: string) {
+    const seller = await this.prisma.sellerProfile.findFirst({
+      where: { id: sellerId, deletedAt: null },
+      select: { id: true },
+    });
+    if (!seller) throw new NotFoundException("Không tìm thấy hồ sơ người bán.");
+    return this.serializeWallet(await this.ensureWallet(seller.id));
+  }
+
   async getSellerTransactions(userId: string, query: WalletQueryDto) {
     const seller = await this.requireSeller(userId);
     const { page, limit, skip } = this.page(query);
@@ -285,15 +298,23 @@ export class WalletService {
 
   async updatePayoutMethod(userId: string, dto: UpdatePayoutMethodDto) {
     const seller = await this.requireSeller(userId);
-    if (!dto.bankName?.trim() || !dto.bankAccountNumber?.trim() || !dto.bankAccountName?.trim()) {
-      throw new BadRequestException("Thông tin ngân hàng chưa hợp lệ. Vui lòng kiểm tra lại.");
+    if (
+      !dto.bankName?.trim() ||
+      !dto.bankAccountNumber?.trim() ||
+      !dto.bankAccountName?.trim()
+    ) {
+      throw new BadRequestException(
+        "Thông tin ngân hàng chưa hợp lệ. Vui lòng kiểm tra lại.",
+      );
     }
     if (!/^\d+$/.test(dto.bankAccountNumber.trim())) {
       throw new BadRequestException("Số tài khoản chỉ được chứa chữ số.");
     }
     const bank = findBankByName(dto.bankName);
     if (!bank) {
-      throw new BadRequestException("Thông tin ngân hàng chưa hợp lệ. Vui lòng kiểm tra lại.");
+      throw new BadRequestException(
+        "Thông tin ngân hàng chưa hợp lệ. Vui lòng kiểm tra lại.",
+      );
     }
     const data = {
       bankName: bank.name,
@@ -337,7 +358,9 @@ export class WalletService {
       throw new BadRequestException("Vui lòng chọn một mức rút tiền hợp lệ.");
     }
     if (Number(wallet.availableBalance) < MIN_PAYOUT_AMOUNT) {
-      throw new BadRequestException("Số dư khả dụng tối thiểu để rút tiền là 50.000đ.");
+      throw new BadRequestException(
+        "Số dư khả dụng tối thiểu để rút tiền là 50.000đ.",
+      );
     }
 
     const method = await this.prisma.sellerPayoutMethod.findUnique({
@@ -348,18 +371,27 @@ export class WalletService {
       !method.bankAccountNumber ||
       !method.bankAccountName
     ) {
-      throw new BadRequestException("Bạn cần cập nhật thông tin ngân hàng trước khi rút tiền.");
+      throw new BadRequestException(
+        "Bạn cần cập nhật thông tin ngân hàng trước khi rút tiền.",
+      );
     }
 
     const reserved = await this.reservedPayoutAmount(seller.id);
     const effectiveAvailable = Number(wallet.availableBalance) - reserved;
     if (amount > effectiveAvailable) {
-      throw new BadRequestException("Số dư khả dụng không đủ để tạo yêu cầu rút tiền.");
+      throw new BadRequestException(
+        "Số dư khả dụng không đủ để tạo yêu cầu rút tiền.",
+      );
     }
 
-    const limits = await this.payoutLimits(seller.id, Number(wallet.availableBalance));
+    const limits = await this.payoutLimits(
+      seller.id,
+      Number(wallet.availableBalance),
+    );
     if (limits.remainingToday <= 0) {
-      throw new BadRequestException("Bạn đã đạt giới hạn rút tiền trong ngày. Vui lòng thử lại vào ngày mai.");
+      throw new BadRequestException(
+        "Bạn đã đạt giới hạn rút tiền trong ngày. Vui lòng thử lại vào ngày mai.",
+      );
     }
     if (amount > limits.remainingToday) {
       throw new BadRequestException(
@@ -377,10 +409,7 @@ export class WalletService {
             where: {
               sellerId: seller.id,
               status: {
-                in: [
-                  PayoutRequestStatus.pending,
-                  PayoutRequestStatus.approved,
-                ],
+                in: [PayoutRequestStatus.pending, PayoutRequestStatus.approved],
               },
             },
             _sum: { amount: true },
@@ -448,7 +477,8 @@ export class WalletService {
       where: { id },
       include: this.payoutInclude(),
     });
-    if (!payout) throw new NotFoundException("Không tìm thấy yêu cầu rút tiền.");
+    if (!payout)
+      throw new NotFoundException("Không tìm thấy yêu cầu rút tiền.");
     return this.serializePayout(payout);
   }
 
@@ -457,9 +487,12 @@ export class WalletService {
       where: { id },
       select: { status: true },
     });
-    if (!current) throw new NotFoundException("Không tìm thấy yêu cầu rút tiền.");
+    if (!current)
+      throw new NotFoundException("Không tìm thấy yêu cầu rút tiền.");
     if (current.status !== PayoutRequestStatus.pending) {
-      throw new BadRequestException("Chỉ có thể duyệt yêu cầu rút tiền đang chờ xử lý.");
+      throw new BadRequestException(
+        "Chỉ có thể duyệt yêu cầu rút tiền đang chờ xử lý.",
+      );
     }
 
     const payout = await this.prisma.payoutRequest.update({
@@ -484,12 +517,15 @@ export class WalletService {
       where: { id },
       select: { status: true },
     });
-    if (!current) throw new NotFoundException("Không tìm thấy yêu cầu rút tiền.");
+    if (!current)
+      throw new NotFoundException("Không tìm thấy yêu cầu rút tiền.");
     if (
       current.status !== PayoutRequestStatus.pending &&
       current.status !== PayoutRequestStatus.approved
     ) {
-      throw new BadRequestException("Không thể từ chối yêu cầu rút tiền ở trạng thái hiện tại.");
+      throw new BadRequestException(
+        "Không thể từ chối yêu cầu rút tiền ở trạng thái hiện tại.",
+      );
     }
 
     const payout = await this.prisma.payoutRequest.update({
@@ -517,9 +553,12 @@ export class WalletService {
       where: { id },
       include: this.payoutInclude(),
     });
-    if (!payout) throw new NotFoundException("Không tìm thấy yêu cầu rút tiền.");
+    if (!payout)
+      throw new NotFoundException("Không tìm thấy yêu cầu rút tiền.");
     if (payout.status !== PayoutRequestStatus.approved) {
-      throw new BadRequestException("Chỉ có thể đánh dấu đã thanh toán cho yêu cầu đã được duyệt.");
+      throw new BadRequestException(
+        "Chỉ có thể đánh dấu đã thanh toán cho yêu cầu đã được duyệt.",
+      );
     }
     if (Number(payout.wallet.availableBalance) < Number(payout.amount)) {
       throw new BadRequestException("Số dư khả dụng không đủ.");
@@ -540,7 +579,9 @@ export class WalletService {
         },
       });
       if (guardedUpdate.count === 0) {
-        throw new BadRequestException("Yêu cầu rút tiền đã được xử lý hoặc không còn hợp lệ.");
+        throw new BadRequestException(
+          "Yêu cầu rút tiền đã được xử lý hoặc không còn hợp lệ.",
+        );
       }
 
       const walletMoved = await tx.sellerWallet.updateMany({
@@ -599,7 +640,9 @@ export class WalletService {
       throw new NotFoundException("Không tìm thấy giao dịch.");
     }
     if (result.outcome === "blocked_by_dispute") {
-      throw new BadRequestException("Giao dịch đang có tranh chấp chưa giải quyết.");
+      throw new BadRequestException(
+        "Giao dịch đang có tranh chấp chưa giải quyết.",
+      );
     }
     if (result.outcome !== "released") {
       throw new BadRequestException("Không thể giải ngân giao dịch này.");
@@ -679,6 +722,220 @@ export class WalletService {
     return this.serializeTransaction(held);
   }
 
+  async createWalletAdjustment(
+    actorId: string,
+    sellerId: string,
+    dto: CreateWalletAdjustmentDto,
+  ) {
+    if (dto.referenceId?.trim() && !dto.referenceType) {
+      throw new BadRequestException("Reference type là bắt buộc khi có mã tham chiếu.");
+    }
+    const amountCents = this.parseAdjustmentAmount(dto.amount);
+    const amount = amountCents / 100;
+    const existing = await this.prisma.sellerWalletAdjustment.findUnique({
+      where: { idempotencyKey: dto.idempotencyKey },
+    });
+    if (existing) {
+      this.assertAdjustmentPayload(existing, actorId, sellerId, dto, amount);
+      return this.serializeAdjustment(existing);
+    }
+
+    try {
+      const adjustment = await this.prisma.$transaction(async (tx) => {
+        const seller = await tx.sellerProfile.findFirst({
+          where: { id: sellerId, deletedAt: null },
+          select: { id: true, userId: true },
+        });
+        if (!seller)
+          throw new NotFoundException("Không tìm thấy hồ sơ người bán.");
+        const wallet = await this.ensureWallet(seller.id, tx);
+        await this.lockSellerWallet(tx, wallet.id);
+        const current = await tx.sellerWallet.findUniqueOrThrow({
+          where: { id: wallet.id },
+        });
+        const reserved = await tx.payoutRequest.aggregate({
+          where: {
+            sellerId,
+            status: {
+              in: [PayoutRequestStatus.pending, PayoutRequestStatus.approved],
+            },
+          },
+          _sum: { amount: true },
+        });
+        const available = Number(current.availableBalance);
+        const spendable = available - Number(reserved._sum.amount ?? 0);
+        if (
+          dto.direction === SellerWalletAdjustmentDirection.DEBIT &&
+          amount > spendable + 1e-9
+        ) {
+          throw new BadRequestException(
+            "Số dư khả dụng không đủ sau khi trừ các khoản đang chờ rút.",
+          );
+        }
+        const balanceAfter =
+          dto.direction === SellerWalletAdjustmentDirection.CREDIT
+            ? available + amount
+            : available - amount;
+        const created = await tx.sellerWalletAdjustment.create({
+          data: {
+            sellerId,
+            walletId: wallet.id,
+            direction: dto.direction,
+            amount,
+            balanceBefore: available,
+            balanceAfter,
+            reason: dto.reason,
+            note: dto.note.trim(),
+            referenceType: dto.referenceType ?? null,
+            referenceId: dto.referenceId?.trim() || null,
+            performedByAdminId: actorId,
+            idempotencyKey: dto.idempotencyKey,
+          },
+        });
+        await tx.sellerWallet.update({
+          where: { id: wallet.id },
+          data: { availableBalance: balanceAfter },
+        });
+        await tx.auditLog.create({
+          data: {
+            actorId,
+            action: "admin.seller_wallet.adjustment",
+            entityType: "seller_wallet_adjustment",
+            entityId: created.id,
+            metadata: {
+              sellerId,
+              walletId: wallet.id,
+              direction: dto.direction,
+              amount,
+              balanceBefore: available,
+              balanceAfter,
+              reason: dto.reason,
+              referenceType: dto.referenceType ?? null,
+              referenceId: dto.referenceId ?? null,
+              idempotencyKey: dto.idempotencyKey,
+            },
+          },
+        });
+        await this.userNotificationService?.notify(
+          {
+            userId: seller.userId,
+            type: UserNotificationType.WALLET_ADJUSTED,
+            title: "Số dư ví đã được điều chỉnh",
+            message: `Số dư khả dụng của ví người bán đã được ${dto.direction === SellerWalletAdjustmentDirection.CREDIT ? "cộng" : "trừ"} ${this.formatVnd(amount)}.`,
+            href: "/seller/wallet",
+            entityType: "SELLER_WALLET_ADJUSTMENT",
+            entityId: created.id,
+            dedupeKey: `seller:wallet-adjustment:${created.id}`,
+          },
+          tx,
+        );
+        return created;
+      });
+      return this.serializeAdjustment(adjustment);
+    } catch (error) {
+      if (
+        error instanceof PrismaClientKnownRequestError &&
+        error.code === "P2002"
+      ) {
+        const concurrent = await this.prisma.sellerWalletAdjustment.findUnique({
+          where: { idempotencyKey: dto.idempotencyKey },
+        });
+        if (concurrent) {
+          this.assertAdjustmentPayload(concurrent, actorId, sellerId, dto, amount);
+          return this.serializeAdjustment(concurrent);
+        }
+      }
+      throw error;
+    }
+  }
+
+  async listWalletAdjustments(sellerId: string, query: WalletQueryDto) {
+    const seller = await this.prisma.sellerProfile.findFirst({
+      where: { id: sellerId, deletedAt: null },
+      select: { id: true },
+    });
+    if (!seller) throw new NotFoundException("Không tìm thấy hồ sơ người bán.");
+    const { page, limit, skip } = this.page(query);
+    const [items, total] = await Promise.all([
+      this.prisma.sellerWalletAdjustment.findMany({
+        where: { sellerId },
+        include: {
+          performedByAdmin: {
+            select: { id: true, email: true, fullName: true },
+          },
+        },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        skip,
+        take: limit,
+      }),
+      this.prisma.sellerWalletAdjustment.count({ where: { sellerId } }),
+    ]);
+    return this.paginate(
+      items.map((item) => this.serializeAdjustment(item)),
+      total,
+      page,
+      limit,
+    );
+  }
+
+  async listSellerWalletAdjustments(userId: string, query: WalletQueryDto) {
+    const seller = await this.requireSeller(userId);
+    const result = await this.listWalletAdjustments(seller.id, query);
+    return {
+      ...result,
+      items: result.items.map((item: any) => {
+        const {
+          note: _note,
+          performedByAdmin: _admin,
+          idempotencyKey: _key,
+          ...publicItem
+        } = item;
+        return publicItem;
+      }),
+    };
+  }
+
+  private parseAdjustmentAmount(raw: string) {
+    if (!/^\d+(\.\d{1,2})?$/.test(raw))
+      throw new BadRequestException("Số tiền không hợp lệ.");
+    const cents = Math.round(Number(raw) * 100);
+    if (!Number.isSafeInteger(cents) || cents <= 0 || cents > 999999999999)
+      throw new BadRequestException("Số tiền phải lớn hơn 0.");
+    return cents;
+  }
+
+  private assertAdjustmentPayload(
+    existing: any,
+    actorId: string,
+    sellerId: string,
+    dto: CreateWalletAdjustmentDto,
+    amount: number,
+  ) {
+    if (
+      existing.performedByAdminId !== actorId ||
+      existing.sellerId !== sellerId ||
+      existing.direction !== dto.direction ||
+      Number(existing.amount) !== amount ||
+      existing.reason !== dto.reason ||
+      existing.note !== dto.note.trim() ||
+      (existing.referenceType ?? null) !== (dto.referenceType ?? null) ||
+      (existing.referenceId ?? null) !== (dto.referenceId?.trim() || null)
+    ) {
+      throw new ConflictException(
+        "Idempotency key đã được sử dụng cho yêu cầu khác.",
+      );
+    }
+  }
+
+  private serializeAdjustment(item: any) {
+    return {
+      ...item,
+      amount: Number(item.amount),
+      balanceBefore: Number(item.balanceBefore),
+      balanceAfter: Number(item.balanceAfter),
+    };
+  }
+
   async holdSaleTransactionForDispute(tx: any, orderItemId: string) {
     await this.lockOrderItem(tx, orderItemId);
     const reference = await tx.sellerTransaction.findFirst({
@@ -727,7 +984,9 @@ export class WalletService {
       include: { wallet: true },
     });
     if (!txItem || txItem.type !== SellerTransactionType.sale) {
-      throw new BadRequestException("Không thể hoàn tiền cho giao dịch người bán này.");
+      throw new BadRequestException(
+        "Không thể hoàn tiền cho giao dịch người bán này.",
+      );
     }
     if (
       txItem.status === SellerTransactionStatus.refunded ||
@@ -761,7 +1020,9 @@ export class WalletService {
           walletStatus: RefundWalletStatus.MANUAL_REQUIRED,
         };
       }
-      throw new BadRequestException("Số dư ví người bán không khớp. Vui lòng liên hệ quản trị viên.");
+      throw new BadRequestException(
+        "Số dư ví người bán không khớp. Vui lòng liên hệ quản trị viên.",
+      );
     }
 
     const moved = await this.moveTransactionToHeld(tx, txItem, "REFUND");
@@ -827,7 +1088,9 @@ export class WalletService {
       },
     });
     if (walletMoved.count !== 1) {
-      throw new BadRequestException("Số tiền đang giữ của người bán không khớp. Vui lòng liên hệ quản trị viên.");
+      throw new BadRequestException(
+        "Số tiền đang giữ của người bán không khớp. Vui lòng liên hệ quản trị viên.",
+      );
     }
     await tx.sellerTransaction.update({
       where: { id: txItem.id },
@@ -910,7 +1173,9 @@ export class WalletService {
       },
     });
     if (walletMoved.count !== 1) {
-      throw new BadRequestException("Số tiền đang giữ của người bán không khớp. Vui lòng liên hệ quản trị viên.");
+      throw new BadRequestException(
+        "Số tiền đang giữ của người bán không khớp. Vui lòng liên hệ quản trị viên.",
+      );
     }
 
     const updated = await tx.sellerTransaction.updateMany({
@@ -988,10 +1253,7 @@ export class WalletService {
       },
       select: { id: true },
     });
-    if (
-      txItem.status === SellerTransactionStatus.refunded &&
-      existingLedger
-    ) {
+    if (txItem.status === SellerTransactionStatus.refunded && existingLedger) {
       return existingLedger;
     }
 
@@ -1025,7 +1287,7 @@ export class WalletService {
         Number(reserved._sum.amount ?? 0);
       if (recoverable < Number(txItem.netAmount)) {
         throw new BadRequestException(
-        "Tiền của người bán đang được giữ hoặc đã chi trả; cần đối soát thủ công.",
+          "Tiền của người bán đang được giữ hoặc đã chi trả; cần đối soát thủ công.",
         );
       }
     }
@@ -1202,8 +1464,8 @@ export class WalletService {
       if (walletMoved.count !== 1) {
         throw new BadRequestException(
           sourceBalance === "pendingBalance"
-          ? "Số dư đang chờ không đủ."
-          : "Số dư bị giữ không đủ.",
+            ? "Số dư đang chờ không đủ."
+            : "Số dư bị giữ không đủ.",
         );
       }
 
@@ -1323,7 +1585,12 @@ export class WalletService {
           ? SellerTransactionStatus.held
           : query.status === SellerTransactionStatus.pending
             ? SellerTransactionStatus.pending
-            : { in: [SellerTransactionStatus.pending, SellerTransactionStatus.held] },
+            : {
+                in: [
+                  SellerTransactionStatus.pending,
+                  SellerTransactionStatus.held,
+                ],
+              },
     };
     const [items, total] = await Promise.all([
       this.prisma.sellerTransaction.findMany({
@@ -1335,7 +1602,12 @@ export class WalletService {
       }),
       this.prisma.sellerTransaction.count({ where }),
     ]);
-    return this.paginate(items.map((item) => this.serializeTransaction(item)), total, page, limit);
+    return this.paginate(
+      items.map((item) => this.serializeTransaction(item)),
+      total,
+      page,
+      limit,
+    );
   }
 
   private async listPayouts(
@@ -1552,7 +1824,9 @@ export class WalletService {
       platformFeeRate: Number(item.platformFeeRate ?? 0),
       netAmount: Number(item.netAmount),
       wallet: item.wallet ? this.serializeWallet(item.wallet) : undefined,
-      order: item.order ? { ...item.order, total: Number(item.order.total) } : item.order,
+      order: item.order
+        ? { ...item.order, total: Number(item.order.total) }
+        : item.order,
       orderItem: item.orderItem
         ? {
             ...item.orderItem,
@@ -1640,7 +1914,11 @@ export class WalletService {
       },
     });
 
-    if (!payout || payout.status !== PayoutRequestStatus.paid || !payout.paidAt) {
+    if (
+      !payout ||
+      payout.status !== PayoutRequestStatus.paid ||
+      !payout.paidAt
+    ) {
       return;
     }
 

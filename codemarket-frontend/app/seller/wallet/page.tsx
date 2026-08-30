@@ -7,23 +7,26 @@ import { SellerStatCard } from "@/components/seller/seller-stat-card";
 import { Toast } from "@/components/ui/toast";
 import { sellerApi } from "@/lib/seller";
 import { formatCurrency, formatStatus } from "@/lib/utils";
-import type { SellerTransaction, SellerWallet } from "@/types/seller";
+import type { SellerTransaction, SellerWallet, SellerWalletAdjustment } from "@/types/seller";
 
 export default function SellerWalletPage() {
   const [wallet, setWallet] = useState<SellerWallet | null>(null);
   const [transactions, setTransactions] = useState<SellerTransaction[]>([]);
+  const [adjustments, setAdjustments] = useState<SellerWalletAdjustment[]>([]);
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState("");
 
   useEffect(() => {
     async function load() {
       try {
-        const [nextWallet, nextTransactions] = await Promise.all([
+        const [nextWallet, nextTransactions, nextAdjustments] = await Promise.all([
           sellerApi.getWallet(),
           sellerApi.getWalletTransactions(),
+          sellerApi.getWalletAdjustments({ limit: 20 }),
         ]);
         setWallet(nextWallet);
         setTransactions(nextTransactions.items);
+        setAdjustments(nextAdjustments.items);
       } catch (error) {
         setMessage(
           error instanceof Error
@@ -140,6 +143,19 @@ export default function SellerWalletPage() {
               Chưa có giao dịch.
             </p>
           ) : null}
+        </div>
+      </section>
+      <section className="mt-6 neo-card bg-white p-5">
+        <h2 className="border-b-2 border-black pb-3 neo-section-title">Lịch sử điều chỉnh số dư</h2>
+        <div className="mt-4 space-y-2">
+          {adjustments.map((item) => (
+            <div key={item.id} className="flex flex-wrap justify-between gap-2 border-b-2 border-black py-3">
+              <span className="font-black">{item.direction === "CREDIT" ? "Cộng tiền" : "Trừ tiền"}</span>
+              <span className="font-black tabular-nums">{item.direction === "CREDIT" ? "+" : "-"}{formatCurrency(item.amount)}</span>
+              <span className="text-sm font-semibold text-muted">{new Date(item.createdAt).toLocaleDateString("vi-VN")}</span>
+            </div>
+          ))}
+          {!adjustments.length && !loading ? <p className="font-semibold text-muted">Chưa có điều chỉnh số dư.</p> : null}
         </div>
       </section>
       <Toast message={message} type="error" />

@@ -9,6 +9,7 @@ import type {
   SellerTransaction,
   SellerWallet,
   PayoutRequest,
+  SellerWalletAdjustment,
 } from "@/types/seller";
 import type {
   ProductCoupon,
@@ -236,6 +237,11 @@ export const sellerApi = {
   getWalletTransactions(params: { page?: number; status?: string } = {}) {
     return apiRequest<PageResult<SellerTransaction>>(
       `/seller/wallet/transactions${qs(params)}`,
+    );
+  },
+  getWalletAdjustments(params: { page?: number; limit?: number } = {}) {
+    return apiRequest<PageResult<SellerWalletAdjustment>>(
+      `/seller/wallet/adjustments${qs(params)}`,
     );
   },
   getPayouts(params: { page?: number; status?: string } = {}) {

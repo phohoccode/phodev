@@ -155,7 +155,7 @@ label {
   }
 
   .neo-input {
-    @apply h-12 w-full border-2 border-black bg-surface px-3 text-sm font-semibold text-black outline-none shadow-brutal-sm transition placeholder:text-gray-500 focus:-translate-x-0.5 focus:-translate-y-0.5 focus:bg-paper focus:shadow-brutal focus:ring-4 focus:ring-acid;
+    @apply h-12 w-full border-2 border-black bg-surface px-3 text-sm font-semibold text-black outline-none shadow-brutal-sm transition placeholder:text-gray-500 focus:bg-paper focus:shadow-brutal focus:ring-4 focus:ring-acid;
   }
 
   .neo-select {

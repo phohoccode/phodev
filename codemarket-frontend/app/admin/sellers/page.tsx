@@ -7,12 +7,20 @@ import { AdminPagination, pageMeta } from "@/components/admin/admin-pagination";
 import { StatusBadge } from "@/components/admin/status-badge";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { Dialog } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Toast } from "@/components/ui/toast";
 import { adminApi } from "@/lib/admin";
 import { getSellerStatusLabel } from "@/lib/seller-status";
+import { formatCurrency } from "@/lib/utils";
 import type { AdminSeller } from "@/types/admin";
-import type { SellerStatus } from "@/types/seller";
+import type {
+  SellerStatus,
+  SellerWallet,
+  SellerWalletAdjustment,
+  SellerWalletAdjustmentDirection,
+  SellerWalletAdjustmentReason,
+} from "@/types/seller";
 import Link from "next/link";
 
 const statusOptions: Array<{ value: SellerStatus | ""; label: string }> = [
@@ -79,7 +87,11 @@ const transitions: Record<
 };
 
 type SellerModerationAction =
-  "approve" | "reject" | "suspend" | "restore" | "reopen";
+  | "approve"
+  | "reject"
+  | "suspend"
+  | "restore"
+  | "reopen";
 
 type PendingSellerAction = {
   sellerId: string;
@@ -152,6 +164,68 @@ export default function AdminSellersPage() {
   const mutationInFlightRef = useRef(false);
   const [message, setMessage] = useState("");
   const [toastType, setToastType] = useState<"success" | "error">("success");
+  const [adjustSeller, setAdjustSeller] = useState<AdminSeller | null>(null);
+  const [adjustWallet, setAdjustWallet] = useState<SellerWallet | null>(null);
+  const [adjustments, setAdjustments] = useState<SellerWalletAdjustment[]>([]);
+  const [adjustLoading, setAdjustLoading] = useState(false);
+  const [adjustSubmitting, setAdjustSubmitting] = useState(false);
+  const [adjustDirection, setAdjustDirection] =
+    useState<SellerWalletAdjustmentDirection>("CREDIT");
+  const [adjustAmount, setAdjustAmount] = useState("");
+  const [adjustReason, setAdjustReason] =
+    useState<SellerWalletAdjustmentReason>("MANUAL_RECONCILIATION");
+  const [adjustNote, setAdjustNote] = useState("");
+  const [pendingAdjustment, setPendingAdjustment] = useState(false);
+
+  async function openAdjustment(seller: AdminSeller) {
+    setAdjustSeller(seller);
+    setAdjustLoading(true);
+    try {
+      const [wallet, history] = await Promise.all([
+        adminApi.sellerWallet(seller.id),
+        adminApi.walletAdjustments(seller.id, { limit: 20 }),
+      ]);
+      setAdjustWallet(wallet);
+      setAdjustments(history.items);
+    } catch (error) {
+      setAdjustSeller(null);
+      setMessage(
+        error instanceof Error ? error.message : "Không thể tải ví người bán.",
+      );
+      setToastType("error");
+    } finally {
+      setAdjustLoading(false);
+    }
+  }
+
+  async function submitAdjustment() {
+    if (!adjustSeller || adjustSubmitting) return;
+    setAdjustSubmitting(true);
+    try {
+      await adminApi.createWalletAdjustment(adjustSeller.id, {
+        direction: adjustDirection,
+        amount: adjustAmount,
+        reason: adjustReason,
+        note: adjustNote,
+        idempotencyKey: crypto.randomUUID(),
+      });
+      setPendingAdjustment(false);
+      setAdjustAmount("");
+      setAdjustNote("");
+      setMessage("Đã điều chỉnh số dư ví thành công.");
+      setToastType("success");
+      await openAdjustment(adjustSeller);
+    } catch (error) {
+      setMessage(
+        error instanceof Error
+          ? error.message
+          : "Không thể điều chỉnh số dư ví.",
+      );
+      setToastType("error");
+    } finally {
+      setAdjustSubmitting(false);
+    }
+  }
 
   const load = useCallback(
     async (page = 1) => {
@@ -207,9 +281,9 @@ export default function AdminSellersPage() {
   return (
     <div>
       <AdminPageHeader
-        title="Duyệt người bán"
+        title="Quản lý người bán"
         description={
-          "Xét duyệt, tạm ngưng và khôi phục quyền kinh doanh của gian hàng."
+          "Trang quản lý danh sách người bán, trạng thái và các thao tác liên quan."
         }
         toolbar={
           <form
@@ -337,6 +411,14 @@ export default function AdminSellersPage() {
                             {transition.label}
                           </Button>
                         ))}
+                        <Button
+                          type="button"
+                          variant="secondary"
+                          className="h-10"
+                          onClick={() => void openAdjustment(seller)}
+                        >
+                          Điều chỉnh số dư
+                        </Button>
                       </div>
                     </td>
                   </tr>
@@ -346,6 +428,150 @@ export default function AdminSellersPage() {
         </table>
         <AdminPagination {...meta} onPageChange={(page) => void load(page)} />
       </div>
+      <Dialog
+        open={adjustSeller !== null}
+        title="Điều chỉnh số dư ví"
+        size="3xl"
+        bodyClassName="py-0"
+        zIndex={40}
+        closeOnBackdrop={!adjustSubmitting && !pendingAdjustment}
+        closeOnEscape={!adjustSubmitting && !pendingAdjustment}
+        lockBodyScroll
+        onClose={() => {
+          if (!adjustSubmitting) setAdjustSeller(null);
+        }}
+      >
+        {adjustSeller ? (
+          <div>
+            {adjustLoading ? (
+              <p className="p-6 font-black uppercase">Đang tải ví...</p>
+            ) : (
+              <>
+                <div className="mt-4 grid gap-3 sm:grid-cols-3">
+                  <div className="border-2 border-black bg-green-100 p-3">
+                    <p className="text-xs font-black uppercase">Khả dụng</p>
+                    <p className="mt-1 text-lg font-black">
+                      {formatCurrency(adjustWallet?.availableBalance ?? 0)}
+                    </p>
+                  </div>
+                  <div className="border-2 border-black bg-blue-100 p-3">
+                    <p className="text-xs font-black uppercase">Đang chờ</p>
+                    <p className="mt-1 text-lg font-black">
+                      {formatCurrency(adjustWallet?.pendingBalance ?? 0)}
+                    </p>
+                  </div>
+                  <div className="border-2 border-black bg-pink-100 p-3">
+                    <p className="text-xs font-black uppercase">Bị giữ</p>
+                    <p className="mt-1 text-lg font-black">
+                      {formatCurrency(adjustWallet?.heldBalance ?? 0)}
+                    </p>
+                  </div>
+                </div>
+                <div className="mt-5 grid gap-3 sm:grid-cols-3">
+                  <label className="font-black uppercase">
+                    Hướng điều chỉnh
+                    <select
+                      value={adjustDirection}
+                      onChange={(e) =>
+                        setAdjustDirection(
+                          e.target.value as SellerWalletAdjustmentDirection,
+                        )
+                      }
+                      className="mt-1 h-11 w-full border-2 border-black bg-white px-2"
+                    >
+                      <option value="CREDIT">Cộng tiền</option>
+                      <option value="DEBIT">Trừ tiền</option>
+                    </select>
+                  </label>
+                  <label className="font-black uppercase">
+                    Số tiền
+                    <input
+                      value={adjustAmount}
+                      onChange={(e) => setAdjustAmount(e.target.value)}
+                      inputMode="decimal"
+                      placeholder="0.00"
+                      className="mt-1 h-11 w-full border-2 border-black px-2"
+                    />
+                  </label>
+                  <label className="font-black uppercase">
+                    Lý do
+                    <select
+                      value={adjustReason}
+                      onChange={(e) =>
+                        setAdjustReason(
+                          e.target.value as SellerWalletAdjustmentReason,
+                        )
+                      }
+                      className="mt-1 h-11 w-full border-2 border-black bg-white px-2"
+                    >
+                      <option value="MANUAL_RECONCILIATION">
+                        Đối soát thủ công
+                      </option>
+                      <option value="REFUND_RECONCILIATION">
+                        Đối soát hoàn tiền
+                      </option>
+                      <option value="PAYOUT_RECONCILIATION">
+                        Đối soát rút tiền
+                      </option>
+                      <option value="TRANSACTION_CORRECTION">
+                        Điều chỉnh giao dịch
+                      </option>
+                      <option value="OTHER">Khác</option>
+                    </select>
+                  </label>
+                  <label className="font-black uppercase sm:col-span-3">
+                    Ghi chú
+                    <textarea
+                      value={adjustNote}
+                      onChange={(e) => setAdjustNote(e.target.value)}
+                      rows={3}
+                      className="mt-1 w-full neo-input min-h-24"
+                      placeholder="Nêu rõ lý do điều chỉnh"
+                    />
+                  </label>
+                </div>
+                <div className="mt-4 flex justify-end">
+                  <Button
+                    type="button"
+                    variant="yellow"
+                    className="md:w-auto w-full"
+                    disabled={
+                      adjustSubmitting || !adjustAmount || !adjustNote.trim()
+                    }
+                    onClick={() => setPendingAdjustment(true)}
+                  >
+                    Tiếp tục xác nhận
+                  </Button>
+                </div>
+                <div className="mt-6 border-t-2 border-black pt-4">
+                  <h3 className="font-black uppercase">Lịch sử điều chỉnh</h3>
+                  <div className="mt-2 space-y-2">
+                    {adjustments.map((item) => (
+                      <div
+                        key={item.id}
+                        className="flex flex-wrap justify-between gap-2 border-b border-black py-2 text-sm"
+                      >
+                        <span className="font-bold">
+                          {item.direction === "CREDIT" ? "Cộng" : "Trừ"} ·{" "}
+                          {formatCurrency(item.amount)}
+                        </span>
+                        <span className="font-semibold text-muted">
+                          {new Date(item.createdAt).toLocaleString("vi-VN")}
+                        </span>
+                      </div>
+                    ))}
+                    {!adjustments.length ? (
+                      <p className="text-sm font-semibold text-muted">
+                        Chưa có điều chỉnh.
+                      </p>
+                    ) : null}
+                  </div>
+                </div>
+              </>
+            )}
+          </div>
+        ) : null}
+      </Dialog>
       <ConfirmDialog
         open={pendingAction !== null}
         title={pendingDialogContent?.title ?? "Xác nhận thao tác"}
@@ -361,6 +587,17 @@ export default function AdminSellersPage() {
         onConfirm={confirmPendingAction}
         onClose={() => {
           if (!mutationLoading) setPendingAction(null);
+        }}
+      />
+      <ConfirmDialog
+        open={pendingAdjustment}
+        title="Xác nhận điều chỉnh số dư?"
+        description="Thao tác này sẽ ghi nhận một giao dịch cố định vào lịch sử ví và cập nhật số dư khả dụng. Sau khi thực hiện, hệ thống không thể tự động hoàn tác."
+        confirmText="Điều chỉnh số dư"
+        loading={adjustSubmitting}
+        onConfirm={submitAdjustment}
+        onClose={() => {
+          if (!adjustSubmitting) setPendingAdjustment(false);
         }}
       />
       <Toast message={message} type={toastType} />
