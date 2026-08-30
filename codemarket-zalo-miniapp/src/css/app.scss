@@ -39,6 +39,7 @@ body {
 .auth-card__error { display: block; margin-top: 12px; color: #b42318; }
 .auth-form { display: grid; gap: 12px; }
 .auth-logout { margin-top: 16px; }
+.dev-auth-indicator { position: fixed; right: 8px; top: 8px; z-index: 30; padding: 3px 6px; color: #7a2e00; background: #ffd166; border: 1px solid #7a2e00; border-radius: 4px; font-size: 10px; font-weight: 700; }
 
 @media (min-width: 640px) {
   .mini-app-main { max-width: 720px; margin: 0 auto; }

@@ -1,5 +1,9 @@
 import { getApiBaseUrl } from "@/config/env";
-import type { ApiErrorPayload, ApiRequestOptions, AuthSessionProvider } from "@/types/api";
+import type {
+  ApiErrorPayload,
+  ApiRequestOptions,
+  AuthSessionProvider,
+} from "@/types/api";
 import { ApiError, apiErrorFromPayload, fallbackMessages } from "./errors";
 
 type AuthHeadersResolver = () => HeadersInit | Promise<HeadersInit>;
@@ -7,7 +11,9 @@ type AuthHeadersResolver = () => HeadersInit | Promise<HeadersInit>;
 const DEFAULT_TIMEOUT_MS = 15_000;
 
 const isAuthEndpoint = (path: string): boolean =>
-  /^\/?auth\/(login|register|refresh|logout|forgot-password|reset-password|verify-email|resend-verification-email|zalo\/)/.test(path.replace(/^\//, ""));
+  /^\/?auth\/(login|register|refresh|logout|dev-login|forgot-password|reset-password|verify-email|resend-verification-email|zalo\/)/.test(
+    path.replace(/^\//, ""),
+  );
 
 function buildUrl(
   baseUrl: string,
@@ -16,17 +22,22 @@ function buildUrl(
 ): string {
   const url = new URL(`${baseUrl}/${path.replace(/^\/+/, "")}`);
   Object.entries(query ?? {}).forEach(([key, value]) => {
-    if (value !== undefined && value !== null) url.searchParams.set(key, String(value));
+    if (value !== undefined && value !== null)
+      url.searchParams.set(key, String(value));
   });
   return url.toString();
 }
 
-async function readJson(response: Response): Promise<ApiErrorPayload | undefined> {
+async function readJson(
+  response: Response,
+): Promise<ApiErrorPayload | undefined> {
   const contentType = response.headers.get("content-type") ?? "";
   if (!contentType.toLowerCase().includes("application/json")) return undefined;
   try {
     const parsed: unknown = await response.json();
-    return parsed && typeof parsed === "object" ? (parsed as ApiErrorPayload) : undefined;
+    return parsed && typeof parsed === "object"
+      ? (parsed as ApiErrorPayload)
+      : undefined;
   } catch {
     return undefined;
   }
@@ -62,7 +73,11 @@ export class ApiClient {
     return this.refreshPromise as Promise<boolean>;
   }
 
-  async request<T>(path: string, options: ApiRequestOptions = {}, hasRetried = false): Promise<T> {
+  async request<T>(
+    path: string,
+    options: ApiRequestOptions = {},
+    hasRetried = false,
+  ): Promise<T> {
     const baseUrl = getApiBaseUrl();
     const controller = new AbortController();
     const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
@@ -72,7 +87,14 @@ export class ApiClient {
     callerSignal?.addEventListener("abort", abortFromCaller, { once: true });
 
     try {
-      const { body, method, query, timeoutMs: _timeoutMs, signal: _signal, ...requestInit } = options;
+      const {
+        body,
+        method,
+        query,
+        timeoutMs: _timeoutMs,
+        signal: _signal,
+        ...requestInit
+      } = options;
       const headers = new Headers(options.headers);
       headers.set("Accept", "application/json");
       if (body !== undefined) headers.set("Content-Type", "application/json");
@@ -82,9 +104,14 @@ export class ApiClient {
         authHeaders = await this.authHeadersResolver();
       } else if (this.authSessionProvider) {
         accessToken = await this.authSessionProvider.getAccessToken();
-        authHeaders = accessToken ? { Authorization: `Bearer ${accessToken}` } : undefined;
+        authHeaders = accessToken
+          ? { Authorization: `Bearer ${accessToken}` }
+          : undefined;
       }
-      if (authHeaders) new Headers(authHeaders).forEach((value, key) => headers.set(key, value));
+      if (authHeaders)
+        new Headers(authHeaders).forEach((value, key) =>
+          headers.set(key, value),
+        );
 
       const response = await fetch(buildUrl(baseUrl, path, query), {
         ...requestInit,
@@ -95,7 +122,13 @@ export class ApiClient {
         signal: controller.signal,
       });
 
-      if (response.status === 401 && accessToken && !hasRetried && this.authSessionProvider && !isAuthEndpoint(path)) {
+      if (
+        response.status === 401 &&
+        accessToken &&
+        !hasRetried &&
+        this.authSessionProvider &&
+        !isAuthEndpoint(path)
+      ) {
         const refreshed = await this.refreshSession(this.authSessionProvider);
         if (refreshed) return this.request<T>(path, options, true);
         this.authSessionProvider.onSessionExpired?.();
@@ -110,13 +143,19 @@ export class ApiClient {
 
       const contentType = response.headers.get("content-type") ?? "";
       if (!contentType.toLowerCase().includes("application/json")) {
-        throw new ApiError(fallbackMessages.invalid_response, { kind: "invalid_response", status: response.status });
+        throw new ApiError(fallbackMessages.invalid_response, {
+          kind: "invalid_response",
+          status: response.status,
+        });
       }
 
       try {
         return (await response.json()) as T;
       } catch {
-        throw new ApiError(fallbackMessages.invalid_response, { kind: "invalid_response", status: response.status });
+        throw new ApiError(fallbackMessages.invalid_response, {
+          kind: "invalid_response",
+          status: response.status,
+        });
       }
     } catch (error) {
       if (error instanceof ApiError) throw error;
@@ -136,19 +175,33 @@ export class ApiClient {
     }
   }
 
-  get<T>(path: string, options?: Omit<ApiRequestOptions, "method" | "body">): Promise<T> {
+  get<T>(
+    path: string,
+    options?: Omit<ApiRequestOptions, "method" | "body">,
+  ): Promise<T> {
     return this.request<T>(path, { ...options, method: "GET" });
   }
 
-  post<T>(path: string, body?: unknown, options?: Omit<ApiRequestOptions, "method" | "body">): Promise<T> {
+  post<T>(
+    path: string,
+    body?: unknown,
+    options?: Omit<ApiRequestOptions, "method" | "body">,
+  ): Promise<T> {
     return this.request<T>(path, { ...options, method: "POST", body });
   }
 
-  patch<T>(path: string, body?: unknown, options?: Omit<ApiRequestOptions, "method" | "body">): Promise<T> {
+  patch<T>(
+    path: string,
+    body?: unknown,
+    options?: Omit<ApiRequestOptions, "method" | "body">,
+  ): Promise<T> {
     return this.request<T>(path, { ...options, method: "PATCH", body });
   }
 
-  delete<T>(path: string, options?: Omit<ApiRequestOptions, "method" | "body">): Promise<T> {
+  delete<T>(
+    path: string,
+    options?: Omit<ApiRequestOptions, "method" | "body">,
+  ): Promise<T> {
     return this.request<T>(path, { ...options, method: "DELETE" });
   }
 }

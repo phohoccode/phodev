@@ -2,9 +2,11 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useS
 import { apiClient } from '@/services/api';
 import { ApiError, userFacingErrorMessage } from '@/services/api/errors';
 import { LoadingState } from '@/components/feedback';
-import { getCurrentUser, linkZaloAccount, loginWithZalo, logoutCodeMarketSession, refreshCodeMarketSession } from './auth-client';
+import { createAuthAdapter } from './adapters';
 import { authStorage } from './storage';
 import type { AuthState, MiniAppUser } from './types';
+
+const authAdapter = createAuthAdapter();
 
 interface AuthContextValue {
   state: AuthState;
@@ -22,7 +24,6 @@ export function MiniAppAuthProvider({ children }: React.PropsWithChildren) {
   const [state, setState] = useState<AuthState>('INITIALIZING');
   const [user, setUser] = useState<MiniAppUser | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [pendingZaloToken, setPendingZaloToken] = useState<string | null>(null);
 
   const saveSession = useCallback((session: { accessToken: string; refreshToken: string; user: MiniAppUser }) => {
     authStorage.setTokens(session.accessToken, session.refreshToken);
@@ -35,7 +36,7 @@ export function MiniAppAuthProvider({ children }: React.PropsWithChildren) {
     const refreshToken = authStorage.getRefreshToken();
     if (!refreshToken) return false;
     try {
-      const session = await refreshCodeMarketSession(refreshToken);
+      const session = await authAdapter.refresh(refreshToken);
       saveSession(session);
       return true;
     } catch {
@@ -70,14 +71,13 @@ export function MiniAppAuthProvider({ children }: React.PropsWithChildren) {
         return;
       }
       try {
-        const currentUser = await getCurrentUser();
+        const currentUser = await authAdapter.getCurrentUser();
         if (active) {
           setUser(currentUser);
           setState('AUTHENTICATED');
         }
       } catch (cause) {
         // apiClient already performs the single-flight refresh for an expired access token.
-        // Do not issue a second refresh from startup; preserve the session on transient errors.
         if (active) {
           if (authStorage.getAccessToken()) {
             setError(userFacingErrorMessage(cause));
@@ -90,22 +90,16 @@ export function MiniAppAuthProvider({ children }: React.PropsWithChildren) {
     };
     void initialize();
     return () => { active = false; };
-  }, [refresh]);
+  }, []);
 
   const login = useCallback(async () => {
     setState('AUTHENTICATING');
     setError(null);
     try {
-      const session = await loginWithZalo();
+      const session = await authAdapter.login();
       saveSession(session);
     } catch (cause) {
       if (cause instanceof ApiError && cause.code === 'ACCOUNT_LINK_REQUIRED') {
-        try {
-          const { getAccessToken } = await import('zmp-sdk');
-          setPendingZaloToken((await getAccessToken()).trim());
-        } catch {
-          setPendingZaloToken(null);
-        }
         setState('LINK_REQUIRED');
         setError('Zalo chưa được liên kết. Hãy nhập thông tin tài khoản CodeMarket để liên kết an toàn.');
       } else {
@@ -116,28 +110,22 @@ export function MiniAppAuthProvider({ children }: React.PropsWithChildren) {
   }, [saveSession]);
 
   const linkAccount = useCallback(async (email: string, password: string) => {
-    if (!pendingZaloToken) {
-      setState('ERROR');
-      setError('Phiên xác thực Zalo đã hết. Vui lòng thử lại.');
-      return;
-    }
     setState('AUTHENTICATING');
     try {
-      const session = await linkZaloAccount(pendingZaloToken, email, password);
-      setPendingZaloToken(null);
+      const session = await authAdapter.linkAccount(email, password);
       saveSession(session);
     } catch (cause) {
       setState('LINK_REQUIRED');
       setError(userFacingErrorMessage(cause));
     }
-  }, [pendingZaloToken, saveSession]);
+  }, [saveSession]);
 
   const logout = useCallback(async () => {
     const refreshToken = authStorage.getRefreshToken();
     authStorage.clear();
     setUser(null);
     setState('UNAUTHENTICATED');
-    if (refreshToken) await logoutCodeMarketSession(refreshToken).catch(() => undefined);
+    if (refreshToken) await authAdapter.logout(refreshToken).catch(() => undefined);
   }, []);
 
   const value = useMemo(() => ({ state, user, error, login, linkAccount, logout, refresh }), [error, linkAccount, login, logout, refresh, state, user]);

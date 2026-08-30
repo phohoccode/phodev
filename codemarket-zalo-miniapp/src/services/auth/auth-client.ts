@@ -3,11 +3,20 @@ import { apiClient } from '@/services/api';
 import { ApiError } from '@/services/api/errors';
 import type { AuthSessionResponse } from './types';
 
-export async function loginWithZalo(): Promise<AuthSessionResponse> {
+export async function getZaloAccessToken(): Promise<string> {
   const accessToken = (await getAccessToken()).trim();
   if (!accessToken || accessToken === 'DEFAULT ACCESS TOKEN') {
     throw new ApiError('Không thể lấy thông tin xác thực từ Zalo. Hãy mở Mini App trong ứng dụng Zalo.', { kind: 'unexpected', code: 'ZALO_AUTH_FAILED' });
   }
+  return accessToken;
+}
+
+export async function loginWithZalo(): Promise<AuthSessionResponse> {
+  const accessToken = await getZaloAccessToken();
+  return loginWithZaloToken(accessToken);
+}
+
+export function loginWithZaloToken(accessToken: string): Promise<AuthSessionResponse> {
   return apiClient.post<AuthSessionResponse>('/auth/zalo/miniapp', { accessToken });
 }
 

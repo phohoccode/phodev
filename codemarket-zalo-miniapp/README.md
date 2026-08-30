@@ -50,6 +50,13 @@ refresh tokens kept in Zalo `nativeStorage` and sent as bearer headers. An
 unlinked Zalo account is prompted for the existing CodeMarket email, password,
 and verified-email ownership before an identity link is created.
 
+For browser-simulator development only, copy `.env.example` and set
+`VITE_ENABLE_DEV_AUTH=true`. The backend must have `NODE_ENV=development` and a
+server-side `DEV_AUTH_USER_EMAIL` pointing to an existing test account. The
+development adapter is compile-time gated by Vite's `import.meta.env.DEV`; it is
+never selected by a production Zalo build and is never a fallback for a real
+Zalo authentication error.
+
 ## Deployment
 
 1. **Create** a mini program. For instructions on how to create a mini program, please refer to the [Coffee Shop Tutorial](https://mini.zalo.me/tutorial/coffee-shop/step-1/)

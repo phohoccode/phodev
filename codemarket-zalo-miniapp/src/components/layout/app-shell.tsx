@@ -5,6 +5,7 @@ import { BottomNav } from "./bottom-nav";
 import { MobileHeader } from "./mobile-header";
 import { AppRouter } from "@/app/router";
 import { MiniAppAuthProvider } from "@/services/auth";
+import { DevAuthIndicator } from "@/components/auth/dev-auth-indicator";
 
 export function AppShell() {
   return (
@@ -14,6 +15,7 @@ export function AppShell() {
           <ZMPRouter>
             <AppErrorBoundary>
               <div className="mini-app-shell">
+                <DevAuthIndicator />
                 <MobileHeader />
                 <main className="mini-app-main"><AppRouter /></main>
                 <BottomNav />
