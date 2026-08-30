@@ -34,6 +34,11 @@ body {
 .hero-card__copy { display: block; margin: 10px 0 20px; color: var(--mini-app-muted); line-height: 1.5; }
 .feedback-state { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 42px 20px; color: var(--mini-app-muted); }
 .feedback-state__label { max-width: 34rem; line-height: 1.5; }
+.auth-card { padding: 20px; background: var(--mini-app-surface); border: 1px solid #e2e8f0; border-radius: 16px; }
+.auth-card__copy { display: block; margin: 10px 0 20px; color: var(--mini-app-muted); line-height: 1.5; }
+.auth-card__error { display: block; margin-top: 12px; color: #b42318; }
+.auth-form { display: grid; gap: 12px; }
+.auth-logout { margin-top: 16px; }
 
 @media (min-width: 640px) {
   .mini-app-main { max-width: 720px; margin: 0 auto; }

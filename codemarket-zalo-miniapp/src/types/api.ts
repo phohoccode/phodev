@@ -18,3 +18,9 @@ export interface ApiRequestOptions extends Omit<RequestInit, "body" | "method"> 
   query?: Record<string, string | number | boolean | null | undefined>;
   timeoutMs?: number;
 }
+
+export interface AuthSessionProvider {
+  getAccessToken: () => string | undefined | Promise<string | undefined>;
+  refresh: () => Promise<boolean>;
+  onSessionExpired?: () => void;
+}

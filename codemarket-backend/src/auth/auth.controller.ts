@@ -33,7 +33,11 @@ import { RegisterDto } from "./dto/register.dto";
 import { ResendVerificationEmailDto } from "./dto/resend-verification-email.dto";
 import { ResetPasswordDto } from "./dto/reset-password.dto";
 import { VerifyEmailDto } from "./dto/verify-email.dto";
+import { ZaloMiniAppLinkDto } from './dto/zalo-miniapp-link.dto';
+import { ZaloMiniAppLoginDto } from './dto/zalo-miniapp-login.dto';
+import { ZaloMiniAppRefreshDto } from './dto/zalo-miniapp-refresh.dto';
 import { ACCOUNT_BLOCKED_MESSAGE, AuthService } from "./auth.service";
+import { ZaloAuthService } from './providers/zalo/zalo-auth.service';
 import {
   ACCESS_TOKEN_COOKIE,
   REFRESH_TOKEN_COOKIE,
@@ -47,6 +51,7 @@ export class AuthController {
   constructor(
     private readonly authService: AuthService,
     private readonly configService: ConfigService,
+    private readonly zaloAuthService: ZaloAuthService,
   ) {}
 
   @Post("register")
@@ -116,6 +121,44 @@ export class AuthController {
   @ApiOperation({ summary: "Get current authenticated user" })
   getMe(@CurrentUser("id") userId: string) {
     return this.authService.getMe(userId);
+  }
+
+  @Post('zalo/miniapp')
+  @AllowDuringMaintenance()
+  @Throttle({ default: { ttl: 60000, limit: 10 } })
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Authenticate a Zalo Mini App access token' })
+  async loginWithZaloMiniApp(@Body() dto: ZaloMiniAppLoginDto) {
+    const auth = await this.zaloAuthService.login(dto.accessToken);
+    return { accessToken: auth.accessToken, refreshToken: auth.refreshToken, user: auth.user };
+  }
+
+  @Post('zalo/link')
+  @AllowDuringMaintenance()
+  @Throttle({ default: { ttl: 60000, limit: 5 } })
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Link a verified Zalo identity to a CodeMarket account' })
+  async linkZaloMiniApp(@Body() dto: ZaloMiniAppLinkDto) {
+    const auth = await this.zaloAuthService.link(dto);
+    return { accessToken: auth.accessToken, refreshToken: auth.refreshToken, user: auth.user };
+  }
+
+  @Post('zalo/refresh')
+  @AllowDuringMaintenance()
+  @Throttle({ default: { ttl: 60000, limit: 10 } })
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Rotate a CodeMarket refresh token for Mini App clients' })
+  async refreshZaloMiniApp(@Body() dto: ZaloMiniAppRefreshDto) {
+    const auth = await this.authService.refresh(dto.refreshToken);
+    return { accessToken: auth.accessToken, refreshToken: auth.refreshToken, user: auth.user };
+  }
+
+  @Post('zalo/logout')
+  @AllowDuringMaintenance()
+  @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Revoke a Mini App refresh token' })
+  async logoutZaloMiniApp(@Body() dto: ZaloMiniAppRefreshDto) {
+    return this.authService.logout(dto.refreshToken);
   }
 
   @Patch("change-password")

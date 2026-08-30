@@ -6,6 +6,8 @@ import { MailModule } from '../mail/mail.module';
 import { AuthController } from './auth.controller';
 import { AuthService } from './auth.service';
 import { JwtStrategy } from './strategies/jwt.strategy';
+import { ZaloAuthService } from './providers/zalo/zalo-auth.service';
+import { ZaloClientService } from './providers/zalo/zalo-client.service';
 
 @Module({
   imports: [
@@ -15,7 +17,7 @@ import { JwtStrategy } from './strategies/jwt.strategy';
     JwtModule.register({}),
   ],
   controllers: [AuthController],
-  providers: [AuthService, JwtStrategy],
+  providers: [AuthService, JwtStrategy, ZaloAuthService, ZaloClientService],
   exports: [AuthService],
 })
 export class AuthModule {}

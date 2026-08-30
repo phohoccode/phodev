@@ -15,6 +15,7 @@ const DEFAULT_ALLOWED_ORIGINS = [
   "https://phodev.xyz",
   "https://www.phodev.xyz",
 ];
+const ZALO_MINI_APP_ORIGIN = "https://h5.zdn.vn";
 
 function parseOriginList(value?: string) {
   return (value ?? "")
@@ -45,6 +46,7 @@ async function bootstrap() {
     ...parseOriginList(configService.get<string>("ALLOWED_ORIGINS")),
     ...parseOriginList(configService.get<string>("CORS_ORIGIN")),
     ...parseOriginList(configService.get<string>("FRONTEND_URL")),
+    ZALO_MINI_APP_ORIGIN,
   ];
   const allowedOrigins =
     configuredOrigins.length > 0

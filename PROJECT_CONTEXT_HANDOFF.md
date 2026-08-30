@@ -3,13 +3,13 @@
 > Update status: Completed (documentation refresh only)
 > Source-verified snapshot: 2026-08-30
 > Repository: `E:\Project\CodeMarket`
-> Branch/HEAD: `main` / `7c783d3c895d686f7d884323f75d5b51ca439ee6` (`feat(frontend): group admin and seller sidebar navigation`)
-> The worktree was clean when this audit started. This document is a compact handoff, not a substitute for reading source.
+> Branch/HEAD: `feat/zalo-miniapp` / `9d95f2f` (Phase 2 Zalo auth worktree)
+> The worktree contains the Phase 2 implementation plus a pre-existing Mini App cart edit. This document is a compact handoff, not a substitute for reading source.
 
 ## Status and source authority
 
 - Source, Prisma schema/migrations, and the current worktree are authoritative. Older handoff claims are not.
-- This update changes documentation only; no backend/frontend behavior, schema, or migration was changed.
+- Phase 2 Zalo Mini App authentication/linking is implemented in the current worktree; this handoff records the new auth boundary and migration. The pre-existing Mini App cart edit remains concurrent work.
 - Runtime provider availability (MySQL, R2, SMTP, Google OAuth, payOS) is environment-specific and cannot be proven from the repository.
 
 ## Repository and stack
@@ -25,6 +25,7 @@
 - `AppModule` loads `.env` only, sets global `/api`, and imports auth, users/roles, seller approval/seller/sellers, products/categories, cart/coupons, orders/payments/downloads, refunds/disputes/reviews/reports, chat, wallet, notifications, announcements, health, maintenance, and R2 cleanup operations.
 - Global guard registration is `ThrottlerGuard` then `MaintenanceGuard`. Request logging middleware, Helmet, CORS with credentials, bounded JSON/urlencoded bodies, strict `ValidationPipe`, and a common HTTP exception filter are enabled in `main.ts`.
 - Authenticated REST APIs use httpOnly `access_token` and `refresh_token` cookies. JWT strategy reloads the user and rejects blocked/deleted accounts; `RolesGuard` and `SellerApprovalGuard` remain backend security boundaries.
+- Zalo Mini App authentication uses a server-verified Zalo access token, a `UserIdentity` row, and CodeMarket JWT access/refresh tokens returned in the response body. Mini App clients send `Authorization: Bearer` and persist tokens through Zalo `nativeStorage`; browser cookies/localStorage are not used by the Mini App.
 - Socket.IO chat is a separate `/chat` namespace with cookie/bearer authentication and its own maintenance checks; REST authorization is not assumed to protect socket events.
 - Prisma connects directly to the MySQL `DATABASE_URL`; no Accelerate/Data Proxy configuration is present.
 
@@ -43,7 +44,7 @@
 - MySQL schema contains users/roles, seller profiles, products/images/files, carts/orders/items/payments, reviews, coupons/redemptions, downloads, reports/incidents, chat/conversations/messages/reports, disputes/comments, seller wallets/transactions/payouts, refunds, announcements, audit logs, maintenance settings, admin/user notification deliveries, notification preferences, R2 cleanup jobs, and auth tokens.
 - Important uniqueness/idempotency: user email/username/google ID; seller slug; cart item `[cartId, productId]`; order `[userId, checkoutKey]` and order number; review `[userId, productId]`; coupon `[productId, code]`; conversation `[buyerId, sellerId, productId]`; seller transaction `[orderItemId, sellerId, type]`; refund order-item/dispute/idempotency/source/ledger keys; payout idempotency; notification and delivery dedupe keys; preference `[userId, category]`; R2 cleanup dedupe key.
 - Financial/moderation enums include seller/product/order/payment/refund/dispute/payout/maintenance modes and scopes. Preserve enum/API contracts; map them to Vietnamese labels in the UI.
-- Current migration history has 32 entries, ending with `20260830045340_add_seller_wallet_adjustments` and `20260830100000_add_seller_wallet_adjustments`. Treat this ordered history as immutable when adding a new migration.
+- Current migration history has 33 entries, ending with `20260830110000_add_user_identities`. Treat this ordered history as immutable when adding a new migration.
 - Verification during this audit: `npx prisma validate` passed and local `npx prisma migrate status` reported the `codemarket` database up to date. Production migrations were not run.
 
 ## Feature status
@@ -87,6 +88,13 @@
 - `NotificationPreferenceService` exposes `GET/PATCH /api/notifications/preferences`, uses the authenticated user only (no userId input), sparse rows with policy defaults, and atomic MySQL upsert. Mandatory categories cannot be disabled; optional categories suppress only future email enqueue while in-app notification/realtime history remains.
 - Current categories: `ORDERS_AND_PAYMENTS`, `REFUNDS_AND_DISPUTES`, `SELLER_SALES`, `SELLER_ACCOUNT`, `PRODUCT_MODERATION`, `PAYOUTS`. Policy/event mapping is centralized in `notification-preference-policy.ts`; Admin notification delivery and auth/security mail are separate.
 - Notification Center is available at `/notifications`; buyer settings are at `/dashboard/settings/notifications`. Seller-only categories appear only when a seller profile exists.
+
+### Zalo Mini App authentication (Phase 2)
+
+- Backend endpoints are `POST /api/auth/zalo/miniapp`, `POST /api/auth/zalo/link`, `POST /api/auth/zalo/refresh`, and `POST /api/auth/zalo/logout`. All are explicitly available during maintenance; throttling and normal validation remain active.
+- `ZaloClientService` verifies the SDK access token server-side through Zalo Social API (`graph.zalo.me/v2.0/me`). A token is never trusted from a client-supplied user ID/name and no automatic name/email matching is performed.
+- `UserIdentity` stores the unique `(provider, providerUserId)` mapping with cascade deletion from `User`. An unlinked Zalo account receives `ACCOUNT_LINK_REQUIRED`; linking requires the existing CodeMarket email, password, and verified email, and conflicting identities are rejected.
+- Mini App auth state is centralized in `MiniAppAuthProvider`. Cart, orders, and profile are protected by a shared boundary; home and product discovery remain anonymous. API 401 handling refreshes the Mini App session once through the shared provider, while auth endpoints are excluded from refresh recursion.
 
 ### Maintenance mode
 
@@ -148,7 +156,7 @@
 
 - No scheduled automation beyond current maintenance start/end timestamps, no read-only submodes beyond current enum/scopes, and no Phase-4 deployment orchestration.
 - No Redis/pub-sub, external queue service, Socket.IO shared adapter, or CDN/proxy redesign.
-- No source-versioned downloads, malware scanning, additional payment providers, Zalo Mini App, marketing/newsletter preferences, or Auth email preference controls.
+- No source-versioned downloads, malware scanning, additional payment providers, Zalo Mini App business features beyond Phase-2 authentication/linking, marketing/newsletter preferences, or Auth email preference controls.
 - No broad auth/payment rewrite and no database backfill for sparse notification preferences. Existing users rely on policy defaults (currently enabled) so Phase 5 email behavior is preserved.
 
 ## Recently completed work represented at HEAD
@@ -160,6 +168,7 @@
 - Persistent scheduled/partial maintenance across HTTP, Socket.IO and frontend UX.
 - Dispute attachments, safe R2 cleanup queue/worker/orphan audit and Admin R2 operations.
 - Public marketplace server-first SEO/error handling and seller ranking API/SSR/cache/integrity rules.
+- Zalo Mini App foundation and Phase-2 server-verified authentication/account linking.
 - Admin/seller action badges, confirmation dialogs, standardized Vietnamese labels/list headers, and grouped sidebar navigation.
 
 ## Rules for future sessions
@@ -177,13 +186,13 @@
 
 ## Verification recorded for this update
 
-- `git status --short --branch`, `git diff --stat`, `git diff --cached --stat`: clean `main` worktree before documentation edit.
+- `git status --short --branch`, `git diff --stat`, `git diff --cached --stat`: reviewed on `feat/zalo-miniapp`; pre-existing Mini App cart work was preserved while Phase 2 files were added.
 - `npx prisma validate`: passed.
-- `npx prisma migrate status`: passed; local `codemarket` schema up to date (32 migrations). Prisma emitted only the known package.json `prisma` configuration deprecation warning.
+- `npx prisma migrate status`: previously passed for local `codemarket`; Phase 2 migration was applied only to the guarded `codemarket_test` database (33 migrations). Production was not migrated.
 - `npm run build` in `codemarket-backend`: passed.
 - `npm run build` in `codemarket-frontend`: attempted, but Next.js stopped on `EPERM` opening `.next/trace` because an existing Next dev process owns the generated directory; no source diagnostic was emitted.
-- `npx prisma generate`: attempted, but Windows returned `EPERM` renaming the generated query-engine file while existing Nest processes were running. The generated client/version was already present and `validate` passed; rerun after stopping local servers when a clean regeneration is required.
+- Phase 2 verification: `npx prisma validate`, full `npx prisma generate`, backend `npm run build`, backend test TypeScript check, Mini App `npm run typecheck`, Mini App `npm run build`, focused Zalo auth spec (8/8), and `git diff --check` passed. The full backend run before the focused spec had 19/21 suites pass; the two existing failures are the maintenance TTL timing test and coupon slow-SMTP timing test, both outside Zalo auth.
 - `git diff --check`: passed after removing Markdown trailing whitespace.
 - Context size reduced from 32,575 bytes / 381 lines to 22,545 bytes / 189 lines while retaining current architecture, invariants, debt, and verification notes.
 - Source audit covered backend modules/controllers/services, Prisma schema/migrations, storage/worker paths, frontend app/routes/providers/clients, package scripts and environment key inventories.
-- This file is the only intended modified file for the context update. Re-run `git diff --check` after editing and review the final diff before committing.
+- Real-device Zalo SDK login, production CORS/deployment configuration, and interactive Mini App browser QA remain environment-dependent follow-ups.

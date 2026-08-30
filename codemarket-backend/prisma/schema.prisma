@@ -18,6 +18,10 @@ enum UserStatus {
   blocked
 }
 
+enum AuthProvider {
+  ZALO
+}
+
 enum SellerStatus {
   pending
   approved
@@ -365,6 +369,7 @@ model User {
   notifications              UserNotification[]
   emailDeliveries            UserEmailDelivery[]
   notificationPreferences    UserNotificationPreference[]
+  identities                 UserIdentity[]
   walletAdjustmentsPerformed SellerWalletAdjustment[]     @relation("WalletAdjustmentPerformer")
 
   createdAt  DateTime  @default(now()) @map("created_at")
@@ -374,6 +379,21 @@ model User {
 
   @@index([roleId])
   @@map("users")
+}
+
+model UserIdentity {
+  id             String       @id @default(cuid())
+  userId         String       @map("user_id")
+  provider       AuthProvider
+  providerUserId String       @map("provider_user_id")
+  createdAt      DateTime     @default(now()) @map("created_at")
+  updatedAt      DateTime     @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerUserId])
+  @@index([userId])
+  @@map("user_identities")
 }
 
 model SellerProfile {

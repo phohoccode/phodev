@@ -1,7 +1,8 @@
 # PHODEV.STORE Zalo Mini App
 
-Mobile-first Zalo Mini App foundation for CodeMarket. Business flows and Zalo
-authentication are intentionally deferred to Phase 2.
+Mobile-first Zalo Mini App foundation for CodeMarket. Phase 2 adds
+server-verified Zalo authentication and secure linking to an existing CodeMarket
+account; marketplace business flows remain incremental.
 
 ## Development
 
@@ -40,6 +41,14 @@ npm run build
 
 `npm run build` uses Vite and does not deploy the Mini App. Do not put Zalo App
 Secrets, access tokens, or backend credentials in `VITE_*` variables.
+
+### Authentication
+
+The Mini App obtains a short-lived access token through the ZMP SDK and sends it
+to the backend for verification. Linked CodeMarket sessions use access and
+refresh tokens kept in Zalo `nativeStorage` and sent as bearer headers. An
+unlinked Zalo account is prompted for the existing CodeMarket email, password,
+and verified-email ownership before an identity link is created.
 
 ## Deployment
 

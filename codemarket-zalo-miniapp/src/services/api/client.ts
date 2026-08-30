@@ -1,10 +1,13 @@
 import { getApiBaseUrl } from "@/config/env";
-import type { ApiErrorPayload, ApiRequestOptions } from "@/types/api";
+import type { ApiErrorPayload, ApiRequestOptions, AuthSessionProvider } from "@/types/api";
 import { ApiError, apiErrorFromPayload, fallbackMessages } from "./errors";
 
 type AuthHeadersResolver = () => HeadersInit | Promise<HeadersInit>;
 
 const DEFAULT_TIMEOUT_MS = 15_000;
+
+const isAuthEndpoint = (path: string): boolean =>
+  /^\/?auth\/(login|register|refresh|logout|forgot-password|reset-password|verify-email|resend-verification-email|zalo\/)/.test(path.replace(/^\//, ""));
 
 function buildUrl(
   baseUrl: string,
@@ -31,12 +34,35 @@ async function readJson(response: Response): Promise<ApiErrorPayload | undefined
 
 export class ApiClient {
   private authHeadersResolver?: AuthHeadersResolver;
+  private authSessionProvider?: AuthSessionProvider;
+  private refreshPromise?: Promise<boolean>;
 
   setAuthHeadersResolver(resolver: AuthHeadersResolver | undefined): void {
     this.authHeadersResolver = resolver;
   }
 
-  async request<T>(path: string, options: ApiRequestOptions = {}): Promise<T> {
+  setAuthSessionProvider(provider: AuthSessionProvider | undefined): void {
+    this.authSessionProvider = provider;
+  }
+
+  private refreshSession(provider: AuthSessionProvider): Promise<boolean> {
+    if (!this.refreshPromise) {
+      const refreshPromise = provider.refresh();
+      this.refreshPromise = refreshPromise.then(
+        (result) => {
+          this.refreshPromise = undefined;
+          return result;
+        },
+        (error) => {
+          this.refreshPromise = undefined;
+          throw error;
+        },
+      );
+    }
+    return this.refreshPromise as Promise<boolean>;
+  }
+
+  async request<T>(path: string, options: ApiRequestOptions = {}, hasRetried = false): Promise<T> {
     const baseUrl = getApiBaseUrl();
     const controller = new AbortController();
     const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
@@ -50,7 +76,14 @@ export class ApiClient {
       const headers = new Headers(options.headers);
       headers.set("Accept", "application/json");
       if (body !== undefined) headers.set("Content-Type", "application/json");
-      const authHeaders = await this.authHeadersResolver?.();
+      let authHeaders: HeadersInit | undefined;
+      let accessToken: string | undefined;
+      if (this.authHeadersResolver) {
+        authHeaders = await this.authHeadersResolver();
+      } else if (this.authSessionProvider) {
+        accessToken = await this.authSessionProvider.getAccessToken();
+        authHeaders = accessToken ? { Authorization: `Bearer ${accessToken}` } : undefined;
+      }
       if (authHeaders) new Headers(authHeaders).forEach((value, key) => headers.set(key, value));
 
       const response = await fetch(buildUrl(baseUrl, path, query), {
@@ -58,9 +91,15 @@ export class ApiClient {
         method: method ?? "GET",
         headers,
         body: body === undefined ? undefined : JSON.stringify(body),
-        credentials: options.credentials ?? "include",
+        credentials: options.credentials ?? "omit",
         signal: controller.signal,
       });
+
+      if (response.status === 401 && accessToken && !hasRetried && this.authSessionProvider && !isAuthEndpoint(path)) {
+        const refreshed = await this.refreshSession(this.authSessionProvider);
+        if (refreshed) return this.request<T>(path, options, true);
+        this.authSessionProvider.onSessionExpired?.();
+      }
 
       if (!response.ok) {
         const payload = await readJson(response);

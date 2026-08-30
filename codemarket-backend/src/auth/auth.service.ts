@@ -127,6 +127,13 @@ export class AuthService {
     return this.usersService.findById(userId);
   }
 
+  async issueTokensForUserId(userId: string) {
+    const user = await this.usersService.findByIdWithPassword(userId);
+    this.assertActiveUser(user);
+    if (!user) throw new UnauthorizedException('Không tìm thấy người dùng.');
+    return this.issueTokens(this.toSafeUser(user));
+  }
+
   async changePassword(userId: string, dto: ChangePasswordDto) {
     const user = await this.usersService.findByIdWithPassword(userId);
 
