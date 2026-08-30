@@ -1,6 +1,9 @@
+import { useEffect, useState } from "react";
 import { BottomNavigation, Icon } from "zmp-ui";
 import { useLocation } from "zmp-ui";
 import { ROUTES } from "@/constants/routes";
+import { getCachedCart, getCartCount, refreshCart, subscribeCart } from "@/services/cart";
+import { useMiniAppAuth } from "@/services/auth";
 
 const tabs = [
   { key: ROUTES.home, label: "Trang chủ", icon: "zi-home" },
@@ -20,10 +23,13 @@ function activeTab(pathname: string): string {
 
 export function BottomNav() {
   const { pathname } = useLocation();
+  const { state } = useMiniAppAuth(); const [count, setCount] = useState(getCartCount());
+  useEffect(() => subscribeCart(() => setCount(getCartCount())), []);
+  useEffect(() => { if (state === "AUTHENTICATED" && !getCachedCart()) refreshCart().catch(() => undefined); }, [state]);
   return (
     <BottomNavigation activeKey={activeTab(pathname)} fixed zIndex={20} className="mini-app-bottom-nav">
       {tabs.map((tab) => (
-        <BottomNavigation.Item key={tab.key} itemKey={tab.key} label={tab.label} linkTo={tab.key} icon={<Icon icon={tab.icon} />} />
+        <BottomNavigation.Item key={tab.key} itemKey={tab.key} label={tab.label} linkTo={tab.key} icon={tab.key === ROUTES.cart && count > 0 ? <span className="cart-nav-icon"><Icon icon={tab.icon} /><span className="cart-nav-badge">{count > 99 ? "99+" : count}</span></span> : <Icon icon={tab.icon} />} />
       ))}
     </BottomNavigation>
   );

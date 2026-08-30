@@ -170,6 +170,8 @@
 - Public marketplace server-first SEO/error handling and seller ranking API/SSR/cache/integrity rules.
 - Zalo Mini App foundation and Phase-2 server-verified authentication/account linking.
 - Admin/seller action badges, confirmation dialogs, standardized Vietnamese labels/list headers, and grouped sidebar navigation.
+- Zalo Mini App Phase 3 marketplace browsing: public product/category/search/detail/seller summary flows with server-backed pagination and visibility filtering.
+- Zalo Mini App Phase 4 buyer cart: authenticated persistent Cart/CartItem API integration, shared cart cache/badge, add/remove/clear UX, and CodeMarket profile/logout reuse. Favorites/Wishlist is deferred because no backend model or endpoint exists.
 
 ## Rules for future sessions
 
@@ -196,3 +198,4 @@
 - Context size reduced from 32,575 bytes / 381 lines to 22,545 bytes / 189 lines while retaining current architecture, invariants, debt, and verification notes.
 - Source audit covered backend modules/controllers/services, Prisma schema/migrations, storage/worker paths, frontend app/routes/providers/clients, package scripts and environment key inventories.
 - Real-device Zalo SDK login, production CORS/deployment configuration, and interactive Mini App browser QA remain environment-dependent follow-ups.
+- Phase 4 verification: Mini App `npm run typecheck`, Mini App `npm run build`, backend `npx prisma validate`, backend `npm run build`, and root `git diff --check` passed. Backend integration test command was not runnable without the guarded `TEST_DATABASE_URL`; no migration was applied.

@@ -5,6 +5,7 @@ import { LoadingState } from '@/components/feedback';
 import { createAuthAdapter } from './adapters';
 import { authStorage } from './storage';
 import type { AuthState, MiniAppUser } from './types';
+import { clearCartCache } from '@/services/cart';
 
 const authAdapter = createAuthAdapter();
 
@@ -49,6 +50,7 @@ export function MiniAppAuthProvider({ children }: React.PropsWithChildren) {
 
   const invalidateSession = useCallback(() => {
     authStorage.clear();
+    clearCartCache();
     setUser(null);
     setState('UNAUTHENTICATED');
   }, []);
@@ -123,6 +125,7 @@ export function MiniAppAuthProvider({ children }: React.PropsWithChildren) {
   const logout = useCallback(async () => {
     const refreshToken = authStorage.getRefreshToken();
     authStorage.clear();
+    clearCartCache();
     setUser(null);
     setState('UNAUTHENTICATED');
     if (refreshToken) await authAdapter.logout(refreshToken).catch(() => undefined);
