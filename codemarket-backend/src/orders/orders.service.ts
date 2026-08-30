@@ -79,6 +79,10 @@ export class OrdersService {
     }
 
     await this.couponsService.expireReservations();
+    const buyerSeller = await this.prisma.sellerProfile.findUnique({
+      where: { userId },
+      select: { id: true },
+    });
     let result: { orderId: string; reused: boolean };
 
     try {
@@ -135,6 +139,15 @@ export class OrdersService {
         );
         if (invalidItem) {
           throw new BadRequestException('Giỏ hàng có sản phẩm không còn khả dụng.');
+        }
+
+        if (
+          buyerSeller &&
+          cart.items.some((item) => item.product.sellerId === buyerSeller.id)
+        ) {
+          throw new BadRequestException(
+            'Bạn không thể mua sản phẩm của chính mình.',
+          );
         }
 
         const prepared: Array<{

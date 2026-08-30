@@ -32,6 +32,17 @@ type ReviewAggregateRow = {
   reviewCount: bigint | number | string;
 };
 
+type SalesAggregateRow = {
+  sellerId: string;
+  salesCount: bigint | number | string;
+  revenue: bigint | number | string | null;
+};
+
+type MarketplaceReviewAggregateRow = {
+  ratingSum: bigint | number | string | null;
+  reviewCount: bigint | number | string;
+};
+
 @Injectable()
 export class SellerRankingService {
   constructor(private readonly prisma: PrismaService) {}
@@ -66,20 +77,7 @@ export class SellerRankingService {
 
     const sellerIds = sellers.map((seller) => seller.id);
     const [sales, products, reviews, marketplaceReviews] = await Promise.all([
-      this.prisma.orderItem.groupBy({
-        by: ["sellerId"],
-        where: {
-          sellerId: { in: sellerIds },
-          order: {
-            status: OrderStatus.paid,
-            deletedAt: null,
-            paidAt: periodFilter,
-          },
-          refunds: { none: { status: RefundStatus.COMPLETED } },
-        },
-        _count: { _all: true },
-        _sum: { totalPrice: true },
-      }),
+      this.aggregateSales(sellerIds, periodFilter),
       this.prisma.product.groupBy({
         by: ["sellerId"],
         where: {
@@ -90,21 +88,16 @@ export class SellerRankingService {
         _count: { _all: true },
       }),
       this.aggregateReviews(sellerIds, periodFilter),
-      this.prisma.review.aggregate({
-        where: {
-          status: ReviewStatus.visible,
-          deletedAt: null,
-          product: { status: ProductStatus.approved, deletedAt: null },
-          createdAt: periodFilter,
-        },
-        _sum: { rating: true },
-        _count: { _all: true },
-      }),
+      this.aggregateMarketplaceReviews(periodFilter),
     ]);
 
-    const marketplaceRating = marketplaceReviews._count._all
-      ? Number(marketplaceReviews._sum.rating ?? 0) /
-        marketplaceReviews._count._all
+    const marketplaceReview = marketplaceReviews[0];
+    const marketplaceReviewCount = marketplaceReview
+      ? this.toNumber(marketplaceReview.reviewCount)
+      : 0;
+    const marketplaceRating = marketplaceReviewCount
+      ? this.toNumber(marketplaceReview?.ratingSum ?? 0) /
+        marketplaceReviewCount
       : 0;
     const statsBySeller = new Map<string, SellerStats>();
     for (const seller of sellers) {
@@ -119,8 +112,8 @@ export class SellerRankingService {
     for (const row of sales) {
       const stats = statsBySeller.get(row.sellerId);
       if (!stats) continue;
-      stats.salesCount = row._count._all;
-      stats.revenue = Number(row._sum.totalPrice ?? 0);
+      stats.salesCount = this.toNumber(row.salesCount);
+      stats.revenue = this.toNumber(row.revenue);
     }
     for (const row of products) {
       const stats = statsBySeller.get(row.sellerId);
@@ -155,14 +148,14 @@ export class SellerRankingService {
     const ranked = sellers.map((seller) => {
       const stats = statsBySeller.get(seller.id)!;
       const averageRating = stats.reviewCount
-        ? stats.ratingSum / stats.reviewCount
+        ? this.clamp(stats.ratingSum / stats.reviewCount / 5) * 5
         : 0;
       const weightedRating = this.bayesianRating(
         averageRating,
         stats.reviewCount,
         marketplaceRating,
       );
-      const score =
+      const rawScore =
         SELLER_RANKING_WEIGHTS.sales *
           this.normalize(this.logMetric(stats.salesCount), maxSales) *
           100 +
@@ -180,6 +173,7 @@ export class SellerRankingService {
           ) *
           100;
 
+      const score = this.clamp(rawScore / 100) * 100;
       return {
         seller,
         stats: {
@@ -239,8 +233,84 @@ export class SellerRankingService {
         AND p.status = ${ProductStatus.approved}
         AND r.status = ${ReviewStatus.visible}
         AND r.deleted_at IS NULL
+        AND NOT EXISTS (
+          SELECT 1
+          FROM refunds rf
+          WHERE rf.order_item_id = r.order_item_id
+            AND rf.status = ${RefundStatus.COMPLETED}
+        )
+        AND NOT EXISTS (
+          SELECT 1
+          FROM order_items soi
+          INNER JOIN orders so ON so.id = soi.order_id
+          INNER JOIN seller_profiles ssp ON ssp.id = soi.seller_id
+          WHERE soi.id = r.order_item_id
+            AND so.user_id = ssp.user_id
+        )
         ${periodSql}
       GROUP BY p.seller_id
+    `);
+  }
+
+  private async aggregateSales(
+    sellerIds: string[],
+    periodFilter: { gte: Date } | undefined,
+  ) {
+    const periodSql = periodFilter
+      ? Prisma.sql`AND o.paid_at >= ${periodFilter.gte}`
+      : Prisma.empty;
+    return this.prisma.$queryRaw<SalesAggregateRow[]>(Prisma.sql`
+      SELECT oi.seller_id AS sellerId,
+             COUNT(*) AS salesCount,
+             COALESCE(SUM(oi.total_price), 0) AS revenue
+      FROM order_items oi
+      INNER JOIN orders o ON o.id = oi.order_id
+      INNER JOIN seller_profiles sp ON sp.id = oi.seller_id
+      WHERE oi.seller_id IN (${Prisma.join(sellerIds)})
+        AND o.status = ${OrderStatus.paid}
+        AND o.deleted_at IS NULL
+        AND o.user_id <> sp.user_id
+        AND NOT EXISTS (
+          SELECT 1
+          FROM refunds rf
+          WHERE rf.order_item_id = oi.id
+            AND rf.status = ${RefundStatus.COMPLETED}
+        )
+        ${periodSql}
+      GROUP BY oi.seller_id
+    `);
+  }
+
+  private async aggregateMarketplaceReviews(
+    periodFilter: { gte: Date } | undefined,
+  ) {
+    const periodSql = periodFilter
+      ? Prisma.sql`AND r.created_at >= ${periodFilter.gte}`
+      : Prisma.empty;
+    return this.prisma.$queryRaw<MarketplaceReviewAggregateRow[]>(Prisma.sql`
+      SELECT COALESCE(SUM(r.rating), 0) AS ratingSum,
+             COUNT(*) AS reviewCount
+      FROM reviews r
+      INNER JOIN products p ON p.id = r.product_id
+      WHERE p.deleted_at IS NULL
+        AND p.status = ${ProductStatus.approved}
+        AND r.status = ${ReviewStatus.visible}
+        AND r.deleted_at IS NULL
+        AND NOT EXISTS (
+          SELECT 1
+          FROM refunds rf
+          WHERE rf.order_item_id = r.order_item_id
+            AND rf.status = ${RefundStatus.COMPLETED}
+        )
+        AND NOT EXISTS (
+          SELECT 1
+          FROM order_items soi
+          INNER JOIN orders so ON so.id = soi.order_id
+          INNER JOIN seller_profiles ssp ON ssp.id = soi.seller_id
+          WHERE soi.id = r.order_item_id
+            AND so.user_id = ssp.user_id
+        )
+        ${periodSql}
     `);
   }
 
@@ -276,6 +346,7 @@ export class SellerRankingService {
   }
 
   private toNumber(value: bigint | number | string | null) {
-    return value === null ? 0 : Number(value);
+    const numeric = value === null ? 0 : Number(value);
+    return Number.isFinite(numeric) ? numeric : 0;
   }
 }

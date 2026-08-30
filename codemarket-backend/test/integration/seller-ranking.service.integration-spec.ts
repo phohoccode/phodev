@@ -4,9 +4,7 @@ describe("Seller ranking service (aggregate contract)", () => {
   function createService() {
     const prisma = {
       sellerProfile: { findMany: jest.fn() },
-      orderItem: { groupBy: jest.fn() },
       product: { groupBy: jest.fn() },
-      review: { aggregate: jest.fn() },
       $queryRaw: jest.fn(),
     } as any;
     return { prisma, service: new SellerRankingService(prisma) };
@@ -17,30 +15,28 @@ describe("Seller ranking service (aggregate contract)", () => {
       { id: "seller-a", slug: "seller-a", shopName: "A", avatarUrl: null },
       { id: "seller-b", slug: "seller-b", shopName: "B", avatarUrl: null },
     ]);
-    prisma.orderItem.groupBy.mockResolvedValue([
-      {
-        sellerId: "seller-a",
-        _count: { _all: 2 },
-        _sum: { totalPrice: 80000 },
-      },
-      {
-        sellerId: "seller-b",
-        _count: { _all: 1 },
-        _sum: { totalPrice: 10000 },
-      },
-    ]);
+    prisma.$queryRaw
+      .mockResolvedValueOnce([
+        {
+          sellerId: "seller-a",
+          salesCount: 2,
+          revenue: 80000,
+        },
+        {
+          sellerId: "seller-b",
+          salesCount: 1,
+          revenue: 10000,
+        },
+      ])
+      .mockResolvedValueOnce([
+        { sellerId: "seller-a", ratingSum: 9, reviewCount: 2 },
+        { sellerId: "seller-b", ratingSum: 5, reviewCount: 1 },
+      ])
+      .mockResolvedValueOnce([{ ratingSum: 14, reviewCount: 3 }]);
     prisma.product.groupBy.mockResolvedValue([
       { sellerId: "seller-a", _count: { _all: 2 } },
       { sellerId: "seller-b", _count: { _all: 1 } },
     ]);
-    prisma.$queryRaw.mockResolvedValue([
-      { sellerId: "seller-a", ratingSum: 9, reviewCount: 2 },
-      { sellerId: "seller-b", ratingSum: 5, reviewCount: 1 },
-    ]);
-    prisma.review.aggregate.mockResolvedValue({
-      _sum: { rating: 14 },
-      _count: { _all: 3 },
-    });
   }
 
   it("attributes seller-specific order-item amounts and never exposes revenue", async () => {
@@ -52,15 +48,15 @@ describe("Seller ranking service (aggregate contract)", () => {
     expect(result.items).toHaveLength(2);
     expect(result.items[0].stats.salesCount).toBe(2);
     expect(result.items[1].stats.salesCount).toBe(1);
+    expect(
+      result.items.every(
+        (item) =>
+          Number.isFinite(item.score) && item.score >= 0 && item.score <= 100,
+      ),
+    ).toBe(true);
     expect(result.items[0]).not.toHaveProperty("revenue");
     expect(result.items[0]).not.toHaveProperty("walletBalance");
-    expect(prisma.orderItem.groupBy).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: expect.objectContaining({
-          order: expect.objectContaining({ status: "paid" }),
-        }),
-      }),
-    );
+    expect(prisma.$queryRaw).toHaveBeenCalledTimes(3);
   });
 
   it("uses deterministic tie-breaks for identical metrics", async () => {
@@ -69,16 +65,14 @@ describe("Seller ranking service (aggregate contract)", () => {
       { id: "seller-z", slug: "z", shopName: "Z", avatarUrl: null },
       { id: "seller-a", slug: "a", shopName: "A", avatarUrl: null },
     ]);
-    prisma.orderItem.groupBy.mockResolvedValue([]);
     prisma.product.groupBy.mockResolvedValue([
       { sellerId: "seller-z", _count: { _all: 1 } },
       { sellerId: "seller-a", _count: { _all: 1 } },
     ]);
-    prisma.$queryRaw.mockResolvedValue([]);
-    prisma.review.aggregate.mockResolvedValue({
-      _sum: { rating: 0 },
-      _count: { _all: 0 },
-    });
+    prisma.$queryRaw
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([{ ratingSum: 0, reviewCount: 0 }]);
 
     const result = await service.getRanking({ period: "week", limit: 50 });
 
@@ -86,14 +80,6 @@ describe("Seller ranking service (aggregate contract)", () => {
       "seller-a",
       "seller-z",
     ]);
-    expect(prisma.orderItem.groupBy).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: expect.objectContaining({
-          order: expect.objectContaining({
-            paidAt: expect.objectContaining({ gte: expect.any(Date) }),
-          }),
-        }),
-      }),
-    );
+    expect(prisma.$queryRaw).toHaveBeenCalledTimes(3);
   });
 });

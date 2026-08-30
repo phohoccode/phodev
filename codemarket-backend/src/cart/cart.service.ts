@@ -1,4 +1,9 @@
-import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { ProductStatus } from '@prisma/client';
 import { PrismaClientKnownRequestError } from '@prisma/client/runtime/library';
 import { PrismaService } from '../prisma/prisma.service';
@@ -51,11 +56,21 @@ export class CartService {
         deletedAt: null,
         status: ProductStatus.approved,
       },
-      select: { id: true, price: true },
+      select: {
+        id: true,
+        price: true,
+        seller: { select: { userId: true } },
+      },
     });
 
     if (!product) {
       throw new NotFoundException('Sản phẩm không tồn tại hoặc hiện không khả dụng.');
+    }
+
+    if (product.seller.userId === userId) {
+      throw new BadRequestException(
+        'Bạn không thể mua sản phẩm của chính mình.',
+      );
     }
 
     const cart = await this.getOrCreateCart(userId);

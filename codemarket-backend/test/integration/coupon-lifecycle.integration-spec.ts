@@ -232,6 +232,28 @@ describe("Coupon checkout and payment lifecycle (MySQL integration)", () => {
     return ordersService.createFromCart(userId, { idempotencyKey: key });
   }
 
+  it("should reject seller self-purchases at cart and checkout boundaries", async () => {
+    const { sellerUser, seller, product } = await createCatalog();
+
+    await expect(
+      cartService.addItem(sellerUser.id, { productId: product.id }),
+    ).rejects.toThrow("Bạn không thể mua sản phẩm của chính mình.");
+
+    // Simulate a stale/legacy cart written before the invariant was enforced.
+    const cart = await prisma.cart.create({ data: { userId: sellerUser.id } });
+    await prisma.cartItem.create({
+      data: { cartId: cart.id, productId: product.id, price: product.price },
+    });
+
+    await expect(
+      ordersService.createFromCart(sellerUser.id, {
+        idempotencyKey: "seller-self-purchase-order-0001",
+      }),
+    ).rejects.toThrow("Bạn không thể mua sản phẩm của chính mình.");
+    expect(await prisma.order.count()).toBe(0);
+    expect(seller.id).toBe(product.sellerId);
+  });
+
   async function createPayosPayment(orderId: string, userId: string) {
     const response = await paymentsService.createPayosPayment(userId, {
       orderId,

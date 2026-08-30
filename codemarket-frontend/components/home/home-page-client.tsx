@@ -187,7 +187,7 @@ export function HomePageClient({ data }: { data: HomePageInitialData }) {
             <section className="mt-12">
               <div className="mb-5 flex items-end justify-between gap-4 border-b-2 border-black pb-3">
                 <div>
-                  <p className="text-sm font-black uppercase text-black">Top seller tháng này</p>
+                  <p className="text-sm font-black uppercase text-black">Top người bán tháng này</p>
                   <h2 className="mt-1 neo-section-title">Những người bán nổi bật</h2>
                 </div>
                 <Link
