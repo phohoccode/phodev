@@ -1,4 +1,11 @@
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
+import { EventName, events } from "zmp-sdk";
 import {
   Box,
   Button,
@@ -10,7 +17,15 @@ import {
   useNavigate,
 } from "zmp-ui";
 import { ProtectedPage } from "@/components/auth/protected-page";
-import { EmptyState, ErrorState, LoadingState, SNACKBAR_MESSAGES, useAppSnackbar } from "@/components/feedback";
+import {
+  ConfirmModal,
+  EmptyState,
+  ErrorState,
+  LoadingState,
+  SNACKBAR_MESSAGES,
+  useAppSnackbar,
+} from "@/components/feedback";
+import { PaymentQr } from "@/components/checkout/payment-qr";
 import { ProductImage } from "@/components/marketplace";
 import { StatusBadge } from "@/components/status-badge";
 import {
@@ -34,15 +49,33 @@ import { formatCurrency } from "@/utils/format";
 import { ApiError, userFacingErrorMessage } from "@/services/api/errors";
 import { ROUTES } from "@/constants/routes";
 
-const statusLabel = (value: string): string =>
-  ({
-    pending: "Đang chờ thanh toán",
-    paid: "Đã thanh toán",
-    cancelled: "Đã hủy",
-    refunded: "Đã hoàn tiền",
-    success: "Đã thanh toán",
-    failed: "Thất bại",
-  })[value] ?? "Chưa xác định";
+const statusLabel = (
+  orderStatus: string,
+  paymentStatus?: string,
+  providerStatus?: string,
+): string => {
+  if (orderStatus === "refunded") return "Đã hoàn tiền";
+  if (orderStatus === "cancelled") return "Đã hủy";
+  if (orderStatus === "paid" || paymentStatus === "success") return "Đã thanh toán";
+  if (providerStatus === "CANCELLED" || paymentStatus === "cancelled") return "Đã hủy";
+  if (providerStatus === "EXPIRED") return "Đã hết hạn";
+  if (providerStatus === "PROCESSING") return "Đang xác nhận";
+  if (paymentStatus === "failed") return "Phiên thanh toán đã kết thúc";
+  return "Chờ thanh toán";
+};
+
+const statusVariant = (
+  orderStatus: string,
+  paymentStatus?: string,
+  providerStatus?: string,
+): "success" | "warning" | "danger" | "neutral" | "info" => {
+  if (orderStatus === "refunded") return "neutral";
+  if (orderStatus === "paid" || paymentStatus === "success") return "success";
+  if (orderStatus === "cancelled" || paymentStatus === "failed" || paymentStatus === "cancelled") return "danger";
+  if (providerStatus === "PROCESSING") return "info";
+  return "warning";
+};
+
 const couponMessage = (error: unknown): string =>
   error instanceof ApiError && error.code
     ? ({
@@ -59,10 +92,63 @@ const couponValidationCodes = new Set([
   "COUPON_LIMIT_REACHED",
 ]);
 
+async function copyText(value: string): Promise<void> {
+  if (navigator.clipboard?.writeText) {
+    await navigator.clipboard.writeText(value);
+    return;
+  }
+  const input = document.createElement("textarea");
+  input.value = value;
+  input.setAttribute("readonly", "true");
+  input.style.position = "fixed";
+  input.style.opacity = "0";
+  document.body.appendChild(input);
+  input.select();
+  const copied = document.execCommand("copy");
+  input.remove();
+  if (!copied) throw new Error("Clipboard unavailable");
+}
+
+function PaymentDetailRow({
+  label,
+  value,
+  copyable = false,
+  onCopy,
+}: {
+  label: string;
+  value?: string;
+  copyable?: boolean;
+  onCopy?: (value: string) => void;
+}) {
+  if (!value) return null;
+  return (
+    <div className="flex min-w-0 items-start justify-between gap-3 border-b border-line py-2.5 last:border-0 last:pb-0">
+      <Text size="small" className="shrink-0 text-muted">
+        {label}
+      </Text>
+      <div className="flex min-w-0 items-start justify-end gap-2 text-right">
+        <Text className="min-w-0 break-words [overflow-wrap:anywhere] font-medium">
+          {value}
+        </Text>
+        {copyable && onCopy ? (
+          <Button
+            size="small"
+            variant="tertiary"
+            icon={<Icon icon="zi-copy" size={18} />}
+            className="mt-0.5 shrink-0 text-brand"
+            aria-label={`Sao chép ${label.toLowerCase()}`}
+            onClick={() => onCopy(value)}
+          />
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
 function CheckoutContent() {
   const location = useLocation();
   const navigate = useNavigate();
-  const { showSuccess, showError } = useAppSnackbar();
+  const { showSuccess, showInfo, showError } = useAppSnackbar();
   const orderId = new URLSearchParams(
     location.search ?? window.location.search,
   ).get("orderId");
@@ -71,50 +157,83 @@ function CheckoutContent() {
     getCachedCart,
     getCachedCart,
   );
-  const [loading, setLoading] = useState(!cart);
+  const [loading, setLoading] = useState(!cart || Boolean(orderId));
   const [error, setError] = useState<string>();
   const [attempt, setAttempt] = useState<CheckoutAttempt>();
   const [payment, setPayment] = useState<PayosPaymentResponse>();
   const [status, setStatus] = useState<OrderPaymentStatus>();
   const [creating, setCreating] = useState(false);
+  const [checking, setChecking] = useState(false);
+  const [canceling, setCanceling] = useState(false);
+  const [cancelConfirmVisible, setCancelConfirmVisible] = useState(false);
   const [couponCode, setCouponCode] = useState<Record<string, string>>({});
   const [couponPending, setCouponPending] = useState<string>();
   const [couponError, setCouponError] = useState<string>();
   const pollingErrorShown = useRef(false);
-  const load = () => {
+  const requestInFlight = useRef(false);
+
+  const applyStatus = useCallback((next: OrderPaymentStatus) => {
+    setStatus(next);
+    setPayment(
+      next.payment
+        ? {
+            orderId: next.orderId,
+            orderNumber: next.orderNumber,
+            status: next.status,
+            payment: next.payment,
+          }
+        : undefined,
+    );
+  }, []);
+
+  const load = useCallback(async () => {
     setLoading(true);
     setError(undefined);
-    refreshCart().then(
-      (nextCart) => {
-        setAttempt(getAttempt(nextCart));
-        setLoading(false);
-        if (orderId)
-          checkoutApi
-            .getOrderStatus(orderId)
-            .then(setStatus, (reason: unknown) =>
-              setError(userFacingErrorMessage(reason)),
-            );
-      },
-      (reason: unknown) => {
+    setPayment(undefined);
+    setStatus(undefined);
+    let cartError: unknown;
+    try {
+      const nextCart = await refreshCart();
+      setAttempt(getAttempt(nextCart));
+    } catch (reason: unknown) {
+      cartError = reason;
+    }
+    if (orderId) {
+      try {
+        const nextStatus = await checkoutApi.getOrderStatus(orderId);
+        applyStatus(nextStatus);
+      } catch (reason: unknown) {
         setError(userFacingErrorMessage(reason));
-        setLoading(false);
-      },
-    );
-  };
+      }
+    } else if (cartError) {
+      setError(userFacingErrorMessage(cartError));
+    }
+    setLoading(false);
+  }, [applyStatus, orderId]);
+
   useEffect(() => {
-    load();
-  }, [orderId]);
+    void load();
+  }, [load]);
+
   useEffect(() => {
-    if (!payment?.orderId || status?.status === "paid") return;
+    if (
+      !payment?.orderId ||
+      status?.status === "paid" ||
+      status?.status === "cancelled" ||
+      status?.payment?.status === "failed" ||
+      status?.payment?.status === "cancelled"
+    )
+      return;
     let active = true;
     let attempts = 0;
-    const timer = globalThis.setInterval(() => {
-      attempts += 1;
+    const poll = () => {
+      if (requestInFlight.current) return;
+      requestInFlight.current = true;
       checkoutApi.getOrderStatus(payment.orderId).then(
         (next) => {
           if (active) {
             pollingErrorShown.current = false;
-            setStatus(next);
+            applyStatus(next);
           }
         },
         () => {
@@ -126,14 +245,50 @@ function CheckoutContent() {
             });
           }
         },
-      );
+      ).finally(() => {
+        requestInFlight.current = false;
+      });
+    };
+    const timer = globalThis.setInterval(() => {
+      attempts += 1;
+      poll();
       if (attempts >= 24) globalThis.clearInterval(timer);
     }, 5000);
     return () => {
       active = false;
       globalThis.clearInterval(timer);
     };
-  }, [payment?.orderId, showError, status?.status]);
+  }, [
+    applyStatus,
+    payment?.orderId,
+    showError,
+    status?.payment?.status,
+    status?.status,
+  ]);
+
+  useEffect(() => {
+    if (!payment?.orderId) return;
+    const refreshOnResume = () => {
+      if (requestInFlight.current) return;
+      requestInFlight.current = true;
+      checkoutApi.getOrderStatus(payment.orderId).then(
+        applyStatus,
+        () => undefined,
+      ).finally(() => {
+        requestInFlight.current = false;
+      });
+    };
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === "visible") refreshOnResume();
+    };
+    events.on(EventName.AppResumed, refreshOnResume);
+    document.addEventListener("visibilitychange", handleVisibilityChange);
+    return () => {
+      events.off(EventName.AppResumed, refreshOnResume);
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
+    };
+  }, [applyStatus, payment?.orderId]);
+
   useEffect(() => {
     if (status?.status === "paid") {
       clearAttempt();
@@ -142,78 +297,144 @@ function CheckoutContent() {
       );
     }
   }, [status?.status]);
+
+  const createPayment = async () => {
+    if ((!cart || !cart.items.length) && !orderId) return;
+    if (creating) return;
+    setCreating(true);
+    setError(undefined);
+    try {
+      let targetOrderId = orderId;
+      if (!targetOrderId) {
+        if (!cart || !cart.items.length) return;
+        const currentAttempt = attempt ?? getAttempt(cart);
+        setAttempt(currentAttempt);
+        const order = await checkoutApi.createOrder(currentAttempt.key);
+        targetOrderId = order.id;
+        setAttempt(updateAttempt(currentAttempt, { orderId: order.id }));
+      }
+      const result = await checkoutApi.createPayos(targetOrderId);
+      setPayment(result);
+      const nextStatus: OrderPaymentStatus = {
+        orderId: result.orderId,
+        orderNumber: result.orderNumber,
+        status: result.status,
+        total: result.payment?.amount ?? cart?.total ?? 0,
+        payment: result.payment,
+      };
+      applyStatus(nextStatus);
+      if (!orderId) {
+        navigate(
+          `${ROUTES.checkout}?orderId=${encodeURIComponent(result.orderId)}`,
+        );
+      }
+    } catch (reason: unknown) {
+      showError(userFacingErrorMessage(reason));
+    } finally {
+      setCreating(false);
+    }
+  };
+
+  const checkPayment = async () => {
+    if (!payment?.orderId || checking || requestInFlight.current) return;
+    requestInFlight.current = true;
+    setChecking(true);
+    setError(undefined);
+    try {
+      const next = await checkoutApi.reconcilePayment(payment.orderId);
+      applyStatus(next);
+      if (next.status === "paid") return;
+      if (next.payment?.providerStatus === "PROCESSING") {
+        showInfo(SNACKBAR_MESSAGES.paymentProcessing, {
+          dedupeKey: `payment:processing:${payment.orderId}`,
+        });
+      } else if (next.status === "pending") {
+        showInfo(SNACKBAR_MESSAGES.paymentPending, {
+          dedupeKey: `payment:pending:${payment.orderId}`,
+        });
+      }
+    } catch (reason: unknown) {
+      setError(userFacingErrorMessage(reason));
+      showError(SNACKBAR_MESSAGES.paymentStatusError, {
+        dedupeKey: `payment:check-error:${payment.orderId}`,
+      });
+    } finally {
+      requestInFlight.current = false;
+      setChecking(false);
+    }
+  };
+
+  const openPaymentPage = async () => {
+    const url = payment?.payment?.checkoutUrl;
+    if (!url) return;
+    try {
+      await openPayosCheckout(url);
+    } catch {
+      showError(SNACKBAR_MESSAGES.paymentOpenError);
+    }
+  };
+
+  const cancelPayment = async () => {
+    if (!payment?.orderId || canceling) return;
+    setCanceling(true);
+    setError(undefined);
+    try {
+      const next = await checkoutApi.cancelOrder(payment.orderId);
+      applyStatus(next);
+      setCancelConfirmVisible(false);
+      showSuccess(SNACKBAR_MESSAGES.paymentCancelled);
+    } catch (reason: unknown) {
+      setError(userFacingErrorMessage(reason));
+    } finally {
+      setCanceling(false);
+    }
+  };
+
+  const copyPaymentValue = async (value: string) => {
+    try {
+      await copyText(value);
+      showSuccess(SNACKBAR_MESSAGES.paymentCopied);
+    } catch {
+      showError(SNACKBAR_MESSAGES.paymentCopyError);
+    }
+  };
+
   const applyCoupon = (itemId: string) => {
     const code = couponCode[itemId]?.trim();
     if (!code || couponPending) return;
     setCouponPending(itemId);
     setCouponError(undefined);
-    checkoutApi
-      .applyCoupon(itemId, code)
-      .then(
-        (next) => {
-          setCachedCart(next);
-          setAttempt(rotateAttempt(next));
-          setCouponCode((current) => ({ ...current, [itemId]: "" }));
-          showSuccess(SNACKBAR_MESSAGES.couponApplied);
-        },
-        (reason: unknown) => {
-          if (reason instanceof ApiError && reason.code && couponValidationCodes.has(reason.code)) {
-            setCouponError(couponMessage(reason));
-          } else {
-            showError(SNACKBAR_MESSAGES.couponApplyError);
-          }
-        },
-      )
-      .then(() => setCouponPending(undefined));
+    checkoutApi.applyCoupon(itemId, code).then(
+      (next) => {
+        setCachedCart(next);
+        setAttempt(rotateAttempt(next));
+        setCouponCode((current) => ({ ...current, [itemId]: "" }));
+        showSuccess(SNACKBAR_MESSAGES.couponApplied);
+      },
+      (reason: unknown) => {
+        if (reason instanceof ApiError && reason.code && couponValidationCodes.has(reason.code)) {
+          setCouponError(couponMessage(reason));
+        } else {
+          showError(SNACKBAR_MESSAGES.couponApplyError);
+        }
+      },
+    ).finally(() => setCouponPending(undefined));
   };
+
   const removeCoupon = (itemId: string) => {
     if (couponPending) return;
     setCouponPending(itemId);
     setCouponError(undefined);
-    checkoutApi
-      .removeCoupon(itemId)
-      .then(
-        (next) => {
-          setCachedCart(next);
-          setAttempt(rotateAttempt(next));
-          showSuccess(SNACKBAR_MESSAGES.couponRemoved);
-        },
-        () => showError(SNACKBAR_MESSAGES.couponRemoveError),
-      )
-      .then(() => setCouponPending(undefined));
+    checkoutApi.removeCoupon(itemId).then(
+      (next) => {
+        setCachedCart(next);
+        setAttempt(rotateAttempt(next));
+        showSuccess(SNACKBAR_MESSAGES.couponRemoved);
+      },
+      () => showError(SNACKBAR_MESSAGES.couponRemoveError),
+    ).finally(() => setCouponPending(undefined));
   };
-  const createPayment = async () => {
-    if (!cart || !cart.items.length || creating) return;
-    setCreating(true);
-    setError(undefined);
-    const currentAttempt = attempt ?? getAttempt(cart);
-    setAttempt(currentAttempt);
-    try {
-      const order = await checkoutApi.createOrder(currentAttempt.key);
-      const nextAttempt = updateAttempt(currentAttempt, { orderId: order.id });
-      setAttempt(nextAttempt);
-      const result = await checkoutApi.createPayos(order.id);
-      setPayment(result);
-      setStatus({
-        orderId: result.orderId,
-        orderNumber: result.orderNumber,
-        status: result.status,
-        total: result.payment?.amount ?? cart.total,
-        payment: result.payment,
-      });
-      if (result.payment?.checkoutUrl) {
-        try {
-          await openPayosCheckout(result.payment.checkoutUrl);
-        } catch {
-          showError(SNACKBAR_MESSAGES.paymentOpenError);
-        }
-      }
-    } catch {
-      showError(SNACKBAR_MESSAGES.paymentCreateError);
-    } finally {
-      setCreating(false);
-    }
-  };
+
   const cardClass =
     "mb-3.5 rounded-mini-lg border border-line bg-surface p-4 shadow-mini-soft";
   const mutedClass =
@@ -221,19 +442,33 @@ function CheckoutContent() {
   const errorClass =
     "mt-3 block break-words text-sm leading-normal text-danger";
   const summaryClass = `${cardClass} grid gap-2.5`;
-  if (loading)
+  const currentPayment = status?.payment ?? payment?.payment;
+  const currentPaymentStatus = currentPayment?.status;
+  const currentProviderStatus = currentPayment?.providerStatus ?? undefined;
+  const isPaymentEnded =
+    status?.status === "cancelled" ||
+    status?.status === "refunded" ||
+    currentPaymentStatus === "failed" ||
+    currentPaymentStatus === "cancelled" ||
+    currentProviderStatus === "CANCELLED" ||
+    currentProviderStatus === "FAILED" ||
+    currentProviderStatus === "EXPIRED";
+
+  if (loading) {
     return (
       <Page className="min-h-page w-full min-w-0">
-        <LoadingState label="Đang kiểm tra giỏ hàng..." />
+        <LoadingState label="Đang kiểm tra trạng thái thanh toán..." />
       </Page>
     );
-  if (error && !cart)
+  }
+  if (error && (!cart || Boolean(orderId && !payment && !status))) {
     return (
       <Page className="min-h-page w-full min-w-0">
         <ErrorState message={error} onRetry={load} />
       </Page>
     );
-  if (status?.status === "paid")
+  }
+  if (status?.status === "paid") {
     return (
       <Page className="min-h-page w-full min-w-0">
         <Box className={`${cardClass} flex flex-col gap-3 pt-7 text-center`}>
@@ -249,201 +484,180 @@ function CheckoutContent() {
         </Box>
       </Page>
     );
-  if (payment && status)
+  }
+  if (status?.status === "cancelled") {
     return (
       <Page className="min-h-page w-full min-w-0">
-        <Box className={`${cardClass} flex flex-col gap-3`}>
-          <div className="flex min-w-0 items-center gap-3 rounded-xl bg-warning-soft p-3.5">
-            <span className="inline-flex h-[38px] w-[38px] shrink-0 items-center justify-center rounded-xl bg-[#ffe8b1] text-warning">
-              <Icon icon="zi-clock-1" />
-            </span>
-            <div className="min-w-0 flex-1">
-              <Text.Title size="normal">Hoàn tất thanh toán</Text.Title>
-              <Text size="small" className={mutedClass}>
-                Đơn hàng {payment.orderNumber}
-              </Text>
-            </div>
-          </div>
-          <Text className="block truncate text-[22px] font-bold leading-tight tabular-nums text-brand-strong">
-            {formatCurrency(payment.payment?.amount ?? status.total)}
-          </Text>
-          <StatusBadge
-            label={statusLabel(status.payment?.status ?? status.status)}
-            variant="warning"
-          />
-          {payment.payment?.checkoutUrl ? (
-            <Button
-              fullWidth
-              onClick={() =>
-                void openPayosCheckout(payment.payment?.checkoutUrl ?? "")
-              }
-            >
-              Mở trang thanh toán
-            </Button>
-          ) : null}
-          <Button
-            variant="secondary"
-            fullWidth
-            prefixIcon={<Icon icon="zi-retry" size={18} />}
-            onClick={() => {
-              checkoutApi
-                .getOrderStatus(payment.orderId)
-                .then(setStatus, () =>
-                  showError(SNACKBAR_MESSAGES.paymentStatusError),
-                );
-            }}
-          >
-            Kiểm tra trạng thái
+        <Box className={`${cardClass} flex flex-col gap-3 pt-7 text-center`}>
+          <Text.Title size="large">Thanh toán đã bị hủy</Text.Title>
+          <Text>Đơn hàng {status.orderNumber} chưa được thanh toán.</Text>
+          <Button variant="secondary" fullWidth onClick={() => navigate(ROUTES.orders)}>
+            Quay lại đơn mua
           </Button>
-          {error ? (
-            <Text className="break-words text-sm leading-normal text-danger">
-              {error}
-            </Text>
-          ) : null}
         </Box>
       </Page>
     );
+  }
+  if (payment && status) {
+    const amount = currentPayment?.amount ?? status.total;
+    const description = currentPayment?.transferDescription ?? `CodeMarket ${payment.orderNumber}`;
+    const bank = currentPayment?.bank;
+    const showQr = !isPaymentEnded && currentPaymentStatus === "pending" && Boolean(currentPayment?.qrCode);
+    return (
+      <Page className="min-h-page w-full min-w-0">
+        <div className="mb-5 mt-1">
+          <span className="mb-1 block text-xs font-semibold uppercase tracking-wide text-brand">
+            Thanh toán
+          </span>
+          <Text className="block text-3xl font-semibold leading-tight">
+            Hoàn tất đơn hàng.
+          </Text>
+          <Text className="mt-1.5 block leading-relaxed text-ink-soft">
+            Đơn hàng {payment.orderNumber}. Vui lòng chuyển đúng số tiền và nội dung.
+          </Text>
+        </div>
+        <Box className={`${cardClass} flex flex-col gap-3`}>
+          <div className="flex min-w-0 items-center gap-3 rounded-xl bg-warning-soft p-3.5">
+            <span className="inline-flex h-[38px] w-[38px] shrink-0 items-center justify-center rounded-xl bg-[#ffe8b1] text-warning">
+              <Icon icon={isPaymentEnded ? "zi-info-circle" : "zi-clock-1"} />
+            </span>
+            <div className="min-w-0 flex-1">
+              <Text.Title size="normal">
+                {statusLabel(status.status, currentPaymentStatus, currentProviderStatus)}
+              </Text.Title>
+              <Text size="small" className={mutedClass}>Đơn hàng {payment.orderNumber}</Text>
+            </div>
+            <StatusBadge
+              label={statusLabel(status.status, currentPaymentStatus, currentProviderStatus)}
+              variant={statusVariant(status.status, currentPaymentStatus, currentProviderStatus)}
+            />
+          </div>
+          {showQr ? (
+            <>
+              <PaymentQr
+                payload={currentPayment?.qrCode ?? ""}
+                label={`Mã VietQR thanh toán đơn hàng ${payment.orderNumber}`}
+              />
+              <Text className="text-center text-sm leading-relaxed text-muted">
+                Quét mã VietQR bằng ứng dụng ngân hàng để thanh toán.
+              </Text>
+            </>
+          ) : !isPaymentEnded ? (
+            <Text className="rounded-xl bg-surface-muted p-3.5 text-sm leading-relaxed text-ink-soft">
+              Không thể hiển thị mã QR lúc này. Bạn vẫn có thể mở trang payOS để thanh toán.
+            </Text>
+          ) : (
+            <Text className="rounded-xl bg-surface-muted p-3.5 text-sm leading-relaxed text-ink-soft">
+              {currentProviderStatus === "EXPIRED"
+                ? "Mã thanh toán đã hết hạn. Bạn có thể hủy đơn hàng để quay lại mua sắm."
+                : "Phiên thanh toán này đã kết thúc. Bạn có thể hủy đơn hàng để quay lại mua sắm."}
+            </Text>
+          )}
+          <div className="rounded-xl bg-surface-muted px-3.5 py-1">
+            <PaymentDetailRow label="Số tiền" value={formatCurrency(amount)} />
+            <PaymentDetailRow label="Nội dung chuyển khoản" value={description} copyable onCopy={copyPaymentValue} />
+            <PaymentDetailRow label="Mã ngân hàng" value={bank?.bin} />
+            <PaymentDetailRow label="Số tài khoản" value={bank?.accountNumber} copyable onCopy={copyPaymentValue} />
+            <PaymentDetailRow label="Chủ tài khoản" value={bank?.accountName} />
+            <PaymentDetailRow label="Hạn thanh toán" value={currentPayment?.expiredAt ? new Date(currentPayment.expiredAt).toLocaleString("vi-VN") : undefined} />
+          </div>
+          {!isPaymentEnded ? (
+            <Button
+              fullWidth
+              loading={checking}
+              prefixIcon={checking ? undefined : <Icon icon="zi-retry" size={18} />}
+              onClick={() => void checkPayment()}
+            >
+              {checking ? "Đang kiểm tra..." : "Kiểm tra thanh toán"}
+            </Button>
+          ) : null}
+          {!isPaymentEnded && currentPayment?.checkoutUrl ? (
+            <Button
+              variant="secondary"
+              fullWidth
+              prefixIcon={<Icon icon="zi-link" size={18} />}
+              onClick={() => void openPaymentPage()}
+            >
+              Mở trang payOS
+            </Button>
+          ) : null}
+          {status.status === "pending" ? (
+            <Button
+              variant="tertiary"
+              fullWidth
+              disabled={canceling}
+              onClick={() => setCancelConfirmVisible(true)}
+            >
+              {isPaymentEnded ? "Hủy đơn hàng" : "Hủy thanh toán"}
+            </Button>
+          ) : null}
+          {error ? <Text className={errorClass}>{error}</Text> : null}
+        </Box>
+        <ConfirmModal
+          visible={cancelConfirmVisible}
+          title={isPaymentEnded ? "Hủy đơn hàng?" : "Hủy thanh toán?"}
+          description="Đơn hàng sẽ được hủy và mã thanh toán hiện tại không còn sử dụng được."
+          cancelText="Giữ lại"
+          confirmText="Hủy thanh toán"
+          tone="danger"
+          loading={canceling}
+          error={cancelConfirmVisible ? error : undefined}
+          onCancel={() => setCancelConfirmVisible(false)}
+          onConfirm={() => void cancelPayment()}
+        />
+      </Page>
+    );
+  }
   return (
     <Page className="min-h-page w-full min-w-0">
       <div className="mb-5 mt-1">
-        <span className="mb-1 block text-xs font-semibold uppercase tracking-wide text-brand">
-          Đơn hàng
-        </span>
-        <Text className="block text-3xl font-semibold leading-tight">
-          Kiểm tra lại đơn hàng.
-        </Text>
-        <Text className="mt-1.5 block leading-relaxed text-ink-soft">
-          Kiểm tra lại sản phẩm và hoàn tất đơn hàng của bạn.
-        </Text>
+        <span className="mb-1 block text-xs font-semibold uppercase tracking-wide text-brand">Đơn hàng</span>
+        <Text className="block text-3xl font-semibold leading-tight">Kiểm tra lại đơn hàng.</Text>
+        <Text className="mt-1.5 block leading-relaxed text-ink-soft">Kiểm tra lại sản phẩm và hoàn tất đơn hàng của bạn.</Text>
       </div>
       {error ? <Text className={errorClass}>{error}</Text> : null}
       <Box className={cardClass}>
         <div className="mb-3 flex min-w-0 flex-wrap items-start justify-between gap-3">
-          <span className="block break-words text-lg font-semibold leading-tight">
-            Sản phẩm
-          </span>
-          <span className="block break-words text-sm leading-tight text-muted">
-            {cart?.items.length ?? 0} sản phẩm
-          </span>
+          <span className="block break-words text-lg font-semibold leading-tight">Sản phẩm</span>
+          <span className="block break-words text-sm leading-tight text-muted">{cart?.items.length ?? 0} sản phẩm</span>
         </div>
         {cart?.items.length ? (
           cart.items.map((item) => (
-            <div
-              className="border-b border-line py-3 first:pt-0 last:border-0 last:pb-0"
-              key={item.id}
-            >
+            <div className="border-b border-line py-3 first:pt-0 last:border-0 last:pb-0" key={item.id}>
               <div className="flex min-w-0 items-center gap-2.5">
-                <ProductImage
-                  className="h-[50px] w-14 shrink-0 rounded-lg object-cover"
-                  src={item.product.thumbnailUrl}
-                  alt={item.product.title}
-                />
+                <ProductImage className="h-[50px] w-14 shrink-0 rounded-lg object-cover" src={item.product.thumbnailUrl} alt={item.product.title} />
                 <div className="min-w-0 flex-1">
-                  <Text className="block overflow-hidden break-words text-base font-semibold leading-tight">
-                    {item.product.title}
-                  </Text>
-                  <Text size="small" className={mutedClass}>
-                    {formatCurrency(item.lineTotal)}
-                  </Text>
+                  <Text className="block overflow-hidden break-words text-base font-semibold leading-tight">{item.product.title}</Text>
+                  <Text size="small" className={mutedClass}>{formatCurrency(item.lineTotal)}</Text>
                 </div>
               </div>
               {item.coupon ? (
                 <div className="mt-2 flex flex-wrap items-center gap-2">
-                  <Text
-                    size="small"
-                    className="min-w-0 flex-1 basis-36 break-words"
-                  >
-                    Mã {item.coupon.code} · giảm{" "}
-                    {formatCurrency(item.discountAmount)}
-                  </Text>
-                  <Button
-                    className="shrink-0"
-                    size="small"
-                    variant="tertiary"
-                    prefixIcon={
-                      couponPending === item.id ? undefined : (
-                        <Icon icon="zi-close" size={18} />
-                      )
-                    }
-                    loading={couponPending === item.id}
-                    onClick={() => removeCoupon(item.id)}
-                  >
-                    Bỏ mã
-                  </Button>
+                  <Text size="small" className="min-w-0 flex-1 basis-36 break-words">Mã {item.coupon.code} · giảm {formatCurrency(item.discountAmount)}</Text>
+                  <Button className="shrink-0" size="small" variant="tertiary" prefixIcon={couponPending === item.id ? undefined : <Icon icon="zi-close" size={18} />} loading={couponPending === item.id} onClick={() => removeCoupon(item.id)}>Bỏ mã</Button>
                 </div>
               ) : (
                 <div className="mt-2 flex flex-wrap items-center gap-2">
-                  <Input
-                    className="min-w-0 flex-1 basis-36"
-                    placeholder="Nhập mã giảm giá"
-                    value={couponCode[item.id] ?? ""}
-                    onChange={(event) =>
-                      setCouponCode((current) => ({
-                        ...current,
-                        [item.id]: event.target.value,
-                      }))
-                    }
-                  />
-                  <Button
-                    className="shrink-0"
-                    size="small"
-                    prefixIcon={
-                      couponPending === item.id ? undefined : (
-                        <Icon icon="zi-check" size={18} />
-                      )
-                    }
-                    loading={couponPending === item.id}
-                    onClick={() => applyCoupon(item.id)}
-                  >
-                    Áp dụng
-                  </Button>
+                  <Input className="min-w-0 flex-1 basis-36" placeholder="Nhập mã giảm giá" value={couponCode[item.id] ?? ""} onChange={(event) => setCouponCode((current) => ({ ...current, [item.id]: event.target.value }))} />
+                  <Button className="shrink-0" size="small" prefixIcon={couponPending === item.id ? undefined : <Icon icon="zi-check" size={18} />} loading={couponPending === item.id} onClick={() => applyCoupon(item.id)}>Áp dụng</Button>
                 </div>
               )}
-              {item.couponError ? (
-                <Text
-                  size="small"
-                  className="mt-1 block break-words text-sm leading-tight text-danger"
-                >
-                  Mã giảm giá không còn hợp lệ.
-                </Text>
-              ) : null}
+              {item.couponError ? <Text size="small" className="mt-1 block break-words text-sm leading-tight text-danger">Mã giảm giá không còn hợp lệ.</Text> : null}
             </div>
           ))
         ) : (
-          <EmptyState
-            title="Giỏ hàng đang trống"
-            message="Hãy thêm sản phẩm trước khi thanh toán."
-          />
+          <EmptyState title="Giỏ hàng đang trống" message="Hãy thêm sản phẩm trước khi thanh toán." />
         )}
       </Box>
       {cart?.items.length ? (
         <Box className={summaryClass}>
-          <Text className="flex min-w-0 items-baseline justify-between gap-3">
-            Tạm tính{" "}
-            <strong className="ml-auto shrink-0 whitespace-nowrap tabular-nums">
-              {formatCurrency(cart.subtotal)}
-            </strong>
-          </Text>
-          <Text className="flex min-w-0 items-baseline justify-between gap-3">
-            Giảm giá{" "}
-            <strong className="ml-auto shrink-0 whitespace-nowrap tabular-nums">
-              -{formatCurrency(cart.discountTotal)}
-            </strong>
-          </Text>
-          <Text className="flex min-w-0 items-baseline justify-between gap-3 border-t border-line pt-3 text-[17px] font-bold">
-            Tổng cộng{" "}
-            <strong className="ml-auto shrink-0 whitespace-nowrap tabular-nums">
-              {formatCurrency(cart.total)}
-            </strong>
-          </Text>
-          <Button fullWidth loading={creating} onClick={createPayment}>
-            Tiếp tục thanh toán
-          </Button>
+          <Text className="flex min-w-0 items-baseline justify-between gap-3">Tạm tính <strong className="ml-auto shrink-0 whitespace-nowrap tabular-nums">{formatCurrency(cart.subtotal)}</strong></Text>
+          <Text className="flex min-w-0 items-baseline justify-between gap-3">Giảm giá <strong className="ml-auto shrink-0 whitespace-nowrap tabular-nums">-{formatCurrency(cart.discountTotal)}</strong></Text>
+          <Text className="flex min-w-0 items-baseline justify-between gap-3 border-t border-line pt-3 text-[17px] font-bold">Tổng cộng <strong className="ml-auto shrink-0 whitespace-nowrap tabular-nums">{formatCurrency(cart.total)}</strong></Text>
+          <Button fullWidth loading={creating} onClick={() => void createPayment()}>Tiếp tục thanh toán</Button>
         </Box>
       ) : (
-        <Button fullWidth onClick={() => navigate(ROUTES.products)}>
-          Khám phá sản phẩm
-        </Button>
+        <Button fullWidth onClick={() => navigate(ROUTES.products)}>Khám phá sản phẩm</Button>
       )}
       {couponError ? <Text className={errorClass}>{couponError}</Text> : null}
     </Page>

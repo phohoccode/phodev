@@ -21,6 +21,12 @@ export const checkoutApi = {
   getOrderStatus(orderId: string): Promise<OrderPaymentStatus> {
     return apiClient.get<OrderPaymentStatus>(`/payments/orders/${encodeURIComponent(orderId)}/status`);
   },
+  reconcilePayment(orderId: string): Promise<OrderPaymentStatus> {
+    return apiClient.post<OrderPaymentStatus>(`/payments/orders/${encodeURIComponent(orderId)}/reconcile`);
+  },
+  cancelOrder(orderId: string): Promise<OrderPaymentStatus> {
+    return apiClient.post<OrderPaymentStatus>(`/orders/${encodeURIComponent(orderId)}/cancel`);
+  },
   getOrder(orderId: string): Promise<OrderSummary> {
     return apiClient.get<OrderSummary>(`/orders/${encodeURIComponent(orderId)}`);
   },

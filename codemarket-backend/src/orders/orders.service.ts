@@ -455,11 +455,20 @@ export class OrdersService {
   }
 
   private serializeOrderPayment(payment: any) {
-    const publicPayment = { ...payment };
-    delete publicPayment.intentKey;
     return {
-      ...publicPayment,
+      id: payment.id,
+      orderId: payment.orderId,
       amount: Number(payment.amount),
+      method: payment.method,
+      status: payment.status,
+      transactionId: payment.transactionId,
+      providerTransactionId: payment.providerTransactionId,
+      orderCode: payment.orderCode,
+      checkoutUrl: payment.checkoutUrl,
+      qrCode: payment.qrCode,
+      expiredAt: payment.expiredAt,
+      paidAt: payment.paidAt,
+      createdAt: payment.createdAt,
     };
   }
 

@@ -9,6 +9,15 @@ export interface Payment {
   checkoutUrl?: string | null;
   qrCode?: string | null;
   orderCode?: string | null;
+  paymentLinkId?: string | null;
+  currency?: string | null;
+  transferDescription?: string | null;
+  providerStatus?: string | null;
+  bank?: {
+    bin?: string;
+    accountNumber?: string;
+    accountName?: string;
+  };
   expiredAt?: string | null;
   paidAt?: string | null;
 }

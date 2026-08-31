@@ -48,6 +48,10 @@ export class PayosService {
     return this.client().webhooks.verify(body as any);
   }
 
+  getPaymentLink(paymentLinkIdOrOrderCode: string | number) {
+    return this.client().paymentRequests.get(paymentLinkIdOrOrderCode as any);
+  }
+
   cancelPaymentLink(
     paymentLinkIdOrOrderCode: string | number,
     reason = 'Người mua đã hủy đơn hàng',

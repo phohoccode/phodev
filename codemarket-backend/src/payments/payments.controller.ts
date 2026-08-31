@@ -13,6 +13,7 @@ import {
   ApiOperation,
   ApiTags,
 } from "@nestjs/swagger";
+import { Throttle } from "@nestjs/throttler";
 import { CurrentUser } from "../common/decorators/current-user.decorator";
 import { Roles } from "../common/decorators/roles.decorator";
 import { JwtAuthGuard } from "../common/guards/jwt-auth.guard";
@@ -96,6 +97,23 @@ export class PaymentsController {
     @Param("orderId") orderId: string,
   ) {
     return this.paymentsService.getOrderPaymentStatus(
+      user.id,
+      user.role,
+      orderId,
+    );
+  }
+
+  @Post("payments/orders/:orderId/reconcile")
+  @AllowDuringMaintenance()
+  @Throttle({ default: { ttl: 60000, limit: 6 } })
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: "Reconcile an owned payOS payment" })
+  reconcilePayosPayment(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param("orderId") orderId: string,
+  ) {
+    return this.paymentsService.reconcilePayosPayment(
       user.id,
       user.role,
       orderId,

@@ -277,3 +277,13 @@ For `codemarket-zalo-miniapp`:
 - Kept low-risk interactions immediate: single-item removal, add to cart, search/category/sort, coupon changes, review submit, secure downloads, attachment selection, navigation and PayOS opening. Added success Snackbars to the existing cart, coupon, cart-add and post-purchase action feedback paths.
 - No buyer cancel-pending-order, review deletion/edit, persisted attachment deletion or custom permission flow exists in the audited Mini App, so no speculative modal was added. Full action matrix and copy live in `codemarket-zalo-miniapp/MODAL_USER_ACTION_AUDIT.md`.
 - Modal phase verification: Mini App `npm run typecheck`, `npm run check:styles` and root `git diff --check` passed. Browser viewport/back-button and real Zalo device QA remain manual release gates; no deploy was run.
+
+### Zalo Mini App PayOS QR payment flow
+
+- Checkout now stays inside the Mini App after creating or reusing a payOS intent. It presents the persisted VietQR payload, amount, transfer description and available bank details; `Mở trang payOS` opens only after an explicit tap.
+- The explicit payOS fallback is opened through ZMP `openWebview` in Zalo and is restricted client-side to the HTTPS `pay.payos.vn` host.
+- `codemarket-zalo-miniapp/src/components/checkout/payment-qr.tsx` encodes the exact backend-provided `qrCode` locally with `qrcode`; no external QR service or client-side VietQR reconstruction is used.
+- `POST /api/payments/orders/:orderId/reconcile` is authenticated, buyer-scoped and throttled. It reads provider status only on the backend, verifies payment-link/order-code/amount mapping and reuses the webhook finalization path. The frontend cannot mark an order paid.
+- Client-facing payment/order serialization excludes `intentKey`, `providerData` and `rawWebhook`. Reloading `/checkout?orderId=...` and resuming from payOS restore the existing payment presentation without blindly creating another link.
+- Existing cart cleanup, coupon lifecycle, seller wallet/sales, late-payment refund handling, notifications and payment locking remain in the shared finalization path. No Prisma migration was required. Details are in `codemarket-zalo-miniapp/PAYOS_QR_PAYMENT_AUDIT.md`.
+- PayOS verification: Mini App typecheck/style check, production build with an HTTPS placeholder API, backend build and root diff check passed. Real Zalo/payOS/webhook and real-money QA remain manual release gates.

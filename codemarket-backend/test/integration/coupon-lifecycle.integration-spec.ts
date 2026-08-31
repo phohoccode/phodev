@@ -42,6 +42,7 @@ describe("Coupon checkout and payment lifecycle (MySQL integration)", () => {
       paymentLinkId: `link-${input.orderCode}`,
     })),
     verifyWebhook: jest.fn(async (body: any) => body.verifiedData),
+    getPaymentLink: jest.fn(),
     cancelPaymentLink: jest.fn().mockResolvedValue({ status: "CANCELLED" }),
   };
   const couponsService = new CouponsService(prisma);
@@ -231,6 +232,66 @@ describe("Coupon checkout and payment lifecycle (MySQL integration)", () => {
   async function createOrder(userId: string, key: string) {
     return ordersService.createFromCart(userId, { idempotencyKey: key });
   }
+
+  it("reconciles a paid payOS link through the shared finalization path", async () => {
+    const { product } = await createCatalog();
+    const { buyer } = await prepareBuyer(product.id);
+    const order = await createOrder(buyer.id, "reconcile-paid-order-0001");
+    const payment = await createPayosPayment(order.id, buyer.id);
+    payosService.getPaymentLink.mockResolvedValueOnce({
+      id: payment.paymentLinkId,
+      orderCode: Number(payment.orderCode),
+      amount: payment.amount,
+      amountPaid: payment.amount,
+      amountRemaining: 0,
+      status: "PAID",
+      transactions: [{ reference: "reconcile-reference" }],
+    });
+
+    const result = await paymentsService.reconcilePayosPayment(
+      buyer.id,
+      RoleName.user,
+      order.id,
+    );
+
+    expect(result.status).toBe(OrderStatus.paid);
+    expect(
+      await prisma.payment.findUniqueOrThrow({ where: { id: payment.id } }),
+    ).toMatchObject({ status: PaymentStatus.success });
+    expect(
+      await prisma.sellerTransaction.count({ where: { orderId: order.id } }),
+    ).toBe(1);
+  });
+
+  it("does not finalize when the provider amount does not match", async () => {
+    const { product } = await createCatalog();
+    const { buyer } = await prepareBuyer(product.id);
+    const order = await createOrder(buyer.id, "reconcile-mismatch-order-0001");
+    const payment = await createPayosPayment(order.id, buyer.id);
+    payosService.getPaymentLink.mockResolvedValueOnce({
+      id: payment.paymentLinkId,
+      orderCode: Number(payment.orderCode),
+      amount: payment.amount + 1,
+      amountPaid: payment.amount + 1,
+      amountRemaining: 0,
+      status: "PAID",
+      transactions: [],
+    });
+
+    await expect(
+      paymentsService.reconcilePayosPayment(
+        buyer.id,
+        RoleName.user,
+        order.id,
+      ),
+    ).rejects.toThrow("không khớp");
+    expect(
+      await prisma.order.findUniqueOrThrow({ where: { id: order.id } }),
+    ).toMatchObject({ status: OrderStatus.pending });
+    expect(
+      await prisma.payment.findUniqueOrThrow({ where: { id: payment.id } }),
+    ).toMatchObject({ status: PaymentStatus.pending });
+  });
 
   it("should reject seller self-purchases at cart and checkout boundaries", async () => {
     const { sellerUser, seller, product } = await createCatalog();
