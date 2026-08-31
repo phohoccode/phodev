@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import { BottomNavigation, Icon } from "zmp-ui";
 import { useLocation } from "zmp-ui";
 import { ROUTES } from "@/constants/routes";
@@ -31,8 +31,8 @@ function activeTab(pathname: string): string {
 export function BottomNav() {
   const { pathname } = useLocation();
   const { state } = useMiniAppAuth();
-  const [count, setCount] = useState(getCartCount());
-  useEffect(() => subscribeCart(() => setCount(getCartCount())), []);
+  const cart = useSyncExternalStore(subscribeCart, getCachedCart, getCachedCart);
+  const count = getCartCount(cart);
   useEffect(() => {
     if (state === "AUTHENTICATED" && !getCachedCart())
       refreshCart().catch(() => undefined);
