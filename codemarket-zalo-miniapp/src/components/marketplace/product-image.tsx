@@ -6,9 +6,18 @@ interface ProductImageProps {
   alt: string;
   className?: string;
   loading?: "lazy" | "eager";
+  onLoad?: () => void;
+  onError?: () => void;
 }
 
-export function ProductImage({ src, alt, className = "", loading = "lazy" }: ProductImageProps) {
+export function ProductImage({
+  src,
+  alt,
+  className = "",
+  loading = "lazy",
+  onLoad,
+  onError,
+}: ProductImageProps) {
   const [failed, setFailed] = useState(!src);
 
   useEffect(() => setFailed(!src), [src]);
@@ -22,5 +31,17 @@ export function ProductImage({ src, alt, className = "", loading = "lazy" }: Pro
     );
   }
 
-  return <img className={`block max-w-full ${className}`} src={src ?? undefined} alt={alt} loading={loading} onError={() => setFailed(true)} />;
+  return (
+    <img
+      className={`block max-w-full ${className}`}
+      src={src ?? undefined}
+      alt={alt}
+      loading={loading}
+      onLoad={onLoad}
+      onError={() => {
+        setFailed(true);
+        onError?.();
+      }}
+    />
+  );
 }

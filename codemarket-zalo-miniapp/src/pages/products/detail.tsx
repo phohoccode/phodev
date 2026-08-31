@@ -1,7 +1,9 @@
-import { useEffect, useState } from "react";
-import { Box, Button, Icon, Page, Text, useNavigate, useParams } from "zmp-ui";
+import { useEffect, useRef, useState } from "react";
+import { Box, Button, Icon, ImageViewer, Page, Swiper, Text, useNavigate, useParams } from "zmp-ui";
+import type { SwiperRefObject } from "zmp-ui/swiper";
 import { EmptyState, ErrorState, LoadingState } from "@/components/feedback";
 import { ProductImage } from "@/components/marketplace";
+import { FallbackAvatar } from "@/components/fallback-avatar";
 import { getProduct, type MarketplaceProduct } from "@/services/marketplace";
 import { formatCurrency } from "@/utils/format";
 import { userFacingErrorMessage, ApiError } from "@/services/api/errors";
@@ -16,6 +18,11 @@ export default function ProductDetailPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string>();
   const [activeImage, setActiveImage] = useState(0);
+  const [viewerVisible, setViewerVisible] = useState(false);
+  const [viewerImageId, setViewerImageId] = useState<string>();
+  const [failedImageIds, setFailedImageIds] = useState<Set<string>>(() => new Set());
+  const [loadedImageIds, setLoadedImageIds] = useState<Set<string>>(() => new Set());
+  const swiperRef = useRef<SwiperRefObject>(null);
   const [adding, setAdding] = useState(false);
   const [added, setAdded] = useState(false);
   const [resumeAdd, setResumeAdd] = useState(false);
@@ -30,6 +37,10 @@ export default function ProductDetailPage() {
       (value) => {
         setProduct(value);
         setActiveImage(0);
+        setViewerVisible(false);
+        setViewerImageId(undefined);
+        setFailedImageIds(new Set());
+        setLoadedImageIds(new Set());
         setLoading(false);
       },
       (reason: unknown) => {
@@ -65,6 +76,14 @@ export default function ProductDetailPage() {
         .then(() => setAdding(false));
     }
   }, [resumeAdd, state, product]);
+  useEffect(() => {
+    if (!product) return;
+    setViewerVisible(false);
+    setViewerImageId(undefined);
+    setFailedImageIds(new Set());
+    setLoadedImageIds(new Set());
+    swiperRef.current?.goTo(0);
+  }, [product?.id]);
   if (loading)
     return (
       <Page className="min-h-page w-full min-w-0">
@@ -86,19 +105,110 @@ export default function ProductDetailPage() {
         </Button>
       </Page>
     );
-  const images = product.images.length
-    ? product.images
-    : [{ id: "fallback", url: product.image, alt: product.title }];
+  const sourceImages = product.images.reduce<MarketplaceProduct["images"]>(
+    (validImages, image) => {
+      const url = image.url.trim();
+      if (url) validImages.push({ ...image, url });
+      return validImages;
+    },
+    [],
+  );
+  const primaryImage = product.image?.trim();
+  const images = sourceImages.length
+    ? sourceImages
+    : primaryImage
+      ? [{ id: "primary", url: primaryImage, alt: product.title }]
+      : [{ id: "fallback", url: "", alt: product.title }];
+  const viewableImages = images.filter(
+    (image) => image.url && !failedImageIds.has(image.id),
+  );
+  const viewerImages = viewableImages.map((image) => ({
+    src: image.url,
+    alt: image.alt ?? product.title,
+  }));
+  const viewerActiveIndex = Math.max(
+    0,
+    viewableImages.findIndex((image) => image.id === viewerImageId),
+  );
+  const markImageLoaded = (imageId: string) => {
+    setLoadedImageIds((current) => {
+      if (current.has(imageId)) return current;
+      const next = new Set(current);
+      next.add(imageId);
+      return next;
+    });
+  };
+  const markImageFailed = (imageId: string) => {
+    setFailedImageIds((current) => {
+      if (current.has(imageId)) return current;
+      const next = new Set(current);
+      next.add(imageId);
+      return next;
+    });
+    setLoadedImageIds((current) => {
+      if (!current.has(imageId)) return current;
+      const next = new Set(current);
+      next.delete(imageId);
+      return next;
+    });
+    if (viewerImageId === imageId) {
+      setViewerImageId(undefined);
+      setViewerVisible(false);
+    }
+  };
   return (
     <Page className="min-h-page w-full min-w-0">
       <Box className={cardClass}>
         <div className="-mx-0.5 mb-4">
-          <ProductImage
-            className="aspect-gallery block w-full rounded-[14px] bg-surface-muted object-contain"
-            src={images[activeImage]?.url}
-            alt={images[activeImage]?.alt ?? product.title}
-            loading="eager"
-          />
+          <div className="relative aspect-gallery w-full overflow-hidden rounded-[14px] bg-surface-muted">
+            <Swiper
+              key={product.id}
+              ref={swiperRef}
+              className="absolute inset-0 h-full w-full rounded-[14px] bg-surface-muted [&_.zaui-swiper-item]:h-full [&_.zaui-swiper-wrapper]:h-full"
+              defaultActive={activeImage}
+              dots={images.length > 1}
+              afterChange={setActiveImage}
+            >
+              {images.map((image, index) => {
+                  const imageLoaded = loadedImageIds.has(image.id);
+                  const canPreview = Boolean(image.url && imageLoaded);
+                  const imageContent = (
+                    <ProductImage
+                      className="block h-full w-full max-w-full bg-surface-muted object-contain"
+                      src={image.url}
+                      alt={image.alt ?? product.title}
+                      loading="eager"
+                      onLoad={() => markImageLoaded(image.id)}
+                      onError={() => markImageFailed(image.id)}
+                    />
+                  );
+                  return (
+                    <Swiper.Slide className="h-full" key={image.id}>
+                      {canPreview ? (
+                        <button
+                          type="button"
+                          className="block h-full w-full cursor-zoom-in appearance-none border-0 bg-transparent p-0 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand focus-visible:ring-offset-2"
+                          aria-label={`Mở ảnh ${index + 1} của ${product.title}`}
+                          onClick={() => {
+                            const viewerIndex = viewableImages.findIndex(
+                              (viewerImage) => viewerImage.id === image.id,
+                            );
+                            if (viewerIndex < 0) return;
+                            setActiveImage(index);
+                            setViewerImageId(image.id);
+                            setViewerVisible(true);
+                          }}
+                        >
+                          {imageContent}
+                        </button>
+                      ) : (
+                        <div className="block h-full w-full">{imageContent}</div>
+                      )}
+                    </Swiper.Slide>
+                  );
+              })}
+            </Swiper>
+          </div>
           {images.length > 1 ? (
             <div className="scrollbar-none flex gap-2 overflow-x-auto px-0.5 pb-0.5 pt-2.5">
               {images.map((image, index) => (
@@ -106,11 +216,21 @@ export default function ProductDetailPage() {
                   type="button"
                   className={`h-12 w-[58px] shrink-0 overflow-hidden rounded-[9px] border-2 bg-surface-muted p-0 ${index === activeImage ? "border-brand" : "border-transparent"}`}
                   key={image.id}
-                  aria-label={`Xem ảnh ${index + 1}`}
+                  aria-label={!image.url || failedImageIds.has(image.id) ? `Ảnh ${index + 1} không khả dụng` : `Xem ảnh ${index + 1}`}
                   aria-pressed={index === activeImage}
-                  onClick={() => setActiveImage(index)}
+                  disabled={!image.url || failedImageIds.has(image.id)}
+                  onClick={() => {
+                    setActiveImage(index);
+                    swiperRef.current?.goTo(index);
+                  }}
                 >
-                    <ProductImage className="h-full w-full object-cover" src={image.url} alt="" />
+                  <ProductImage
+                    className="h-full w-full object-cover"
+                    src={image.url}
+                    alt=""
+                    onLoad={() => markImageLoaded(image.id)}
+                    onError={() => markImageFailed(image.id)}
+                  />
                 </button>
               ))}
             </div>
@@ -152,6 +272,7 @@ export default function ProductDetailPage() {
           <Text className="mt-3 block break-words text-sm leading-normal text-danger">{actionError}</Text>
         ) : null}
       </Box>
+      {viewerImages.length ? <ImageViewer images={viewerImages} activeIndex={viewerActiveIndex} visible={viewerVisible} onClose={() => { setViewerVisible(false); setViewerImageId(undefined); }} /> : null}
       <Box className={cardClass}>
         {product.seller ? (
           <button
@@ -163,9 +284,7 @@ export default function ProductDetailPage() {
               )
             }
           >
-            <span className="inline-flex h-[42px] w-[42px] shrink-0 items-center justify-center rounded-[13px] bg-brand font-bold text-white">
-              {product.seller.shopName.charAt(0).toUpperCase()}
-            </span>
+            <FallbackAvatar src={product.seller.avatarUrl} name={product.seller.shopName} size={42} />
             <span className="min-w-0 break-words">
               <strong className="block break-words">{product.seller.shopName}</strong>
               <small className="mt-0.5 block text-xs leading-tight text-muted">Gian hàng người bán</small>

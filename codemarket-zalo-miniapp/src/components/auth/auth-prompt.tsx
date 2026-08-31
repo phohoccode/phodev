@@ -18,7 +18,7 @@ export function AuthPrompt() {
         <Text size="small" className="mt-2 mb-5 block leading-relaxed text-ink-soft">Tài khoản Zalo này chưa được liên kết. Đăng nhập CodeMarket để liên kết an toàn.</Text>
         <form className="grid gap-3" onSubmit={(event) => { event.preventDefault(); void linkAccount(email, password); }}>
           <Input label="Email CodeMarket" type="text" value={email} onChange={(event) => setEmail(event.target.value)} required />
-          <Input label="Mật khẩu" type="password" value={password} onChange={(event) => setPassword(event.target.value)} required />
+          <Input.Password label="Mật khẩu" value={password} onChange={(event) => setPassword(event.target.value)} visibilityToggle required />
           <Button htmlType="submit" fullWidth prefixIcon={<Icon icon="zi-link" size={18} />}>Liên kết tài khoản</Button>
         </form>
         {error ? <Text className="mt-3 block break-words text-sm leading-normal text-danger">{error}</Text> : null}

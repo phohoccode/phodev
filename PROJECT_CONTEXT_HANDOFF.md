@@ -203,6 +203,21 @@ For `codemarket-zalo-miniapp`:
 
 `npm run check:styles` validates that no app-owned SCSS/Sass files are introduced under `codemarket-zalo-miniapp/src`.
 
+### ZaUI Usage Rule
+
+For `codemarket-zalo-miniapp`:
+
+1. ZaUI is the default UI primitive library.
+2. Before creating a generic UI component, check the official ZaUI documentation.
+3. If ZaUI provides a suitable component, use it.
+4. Tailwind is used for layout, composition, responsive behavior and domain styling.
+5. Custom components are appropriate for domain-specific compositions.
+6. A generic custom primitive requires explicit justification when a ZaUI equivalent exists.
+7. Do not add another UI/component library without documented need.
+8. Use the ZaUI API compatible with the installed version.
+9. Prefer official Zalo design and interaction behavior.
+10. ZaUI upgrades require a changelog and compatibility audit.
+
 ## Verification recorded for this update
 
 - `git status --short --branch`, `git diff --stat`, `git diff --cached --stat`: reviewed on `feat/zalo-miniapp`; pre-existing Mini App cart work was preserved while Phase 2 files were added.
@@ -222,6 +237,15 @@ For `codemarket-zalo-miniapp`:
 - Phase 6 verification: Mini App `npm run typecheck`, `npm run build`, and root `git diff --check` passed. Browser simulator and real Zalo iPhone file/document QA were not run; backend integration tests remain dependent on the guarded `_test` database.
 - Styling migration: app-owned SCSS/Sass was migrated to Tailwind utilities. `src/css/globals.css` retains only Tailwind layers, root tokens, safe-area helpers, scrollbar behavior, reduced-motion handling and focused ZaUI typography/navigation overrides. `sass` was removed from direct dev dependencies; `vite` may still expose it as an optional peer in the local install.
 - Styling verification: Mini App `npm run check:styles`, `npm run typecheck`, `npm run build`, and root `git diff --check` passed. Browser viewport and interaction QA remain manual follow-ups.
+
+### Zalo Mini App ZaUI adoption audit
+
+- Audited against the official Zalo-hosted ZaUI documentation snapshot (`https://mini.zalo.me/zmp-docs/v2.12.0/zaui/`, documentation version `1.11.0`) and the installed `zmp-ui@1.11.14` package typings/runtime artifacts.
+- Migrated marketplace search to `Input.Search`, post-purchase review/dispute fields to `Input.TextArea` and `Select`, seller/profile avatars to ZaUI `Avatar` through the documented fallback wrapper, and product detail media to `Swiper` plus `ImageViewer`.
+- Product gallery uses an explicit aspect-ratio frame with a full-height ZaUI Swiper chain; only loaded valid images are clickable, failed images are removed from viewer data, viewer indexes map by stable image IDs, and the ImageViewer is mounted outside the clipped gallery frame.
+- Kept domain compositions (`ProductCard`, cart/order/refund/dispute cards, `ProductImage`, `StatusBadge`, `EmptyState`, `ErrorState`, skeleton loading) custom where ZaUI has no equivalent or where replacing the composition would change semantics.
+- Composed profile navigation sections with ZaUI `List`/`List.Item`; nested native buttons remain for action rows because installed `List.Item` renders a presentational `li` and does not provide keyboard-action semantics.
+- No backend/API/business logic or dependency changes. Browser simulator and real Zalo device QA were not available.
 
 ### Zalo Mini App Phase 7 production hardening audit
 

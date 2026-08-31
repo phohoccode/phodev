@@ -1,16 +1,147 @@
-import { Box, Icon, Page, Text, useNavigate } from "zmp-ui";
+import type { ReactNode } from "react";
+import { Box, Icon, List, Page, useNavigate } from "zmp-ui";
 import { ProtectedPage } from "@/components/auth/protected-page";
 import { useMiniAppAuth } from "@/services/auth";
 import { ROUTES } from "@/constants/routes";
-import { ProfileAvatar } from "@/components/profile-avatar";
+import { FallbackAvatar } from "@/components/fallback-avatar";
+
+type ProfileIcon =
+  | "zi-list-1"
+  | "zi-clock-1"
+  | "zi-warning-circle"
+  | "zi-user"
+  | "zi-leave";
+
+function ProfileAction({
+  icon,
+  label,
+  onClick,
+  showChevron = true,
+}: {
+  icon: ProfileIcon;
+  label: string;
+  onClick: () => void;
+  showChevron?: boolean;
+}) {
+  return (
+    <List.Item className="border-t border-line p-0 text-ink">
+      <button
+        className="flex min-h-12 w-full items-center justify-between px-4 text-left"
+        type="button"
+        onClick={onClick}
+      >
+        <span className="flex min-w-0 flex-1 items-center gap-2.5 break-words text-sm font-medium leading-tight">
+          <Icon className="shrink-0 text-brand" icon={icon} size={18} />
+          {label}
+        </span>
+        {showChevron ? (
+          <span className="shrink-0 text-lg text-muted" aria-hidden="true">
+            <Icon icon="zi-chevron-right" size={18} />
+          </span>
+        ) : null}
+      </button>
+    </List.Item>
+  );
+}
+
+function ProfileStaticRow({ icon, label }: { icon: ProfileIcon; label: string }) {
+  return (
+    <List.Item className="border-t border-line p-0 text-ink">
+      <div className="flex min-h-12 w-full items-center px-4 text-left">
+        <span className="flex min-w-0 flex-1 items-center gap-2.5 break-words text-sm font-medium leading-tight">
+          <Icon className="shrink-0 text-brand" icon={icon} size={18} />
+          {label}
+        </span>
+      </div>
+    </List.Item>
+  );
+}
+
+function ProfileSection({
+  title,
+  children,
+}: {
+  title: string;
+  children: ReactNode;
+}) {
+  return (
+    <Box className="mb-3.5 overflow-hidden rounded-mini-lg border border-line bg-surface p-0 shadow-mini-soft">
+      <span className="block px-4 pb-2 pt-4 text-xs font-semibold uppercase tracking-wide text-muted">
+        {title}
+      </span>
+      <List className="p-0" divider={false} noSpacing>
+        {children}
+      </List>
+    </Box>
+  );
+}
 
 function ProfileContent() {
   const { user, logout } = useMiniAppAuth();
   const navigate = useNavigate();
   const displayName = user?.fullName || user?.username || "Tài khoản CodeMarket";
-  const menuItem = (icon: "zi-list-1" | "zi-clock-1" | "zi-warning-circle" | "zi-user", label: string, onClick: () => void) => <button className="flex min-h-12 w-full items-center justify-between border-t border-line px-4 text-left text-ink" type="button" onClick={onClick}><span className="flex min-w-0 flex-1 items-center gap-2.5 break-words text-sm font-medium leading-tight"><Icon className="shrink-0 text-brand" icon={icon} size={18} />{label}</span><span className="shrink-0 text-lg text-muted" aria-hidden="true"><Icon icon="zi-chevron-right" size={18} /></span></button>;
-  const menuClass = "mb-3.5 overflow-hidden rounded-mini-lg border border-line bg-surface p-0 shadow-mini-soft";
-  return <Page className="min-h-page w-full min-w-0"><div className="mb-3.5 flex min-w-0 items-center gap-3 rounded-mini-lg bg-gradient-to-br from-[#155fc5] to-[#1d7be4] p-[18px] text-white shadow-[0_10px_22px_rgba(18,100,216,0.18)]"><ProfileAvatar src={user?.avatarUrl} name={displayName} /><div className="min-w-0 flex-1"><span className="block break-words text-lg font-semibold leading-tight">{displayName}</span><span className="mt-1 block break-words text-xs leading-tight text-white/80">{user?.email}</span></div></div><Box className={menuClass}><span className="block px-4 pb-2 pt-4 text-xs font-semibold uppercase tracking-wide text-muted">Mua hàng</span>{menuItem("zi-list-1", "Đơn mua", () => navigate(ROUTES.orders))}{menuItem("zi-clock-1", "Hoàn tiền", () => navigate(ROUTES.refunds))}{menuItem("zi-warning-circle", "Tranh chấp", () => navigate(ROUTES.disputes))}</Box><Box className={menuClass}><span className="block px-4 pb-2 pt-4 text-xs font-semibold uppercase tracking-wide text-muted">Tài khoản</span><div className="flex min-h-12 w-full items-center border-t border-line px-4 text-left text-ink"><span className="flex min-w-0 flex-1 items-center gap-2.5 break-words text-sm font-medium leading-tight"><Icon className="shrink-0 text-brand" icon="zi-user" size={18} />{user?.role.name === "user" ? "Tài khoản CodeMarket" : `Tài khoản ${user?.role.name}`}</span></div><button className="flex min-h-12 w-full items-center justify-between border-t border-line px-4 text-left text-ink" type="button" onClick={() => void logout()}><span className="flex min-w-0 flex-1 items-center gap-2.5 break-words text-sm font-medium leading-tight"><Icon className="shrink-0 text-brand" icon="zi-leave" size={18} />Đăng xuất</span></button></Box></Page>;
+
+  return (
+    <Page className="min-h-page w-full min-w-0">
+      <div className="mb-3.5 flex min-w-0 items-center gap-3 rounded-mini-lg bg-gradient-to-br from-[#155fc5] to-[#1d7be4] p-[18px] text-white shadow-[0_10px_22px_rgba(18,100,216,0.18)]">
+        <FallbackAvatar
+          className="shrink-0"
+          src={user?.avatarUrl}
+          name={displayName}
+          size={56}
+        />
+        <div className="min-w-0 flex-1">
+          <span className="block break-words text-lg font-semibold leading-tight">
+            {displayName}
+          </span>
+          <span className="mt-1 block break-words text-xs leading-tight text-white/80">
+            {user?.email}
+          </span>
+        </div>
+      </div>
+
+      <ProfileSection title="Mua hàng">
+        <ProfileAction
+          icon="zi-list-1"
+          label="Đơn mua"
+          onClick={() => navigate(ROUTES.orders)}
+        />
+        <ProfileAction
+          icon="zi-clock-1"
+          label="Hoàn tiền"
+          onClick={() => navigate(ROUTES.refunds)}
+        />
+        <ProfileAction
+          icon="zi-warning-circle"
+          label="Tranh chấp"
+          onClick={() => navigate(ROUTES.disputes)}
+        />
+      </ProfileSection>
+
+      <ProfileSection title="Tài khoản">
+        <ProfileStaticRow
+          icon="zi-user"
+          label={
+            user?.role.name === "user"
+              ? "Tài khoản CodeMarket"
+              : `Tài khoản ${user?.role.name}`
+          }
+        />
+        <ProfileAction
+          icon="zi-leave"
+          label="Đăng xuất"
+          showChevron={false}
+          onClick={() => void logout()}
+        />
+      </ProfileSection>
+    </Page>
+  );
 }
 
-export default function ProfilePage() { return <ProtectedPage><ProfileContent /></ProtectedPage>; }
+export default function ProfilePage() {
+  return (
+    <ProtectedPage>
+      <ProfileContent />
+    </ProtectedPage>
+  );
+}
