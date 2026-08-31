@@ -22,7 +22,7 @@ export class ZaloAuthAdapter implements AuthAdapter {
 
   async linkAccount(email: string, password: string): Promise<AuthSessionResponse> {
     if (!this.pendingAccessToken) {
-      throw new ApiError('PhiÃªn xÃ¡c thá»±c Zalo Ä‘Ã£ háº¿t. Vui lÃ²ng thá»­ láº¡i.', { kind: 'unexpected', code: 'ZALO_AUTH_FAILED' });
+      throw new ApiError('Phiên xác thực Zalo đã hết. Vui lòng thử lại.', { kind: 'unexpected', code: 'ZALO_AUTH_FAILED' });
     }
     const session = await linkZaloAccount(this.pendingAccessToken, email, password);
     this.pendingAccessToken = undefined;

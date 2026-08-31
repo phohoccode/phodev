@@ -9,7 +9,7 @@ export class DevAuthAdapter implements AuthAdapter {
   }
 
   linkAccount(): Promise<AuthSessionResponse> {
-    return Promise.reject(new ApiError('LiÃªn káº¿t Zalo chá»‰ khả»‰ dá»¥ng trong Zalo Mini App.', { kind: 'unexpected', code: 'DEV_AUTH_UNSUPPORTED' }));
+    return Promise.reject(new ApiError('Liên kết Zalo chỉ khả dụng trong Zalo Mini App.', { kind: 'unexpected', code: 'DEV_AUTH_UNSUPPORTED' }));
   }
 
   refresh(refreshToken: string): Promise<AuthSessionResponse> {

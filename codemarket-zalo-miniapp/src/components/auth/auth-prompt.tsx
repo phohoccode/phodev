@@ -8,11 +8,12 @@ export function AuthPrompt() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
 
-  if (state === "AUTHENTICATING") return <Text>Đang xác thực...</Text>;
+  if (state === "AUTHENTICATING") return <Box className="auth-card auth-card--loading"><span className="auth-card__brand">P</span><Text.Title size="normal">Đang kết nối tài khoản</Text.Title><Text size="small" className="auth-card__copy">Vui lòng chờ trong giây lát.</Text></Box>;
 
   if (state === "LINK_REQUIRED") {
     return (
       <Box className="auth-card">
+        <span className="auth-card__brand">P</span>
         <Text.Title size="normal">Liên kết tài khoản CodeMarket</Text.Title>
         <Text size="small" className="auth-card__copy">Tài khoản Zalo này chưa được liên kết. Đăng nhập CodeMarket để liên kết an toàn.</Text>
         <form className="auth-form" onSubmit={(event) => { event.preventDefault(); void linkAccount(email, password); }}>
@@ -27,6 +28,7 @@ export function AuthPrompt() {
 
   return (
     <Box className="auth-card">
+      <span className="auth-card__brand">P</span>
       <Text.Title size="normal">Đăng nhập để tiếp tục</Text.Title>
       <Text size="small" className="auth-card__copy">Sử dụng tài khoản Zalo để truy cập các tính năng cá nhân của CodeMarket.</Text>
       {error ? <ErrorState message={error} onRetry={() => void login()} /> : <Button fullWidth onClick={() => void login()}>Tiếp tục với Zalo</Button>}

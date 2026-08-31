@@ -11,11 +11,11 @@ import {
 import { useMiniAppAuth } from "@/services/auth";
 
 const tabs = [
-  { key: ROUTES.home, label: "Trang chủ", icon: "zi-home" },
-  { key: ROUTES.products, label: "Sản phẩm", icon: "zi-search" },
-  { key: ROUTES.cart, label: "Giỏ hàng", icon: "zi-more-grid" },
-  { key: ROUTES.orders, label: "Đơn mua", icon: "zi-list-1" },
-  { key: ROUTES.profile, label: "Tài khoản", icon: "zi-user" },
+  { key: ROUTES.home, label: "Trang chủ", icon: "zi-home", activeIcon: "zi-home" },
+  { key: ROUTES.products, label: "Sản phẩm", icon: "zi-search", activeIcon: "zi-search" },
+  { key: ROUTES.cart, label: "Giỏ hàng", icon: "zi-more-grid", activeIcon: "zi-more-grid-solid" },
+  { key: ROUTES.orders, label: "Đơn mua", icon: "zi-list-1", activeIcon: "zi-list-1" },
+  { key: ROUTES.profile, label: "Tài khoản", icon: "zi-user", activeIcon: "zi-user-solid" },
 ] as const;
 
 function activeTab(pathname: string): string {
@@ -50,6 +50,7 @@ export function BottomNav() {
           itemKey={tab.key}
           label={tab.label}
           linkTo={tab.key}
+          activeIcon={<Icon icon={tab.activeIcon} />}
           icon={
             tab.key === ROUTES.cart && count > 0 ? (
               <span className="cart-nav-icon">
