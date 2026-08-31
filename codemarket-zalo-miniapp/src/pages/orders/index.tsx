@@ -4,6 +4,7 @@ import { ProtectedPage } from "@/components/auth/protected-page";
 import { EmptyState, ErrorState, LoadingState } from "@/components/feedback";
 import { StatusBadge } from "@/components/status-badge";
 import { purchasesApi, type OrderSummary } from "@/services/post-purchase";
+import { userFacingErrorMessage } from "@/services/api/errors";
 import { formatCurrency, formatDate } from "@/utils/format";
 import { ROUTES } from "@/constants/routes";
 import { orderStatusLabel, orderStatusVariant } from "@/utils/status";
@@ -22,7 +23,7 @@ function OrdersContent() {
         setLoading(false);
       },
       (reason: unknown) => {
-        setError(reason instanceof Error ? reason.message : "Không thể tải đơn mua.");
+        setError(userFacingErrorMessage(reason));
         setLoading(false);
       },
     );

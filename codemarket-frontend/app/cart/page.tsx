@@ -76,7 +76,11 @@ export default function CartPage() {
       setMessage(`Đã áp dụng mã ${code.toUpperCase()}.`);
     } catch (error) {
       setToastType("error");
-      setMessage(error instanceof Error ? error.message : "Không thể áp dụng mã giảm giá.");
+      setMessage(
+        error instanceof Error
+          ? error.message
+          : "Không thể áp dụng mã giảm giá.",
+      );
     } finally {
       setPendingItemId(null);
       window.setTimeout(() => setMessage(""), 2600);
@@ -94,7 +98,9 @@ export default function CartPage() {
       setMessage("Đã xóa mã giảm giá.");
     } catch (error) {
       setToastType("error");
-      setMessage(error instanceof Error ? error.message : "Không thể xóa mã giảm giá.");
+      setMessage(
+        error instanceof Error ? error.message : "Không thể xóa mã giảm giá.",
+      );
     } finally {
       setPendingItemId(null);
       window.setTimeout(() => setMessage(""), 2600);
@@ -187,8 +193,12 @@ export default function CartPage() {
                   </div>
                 </div>
                 <div className="mt-4 border-t-2 border-black pt-4">
-                  <label htmlFor={`coupon-${item.id}`} className="flex items-center gap-2 text-xs font-black uppercase">
-                    <TicketPercent className="h-4 w-4" /> Mã giảm giá cho sản phẩm này
+                  <label
+                    htmlFor={`coupon-${item.id}`}
+                    className="flex items-center gap-2 text-xs font-black uppercase"
+                  >
+                    <TicketPercent className="h-4 w-4" /> Mã giảm giá cho sản
+                    phẩm này
                   </label>
                   <div className="mt-2 grid min-w-0 gap-2 sm:grid-cols-[minmax(0,1fr)_auto]">
                     <input
@@ -205,17 +215,27 @@ export default function CartPage() {
                       maxLength={30}
                       disabled={pendingItemId === item.id}
                     />
-                    <Button type="button" variant="yellow" className="w-full sm:w-auto" disabled={pendingItemId === item.id} onClick={() => void applyCoupon(item.id)}>
+                    <Button
+                      type="button"
+                      variant="yellow"
+                      className="w-full sm:w-auto"
+                      disabled={pendingItemId === item.id}
+                      onClick={() => void applyCoupon(item.id)}
+                    >
                       Áp dụng
                     </Button>
                   </div>
                   {item.coupon ? (
-                    <div className={`mt-3 border-2 border-black p-3 shadow-brutal-sm ${item.couponError ? "bg-punch" : "bg-acid"}`}>
+                    <div
+                      className={`mt-3 border-2 border-black p-3 shadow-brutal-sm ${item.couponError ? "bg-punch" : "bg-acid"}`}
+                    >
                       <div className="flex flex-wrap items-start justify-between gap-2">
                         <div>
                           <p className="font-black">{item.coupon.code}</p>
                           <p className="text-sm font-bold">
-                            {item.coupon.type === "percent" ? `Giảm ${item.coupon.value}%` : `Giảm ${formatCurrency(item.coupon.value)}`}
+                            {item.coupon.type === "percent"
+                              ? `Giảm ${item.coupon.value}%`
+                              : `Giảm ${formatCurrency(item.coupon.value)}`}
                           </p>
                           {item.coupon.type === "percent" &&
                           item.coupon.maxDiscount ? (
@@ -230,15 +250,34 @@ export default function CartPage() {
                             </p>
                           ) : null}
                         </div>
-                        <Button type="button" variant="ghost" className="!h-10 px-2" disabled={pendingItemId === item.id} onClick={() => void removeCoupon(item.id)}>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          className="!h-10 px-2"
+                          disabled={pendingItemId === item.id}
+                          onClick={() => void removeCoupon(item.id)}
+                        >
                           <X className="h-4 w-4" /> Xóa mã
                         </Button>
                       </div>
-                      {item.couponError ? <p className="mt-2 text-sm font-black" role="alert">{item.couponError}</p> : (
+                      {item.couponError ? (
+                        <p className="mt-2 text-sm font-black" role="alert">
+                          {item.couponError}
+                        </p>
+                      ) : (
                         <dl className="mt-3 grid gap-1 text-sm font-bold">
-                          <div className="flex justify-between gap-3"><dt>Giá gốc</dt><dd>{formatCurrency(item.originalPrice)}</dd></div>
-                          <div className="flex justify-between gap-3"><dt>Giảm</dt><dd>-{formatCurrency(item.discountAmount)}</dd></div>
-                          <div className="flex justify-between gap-3 border-t-2 border-black pt-1 font-black"><dt>Thành tiền</dt><dd>{formatCurrency(item.lineTotal)}</dd></div>
+                          <div className="flex justify-between gap-3">
+                            <dt>Giá gốc</dt>
+                            <dd>{formatCurrency(item.originalPrice)}</dd>
+                          </div>
+                          <div className="flex justify-between gap-3">
+                            <dt>Giảm</dt>
+                            <dd>-{formatCurrency(item.discountAmount)}</dd>
+                          </div>
+                          <div className="flex justify-between gap-3 border-t-2 border-black pt-1 font-black">
+                            <dt>Thành tiền</dt>
+                            <dd>{formatCurrency(item.lineTotal)}</dd>
+                          </div>
                         </dl>
                       )}
                     </div>
@@ -272,7 +311,12 @@ export default function CartPage() {
             </div>
             <div className="mt-3 flex min-w-0 justify-between gap-3 border-t-2 border-black pt-3 text-lg font-black sm:text-xl">
               <span>{VI.CART.CART_TOTAL}</span>
-              <span className="text-right tabular-nums" title={formatCurrency(cart.total)}>{formatCurrency(cart.total)}</span>
+              <span
+                className="text-right tabular-nums"
+                title={formatCurrency(cart.total)}
+              >
+                {formatCurrency(cart.total)}
+              </span>
             </div>
             <Link
               href="/checkout"

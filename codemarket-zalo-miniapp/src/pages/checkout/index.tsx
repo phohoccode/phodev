@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import {
   Box,
   Button,
@@ -8,10 +8,9 @@ import {
   Text,
   useLocation,
   useNavigate,
-  useSnackbar,
 } from "zmp-ui";
 import { ProtectedPage } from "@/components/auth/protected-page";
-import { EmptyState, ErrorState, LoadingState } from "@/components/feedback";
+import { EmptyState, ErrorState, LoadingState, SNACKBAR_MESSAGES, useAppSnackbar } from "@/components/feedback";
 import { ProductImage } from "@/components/marketplace";
 import { StatusBadge } from "@/components/status-badge";
 import {
@@ -53,11 +52,17 @@ const couponMessage = (error: unknown): string =>
         COUPON_LIMIT_REACHED: "Mã giảm giá đã hết lượt sử dụng.",
       }[error.code] ?? "Mã giảm giá không hợp lệ hoặc không còn khả dụng.")
     : "Mã giảm giá không hợp lệ hoặc không còn khả dụng.";
+const couponValidationCodes = new Set([
+  "COUPON_INVALID",
+  "COUPON_EXPIRED",
+  "COUPON_MIN_ORDER",
+  "COUPON_LIMIT_REACHED",
+]);
 
 function CheckoutContent() {
   const location = useLocation();
   const navigate = useNavigate();
-  const { openSnackbar } = useSnackbar();
+  const { showSuccess, showError } = useAppSnackbar();
   const orderId = new URLSearchParams(
     location.search ?? window.location.search,
   ).get("orderId");
@@ -75,6 +80,7 @@ function CheckoutContent() {
   const [couponCode, setCouponCode] = useState<Record<string, string>>({});
   const [couponPending, setCouponPending] = useState<string>();
   const [couponError, setCouponError] = useState<string>();
+  const pollingErrorShown = useRef(false);
   const load = () => {
     setLoading(true);
     setError(undefined);
@@ -106,9 +112,20 @@ function CheckoutContent() {
       attempts += 1;
       checkoutApi.getOrderStatus(payment.orderId).then(
         (next) => {
-          if (active) setStatus(next);
+          if (active) {
+            pollingErrorShown.current = false;
+            setStatus(next);
+          }
         },
-        () => undefined,
+        () => {
+          if (active && !pollingErrorShown.current) {
+            pollingErrorShown.current = true;
+            showError(SNACKBAR_MESSAGES.paymentStatusError, {
+              dedupeKey: `payment:polling-error:${payment.orderId}`,
+              dedupeWindowMs: 15_000,
+            });
+          }
+        },
       );
       if (attempts >= 24) globalThis.clearInterval(timer);
     }, 5000);
@@ -116,7 +133,7 @@ function CheckoutContent() {
       active = false;
       globalThis.clearInterval(timer);
     };
-  }, [payment?.orderId, status?.status]);
+  }, [payment?.orderId, showError, status?.status]);
   useEffect(() => {
     if (status?.status === "paid") {
       clearAttempt();
@@ -137,59 +154,65 @@ function CheckoutContent() {
           setCachedCart(next);
           setAttempt(rotateAttempt(next));
           setCouponCode((current) => ({ ...current, [itemId]: "" }));
-          openSnackbar({ type: "success", text: "Đã áp dụng mã giảm giá." });
+          showSuccess(SNACKBAR_MESSAGES.couponApplied);
         },
-        (reason: unknown) => setCouponError(couponMessage(reason)),
+        (reason: unknown) => {
+          if (reason instanceof ApiError && reason.code && couponValidationCodes.has(reason.code)) {
+            setCouponError(couponMessage(reason));
+          } else {
+            showError(SNACKBAR_MESSAGES.couponApplyError);
+          }
+        },
       )
       .then(() => setCouponPending(undefined));
   };
   const removeCoupon = (itemId: string) => {
     if (couponPending) return;
     setCouponPending(itemId);
+    setCouponError(undefined);
     checkoutApi
       .removeCoupon(itemId)
       .then(
         (next) => {
           setCachedCart(next);
           setAttempt(rotateAttempt(next));
-          openSnackbar({ type: "success", text: "Đã bỏ mã giảm giá." });
+          showSuccess(SNACKBAR_MESSAGES.couponRemoved);
         },
-        (reason: unknown) => setCouponError(userFacingErrorMessage(reason)),
+        () => showError(SNACKBAR_MESSAGES.couponRemoveError),
       )
       .then(() => setCouponPending(undefined));
   };
-  const createPayment = () => {
+  const createPayment = async () => {
     if (!cart || !cart.items.length || creating) return;
     setCreating(true);
     setError(undefined);
     const currentAttempt = attempt ?? getAttempt(cart);
     setAttempt(currentAttempt);
-    checkoutApi
-      .createOrder(currentAttempt.key)
-      .then((order) => {
-        const nextAttempt = updateAttempt(currentAttempt, {
-          orderId: order.id,
-        });
-        setAttempt(nextAttempt);
-        return checkoutApi.createPayos(order.id);
-      })
-      .then(
-        (result) => {
-          setPayment(result);
-          setStatus({
-            orderId: result.orderId,
-            orderNumber: result.orderNumber,
-            status: result.status,
-            total: result.payment?.amount ?? cart.total,
-            payment: result.payment,
-          });
-          if (result.payment?.checkoutUrl)
-            return openPayosCheckout(result.payment.checkoutUrl);
-          return undefined;
-        },
-        (reason: unknown) => setError(userFacingErrorMessage(reason)),
-      )
-      .then(() => setCreating(false));
+    try {
+      const order = await checkoutApi.createOrder(currentAttempt.key);
+      const nextAttempt = updateAttempt(currentAttempt, { orderId: order.id });
+      setAttempt(nextAttempt);
+      const result = await checkoutApi.createPayos(order.id);
+      setPayment(result);
+      setStatus({
+        orderId: result.orderId,
+        orderNumber: result.orderNumber,
+        status: result.status,
+        total: result.payment?.amount ?? cart.total,
+        payment: result.payment,
+      });
+      if (result.payment?.checkoutUrl) {
+        try {
+          await openPayosCheckout(result.payment.checkoutUrl);
+        } catch {
+          showError(SNACKBAR_MESSAGES.paymentOpenError);
+        }
+      }
+    } catch {
+      showError(SNACKBAR_MESSAGES.paymentCreateError);
+    } finally {
+      setCreating(false);
+    }
   };
   const cardClass =
     "mb-3.5 rounded-mini-lg border border-line bg-surface p-4 shadow-mini-soft";
@@ -265,8 +288,8 @@ function CheckoutContent() {
             onClick={() => {
               checkoutApi
                 .getOrderStatus(payment.orderId)
-                .then(setStatus, (reason: unknown) =>
-                  setError(userFacingErrorMessage(reason)),
+                .then(setStatus, () =>
+                  showError(SNACKBAR_MESSAGES.paymentStatusError),
                 );
             }}
           >

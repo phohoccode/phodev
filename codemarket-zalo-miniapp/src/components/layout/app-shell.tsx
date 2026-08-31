@@ -9,9 +9,9 @@ import { DevAuthIndicator } from "@/components/auth/dev-auth-indicator";
 
 export function AppShell() {
   return (
-    <MiniAppAuthProvider>
-      <App theme={getZaloTheme()}>
-        <SnackbarProvider>
+    <App theme={getZaloTheme()}>
+      <SnackbarProvider>
+        <MiniAppAuthProvider>
           <ZMPRouter>
             <AppErrorBoundary>
               <div className="mini-app-shell min-h-screen min-w-0 bg-canvas font-sans">
@@ -22,8 +22,8 @@ export function AppShell() {
               </div>
             </AppErrorBoundary>
           </ZMPRouter>
-        </SnackbarProvider>
-      </App>
-    </MiniAppAuthProvider>
+        </MiniAppAuthProvider>
+      </SnackbarProvider>
+    </App>
   );
 }

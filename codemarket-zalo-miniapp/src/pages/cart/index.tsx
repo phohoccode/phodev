@@ -1,5 +1,5 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { Box, Button, Icon, Page, Text, useNavigate, useSnackbar } from "zmp-ui";
+import { Box, Button, Icon, Page, Text, useNavigate } from "zmp-ui";
 import { ProductImage } from "@/components/marketplace";
 import { ProtectedPage } from "@/components/auth/protected-page";
 import {
@@ -7,6 +7,8 @@ import {
   EmptyState,
   ErrorState,
   LoadingState,
+  SNACKBAR_MESSAGES,
+  useAppSnackbar,
 } from "@/components/feedback";
 import {
   cartApi,
@@ -22,7 +24,7 @@ import { ROUTES } from "@/constants/routes";
 
 function CartContent() {
   const navigate = useNavigate();
-  const { openSnackbar } = useSnackbar();
+  const { showSuccess, showError } = useAppSnackbar();
   const cart = useSyncExternalStore(
     subscribeCart,
     getCachedCart,
@@ -58,12 +60,9 @@ function CartContent() {
       .then(
         (nextCart) => {
           setCachedCart(nextCart);
-          openSnackbar({
-            type: "success",
-            text: "Đã xóa sản phẩm khỏi giỏ hàng.",
-          });
+          showSuccess(SNACKBAR_MESSAGES.cartItemRemoved);
         },
-        (reason: unknown) => setError(userFacingErrorMessage(reason)),
+        () => showError(SNACKBAR_MESSAGES.cartRemoveError),
       )
       .then(() => setPending(undefined));
   };
@@ -79,10 +78,10 @@ function CartContent() {
     try {
       const nextCart = await cartApi.clear();
       setCachedCart(nextCart);
-      openSnackbar({ type: "success", text: "Đã xóa toàn bộ giỏ hàng." });
+      showSuccess(SNACKBAR_MESSAGES.cartCleared);
       setClearConfirmVisible(false);
-    } catch (reason) {
-      setError(userFacingErrorMessage(reason));
+    } catch {
+      showError(SNACKBAR_MESSAGES.cartClearError);
     } finally {
       setPending(undefined);
     }

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { Box, Button, Icon, ImageViewer, Page, Swiper, Text, useNavigate, useParams, useSnackbar } from "zmp-ui";
+import { Box, Button, Icon, ImageViewer, Page, Swiper, Text, useNavigate, useParams } from "zmp-ui";
 import type { SwiperRefObject } from "zmp-ui/swiper";
-import { EmptyState, ErrorState, LoadingState } from "@/components/feedback";
+import { EmptyState, ErrorState, LoadingState, SNACKBAR_MESSAGES, useAppSnackbar } from "@/components/feedback";
 import { ProductImage } from "@/components/marketplace";
 import { FallbackAvatar } from "@/components/fallback-avatar";
 import { getProduct, type MarketplaceProduct } from "@/services/marketplace";
@@ -13,7 +13,7 @@ import { cartApi, setCachedCart } from "@/services/cart";
 export default function ProductDetailPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const { openSnackbar } = useSnackbar();
+  const { showSuccess, showError } = useAppSnackbar();
   const { state, login } = useMiniAppAuth();
   const [product, setProduct] = useState<MarketplaceProduct>();
   const [loading, setLoading] = useState(true);
@@ -27,7 +27,6 @@ export default function ProductDetailPage() {
   const [adding, setAdding] = useState(false);
   const [added, setAdded] = useState(false);
   const [resumeAdd, setResumeAdd] = useState(false);
-  const [actionError, setActionError] = useState<string>();
   const cardClass = "mb-3.5 rounded-mini-lg border border-line bg-surface p-4 shadow-mini-soft";
   const load = () => {
     if (!id) return;
@@ -71,13 +70,13 @@ export default function ProductDetailPage() {
           (cart) => {
             setCachedCart(cart);
             setAdded(true);
-            openSnackbar({ type: "success", text: "Đã thêm sản phẩm vào giỏ hàng." });
+            showSuccess(SNACKBAR_MESSAGES.cartAdded);
           },
-          (reason: unknown) => setActionError(userFacingErrorMessage(reason)),
+          () => showError(SNACKBAR_MESSAGES.cartAddError),
         )
-        .then(() => setAdding(false));
+      .then(() => setAdding(false));
     }
-  }, [resumeAdd, state, product]);
+  }, [resumeAdd, showError, showSuccess, state, product]);
   useEffect(() => {
     if (!product) return;
     setViewerVisible(false);
@@ -258,7 +257,6 @@ export default function ProductDetailPage() {
             loading={adding}
             disabled={added}
             onClick={() => {
-              setActionError(undefined);
               if (state !== "AUTHENTICATED") {
                 setResumeAdd(true);
                 void login();
@@ -270,9 +268,6 @@ export default function ProductDetailPage() {
             {added ? "Đã thêm vào giỏ" : "Thêm vào giỏ"}
           </Button>
         </div>
-        {actionError ? (
-          <Text className="mt-3 block break-words text-sm leading-normal text-danger">{actionError}</Text>
-        ) : null}
       </Box>
       {viewerImages.length ? <ImageViewer images={viewerImages} activeIndex={viewerActiveIndex} visible={viewerVisible} onClose={() => { setViewerVisible(false); setViewerImageId(undefined); }} /> : null}
       <Box className={cardClass}>

@@ -6,6 +6,7 @@ import { EmptyState, ErrorState, LoadingState } from "@/components/feedback";
 import { ProductImage } from "@/components/marketplace";
 import { StatusBadge } from "@/components/status-badge";
 import { purchasesApi, type OrderSummary } from "@/services/post-purchase";
+import { userFacingErrorMessage } from "@/services/api/errors";
 import { formatCurrency, formatDateTime } from "@/utils/format";
 import { ROUTES } from "@/constants/routes";
 import { orderStatusLabel, orderStatusVariant } from "@/utils/status";
@@ -18,7 +19,7 @@ function OrderDetailContent() {
   const [order, setOrder] = useState<OrderSummary>();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string>();
-  const load = () => { if (!id) return; setLoading(true); setError(undefined); purchasesApi.get(id).then((value) => { setOrder(value); setLoading(false); }, (reason: unknown) => { setError(reason instanceof Error ? reason.message : "Không thể tải đơn hàng."); setLoading(false); }); };
+  const load = () => { if (!id) return; setLoading(true); setError(undefined); purchasesApi.get(id).then((value) => { setOrder(value); setLoading(false); }, (reason: unknown) => { setError(userFacingErrorMessage(reason)); setLoading(false); }); };
   useEffect(() => { load(); }, [id]);
   const cardClass = "mb-3.5 rounded-mini-lg border border-line bg-surface p-4 shadow-mini-soft";
   const mutedClass = "mt-1.5 flex min-w-0 flex-wrap items-center gap-1 text-xs leading-tight text-muted";

@@ -1,7 +1,7 @@
-import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { apiClient } from '@/services/api';
 import { ApiError, userFacingErrorMessage } from '@/services/api/errors';
-import { LoadingState } from '@/components/feedback';
+import { LoadingState, SNACKBAR_MESSAGES, useAppSnackbar } from '@/components/feedback';
 import { createAuthAdapter } from './adapters';
 import { authStorage } from './storage';
 import type { AuthState, MiniAppUser } from './types';
@@ -23,6 +23,8 @@ interface AuthContextValue {
 const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
 export function MiniAppAuthProvider({ children }: React.PropsWithChildren) {
+  const { showError } = useAppSnackbar();
+  const sessionExpiryNoticeShown = useRef(false);
   const [state, setState] = useState<AuthState>('INITIALIZING');
   const [user, setUser] = useState<MiniAppUser | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -32,6 +34,7 @@ export function MiniAppAuthProvider({ children }: React.PropsWithChildren) {
     setUser(session.user);
     setError(null);
     setState('AUTHENTICATED');
+    sessionExpiryNoticeShown.current = false;
   }, []);
 
   const refresh = useCallback(async (): Promise<boolean> => {
@@ -55,7 +58,14 @@ export function MiniAppAuthProvider({ children }: React.PropsWithChildren) {
     clearAttempt();
     setUser(null);
     setState('UNAUTHENTICATED');
-  }, []);
+    if (!sessionExpiryNoticeShown.current) {
+      sessionExpiryNoticeShown.current = true;
+      showError(SNACKBAR_MESSAGES.sessionExpired, {
+        dedupeKey: 'auth:session-expired',
+        dedupeWindowMs: 5000,
+      });
+    }
+  }, [showError]);
 
   useEffect(() => {
     apiClient.setAuthSessionProvider({
