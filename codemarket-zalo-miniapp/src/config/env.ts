@@ -5,9 +5,12 @@ const readValue = (value: unknown): string | undefined => {
 };
 
 const configuredApiUrl = readValue(import.meta.env.VITE_API_BASE_URL);
-const miniAppEnv =
-  readValue(import.meta.env.VITE_MINI_APP_ENV) ??
-  (import.meta.env.PROD ? "production" : "development");
+const configuredMiniAppEnv = readValue(import.meta.env.VITE_MINI_APP_ENV)?.toLowerCase();
+const miniAppEnv = configuredMiniAppEnv ?? (import.meta.env.PROD ? "production" : "development");
+
+if (miniAppEnv !== "development" && miniAppEnv !== "production") {
+  throw new Error("VITE_MINI_APP_ENV must be either development or production.");
+}
 
 export const env = {
   appName: readValue(import.meta.env.VITE_APP_NAME) ?? "PHODEV.STORE",

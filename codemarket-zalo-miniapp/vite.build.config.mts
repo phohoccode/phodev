@@ -5,7 +5,15 @@ import react from "@vitejs/plugin-react";
 // standard root index.html for CI and local production smoke checks.
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), "");
-  if (env.VITE_MINI_APP_ENV === "production") {
+  const configuredMiniAppEnv = env.VITE_MINI_APP_ENV?.trim().toLowerCase();
+  const miniAppEnv = configuredMiniAppEnv ?? (mode === "production" ? "production" : "development");
+  if (miniAppEnv !== "development" && miniAppEnv !== "production") {
+    throw new Error("VITE_MINI_APP_ENV must be either development or production.");
+  }
+  if (mode === "production" && miniAppEnv !== "production") {
+    throw new Error("Production builds require VITE_MINI_APP_ENV=production.");
+  }
+  if (miniAppEnv === "production") {
     const value = env.VITE_API_BASE_URL ?? "";
     let parsed: URL;
     try { parsed = new URL(value); } catch { throw new Error("VITE_API_BASE_URL must be a valid URL for production builds."); }
