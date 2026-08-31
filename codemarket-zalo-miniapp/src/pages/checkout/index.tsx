@@ -8,6 +8,7 @@ import {
   Text,
   useLocation,
   useNavigate,
+  useSnackbar,
 } from "zmp-ui";
 import { ProtectedPage } from "@/components/auth/protected-page";
 import { EmptyState, ErrorState, LoadingState } from "@/components/feedback";
@@ -56,6 +57,7 @@ const couponMessage = (error: unknown): string =>
 function CheckoutContent() {
   const location = useLocation();
   const navigate = useNavigate();
+  const { openSnackbar } = useSnackbar();
   const orderId = new URLSearchParams(
     location.search ?? window.location.search,
   ).get("orderId");
@@ -135,6 +137,7 @@ function CheckoutContent() {
           setCachedCart(next);
           setAttempt(rotateAttempt(next));
           setCouponCode((current) => ({ ...current, [itemId]: "" }));
+          openSnackbar({ type: "success", text: "Đã áp dụng mã giảm giá." });
         },
         (reason: unknown) => setCouponError(couponMessage(reason)),
       )
@@ -149,6 +152,7 @@ function CheckoutContent() {
         (next) => {
           setCachedCart(next);
           setAttempt(rotateAttempt(next));
+          openSnackbar({ type: "success", text: "Đã bỏ mã giảm giá." });
         },
         (reason: unknown) => setCouponError(userFacingErrorMessage(reason)),
       )

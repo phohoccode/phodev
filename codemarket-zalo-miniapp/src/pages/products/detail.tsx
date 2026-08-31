@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Box, Button, Icon, ImageViewer, Page, Swiper, Text, useNavigate, useParams } from "zmp-ui";
+import { Box, Button, Icon, ImageViewer, Page, Swiper, Text, useNavigate, useParams, useSnackbar } from "zmp-ui";
 import type { SwiperRefObject } from "zmp-ui/swiper";
 import { EmptyState, ErrorState, LoadingState } from "@/components/feedback";
 import { ProductImage } from "@/components/marketplace";
@@ -13,6 +13,7 @@ import { cartApi, setCachedCart } from "@/services/cart";
 export default function ProductDetailPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const { openSnackbar } = useSnackbar();
   const { state, login } = useMiniAppAuth();
   const [product, setProduct] = useState<MarketplaceProduct>();
   const [loading, setLoading] = useState(true);
@@ -70,6 +71,7 @@ export default function ProductDetailPage() {
           (cart) => {
             setCachedCart(cart);
             setAdded(true);
+            openSnackbar({ type: "success", text: "Đã thêm sản phẩm vào giỏ hàng." });
           },
           (reason: unknown) => setActionError(userFacingErrorMessage(reason)),
         )

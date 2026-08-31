@@ -37,7 +37,8 @@ Primary official references: `/zaui/button/`, `/zaui/input/`, `/zaui/input-field
 | Profile navigation rows | 4 actions + 1 static row | `List` + `List.Item` | Compose | ZaUI supplies the list-row structure; native buttons remain nested for keyboard/touch action semantics because `List.Item` is presentational. | Low; section grouping and actions preserved. |
 | Loading spinner | Shared state | `Spinner` | Keep | Already uses ZaUI for indeterminate loading. | Low. |
 | Snackbar/toast | Root provider | `SnackbarProvider` | Keep | No custom toast engine exists; provider is at shared root. | Low. |
-| Modal/sheet/dialog | No active custom implementation | `Modal` / `Sheet` | No migration | No custom overlay engine or current feature requirement found. | No new code introduced. |
+| Confirmation overlay | Shared `ConfirmModal` | `Modal` | Add thin wrapper | ZaUI owns the overlay, dismissal and button semantics; the wrapper standardizes copy, danger styling and async loading. | Low; no custom portal or dialog engine. |
+| Sheet/dialog | No action menu or custom dialog | `Sheet` | No migration | Current sort/reason selection uses the installed `Select` sheet behavior; no standalone action-sheet flow exists. | No unnecessary overlay introduced. |
 | Product/card compositions | Marketplace and orders | None direct | Keep custom | Domain-specific information hierarchy and actions. | Low; internal primitives use ZaUI. |
 | Product image fallback | Marketplace/order media | None direct | Keep custom | Domain image failure behavior, not an avatar. | Low. |
 | Status/empty/error/skeleton states | Shared feedback | None suitable direct equivalent | Keep custom | Domain messaging and skeleton composition; error retry uses ZaUI `Button`, loading uses ZaUI `Spinner`. | Low. |

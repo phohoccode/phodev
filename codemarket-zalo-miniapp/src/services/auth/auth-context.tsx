@@ -114,13 +114,13 @@ export function MiniAppAuthProvider({ children }: React.PropsWithChildren) {
   }, [saveSession]);
 
   const linkAccount = useCallback(async (email: string, password: string) => {
-    setState('AUTHENTICATING');
     try {
       const session = await authAdapter.linkAccount(email, password);
       saveSession(session);
     } catch (cause) {
       setState('LINK_REQUIRED');
       setError(userFacingErrorMessage(cause));
+      throw cause;
     }
   }, [saveSession]);
 

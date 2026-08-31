@@ -1,8 +1,13 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { Box, Button, Icon, Page, Text, useNavigate } from "zmp-ui";
+import { Box, Button, Icon, Page, Text, useNavigate, useSnackbar } from "zmp-ui";
 import { ProductImage } from "@/components/marketplace";
 import { ProtectedPage } from "@/components/auth/protected-page";
-import { EmptyState, ErrorState, LoadingState } from "@/components/feedback";
+import {
+  ConfirmModal,
+  EmptyState,
+  ErrorState,
+  LoadingState,
+} from "@/components/feedback";
 import {
   cartApi,
   getCachedCart,
@@ -17,6 +22,7 @@ import { ROUTES } from "@/constants/routes";
 
 function CartContent() {
   const navigate = useNavigate();
+  const { openSnackbar } = useSnackbar();
   const cart = useSyncExternalStore(
     subscribeCart,
     getCachedCart,
@@ -25,6 +31,7 @@ function CartContent() {
   const [loading, setLoading] = useState(!cart);
   const [error, setError] = useState<string>();
   const [pending, setPending] = useState<string>();
+  const [clearConfirmVisible, setClearConfirmVisible] = useState(false);
   const load = () => {
     setLoading(true);
     setError(undefined);
@@ -39,27 +46,46 @@ function CartContent() {
   useEffect(() => {
     load();
   }, []);
+  useEffect(() => {
+    if (!cart?.items.length) setClearConfirmVisible(false);
+  }, [cart?.items.length]);
   const remove = (item: CartItem) => {
     if (pending) return;
     setPending(item.id);
     setError(undefined);
     cartApi
       .removeItem(item.id)
-      .then(setCachedCart, (reason: unknown) =>
-        setError(userFacingErrorMessage(reason)),
+      .then(
+        (nextCart) => {
+          setCachedCart(nextCart);
+          openSnackbar({
+            type: "success",
+            text: "Đã xóa sản phẩm khỏi giỏ hàng.",
+          });
+        },
+        (reason: unknown) => setError(userFacingErrorMessage(reason)),
       )
       .then(() => setPending(undefined));
   };
-  const clear = () => {
+  const openClearConfirmation = () => {
+    if (pending || !cart?.items.length) return;
+    setError(undefined);
+    setClearConfirmVisible(true);
+  };
+  const clear = async () => {
     if (pending || !cart?.items.length) return;
     setPending("clear");
     setError(undefined);
-    cartApi
-      .clear()
-      .then(setCachedCart, (reason: unknown) =>
-        setError(userFacingErrorMessage(reason)),
-      )
-      .then(() => setPending(undefined));
+    try {
+      const nextCart = await cartApi.clear();
+      setCachedCart(nextCart);
+      openSnackbar({ type: "success", text: "Đã xóa toàn bộ giỏ hàng." });
+      setClearConfirmVisible(false);
+    } catch (reason) {
+      setError(userFacingErrorMessage(reason));
+    } finally {
+      setPending(undefined);
+    }
   };
   const cardClass =
     "mb-3.5 rounded-mini-lg border border-line bg-surface p-4 shadow-mini-soft";
@@ -88,7 +114,7 @@ function CartContent() {
               )
             }
             loading={pending === "clear"}
-            onClick={clear}
+            onClick={openClearConfirmation}
           >
             Xóa tất cả
           </Button>
@@ -180,7 +206,7 @@ function CartContent() {
             <Button fullWidth onClick={() => navigate(ROUTES.checkout)}>
               Tiếp tục thanh toán
             </Button>
-          </Box>
+        </Box>
           {error ? (
             <Text className="mt-3 block break-words text-sm leading-normal text-danger">
               {error}
@@ -196,8 +222,20 @@ function CartContent() {
           <Button fullWidth onClick={() => navigate(ROUTES.products)}>
             Khám phá sản phẩm
           </Button>
-        </Box>
+          </Box>
       )}
+      <ConfirmModal
+        visible={clearConfirmVisible}
+        title="Xóa toàn bộ giỏ hàng?"
+        description={`Bạn có chắc muốn xóa tất cả ${cart?.items.length ?? 0} sản phẩm khỏi giỏ hàng?`}
+        cancelText="Giữ lại"
+        confirmText="Xóa tất cả"
+        tone="danger"
+        loading={pending === "clear"}
+        error={clearConfirmVisible ? error : undefined}
+        onCancel={() => setClearConfirmVisible(false)}
+        onConfirm={() => void clear()}
+      />
     </Page>
   );
 }

@@ -1,6 +1,7 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { Box, Icon, List, Page, useNavigate } from "zmp-ui";
 import { ProtectedPage } from "@/components/auth/protected-page";
+import { ConfirmModal } from "@/components/feedback";
 import { useMiniAppAuth } from "@/services/auth";
 import { ROUTES } from "@/constants/routes";
 import { FallbackAvatar } from "@/components/fallback-avatar";
@@ -79,7 +80,17 @@ function ProfileSection({
 function ProfileContent() {
   const { user, logout } = useMiniAppAuth();
   const navigate = useNavigate();
+  const [logoutConfirmVisible, setLogoutConfirmVisible] = useState(false);
+  const [logoutPending, setLogoutPending] = useState(false);
   const displayName = user?.fullName || user?.username || "Tài khoản CodeMarket";
+
+  const confirmLogout = async () => {
+    if (logoutPending) return;
+    setLogoutPending(true);
+    await logout();
+    setLogoutConfirmVisible(false);
+    setLogoutPending(false);
+  };
 
   return (
     <Page className="min-h-page w-full min-w-0">
@@ -131,9 +142,19 @@ function ProfileContent() {
           icon="zi-leave"
           label="Đăng xuất"
           showChevron={false}
-          onClick={() => void logout()}
+          onClick={() => setLogoutConfirmVisible(true)}
         />
       </ProfileSection>
+      <ConfirmModal
+        visible={logoutConfirmVisible}
+        title="Đăng xuất?"
+        description="Bạn sẽ cần đăng nhập lại để truy cập giỏ hàng, đơn mua và thông tin tài khoản."
+        cancelText="Ở lại"
+        confirmText="Đăng xuất"
+        loading={logoutPending}
+        onCancel={() => setLogoutConfirmVisible(false)}
+        onConfirm={() => void confirmLogout()}
+      />
     </Page>
   );
 }
