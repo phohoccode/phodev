@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Box, Button, Page, Text, useNavigate, useParams } from "zmp-ui";
+import { Box, Button, Icon, Page, Text, useNavigate, useParams } from "zmp-ui";
 import { EmptyState, ErrorState, LoadingState } from "@/components/feedback";
 import { ProductImage } from "@/components/marketplace";
 import { getProduct, type MarketplaceProduct } from "@/services/marketplace";
@@ -106,6 +106,8 @@ export default function ProductDetailPage() {
                   type="button"
                   className={`h-12 w-[58px] shrink-0 overflow-hidden rounded-[9px] border-2 bg-surface-muted p-0 ${index === activeImage ? "border-brand" : "border-transparent"}`}
                   key={image.id}
+                  aria-label={`Xem ảnh ${index + 1}`}
+                  aria-pressed={index === activeImage}
                   onClick={() => setActiveImage(index)}
                 >
                     <ProductImage className="h-full w-full object-cover" src={image.url} alt="" />
@@ -119,7 +121,7 @@ export default function ProductDetailPage() {
           {formatCurrency(product.price)}
         </Text>
         <Text className="mt-1.5 flex min-w-0 flex-wrap items-center gap-1 text-xs leading-tight text-ink-soft">
-          ★ {product.averageRating.toFixed(1)} · {product.reviewCount} đánh giá
+          <span aria-hidden="true"><Icon icon="zi-star-solid" size={14} /></span> {product.averageRating.toFixed(1)} · {product.reviewCount} đánh giá
           · {product.salesCount} lượt bán
         </Text>
         {product.category ? (
@@ -130,6 +132,7 @@ export default function ProductDetailPage() {
         <div className="mt-4">
           <Button
             fullWidth
+            prefixIcon={adding || added ? undefined : <Icon icon="zi-plus-circle" size={18} />}
             loading={adding}
             disabled={added}
             onClick={() => {
@@ -167,6 +170,7 @@ export default function ProductDetailPage() {
               <strong className="block break-words">{product.seller.shopName}</strong>
               <small className="mt-0.5 block text-xs leading-tight text-muted">Gian hàng người bán</small>
             </span>
+            <span className="ml-auto shrink-0 text-muted" aria-hidden="true"><Icon icon="zi-chevron-right" size={18} /></span>
           </button>
         ) : null}
         <Text.Title size="normal">Mô tả sản phẩm</Text.Title>
@@ -187,7 +191,7 @@ export default function ProductDetailPage() {
           product.reviews.slice(0, 3).map((review) => (
             <div className="border-t border-line py-3 first:mt-2.5" key={review.id}>
               <Text>
-                ★ {review.rating} ·{" "}
+                <span aria-hidden="true"><Icon icon="zi-star-solid" size={14} /></span> {review.rating} ·{" "}
                 {review.user?.fullName ?? review.user?.username ?? "Người dùng"}
               </Text>
               {review.content ? (

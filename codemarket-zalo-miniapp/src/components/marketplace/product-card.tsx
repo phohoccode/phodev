@@ -15,7 +15,7 @@ export function ProductCard({ product }: { product: MarketplaceProduct }) {
         <Text.Title size="small" className="line-clamp-2 min-h-[2.7em] overflow-hidden leading-tight">{product.title}</Text.Title>
         <Text size="small" className="mt-1.5 block truncate text-xs leading-tight text-muted">{product.seller?.shopName ?? "PHODEV.STORE"}</Text>
         <Text className="mt-2 block max-w-full truncate text-base font-semibold leading-tight tabular-nums text-brand-strong">{formatCurrency(product.price)}</Text>
-        <span className="mt-1.5 flex min-w-0 flex-wrap items-center gap-1 text-xs leading-tight text-muted"><Icon icon="zi-star" /> {product.averageRating.toFixed(1)} <span aria-hidden="true">·</span> {product.reviewCount} đánh giá</span>
+        <span className="mt-1.5 flex min-w-0 flex-wrap items-center gap-1 text-xs leading-tight text-muted"><span aria-hidden="true"><Icon icon="zi-star-solid" size={14} /></span> {product.averageRating.toFixed(1)} <span aria-hidden="true">·</span> {product.reviewCount} đánh giá</span>
       </Box>
     </button>
   );

@@ -1,23 +1,237 @@
 import { useEffect, useMemo, useState } from "react";
-import { Box, Button, Page, Select, Text, useLocation, useNavigate } from "zmp-ui";
+import {
+  Box,
+  Button,
+  Icon,
+  Page,
+  Select,
+  Text,
+  useLocation,
+  useNavigate,
+} from "zmp-ui";
 import { EmptyState, ErrorState, LoadingState } from "@/components/feedback";
-import { CategoryChips, ProductGrid, SearchBar } from "@/components/marketplace";
-import { getCategories, getProducts, type MarketplaceCategory, type MarketplaceProduct, type ProductSort } from "@/services/marketplace";
+import {
+  CategoryChips,
+  ProductGrid,
+  SearchBar,
+} from "@/components/marketplace";
+import {
+  getCategories,
+  getProducts,
+  type MarketplaceCategory,
+  type MarketplaceProduct,
+  type ProductSort,
+} from "@/services/marketplace";
 import { userFacingErrorMessage } from "@/services/api/errors";
 import { ROUTES } from "@/constants/routes";
 
-const sortOptions: Array<{ value: ProductSort; label: string }> = [{ value: "latest", label: "Mới nhất" }, { value: "best_selling", label: "Bán chạy" }, { value: "highest_rating", label: "Đánh giá cao" }, { value: "price_asc", label: "Giá thấp đến cao" }, { value: "price_desc", label: "Giá cao đến thấp" }];
+const sortOptions: Array<{ value: ProductSort; label: string }> = [
+  { value: "latest", label: "Mới nhất" },
+  { value: "best_selling", label: "Bán chạy" },
+  { value: "highest_rating", label: "Đánh giá cao" },
+  { value: "price_asc", label: "Giá thấp đến cao" },
+  { value: "price_desc", label: "Giá cao đến thấp" },
+];
 
 export default function ProductsPage() {
-  const location = useLocation(); const navigate = useNavigate();
-  const params = useMemo(() => new URLSearchParams(location.search ?? window.location.search), [location.search]);
+  const location = useLocation();
+  const navigate = useNavigate();
+  const params = useMemo(
+    () => new URLSearchParams(location.search ?? window.location.search),
+    [location.search],
+  );
   const queryKey = params.toString();
-  const [search, setSearch] = useState(params.get("q") ?? ""); const [category, setCategory] = useState(params.get("category") ?? undefined); const [sort, setSort] = useState<ProductSort>((params.get("sort") as ProductSort) || "latest");
-  const [categories, setCategories] = useState<MarketplaceCategory[]>([]); const [products, setProducts] = useState<MarketplaceProduct[]>([]); const [page, setPage] = useState(1); const [hasNext, setHasNext] = useState(false); const [loading, setLoading] = useState(true); const [loadingMore, setLoadingMore] = useState(false); const [error, setError] = useState<string>();
-  useEffect(() => { setSearch(params.get("q") ?? ""); setCategory(params.get("category") ?? undefined); setSort((params.get("sort") as ProductSort) || "latest"); }, [queryKey]);
-  useEffect(() => { const controller = new AbortController(); getCategories(controller.signal).then(setCategories).catch(() => undefined); return () => controller.abort(); }, []);
-  useEffect(() => { const controller = new AbortController(); const timer = globalThis.setTimeout(() => { setLoading(true); setError(undefined); setPage(1); setProducts([]); getProducts({ q: search.trim() || undefined, category, sort, page: 1, limit: 12 }, controller.signal).then((result) => { setProducts(result.items); setHasNext(result.hasNext); setLoading(false); }, (reason: unknown) => { if (!controller.signal.aborted) { setError(userFacingErrorMessage(reason)); setLoading(false); } }); }, 350); return () => { globalThis.clearTimeout(timer); controller.abort(); }; }, [search, category, sort]);
-  const updateUrl = (next: { q?: string; category?: string; sort?: ProductSort }) => { const nextParams = new URLSearchParams(); if (next.q?.trim()) nextParams.set("q", next.q.trim()); if (next.category) nextParams.set("category", next.category); if (next.sort && next.sort !== "latest") nextParams.set("sort", next.sort); const suffix = nextParams.toString() ? `?${nextParams.toString()}` : ""; navigate(`${ROUTES.products}${suffix}`); };
-  const loadMore = () => { if (loadingMore || !hasNext) return; setLoadingMore(true); getProducts({ q: search.trim() || undefined, category, sort, page: page + 1, limit: 12 }).then((result) => { setProducts((current) => { const ids = new Set(current.map((item) => item.id)); return [...current, ...result.items.filter((item) => !ids.has(item.id))]; }); setPage(result.page); setHasNext(result.hasNext); setLoadingMore(false); }, (reason: unknown) => { setError(userFacingErrorMessage(reason)); setLoadingMore(false); }); };
-  return <Page className="min-h-page w-full min-w-0"><div className="mb-4.5 mt-1"><span className="mb-1 block text-xs font-semibold uppercase tracking-wide text-brand">PHODEV.STORE</span><Text className="block text-3xl font-semibold leading-tight">Tìm tài nguyên số phù hợp.</Text><Text className="mt-1.5 block leading-relaxed text-ink-soft">Lọc nhanh theo danh mục hoặc cách bạn muốn sắp xếp.</Text></div><Box className="mb-3.5 rounded-mini-lg border border-line bg-surface p-4 shadow-mini-soft"><SearchBar value={search} onChange={(value) => { setSearch(value); updateUrl({ q: value, category, sort }); }} onSubmit={() => updateUrl({ q: search, category, sort })} /><CategoryChips categories={categories} selected={category} onSelect={(value) => { setCategory(value); updateUrl({ q: search, category: value, sort }); }} /><div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3"><Text size="small" className="min-w-0 flex-1 basis-32 break-words">{products.length ? `${products.length} sản phẩm hiển thị` : "Khám phá theo nhu cầu"}</Text><div className="mt-2 flex min-w-0 flex-1 basis-40 items-center justify-end gap-2"><Text size="small" className="shrink-0">Sắp xếp</Text><Select className="min-w-0 max-w-40 flex-1" value={sort} onChange={(value) => { const next = String(value) as ProductSort; setSort(next); updateUrl({ q: search, category, sort: next }); }}>{sortOptions.map((option) => <Select.Option key={option.value} value={option.value}>{option.label}</Select.Option>)}</Select></div></div></Box>{loading ? <LoadingState variant="grid" /> : error ? <ErrorState message={error} onRetry={() => updateUrl({ q: search, category, sort })} /> : products.length ? <><ProductGrid products={products} />{hasNext ? <Button className="mt-3.5" fullWidth loading={loadingMore} onClick={loadMore}>Tải thêm sản phẩm</Button> : <Text className="m-4 block text-center text-muted" size="small">Bạn đã xem hết sản phẩm.</Text>}</> : <EmptyState title={search || category ? "Không tìm thấy sản phẩm phù hợp" : "Chưa có sản phẩm"} message="Thử thay đổi từ khóa hoặc danh mục." />}</Page>;
+  const [search, setSearch] = useState(params.get("q") ?? "");
+  const [category, setCategory] = useState(params.get("category") ?? undefined);
+  const [sort, setSort] = useState<ProductSort>(
+    (params.get("sort") as ProductSort) || "latest",
+  );
+  const [categories, setCategories] = useState<MarketplaceCategory[]>([]);
+  const [products, setProducts] = useState<MarketplaceProduct[]>([]);
+  const [page, setPage] = useState(1);
+  const [hasNext, setHasNext] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [error, setError] = useState<string>();
+  useEffect(() => {
+    setSearch(params.get("q") ?? "");
+    setCategory(params.get("category") ?? undefined);
+    setSort((params.get("sort") as ProductSort) || "latest");
+  }, [queryKey]);
+  useEffect(() => {
+    const controller = new AbortController();
+    getCategories(controller.signal)
+      .then(setCategories)
+      .catch(() => undefined);
+    return () => controller.abort();
+  }, []);
+  useEffect(() => {
+    const controller = new AbortController();
+    const timer = globalThis.setTimeout(() => {
+      setLoading(true);
+      setError(undefined);
+      setPage(1);
+      setProducts([]);
+      getProducts(
+        { q: search.trim() || undefined, category, sort, page: 1, limit: 12 },
+        controller.signal,
+      ).then(
+        (result) => {
+          setProducts(result.items);
+          setHasNext(result.hasNext);
+          setLoading(false);
+        },
+        (reason: unknown) => {
+          if (!controller.signal.aborted) {
+            setError(userFacingErrorMessage(reason));
+            setLoading(false);
+          }
+        },
+      );
+    }, 350);
+    return () => {
+      globalThis.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [search, category, sort]);
+  const updateUrl = (next: {
+    q?: string;
+    category?: string;
+    sort?: ProductSort;
+  }) => {
+    const nextParams = new URLSearchParams();
+    if (next.q?.trim()) nextParams.set("q", next.q.trim());
+    if (next.category) nextParams.set("category", next.category);
+    if (next.sort && next.sort !== "latest") nextParams.set("sort", next.sort);
+    const suffix = nextParams.toString() ? `?${nextParams.toString()}` : "";
+    navigate(`${ROUTES.products}${suffix}`);
+  };
+  const loadMore = () => {
+    if (loadingMore || !hasNext) return;
+    setLoadingMore(true);
+    getProducts({
+      q: search.trim() || undefined,
+      category,
+      sort,
+      page: page + 1,
+      limit: 12,
+    }).then(
+      (result) => {
+        setProducts((current) => {
+          const ids = new Set(current.map((item) => item.id));
+          return [
+            ...current,
+            ...result.items.filter((item) => !ids.has(item.id)),
+          ];
+        });
+        setPage(result.page);
+        setHasNext(result.hasNext);
+        setLoadingMore(false);
+      },
+      (reason: unknown) => {
+        setError(userFacingErrorMessage(reason));
+        setLoadingMore(false);
+      },
+    );
+  };
+  return (
+    <Page className="min-h-page w-full min-w-0">
+      <div className="mb-4.5 mt-1">
+        <span className="mb-1 block text-xs font-semibold uppercase tracking-wide text-brand">
+          PHODEV.STORE
+        </span>
+        <Text className="block text-3xl font-semibold leading-tight">
+          Tìm tài nguyên số phù hợp.
+        </Text>
+        <Text className="mt-1.5 block leading-relaxed text-ink-soft">
+          Lọc nhanh theo danh mục hoặc cách bạn muốn sắp xếp.
+        </Text>
+      </div>
+      <Box className="mb-3.5 rounded-mini-lg border border-line bg-surface p-4 shadow-mini-soft">
+        <SearchBar
+          value={search}
+          onChange={(value) => {
+            setSearch(value);
+            updateUrl({ q: value, category, sort });
+          }}
+          onSubmit={() => updateUrl({ q: search, category, sort })}
+        />
+        <CategoryChips
+          categories={categories}
+          selected={category}
+          onSelect={(value) => {
+            setCategory(value);
+            updateUrl({ q: search, category: value, sort });
+          }}
+        />
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3">
+          <Text size="small" className="min-w-0 flex-1 basis-32 break-words">
+            {products.length
+              ? `${products.length} sản phẩm hiển thị`
+              : "Khám phá theo nhu cầu"}
+          </Text>
+          <div className="mt-2 flex min-w-0 flex-1 basis-40 items-center justify-end gap-2">
+            <Text size="small" className="inline-flex shrink-0 items-center gap-1">
+              <span aria-hidden="true"><Icon icon="zi-reorder-solid" size={16} /></span>
+              Sắp xếp
+            </Text>
+            <Select
+              className="min-w-0 max-w-40 flex-1"
+              value={sort}
+              onChange={(value) => {
+                const next = String(value) as ProductSort;
+                setSort(next);
+                updateUrl({ q: search, category, sort: next });
+              }}
+            >
+              {sortOptions.map((option) => (
+                <Select.Option
+                  key={option.value}
+                  title={option.label}
+                  value={option.value}
+                >
+                  {option.label}
+                </Select.Option>
+              ))}
+            </Select>
+          </div>
+        </div>
+      </Box>
+      {loading ? (
+        <LoadingState variant="grid" />
+      ) : error ? (
+        <ErrorState
+          message={error}
+          onRetry={() => updateUrl({ q: search, category, sort })}
+        />
+      ) : products.length ? (
+        <>
+          <ProductGrid products={products} />
+          {hasNext ? (
+            <Button
+              className="mt-3.5"
+              fullWidth
+              loading={loadingMore}
+              onClick={loadMore}
+            >
+              Tải thêm sản phẩm
+            </Button>
+          ) : (
+            <Text className="m-4 block text-center text-muted" size="small">
+              Bạn đã xem hết sản phẩm.
+            </Text>
+          )}
+        </>
+      ) : (
+        <EmptyState
+          title={
+            search || category
+              ? "Không tìm thấy sản phẩm phù hợp"
+              : "Chưa có sản phẩm"
+          }
+          message="Thử thay đổi từ khóa hoặc danh mục."
+        />
+      )}
+    </Page>
+  );
 }

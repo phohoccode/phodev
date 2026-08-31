@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Box, Button, Page, Text, useNavigate, useParams } from "zmp-ui";
+import { Box, Button, Icon, Page, Text, useNavigate, useParams } from "zmp-ui";
 import { EmptyState, ErrorState, LoadingState } from "@/components/feedback";
 import { getSeller, type MarketplaceSellerProfile } from "@/services/marketplace";
 import { userFacingErrorMessage } from "@/services/api/errors";
@@ -12,5 +12,5 @@ export default function SellerDetailPage() {
   if (loading) return <Page className="min-h-page w-full min-w-0"><LoadingState /></Page>;
   if (error) return <Page className="min-h-page w-full min-w-0"><ErrorState message={error} onRetry={load} /></Page>;
   if (!seller) return <Page className="min-h-page w-full min-w-0"><EmptyState title="Không tìm thấy gian hàng" /></Page>;
-  return <Page className="min-h-page w-full min-w-0"><Box className={`${cardClass} text-center`}><div className="mx-auto mb-3 inline-flex h-[72px] w-[72px] items-center justify-center rounded-[22px] bg-brand text-[26px] font-bold text-white">{seller.shopName.charAt(0).toUpperCase()}</div><Text.Title size="large">{seller.shopName}</Text.Title><Text className="mt-1.5 flex flex-wrap items-center justify-center gap-1 text-xs leading-tight text-muted">★ {seller.averageRating.toFixed(1)} · {seller.totalProducts} sản phẩm · {seller.totalSales} lượt bán</Text>{seller.bio ? <Text className="mt-2.5 block whitespace-pre-wrap break-words leading-relaxed text-ink-soft">{seller.bio}</Text> : null}</Box><Button variant="secondary" fullWidth onClick={() => navigate(-1)}>Quay lại</Button></Page>;
+  return <Page className="min-h-page w-full min-w-0"><Box className={`${cardClass} text-center`}><div className="mx-auto mb-3 inline-flex h-[72px] w-[72px] items-center justify-center rounded-[22px] bg-brand text-[26px] font-bold text-white">{seller.shopName.charAt(0).toUpperCase()}</div><Text.Title size="large">{seller.shopName}</Text.Title><Text className="mt-1.5 flex flex-wrap items-center justify-center gap-1 text-xs leading-tight text-muted"><span aria-hidden="true"><Icon icon="zi-star-solid" size={14} /></span> {seller.averageRating.toFixed(1)} · {seller.totalProducts} sản phẩm · {seller.totalSales} lượt bán</Text>{seller.bio ? <Text className="mt-2.5 block whitespace-pre-wrap break-words leading-relaxed text-ink-soft">{seller.bio}</Text> : null}</Box><Button variant="secondary" fullWidth onClick={() => navigate(-1)}>Quay lại</Button></Page>;
 }

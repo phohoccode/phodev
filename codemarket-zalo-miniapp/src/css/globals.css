@@ -123,8 +123,8 @@
 
 .safe-area-main {
   min-height: calc(100dvh - 52px);
-  padding: calc(60px + env(safe-area-inset-top, 0px)) 16px
-    calc(96px + env(safe-area-inset-bottom, 0px));
+  padding: calc(32px + env(safe-area-inset-top, 0px)) 16px
+    calc(72px + env(safe-area-inset-bottom, 0px));
 }
 /* AnimationRoutes already owns the page scroll surface; avoid a nested Page scroller. */
 .mini-app-shell .zaui-page {

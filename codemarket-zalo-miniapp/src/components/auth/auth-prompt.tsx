@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Box, Button, Input, Text } from "zmp-ui";
+import { Box, Button, Icon, Input, Text } from "zmp-ui";
 import { ErrorState } from "@/components/feedback";
 import { useMiniAppAuth } from "@/services/auth";
 
@@ -19,7 +19,7 @@ export function AuthPrompt() {
         <form className="grid gap-3" onSubmit={(event) => { event.preventDefault(); void linkAccount(email, password); }}>
           <Input label="Email CodeMarket" type="text" value={email} onChange={(event) => setEmail(event.target.value)} required />
           <Input label="Mật khẩu" type="password" value={password} onChange={(event) => setPassword(event.target.value)} required />
-          <Button htmlType="submit" fullWidth>Liên kết tài khoản</Button>
+          <Button htmlType="submit" fullWidth prefixIcon={<Icon icon="zi-link" size={18} />}>Liên kết tài khoản</Button>
         </form>
         {error ? <Text className="mt-3 block break-words text-sm leading-normal text-danger">{error}</Text> : null}
       </Box>

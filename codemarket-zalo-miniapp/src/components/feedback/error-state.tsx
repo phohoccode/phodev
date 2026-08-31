@@ -6,7 +6,7 @@ export function ErrorState({ message, onRetry }: { message: string; onRetry?: ()
       <span className="inline-flex h-12 w-12 items-center justify-center rounded-2xl bg-danger-soft text-2xl text-danger" aria-hidden="true"><Icon icon="zi-warning" /></span>
       <Text.Title size="normal">Không thể tải dữ liệu</Text.Title>
       <Text size="small" className="w-full max-w-sm break-words leading-normal">{message}</Text>
-      {onRetry ? <Button size="small" onClick={onRetry}>Thử lại</Button> : null}
+      {onRetry ? <Button size="small" prefixIcon={<Icon icon="zi-retry" size={18} />} onClick={onRetry}>Thử lại</Button> : null}
     </Box>
   );
 }
