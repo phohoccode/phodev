@@ -3,6 +3,7 @@ import {
   Controller,
   HttpCode,
   HttpStatus,
+  NotFoundException,
   Post,
   ServiceUnavailableException,
 } from "@nestjs/common";
@@ -27,6 +28,9 @@ export class DevAuthController {
   @ApiExcludeEndpoint()
   @ApiOperation({ summary: "Development-only simulator authentication" })
   async login() {
+    if (this.configService.get<string>("NODE_ENV") !== "development") {
+      throw new NotFoundException();
+    }
     const email = this.configService.get<string>("DEV_AUTH_USER_EMAIL")?.trim();
     if (!email)
       throw new ServiceUnavailableException(
