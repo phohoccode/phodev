@@ -1,4 +1,5 @@
 import { apiClient } from "@/services/api";
+import type { ApiRequestOptions } from "@/types/api";
 import type { OrderSummary } from "@/services/checkout";
 import type { Dispute, DownloadFile, PurchasedProduct, RefundPage, RefundSummary, ReviewEligibility } from "./types";
 
@@ -33,8 +34,16 @@ export const disputesApi = {
     payload.attachments.forEach((file) => form.append("attachments", file, file.name));
     return apiClient.postForm<Dispute>("/disputes", form);
   },
-  async attachment(disputeId: string, attachmentId: string): Promise<Blob> { return apiClient.requestBlob(`/disputes/${encodeURIComponent(disputeId)}/attachments/${encodeURIComponent(attachmentId)}`); },
+  async attachment(
+    disputeId: string,
+    attachmentId: string,
+    options?: Pick<ApiRequestOptions, "signal" | "timeoutMs">,
+  ): Promise<Blob> {
+    return apiClient.requestBlob(
+      `/disputes/${encodeURIComponent(disputeId)}/attachments/${encodeURIComponent(attachmentId)}`,
+      options,
+    );
+  },
 };
 
 export * from "./types";
-
