@@ -1,0 +1,180 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --zaui-light-color-primary: #1264d8;
+  --zaui-light-button-primary-background: #1264d8;
+  --zaui-light-button-primary-background-pressed: #0b4cad;
+  --zaui-light-button-secondary-background: #eaf2ff;
+  --zaui-light-button-secondary-text: #0b4cad;
+  --zaui-light-header-color: #152238;
+  --zaui-light-header-background-color: rgba(255, 255, 255, 0.94);
+  --zaui-light-header-divider: #e4e9f0;
+  --zaui-light-bottom-navigation-active-color: #1264d8;
+}
+
+@layer base {
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+  }
+
+  html,
+  body,
+  #app {
+    width: 100%;
+    min-height: 100%;
+    min-width: 0;
+    margin: 0;
+  }
+
+  body {
+    background: #f6f8fb;
+    color: #152238;
+    font-family: theme("fontFamily.sans");
+    font-size: 15px;
+    font-weight: 400;
+    line-height: 1.5;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  button,
+  input,
+  textarea,
+  select {
+    font: inherit;
+  }
+
+  button {
+    -webkit-tap-highlight-color: transparent;
+  }
+}
+
+/* ZaUI owns primitive behavior; these rules keep its primitives on the app scale. */
+.mini-app-shell .zaui-btn {
+  font-family: theme("fontFamily.sans");
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.35;
+}
+.mini-app-shell .zaui-btn-small {
+  font-size: 13px;
+}
+.mini-app-shell .zaui-input {
+  font-family: theme("fontFamily.sans");
+  font-size: 16px;
+  line-height: 1.35;
+}
+.mini-app-shell .zaui-input-label {
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.35;
+}
+.mini-app-shell .zaui-input-helper-text {
+  font-size: 13px;
+  line-height: 1.35;
+}
+.mini-app-shell .zaui-text {
+  font-family: theme("fontFamily.sans");
+  font-size: 15px;
+  line-height: 1.5;
+}
+.mini-app-shell .zaui-text-small {
+  font-size: 14px;
+  line-height: 1.35;
+}
+.mini-app-shell .zaui-text-xSmall {
+  font-size: 13px;
+  line-height: 1.35;
+}
+.mini-app-shell .zaui-text-xxSmall {
+  font-size: 12px;
+  line-height: 1.35;
+}
+.mini-app-shell .zaui-text-title {
+  font-weight: 600;
+  line-height: 1.35;
+}
+.mini-app-shell .zaui-text-title-small {
+  font-size: 16px;
+}
+.mini-app-shell .zaui-text-title-normal {
+  font-size: 18px;
+}
+.mini-app-shell .zaui-text-title-large {
+  font-size: 20px;
+}
+.mini-app-shell .zaui-text-title-xLarge {
+  font-size: 22px;
+}
+.mini-app-shell .zaui-text,
+.mini-app-shell .zaui-text-title,
+.mini-app-shell input,
+.mini-app-shell textarea,
+.mini-app-shell select {
+  max-width: 100%;
+  min-width: 0;
+}
+.mini-app-shell .zaui-text-title {
+  overflow-wrap: anywhere;
+}
+
+.safe-area-main {
+  min-height: calc(100dvh - 52px);
+  padding: calc(60px + env(safe-area-inset-top, 0px)) 16px
+    calc(96px + env(safe-area-inset-bottom, 0px));
+}
+/* AnimationRoutes already owns the page scroll surface; avoid a nested Page scroller. */
+.mini-app-shell .zaui-page {
+  width: 100%;
+  min-width: 0;
+  min-height: calc(100dvh - 82px);
+  height: auto;
+  overflow: visible;
+}
+.scrollbar-none {
+  scrollbar-width: none;
+}
+.scrollbar-none::-webkit-scrollbar {
+  display: none;
+}
+
+.mini-app-header .zaui-header-title {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 18px;
+  font-weight: 600;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.mini-app-bottom-nav .zaui-bottom-navigation-content {
+  min-height: 62px;
+  box-shadow: 0 -8px 24px rgba(28, 49, 78, 0.07);
+}
+.mini-app-bottom-nav .zaui-bottom-navigation-item {
+  min-height: 48px;
+  min-width: 0;
+}
+.mini-app-bottom-nav .zaui-bottom-navigation-item-label {
+  font-size: 12px;
+  line-height: 1.35;
+  white-space: nowrap;
+}
+.mini-app-bottom-nav
+  .zaui-bottom-navigation-item-active
+  .zaui-bottom-navigation-item-label {
+  font-weight: 600;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
+}

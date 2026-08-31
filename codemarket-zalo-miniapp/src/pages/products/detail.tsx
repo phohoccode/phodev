@@ -20,6 +20,7 @@ export default function ProductDetailPage() {
   const [added, setAdded] = useState(false);
   const [resumeAdd, setResumeAdd] = useState(false);
   const [actionError, setActionError] = useState<string>();
+  const cardClass = "mb-3.5 rounded-mini-lg border border-line bg-surface p-4 shadow-mini-soft";
   const load = () => {
     if (!id) return;
     const controller = new AbortController();
@@ -66,19 +67,19 @@ export default function ProductDetailPage() {
   }, [resumeAdd, state, product]);
   if (loading)
     return (
-      <Page className="mini-page">
+      <Page className="min-h-page w-full min-w-0">
         <LoadingState />
       </Page>
     );
   if (error)
     return (
-      <Page className="mini-page">
+      <Page className="min-h-page w-full min-w-0">
         <ErrorState message={error} onRetry={load} />
       </Page>
     );
   if (!product)
     return (
-      <Page className="mini-page">
+      <Page className="min-h-page w-full min-w-0">
         <EmptyState title="Không tìm thấy sản phẩm" />
         <Button fullWidth onClick={() => navigate(-1)}>
           Quay lại
@@ -89,104 +90,102 @@ export default function ProductDetailPage() {
     ? product.images
     : [{ id: "fallback", url: product.image, alt: product.title }];
   return (
-    <Page className="mini-page">
-      <Box className="section-card">
-        <div className="market-gallery">
+    <Page className="min-h-page w-full min-w-0">
+      <Box className={cardClass}>
+        <div className="-mx-0.5 mb-4">
           <ProductImage
-            className="market-gallery__main"
+            className="aspect-gallery block w-full rounded-[14px] bg-surface-muted object-contain"
             src={images[activeImage]?.url}
             alt={images[activeImage]?.alt ?? product.title}
             loading="eager"
           />
           {images.length > 1 ? (
-            <div className="market-gallery__thumbs">
+            <div className="scrollbar-none flex gap-2 overflow-x-auto px-0.5 pb-0.5 pt-2.5">
               {images.map((image, index) => (
                 <button
                   type="button"
-                  className={
-                    index === activeImage
-                      ? "market-gallery__thumb is-active"
-                      : "market-gallery__thumb"
-                  }
+                  className={`h-12 w-[58px] shrink-0 overflow-hidden rounded-[9px] border-2 bg-surface-muted p-0 ${index === activeImage ? "border-brand" : "border-transparent"}`}
                   key={image.id}
                   onClick={() => setActiveImage(index)}
                 >
-                  <ProductImage src={image.url} alt="" />
+                    <ProductImage className="h-full w-full object-cover" src={image.url} alt="" />
                 </button>
               ))}
             </div>
           ) : null}
         </div>
-        <Text.Title size="xLarge">{product.title}</Text.Title>
-        <Text className="market-detail__price">
+        <Text.Title size="xLarge" className="break-words">{product.title}</Text.Title>
+        <Text className="mt-2 block max-w-full truncate text-[22px] font-bold leading-tight tabular-nums text-brand-strong">
           {formatCurrency(product.price)}
         </Text>
-        <Text className="market-detail__rating">
+        <Text className="mt-1.5 flex min-w-0 flex-wrap items-center gap-1 text-xs leading-tight text-ink-soft">
           ★ {product.averageRating.toFixed(1)} · {product.reviewCount} đánh giá
           · {product.salesCount} lượt bán
         </Text>
         {product.category ? (
-          <Text size="small" className="market-muted">
+          <Text size="small" className="mt-1.5 flex min-w-0 flex-wrap items-center gap-1 text-xs leading-tight text-muted">
             Danh mục: {product.category.name}
           </Text>
         ) : null}
-        <Button
-          fullWidth
-          loading={adding}
-          disabled={added}
-          onClick={() => {
-            setActionError(undefined);
-            if (state !== "AUTHENTICATED") {
-              setResumeAdd(true);
-              void login();
-            } else {
-              setResumeAdd(true);
-            }
-          }}
-        >
-          {added ? "Đã thêm vào giỏ" : "Thêm vào giỏ"}
-        </Button>
+        <div className="mt-4">
+          <Button
+            fullWidth
+            loading={adding}
+            disabled={added}
+            onClick={() => {
+              setActionError(undefined);
+              if (state !== "AUTHENTICATED") {
+                setResumeAdd(true);
+                void login();
+              } else {
+                setResumeAdd(true);
+              }
+            }}
+          >
+            {added ? "Đã thêm vào giỏ" : "Thêm vào giỏ"}
+          </Button>
+        </div>
         {actionError ? (
-          <Text className="auth-card__error">{actionError}</Text>
+          <Text className="mt-3 block break-words text-sm leading-normal text-danger">{actionError}</Text>
         ) : null}
       </Box>
-      <Box className="section-card">
+      <Box className={cardClass}>
         {product.seller ? (
           <button
             type="button"
-            className="market-seller"
+            className="mb-[18px] flex w-full min-w-0 items-center gap-2.5 text-left text-ink"
             onClick={() =>
               navigate(
                 `/sellers/${encodeURIComponent(product.seller?.slug ?? "")}`,
               )
             }
           >
-            <span className="market-seller__avatar">
+            <span className="inline-flex h-[42px] w-[42px] shrink-0 items-center justify-center rounded-[13px] bg-brand font-bold text-white">
               {product.seller.shopName.charAt(0).toUpperCase()}
             </span>
-            <span>
-              <strong>{product.seller.shopName}</strong>
-              <small>Gian hàng người bán</small>
+            <span className="min-w-0 break-words">
+              <strong className="block break-words">{product.seller.shopName}</strong>
+              <small className="mt-0.5 block text-xs leading-tight text-muted">Gian hàng người bán</small>
             </span>
           </button>
         ) : null}
         <Text.Title size="normal">Mô tả sản phẩm</Text.Title>
-        <Text className="market-description">
+        <Text className="mt-2.5 block whitespace-pre-wrap break-words leading-relaxed text-ink-soft">
           {product.description ?? product.shortDescription ?? "Chưa có mô tả."}
         </Text>
         {product.technologies.length ? (
-          <div className="market-tags">
+          <div className="mt-3 flex flex-wrap gap-1.5">
             {product.technologies.map((technology) => (
-              <span key={technology}>{technology}</span>
+              <span className="rounded-full bg-brand-soft px-2 py-1 text-xs font-medium leading-tight text-brand-strong" key={technology}>{technology}</span>
             ))}
           </div>
         ) : null}
       </Box>
-      <Box className="section-card">
+      <Box className={cardClass}>
         <Text.Title size="normal">Đánh giá gần đây</Text.Title>
         {product.reviews?.length ? (
           product.reviews.slice(0, 3).map((review) => (
-            <div className="market-review" key={review.id}>
+            <div className="border-t border-line py-3 first:mt-2.5" key={review.id}>
               <Text>
                 ★ {review.rating} ·{" "}
                 {review.user?.fullName ?? review.user?.username ?? "Người dùng"}

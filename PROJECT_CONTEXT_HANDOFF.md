@@ -187,6 +187,22 @@
 9. Treat `storage:orphan-audit` as safe dry-run only; review candidates and target environment before any delete flag.
 10. Update this handoff when a cross-cutting capability, schema, migration, worker, auth boundary or deployment assumption changes.
 
+### Mini App Styling Rule
+
+For `codemarket-zalo-miniapp`:
+
+1. Tailwind CSS is the default styling system.
+2. New components MUST use Tailwind utilities for normal styling.
+3. Do not create new `.scss` or `.sass` files, and do not add CSS Modules for ordinary component styling.
+4. Prefer ZaUI primitives plus Tailwind composition for layout, spacing, responsive behavior, typography, colors and states.
+5. Global CSS is limited to Tailwind directives, root/global tokens, safe-area helpers, scrollbar behavior, unavoidable ZaUI overrides and global keyframes/utilities that Tailwind cannot reasonably express.
+6. Do not use `@apply` as a substitute for component Tailwind utilities.
+7. Avoid arbitrary magic values when standard Tailwind tokens work; recurring values belong in the Tailwind theme.
+8. Mobile-first responsive design is mandatory across Mini App viewports.
+9. A new SCSS/Sass dependency requires explicit justification.
+
+`npm run check:styles` validates that no app-owned SCSS/Sass files are introduced under `codemarket-zalo-miniapp/src`.
+
 ## Verification recorded for this update
 
 - `git status --short --branch`, `git diff --stat`, `git diff --cached --stat`: reviewed on `feat/zalo-miniapp`; pre-existing Mini App cart work was preserved while Phase 2 files were added.
@@ -204,6 +220,8 @@
 - Zalo Mini App Phase 6 buyer post-purchase flows now consume the existing owner-scoped order, download, review, refund and dispute APIs. `/orders` and `/orders/:id` show Vietnamese order status labels, historical snapshots and paid-item actions. Downloads stream through authenticated Nest endpoints; Mini App never receives storage keys or public R2 URLs. Browser downloads use a short-lived Blob URL; Zalo `openWebview` Blob handling remains unverified on real iOS.
 - Phase 6 adds buyer refund/dispute status pages, review eligibility/create, refund request form, dispute creation with the existing five-file/10 MB JPG/PNG/WEBP/PDF limits, and private attachment retrieval. Backend eligibility, ownership, duplicate protection, maintenance scopes, R2 cleanup and seller transaction hold/release remain authoritative; no seller/Admin workflow, payment flow, Prisma schema or migration changed.
 - Phase 6 verification: Mini App `npm run typecheck`, `npm run build`, and root `git diff --check` passed. Browser simulator and real Zalo iPhone file/document QA were not run; backend integration tests remain dependent on the guarded `_test` database.
+- Styling migration: app-owned SCSS/Sass was migrated to Tailwind utilities. `src/css/globals.css` retains only Tailwind layers, root tokens, safe-area helpers, scrollbar behavior, reduced-motion handling and focused ZaUI typography/navigation overrides. `sass` was removed from direct dev dependencies; `vite` may still expose it as an optional peer in the local install.
+- Styling verification: Mini App `npm run check:styles`, `npm run typecheck`, `npm run build`, and root `git diff --check` passed. Browser viewport and interaction QA remain manual follow-ups.
 
 ### Zalo Mini App Phase 7 production hardening audit
 

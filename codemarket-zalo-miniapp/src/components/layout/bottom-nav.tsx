@@ -53,9 +53,9 @@ export function BottomNav() {
           activeIcon={<Icon icon={tab.activeIcon} />}
           icon={
             tab.key === ROUTES.cart && count > 0 ? (
-              <span className="cart-nav-icon">
+              <span className="relative inline-flex">
                 <Icon icon={tab.icon} />
-                <span className="cart-nav-badge">
+                <span className="absolute -right-2.5 -top-2 min-w-4 rounded-full bg-danger px-1 py-px text-center text-[10px] font-semibold leading-[14px] text-white">
                   {count > 99 ? "99+" : count}
                 </span>
               </span>

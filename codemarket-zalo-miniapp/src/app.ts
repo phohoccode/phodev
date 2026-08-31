@@ -1,9 +1,7 @@
 // ZaUI stylesheet
 import "zmp-ui/zaui.css";
-// Tailwind stylesheet
-import "@/css/tailwind.scss";
-// Your stylesheet
-import "@/css/app.scss";
+// Tailwind layers and the small set of global/ZaUI exceptions.
+import "@/css/globals.css";
 
 // React core
 import React from "react";

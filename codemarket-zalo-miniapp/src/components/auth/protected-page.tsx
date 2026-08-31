@@ -5,7 +5,7 @@ import { AuthInitializing, useMiniAppAuth } from "@/services/auth";
 
 export function ProtectedPage({ children }: PropsWithChildren) {
   const { state } = useMiniAppAuth();
-  if (state === "INITIALIZING") return <Page className="mini-page"><AuthInitializing /></Page>;
+  if (state === "INITIALIZING") return <Page className="min-h-page w-full min-w-0"><AuthInitializing /></Page>;
   if (state === "AUTHENTICATED") return <>{children}</>;
-  return <Page className="mini-page"><AuthPrompt /></Page>;
+  return <Page className="min-h-page w-full min-w-0"><AuthPrompt /></Page>;
 }

@@ -15,12 +15,12 @@ export function ProductImage({ src, alt, className = "", loading = "lazy" }: Pro
 
   if (failed) {
     return (
-      <div className={`product-image product-image--fallback ${className}`} role="img" aria-label={alt}>
+      <div className={`flex flex-col items-center justify-center gap-1 overflow-hidden bg-[linear-gradient(145deg,#eef3f8,#e4eaf1)] text-xs font-medium leading-tight text-[#93a2b5] ${className}`} role="img" aria-label={alt}>
         <Icon icon="zi-add-photo" />
         <span>Sản phẩm</span>
       </div>
     );
   }
 
-  return <img className={`product-image ${className}`} src={src ?? undefined} alt={alt} loading={loading} onError={() => setFailed(true)} />;
+  return <img className={`block max-w-full ${className}`} src={src ?? undefined} alt={alt} loading={loading} onError={() => setFailed(true)} />;
 }

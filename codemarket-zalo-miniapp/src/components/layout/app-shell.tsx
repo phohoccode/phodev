@@ -14,10 +14,10 @@ export function AppShell() {
         <SnackbarProvider>
           <ZMPRouter>
             <AppErrorBoundary>
-              <div className="mini-app-shell">
+              <div className="mini-app-shell min-h-screen min-w-0 bg-canvas font-sans">
                 <DevAuthIndicator />
                 <MobileHeader />
-                <main className="mini-app-main"><AppRouter /></main>
+                <main className="safe-area-main mx-auto w-full min-w-0 sm:max-w-mini"><AppRouter /></main>
                 <BottomNav />
               </div>
             </AppErrorBoundary>
