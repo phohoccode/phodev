@@ -19,7 +19,10 @@ import {
   type CartItem,
 } from "@/services/cart";
 import { formatCurrency } from "@/utils/format";
-import { userFacingErrorMessage } from "@/services/api/errors";
+import {
+  getUserFacingErrorMessage,
+  isAuthError,
+} from "@/services/api/errors";
 import { ROUTES } from "@/constants/routes";
 
 function CartContent() {
@@ -40,7 +43,12 @@ function CartContent() {
     refreshCart().then(
       () => setLoading(false),
       (reason: unknown) => {
-        setError(userFacingErrorMessage(reason));
+        setError(
+          getUserFacingErrorMessage(
+            reason,
+            "Không thể tải giỏ hàng. Vui lòng thử lại.",
+          ),
+        );
         setLoading(false);
       },
     );
@@ -62,7 +70,12 @@ function CartContent() {
           setCachedCart(nextCart);
           showSuccess(SNACKBAR_MESSAGES.cartItemRemoved);
         },
-        () => showError(SNACKBAR_MESSAGES.cartRemoveError),
+        (reason: unknown) => {
+          if (isAuthError(reason)) return;
+          showError(
+            getUserFacingErrorMessage(reason, SNACKBAR_MESSAGES.cartRemoveError),
+          );
+        },
       )
       .then(() => setPending(undefined));
   };
@@ -80,8 +93,11 @@ function CartContent() {
       setCachedCart(nextCart);
       showSuccess(SNACKBAR_MESSAGES.cartCleared);
       setClearConfirmVisible(false);
-    } catch {
-      showError(SNACKBAR_MESSAGES.cartClearError);
+    } catch (reason: unknown) {
+      if (isAuthError(reason)) return;
+      showError(
+        getUserFacingErrorMessage(reason, SNACKBAR_MESSAGES.cartClearError),
+      );
     } finally {
       setPending(undefined);
     }

@@ -1,15 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { disputesApi, type DisputeAttachment } from "@/services/post-purchase";
-import { ApiError } from "@/services/api/errors";
+import { getUserFacingErrorMessage, isAuthError } from "@/services/api/errors";
 import { SNACKBAR_MESSAGES, useAppSnackbar } from "@/components/feedback";
 import { isPdfAttachment } from "./attachment-preview";
-
-function documentErrorMessage(error: unknown): string {
-  if (error instanceof ApiError && [403, 404].includes(error.status ?? 0)) {
-    return "Bạn không có quyền truy cập tệp này hoặc tệp không còn tồn tại.";
-  }
-  return SNACKBAR_MESSAGES.attachmentError;
-}
 
 export function useSecureDocumentDownload(disputeId: string | undefined) {
   const { showError, showSuccess } = useAppSnackbar();
@@ -63,9 +56,13 @@ export function useSecureDocumentDownload(disputeId: string | undefined) {
         });
       } catch (error: unknown) {
         if (controller.signal.aborted) return;
-        showError(documentErrorMessage(error), {
-          dedupeKey: `attachment:error:${attachment.id}`,
-        });
+        if (isAuthError(error)) return;
+        showError(
+          getUserFacingErrorMessage(error, SNACKBAR_MESSAGES.attachmentError),
+          {
+            dedupeKey: `attachment:error:${attachment.id}`,
+          },
+        );
       } finally {
         if (controllersRef.current.get(attachment.id) === controller) {
           controllersRef.current.delete(attachment.id);

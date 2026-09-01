@@ -4,7 +4,7 @@ import { ProtectedPage } from "@/components/auth/protected-page";
 import { EmptyState, ErrorState, LoadingState } from "@/components/feedback";
 import { StatusBadge } from "@/components/status-badge";
 import { refundsApi, type RefundSummary } from "@/services/post-purchase";
-import { userFacingErrorMessage } from "@/services/api/errors";
+import { getUserFacingErrorMessage } from "@/services/api/errors";
 import { formatCurrency, formatDate } from "@/utils/format";
 import { ROUTES } from "@/constants/routes";
 import { refundStatusLabel, refundStatusVariant } from "@/utils/status";
@@ -14,7 +14,7 @@ function RefundsContent() {
   const [items, setItems] = useState<RefundSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string>();
-  const load = () => { setLoading(true); setError(undefined); refundsApi.list().then((page) => { setItems(page.items); setLoading(false); }, (reason: unknown) => { setError(userFacingErrorMessage(reason)); setLoading(false); }); };
+  const load = () => { setLoading(true); setError(undefined); refundsApi.list().then((page) => { setItems(page.items); setLoading(false); }, (reason: unknown) => { setError(getUserFacingErrorMessage(reason, "Không thể tải yêu cầu hoàn tiền. Vui lòng thử lại.")); setLoading(false); }); };
   useEffect(() => { load(); }, []);
   const cardClass = "mb-3.5 rounded-mini-lg border border-line bg-surface p-4 shadow-mini-soft";
   const mutedClass = "mt-1.5 flex min-w-0 flex-wrap items-center gap-1 text-xs leading-tight text-muted";

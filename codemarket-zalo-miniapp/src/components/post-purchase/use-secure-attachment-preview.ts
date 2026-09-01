@@ -1,5 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ApiError } from "@/services/api/errors";
+import {
+  getUserFacingErrorMessage,
+  isAuthError,
+  normalizeApiError,
+} from "@/services/api/errors";
 import { disputesApi, type DisputeAttachment } from "@/services/post-purchase";
 import {
   type AttachmentPreviewStatus,
@@ -123,13 +127,7 @@ function preloadImage(
 }
 
 function previewErrorMessage(error: unknown): string {
-  if (error instanceof ApiError && [403, 404].includes(error.status ?? 0)) {
-    return "Bạn không có quyền truy cập tệp này hoặc tệp không còn tồn tại.";
-  }
-  if (error instanceof ApiError && error.status === 401) {
-    return "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.";
-  }
-  return "Không thể hiển thị ảnh. Vui lòng thử lại.";
+  return getUserFacingErrorMessage(error, "Không thể hiển thị ảnh. Vui lòng thử lại.");
 }
 
 export function useSecureAttachmentPreview(
@@ -249,10 +247,7 @@ export function useSecureAttachmentPreview(
                   requestError instanceof Error
                     ? requestError.message
                     : String(requestError),
-                status:
-                  requestError instanceof ApiError
-                    ? requestError.status
-                    : undefined,
+                status: normalizeApiError(requestError).status,
               },
               true,
             );
@@ -315,7 +310,8 @@ export function useSecureAttachmentPreview(
             if (result.url) next[result.attachment.id] = "ready";
             else if (
               result.error &&
-              result.attachment.id === selectedAttachment.id
+              result.attachment.id === selectedAttachment.id &&
+              !isAuthError(result.error)
             ) {
               next[result.attachment.id] = "error";
             }
@@ -335,7 +331,7 @@ export function useSecureAttachmentPreview(
           }
           return next;
         });
-        if (selectedResult?.error) {
+        if (selectedResult?.error && !isAuthError(selectedResult.error)) {
           setAttachmentErrors((current) => ({
             ...current,
             [selectedAttachment.id]: previewErrorMessage(selectedResult.error),

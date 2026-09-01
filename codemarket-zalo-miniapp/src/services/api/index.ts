@@ -1,2 +1,7 @@
 export { apiClient, ApiClient } from "./client";
-export { ApiError, userFacingErrorMessage } from "./errors";
+export {
+  ApiError,
+  getUserFacingErrorMessage,
+  isAuthError,
+  normalizeApiError,
+} from "./errors";

@@ -287,3 +287,11 @@ For `codemarket-zalo-miniapp`:
 - Client-facing payment/order serialization excludes `intentKey`, `providerData` and `rawWebhook`. Reloading `/checkout?orderId=...` and resuming from payOS restore the existing payment presentation without blindly creating another link.
 - Existing cart cleanup, coupon lifecycle, seller wallet/sales, late-payment refund handling, notifications and payment locking remain in the shared finalization path. No Prisma migration was required. Details are in `codemarket-zalo-miniapp/PAYOS_QR_PAYMENT_AUDIT.md`.
 - PayOS verification: Mini App typecheck/style check, production build with an HTTPS placeholder API, backend build and root diff check passed. Real Zalo/payOS/webhook and real-money QA remain manual release gates.
+
+### Zalo Mini App user-facing error handling
+
+- The Mini App API client preserves the backend error contract (`statusCode`, optional `code`, and `message: string | string[]`) without exposing transport metadata to UI components.
+- `src/services/api/errors.ts` is the single normalization boundary. `getUserFacingErrorMessage()` preserves safe localized 4xx business messages, while normalizing auth, rate-limit, network, timeout, provider and server failures to safe copy; `normalizeApiError()` also provides the display kind for inline-vs-Snackbar decisions.
+- 401 responses are handled by the existing auth/session UX and do not create duplicate mutation Snackbars. Initial-load failures use `ErrorState`; mutation failures use the existing ZaUI Snackbar; field-specific coupon/refund/dispute errors remain inline where appropriate.
+- 5xx/provider/network responses never expose raw Prisma, SQL, R2/storage, JWT, stack, path, or payment-provider details. Validation arrays are filtered and reduced to safe plain-text messages; error codes are never rendered as user copy.
+- Feature fallbacks remain available for unknown/internal failures, while safe backend business messages are preserved for cart, checkout/payment, order, review, refund, dispute, download and seller flows. No business logic or backend contract was changed.

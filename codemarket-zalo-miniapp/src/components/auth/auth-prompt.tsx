@@ -18,6 +18,7 @@ export function AuthPrompt() {
       setLinkConfirmVisible(false);
     } catch {
       // AuthContext keeps the form open and exposes the user-facing error.
+      setLinkConfirmVisible(false);
     } finally {
       setLinkPending(false);
     }
@@ -44,7 +45,6 @@ export function AuthPrompt() {
           cancelText="Kiểm tra lại"
           confirmText="Liên kết tài khoản"
           loading={linkPending}
-          error={linkConfirmVisible ? error ?? undefined : undefined}
           onCancel={() => setLinkConfirmVisible(false)}
           onConfirm={() => void confirmLink()}
         />

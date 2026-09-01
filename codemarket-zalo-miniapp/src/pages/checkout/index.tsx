@@ -46,7 +46,11 @@ import {
   subscribeCart,
 } from "@/services/cart";
 import { formatCurrency } from "@/utils/format";
-import { ApiError, userFacingErrorMessage } from "@/services/api/errors";
+import {
+  getUserFacingErrorMessage,
+  isAuthError,
+  normalizeApiError,
+} from "@/services/api/errors";
 import { ROUTES } from "@/constants/routes";
 
 const statusLabel = (
@@ -75,22 +79,6 @@ const statusVariant = (
   if (providerStatus === "PROCESSING") return "info";
   return "warning";
 };
-
-const couponMessage = (error: unknown): string =>
-  error instanceof ApiError && error.code
-    ? ({
-        COUPON_INVALID: "Mã giảm giá không hợp lệ hoặc không còn khả dụng.",
-        COUPON_EXPIRED: "Mã giảm giá đã hết hạn.",
-        COUPON_MIN_ORDER: "Đơn hàng chưa đạt giá trị tối thiểu.",
-        COUPON_LIMIT_REACHED: "Mã giảm giá đã hết lượt sử dụng.",
-      }[error.code] ?? "Mã giảm giá không hợp lệ hoặc không còn khả dụng.")
-    : "Mã giảm giá không hợp lệ hoặc không còn khả dụng.";
-const couponValidationCodes = new Set([
-  "COUPON_INVALID",
-  "COUPON_EXPIRED",
-  "COUPON_MIN_ORDER",
-  "COUPON_LIMIT_REACHED",
-]);
 
 async function copyText(value: string): Promise<void> {
   if (navigator.clipboard?.writeText) {
@@ -203,10 +191,20 @@ function CheckoutContent() {
         const nextStatus = await checkoutApi.getOrderStatus(orderId);
         applyStatus(nextStatus);
       } catch (reason: unknown) {
-        setError(userFacingErrorMessage(reason));
+        setError(
+          getUserFacingErrorMessage(
+            reason,
+            SNACKBAR_MESSAGES.paymentStatusError,
+          ),
+        );
       }
     } else if (cartError) {
-      setError(userFacingErrorMessage(cartError));
+      setError(
+        getUserFacingErrorMessage(
+          cartError,
+          "Không thể tải giỏ hàng. Vui lòng thử lại.",
+        ),
+      );
     }
     setLoading(false);
   }, [applyStatus, orderId]);
@@ -236,13 +234,20 @@ function CheckoutContent() {
             applyStatus(next);
           }
         },
-        () => {
+        (reason: unknown) => {
           if (active && !pollingErrorShown.current) {
+            if (isAuthError(reason)) return;
             pollingErrorShown.current = true;
-            showError(SNACKBAR_MESSAGES.paymentStatusError, {
-              dedupeKey: `payment:polling-error:${payment.orderId}`,
-              dedupeWindowMs: 15_000,
-            });
+            showError(
+              getUserFacingErrorMessage(
+                reason,
+                SNACKBAR_MESSAGES.paymentStatusError,
+              ),
+              {
+                dedupeKey: `payment:polling-error:${payment.orderId}`,
+                dedupeWindowMs: 15_000,
+              },
+            );
           }
         },
       ).finally(() => {
@@ -293,7 +298,12 @@ function CheckoutContent() {
     if (status?.status === "paid") {
       clearAttempt();
       refreshCart().catch((reason: unknown) =>
-        setError(userFacingErrorMessage(reason)),
+        setError(
+          getUserFacingErrorMessage(
+            reason,
+            "Không thể đồng bộ giỏ hàng. Vui lòng thử lại.",
+          ),
+        ),
       );
     }
   }, [status?.status]);
@@ -329,7 +339,10 @@ function CheckoutContent() {
         );
       }
     } catch (reason: unknown) {
-      showError(userFacingErrorMessage(reason));
+      if (isAuthError(reason)) return;
+      showError(
+        getUserFacingErrorMessage(reason, SNACKBAR_MESSAGES.paymentCreateError),
+      );
     } finally {
       setCreating(false);
     }
@@ -354,10 +367,16 @@ function CheckoutContent() {
         });
       }
     } catch (reason: unknown) {
-      setError(userFacingErrorMessage(reason));
-      showError(SNACKBAR_MESSAGES.paymentStatusError, {
-        dedupeKey: `payment:check-error:${payment.orderId}`,
-      });
+      if (isAuthError(reason)) return;
+      showError(
+        getUserFacingErrorMessage(
+          reason,
+          SNACKBAR_MESSAGES.paymentStatusError,
+        ),
+        {
+          dedupeKey: `payment:check-error:${payment.orderId}`,
+        },
+      );
     } finally {
       requestInFlight.current = false;
       setChecking(false);
@@ -369,8 +388,11 @@ function CheckoutContent() {
     if (!url) return;
     try {
       await openPayosCheckout(url);
-    } catch {
-      showError(SNACKBAR_MESSAGES.paymentOpenError);
+    } catch (reason: unknown) {
+      if (isAuthError(reason)) return;
+      showError(
+        getUserFacingErrorMessage(reason, SNACKBAR_MESSAGES.paymentOpenError),
+      );
     }
   };
 
@@ -384,7 +406,10 @@ function CheckoutContent() {
       setCancelConfirmVisible(false);
       showSuccess(SNACKBAR_MESSAGES.paymentCancelled);
     } catch (reason: unknown) {
-      setError(userFacingErrorMessage(reason));
+      if (isAuthError(reason)) return;
+      showError(
+        getUserFacingErrorMessage(reason, SNACKBAR_MESSAGES.paymentStatusError),
+      );
     } finally {
       setCanceling(false);
     }
@@ -412,10 +437,26 @@ function CheckoutContent() {
         showSuccess(SNACKBAR_MESSAGES.couponApplied);
       },
       (reason: unknown) => {
-        if (reason instanceof ApiError && reason.code && couponValidationCodes.has(reason.code)) {
-          setCouponError(couponMessage(reason));
+        const normalized = normalizeApiError(reason);
+        if (normalized.kind === "auth") return;
+        if (
+          normalized.kind === "business" ||
+          normalized.kind === "validation" ||
+          normalized.kind === "resource"
+        ) {
+          setCouponError(
+            getUserFacingErrorMessage(
+              reason,
+              SNACKBAR_MESSAGES.couponApplyError,
+            ),
+          );
         } else {
-          showError(SNACKBAR_MESSAGES.couponApplyError);
+          showError(
+            getUserFacingErrorMessage(
+              reason,
+              SNACKBAR_MESSAGES.couponApplyError,
+            ),
+          );
         }
       },
     ).finally(() => setCouponPending(undefined));
@@ -431,7 +472,12 @@ function CheckoutContent() {
         setAttempt(rotateAttempt(next));
         showSuccess(SNACKBAR_MESSAGES.couponRemoved);
       },
-      () => showError(SNACKBAR_MESSAGES.couponRemoveError),
+      (reason: unknown) => {
+        if (isAuthError(reason)) return;
+        showError(
+          getUserFacingErrorMessage(reason, SNACKBAR_MESSAGES.couponRemoveError),
+        );
+      },
     ).finally(() => setCouponPending(undefined));
   };
 

@@ -164,7 +164,9 @@ export class ApiClient {
   async request<T>(path: string, options: ApiRequestOptions = {}): Promise<T> {
     const response = await this.requestResponse(path, options);
     if (!response.ok) {
-      throw apiErrorFromPayload(response.status, await readJson(response));
+      throw apiErrorFromPayload(response.status, await readJson(response), {
+        authEndpoint: isAuthEndpoint(path),
+      });
     }
     if (response.status === 204) return undefined as T;
     const contentType = response.headers.get("content-type") ?? "";
@@ -178,7 +180,11 @@ export class ApiClient {
 
   async requestBlob(path: string, options: Omit<ApiRequestOptions, "body" | "method"> = {}): Promise<Blob> {
     const response = await this.requestResponse(path, { ...options, method: "GET" });
-    if (!response.ok) throw apiErrorFromPayload(response.status, await readJson(response));
+    if (!response.ok) {
+      throw apiErrorFromPayload(response.status, await readJson(response), {
+        authEndpoint: isAuthEndpoint(path),
+      });
+    }
     try { return await response.blob(); } catch {
       throw new ApiError(fallbackMessages.invalid_response, { kind: "invalid_response", status: response.status });
     }

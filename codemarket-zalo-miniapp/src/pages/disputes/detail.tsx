@@ -18,7 +18,7 @@ import {
   type Dispute,
   type DisputeAttachment,
 } from "@/services/post-purchase";
-import { userFacingErrorMessage } from "@/services/api/errors";
+import { getUserFacingErrorMessage } from "@/services/api/errors";
 import { ROUTES } from "@/constants/routes";
 import { disputeStatusLabel, disputeStatusVariant } from "@/utils/status";
 
@@ -47,7 +47,14 @@ function DisputeDetailContent() {
         if (active) setDispute(value);
       },
       (reason: unknown) => {
-        if (active) setError(userFacingErrorMessage(reason));
+        if (active) {
+          setError(
+            getUserFacingErrorMessage(
+              reason,
+              "Không thể tải tranh chấp. Vui lòng thử lại.",
+            ),
+          );
+        }
       },
     );
 

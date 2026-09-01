@@ -6,7 +6,10 @@ import { ProductImage } from "@/components/marketplace";
 import { FallbackAvatar } from "@/components/fallback-avatar";
 import { getProduct, type MarketplaceProduct } from "@/services/marketplace";
 import { formatCurrency } from "@/utils/format";
-import { userFacingErrorMessage, ApiError } from "@/services/api/errors";
+import {
+  getUserFacingErrorMessage,
+  isAuthError,
+} from "@/services/api/errors";
 import { useMiniAppAuth } from "@/services/auth";
 import { cartApi, setCachedCart } from "@/services/cart";
 
@@ -14,7 +17,7 @@ export default function ProductDetailPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const { showSuccess, showError } = useAppSnackbar();
-  const { state, login } = useMiniAppAuth();
+  const { state, error: authError, login } = useMiniAppAuth();
   const [product, setProduct] = useState<MarketplaceProduct>();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string>();
@@ -46,9 +49,10 @@ export default function ProductDetailPage() {
       (reason: unknown) => {
         if (!controller.signal.aborted) {
           setError(
-            reason instanceof ApiError && reason.status === 404
-              ? "Sản phẩm không tồn tại hoặc đã được gỡ khỏi gian hàng."
-              : userFacingErrorMessage(reason),
+            getUserFacingErrorMessage(
+              reason,
+              "Sản phẩm không tồn tại hoặc đã được gỡ khỏi gian hàng.",
+            ),
           );
           setLoading(false);
         }
@@ -72,7 +76,12 @@ export default function ProductDetailPage() {
             setAdded(true);
             showSuccess(SNACKBAR_MESSAGES.cartAdded);
           },
-          () => showError(SNACKBAR_MESSAGES.cartAddError),
+          (reason: unknown) => {
+            if (isAuthError(reason)) return;
+            showError(
+              getUserFacingErrorMessage(reason, SNACKBAR_MESSAGES.cartAddError),
+            );
+          },
         )
       .then(() => setAdding(false));
     }
@@ -267,6 +276,11 @@ export default function ProductDetailPage() {
           >
             {added ? "Đã thêm vào giỏ" : "Thêm vào giỏ"}
           </Button>
+          {state === "ERROR" && authError ? (
+            <Text role="alert" className="mt-2.5 block break-words text-sm leading-normal text-danger">
+              {authError}
+            </Text>
+          ) : null}
         </div>
       </Box>
       {viewerImages.length ? <ImageViewer images={viewerImages} activeIndex={viewerActiveIndex} visible={viewerVisible} onClose={() => { setViewerVisible(false); setViewerImageId(undefined); }} /> : null}

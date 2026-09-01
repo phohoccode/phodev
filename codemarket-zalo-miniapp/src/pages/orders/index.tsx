@@ -4,7 +4,7 @@ import { ProtectedPage } from "@/components/auth/protected-page";
 import { EmptyState, ErrorState, LoadingState } from "@/components/feedback";
 import { StatusBadge } from "@/components/status-badge";
 import { purchasesApi, type OrderSummary } from "@/services/post-purchase";
-import { userFacingErrorMessage } from "@/services/api/errors";
+import { getUserFacingErrorMessage } from "@/services/api/errors";
 import { formatCurrency, formatDate } from "@/utils/format";
 import { ROUTES } from "@/constants/routes";
 import { orderStatusLabel, orderStatusVariant } from "@/utils/status";
@@ -23,7 +23,12 @@ function OrdersContent() {
         setLoading(false);
       },
       (reason: unknown) => {
-        setError(userFacingErrorMessage(reason));
+        setError(
+          getUserFacingErrorMessage(
+            reason,
+            "Không thể tải lịch sử mua hàng. Vui lòng thử lại.",
+          ),
+        );
         setLoading(false);
       },
     );

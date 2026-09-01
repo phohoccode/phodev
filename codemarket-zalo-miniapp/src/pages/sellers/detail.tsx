@@ -20,7 +20,7 @@ import {
   type MarketplaceSellerProfile,
   type ProductSort,
 } from "@/services/marketplace";
-import { ApiError, userFacingErrorMessage } from "@/services/api/errors";
+import { ApiError, getUserFacingErrorMessage } from "@/services/api/errors";
 import { ROUTES } from "@/constants/routes";
 
 const PAGE_SIZE = 12;
@@ -49,9 +49,10 @@ function isNotFound(error: unknown): boolean {
 }
 
 function productErrorMessage(error: unknown): string {
-  return isNotFound(error)
-    ? "Không thể tải sản phẩm."
-    : userFacingErrorMessage(error);
+  return getUserFacingErrorMessage(
+    error,
+    "Không thể tải sản phẩm trong gian hàng. Vui lòng thử lại.",
+  );
 }
 
 export default function SellerDetailPage() {
@@ -108,7 +109,10 @@ export default function SellerDetailPage() {
         setSellerError(
           isNotFound(reason)
             ? "Không tìm thấy gian hàng"
-            : userFacingErrorMessage(reason),
+            : getUserFacingErrorMessage(
+                reason,
+                "Không thể tải gian hàng. Vui lòng thử lại.",
+              ),
         );
         setSellerLoading(false);
       },

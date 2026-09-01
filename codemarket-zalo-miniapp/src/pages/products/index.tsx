@@ -22,7 +22,7 @@ import {
   type MarketplaceProduct,
   type ProductSort,
 } from "@/services/marketplace";
-import { userFacingErrorMessage } from "@/services/api/errors";
+import { getUserFacingErrorMessage } from "@/services/api/errors";
 import { ROUTES } from "@/constants/routes";
 
 const sortOptions: Array<{ value: ProductSort; label: string }> = [
@@ -83,7 +83,12 @@ export default function ProductsPage() {
         },
         (reason: unknown) => {
           if (!controller.signal.aborted) {
-            setError(userFacingErrorMessage(reason));
+            setError(
+              getUserFacingErrorMessage(
+                reason,
+                "Không thể tải sản phẩm. Vui lòng thử lại.",
+              ),
+            );
             setLoading(false);
           }
         },
@@ -129,7 +134,12 @@ export default function ProductsPage() {
         setLoadingMore(false);
       },
       (reason: unknown) => {
-        setError(userFacingErrorMessage(reason));
+        setError(
+          getUserFacingErrorMessage(
+            reason,
+            "Không thể tải thêm sản phẩm. Vui lòng thử lại.",
+          ),
+        );
         setLoadingMore(false);
       },
     );

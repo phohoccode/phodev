@@ -6,10 +6,13 @@ export type ApiErrorKind =
   | "unexpected";
 
 export interface ApiErrorPayload {
+  success?: false;
+  statusCode?: number;
   code?: string;
-  message?: string;
-  details?: unknown;
-  [key: string]: unknown;
+  message?: string | string[];
+  path?: string;
+  timestamp?: string;
+  maintenance?: Record<string, unknown>;
 }
 
 export interface ApiRequestOptions extends Omit<RequestInit, "body" | "method"> {

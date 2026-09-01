@@ -1,6 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { apiClient } from '@/services/api';
-import { ApiError, userFacingErrorMessage } from '@/services/api/errors';
+import { ApiError, getUserFacingErrorMessage } from '@/services/api/errors';
 import { LoadingState, SNACKBAR_MESSAGES, useAppSnackbar } from '@/components/feedback';
 import { createAuthAdapter } from './adapters';
 import { authStorage } from './storage';
@@ -94,7 +94,12 @@ export function MiniAppAuthProvider({ children }: React.PropsWithChildren) {
         // apiClient already performs the single-flight refresh for an expired access token.
         if (active) {
           if (authStorage.getAccessToken()) {
-            setError(userFacingErrorMessage(cause));
+            setError(
+              getUserFacingErrorMessage(
+                cause,
+                'Không thể kiểm tra phiên đăng nhập. Vui lòng thử lại.',
+              ),
+            );
             setState('ERROR');
           } else {
             setState('UNAUTHENTICATED');
@@ -118,7 +123,9 @@ export function MiniAppAuthProvider({ children }: React.PropsWithChildren) {
         setError('Zalo chưa được liên kết. Hãy nhập thông tin tài khoản CodeMarket để liên kết an toàn.');
       } else {
         setState('ERROR');
-        setError(userFacingErrorMessage(cause));
+        setError(
+          getUserFacingErrorMessage(cause, 'Không thể đăng nhập. Vui lòng thử lại.'),
+        );
       }
     }
   }, [saveSession]);
@@ -129,7 +136,12 @@ export function MiniAppAuthProvider({ children }: React.PropsWithChildren) {
       saveSession(session);
     } catch (cause) {
       setState('LINK_REQUIRED');
-      setError(userFacingErrorMessage(cause));
+      setError(
+        getUserFacingErrorMessage(
+          cause,
+          'Không thể liên kết tài khoản. Vui lòng thử lại.',
+        ),
+      );
       throw cause;
     }
   }, [saveSession]);

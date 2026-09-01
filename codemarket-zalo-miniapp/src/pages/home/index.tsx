@@ -5,7 +5,7 @@ import { ROUTES } from "@/constants/routes";
 import { CategoryChips, ProductGrid, SearchBar } from "@/components/marketplace";
 import { EmptyState, ErrorState, LoadingState } from "@/components/feedback";
 import { getCategories, getProducts, type MarketplaceCategory, type MarketplaceProduct } from "@/services/marketplace";
-import { userFacingErrorMessage } from "@/services/api/errors";
+import { getUserFacingErrorMessage } from "@/services/api/errors";
 
 export default function HomePage() {
   const navigate = useNavigate();
@@ -18,7 +18,7 @@ export default function HomePage() {
     const controller = new AbortController(); setLoading(true); setError(undefined);
     Promise.all([getCategories(controller.signal), getProducts({ sort: "latest", limit: 6 }, controller.signal)])
       .then(([nextCategories, page]) => { setCategories(nextCategories); setProducts(page.items); })
-      .then(() => { if (!controller.signal.aborted) setLoading(false); }, (reason: unknown) => { if (!controller.signal.aborted) { setError(userFacingErrorMessage(reason)); setLoading(false); } });
+      .then(() => { if (!controller.signal.aborted) setLoading(false); }, (reason: unknown) => { if (!controller.signal.aborted) { setError(getUserFacingErrorMessage(reason, "Không thể tải dữ liệu trang chủ. Vui lòng thử lại.")); setLoading(false); } });
     return controller;
   };
   useEffect(() => { const controller = load(); return () => controller.abort(); }, []);
