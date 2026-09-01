@@ -1,11 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useRef } from "react";
 import { Box, Button, Page, Text, useNavigate, useParams } from "zmp-ui";
 import { ProtectedPage } from "@/components/auth/protected-page";
-import {
-  EmptyState,
-  ErrorState,
-  LoadingState,
-} from "@/components/feedback";
+import { EmptyState, ErrorState, LoadingState } from "@/components/feedback";
 import {
   DisputeConversation,
   SecureImageViewer,
@@ -13,15 +9,10 @@ import {
   useSecureDocumentDownload,
 } from "@/components/post-purchase";
 import { StatusBadge } from "@/components/status-badge";
-import {
-  disputesApi,
-  type Dispute,
-  type DisputeAttachment,
-} from "@/services/post-purchase";
-import { getUserFacingErrorMessage } from "@/services/api/errors";
 import { ROUTES } from "@/constants/routes";
 import { disputeStatusLabel, disputeStatusVariant } from "@/utils/status";
 import { useOverlayScrollLock } from "@/hooks/use-overlay-scroll-lock";
+import { useDisputeDetail } from "./use-dispute-detail";
 
 const cardClass =
   "mb-3.5 rounded-mini-lg border border-line bg-surface p-4 shadow-mini-soft";
@@ -30,47 +21,7 @@ function DisputeDetailContent() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const pageAnchorRef = useRef<HTMLSpanElement>(null);
-  const requestVersionRef = useRef(0);
-  const [dispute, setDispute] = useState<Dispute>();
-  const [error, setError] = useState<string>();
-
-  const load = useCallback(() => {
-    const requestVersion = ++requestVersionRef.current;
-    setDispute(undefined);
-    setError(undefined);
-
-    if (!id) {
-      return;
-    }
-
-    disputesApi.get(id).then(
-      (value) => {
-        if (requestVersion === requestVersionRef.current) setDispute(value);
-      },
-      (reason: unknown) => {
-        if (requestVersion === requestVersionRef.current) {
-          setError(
-            getUserFacingErrorMessage(
-              reason,
-              "Không thể tải tranh chấp. Vui lòng thử lại.",
-            ),
-          );
-        }
-      },
-    );
-  }, [id]);
-
-  useEffect(() => { load(); }, [load]);
-
-  const attachments = useMemo(
-    () =>
-      (dispute?.comments ?? []).reduce<DisputeAttachment[]>(
-        (allAttachments, comment) =>
-          allAttachments.concat(comment.attachments ?? []),
-        [],
-      ),
-    [dispute?.comments],
-  );
+  const { attachments, dispute, error, load } = useDisputeDetail(id);
   const {
     attachmentErrors,
     attachmentStates,
@@ -80,8 +31,7 @@ function DisputeDetailContent() {
     viewerImages,
     viewerOpen,
   } = useSecureAttachmentPreview(id, attachments);
-  const { loadingAttachmentId, openDocument } =
-    useSecureDocumentDownload(id);
+  const { loadingAttachmentId, openDocument } = useSecureDocumentDownload(id);
   useOverlayScrollLock(viewerOpen, pageAnchorRef);
 
   if (error) {

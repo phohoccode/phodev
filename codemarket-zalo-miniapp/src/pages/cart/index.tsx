@@ -1,4 +1,3 @@
-import { useEffect, useState, useSyncExternalStore } from "react";
 import { Box, Button, Icon, Page, Text, useNavigate } from "zmp-ui";
 import { ProductImage } from "@/components/marketplace";
 import { ProtectedPage } from "@/components/auth/protected-page";
@@ -7,101 +6,25 @@ import {
   EmptyState,
   ErrorState,
   LoadingState,
-  SNACKBAR_MESSAGES,
-  useAppSnackbar,
 } from "@/components/feedback";
-import {
-  cartApi,
-  getCachedCart,
-  refreshCart,
-  setCachedCart,
-  subscribeCart,
-  type CartItem,
-} from "@/services/cart";
 import { formatCurrency } from "@/utils/format";
-import {
-  getUserFacingErrorMessage,
-  isAuthError,
-} from "@/services/api/errors";
 import { ROUTES } from "@/constants/routes";
+import { useCart } from "./use-cart";
 
 function CartContent() {
   const navigate = useNavigate();
-  const { showSuccess, showError } = useAppSnackbar();
-  const cart = useSyncExternalStore(
-    subscribeCart,
-    getCachedCart,
-    getCachedCart,
-  );
-  const [loading, setLoading] = useState(!cart);
-  const [error, setError] = useState<string>();
-  const [pending, setPending] = useState<string>();
-  const [clearConfirmVisible, setClearConfirmVisible] = useState(false);
-  const load = () => {
-    setLoading(true);
-    setError(undefined);
-    refreshCart().then(
-      () => setLoading(false),
-      (reason: unknown) => {
-        setError(
-          getUserFacingErrorMessage(
-            reason,
-            "Không thể tải giỏ hàng. Vui lòng thử lại.",
-          ),
-        );
-        setLoading(false);
-      },
-    );
-  };
-  useEffect(() => {
-    load();
-  }, []);
-  useEffect(() => {
-    if (!cart?.items.length) setClearConfirmVisible(false);
-  }, [cart?.items.length]);
-  const remove = (item: CartItem) => {
-    if (pending) return;
-    setPending(item.id);
-    setError(undefined);
-    cartApi
-      .removeItem(item.id)
-      .then(
-        (nextCart) => {
-          setCachedCart(nextCart);
-          showSuccess(SNACKBAR_MESSAGES.cartItemRemoved);
-        },
-        (reason: unknown) => {
-          if (isAuthError(reason)) return;
-          showError(
-            getUserFacingErrorMessage(reason, SNACKBAR_MESSAGES.cartRemoveError),
-          );
-        },
-      )
-      .then(() => setPending(undefined));
-  };
-  const openClearConfirmation = () => {
-    if (pending || !cart?.items.length) return;
-    setError(undefined);
-    setClearConfirmVisible(true);
-  };
-  const clear = async () => {
-    if (pending || !cart?.items.length) return;
-    setPending("clear");
-    setError(undefined);
-    try {
-      const nextCart = await cartApi.clear();
-      setCachedCart(nextCart);
-      showSuccess(SNACKBAR_MESSAGES.cartCleared);
-      setClearConfirmVisible(false);
-    } catch (reason: unknown) {
-      if (isAuthError(reason)) return;
-      showError(
-        getUserFacingErrorMessage(reason, SNACKBAR_MESSAGES.cartClearError),
-      );
-    } finally {
-      setPending(undefined);
-    }
-  };
+  const {
+    cart,
+    clear,
+    clearConfirmVisible,
+    error,
+    load,
+    loading,
+    openClearConfirmation,
+    pending,
+    remove,
+    setClearConfirmVisible,
+  } = useCart();
   const cardClass =
     "mb-3.5 rounded-mini-lg border border-line bg-surface p-4 shadow-mini-soft";
   const mutedClass =
@@ -221,7 +144,7 @@ function CartContent() {
             <Button fullWidth onClick={() => navigate(ROUTES.checkout)}>
               Tiếp tục thanh toán
             </Button>
-        </Box>
+          </Box>
           {error ? (
             <Text className="mt-3 block break-words text-sm leading-normal text-danger">
               {error}
@@ -237,7 +160,7 @@ function CartContent() {
           <Button fullWidth onClick={() => navigate(ROUTES.products)}>
             Khám phá sản phẩm
           </Button>
-          </Box>
+        </Box>
       )}
       <ConfirmModal
         visible={clearConfirmVisible}

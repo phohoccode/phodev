@@ -1,15 +1,13 @@
-import { useEffect, useState } from "react";
 import { Box, Button, Icon, Page, Text, useNavigate, useParams } from "zmp-ui";
 import { ProtectedPage } from "@/components/auth/protected-page";
 import { PurchaseActions } from "@/components/post-purchase/purchase-actions";
 import { EmptyState, ErrorState, LoadingState } from "@/components/feedback";
 import { ProductImage } from "@/components/marketplace";
 import { StatusBadge } from "@/components/status-badge";
-import { purchasesApi, type OrderSummary } from "@/services/post-purchase";
-import { getUserFacingErrorMessage } from "@/services/api/errors";
 import { formatCurrency, formatDateTime } from "@/utils/format";
 import { ROUTES } from "@/constants/routes";
 import { orderStatusLabel, orderStatusVariant } from "@/utils/status";
+import { useOrderDetail } from "./use-order-detail";
 
 function dateLabel(value?: string | null) {
   return formatDateTime(value);
@@ -18,35 +16,15 @@ function dateLabel(value?: string | null) {
 function OrderDetailContent() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
-  const [order, setOrder] = useState<OrderSummary>();
-  const [loading, setLoading] = useState(true);
-  const [resumingPayment, setResumingPayment] = useState(false);
-  const [error, setError] = useState<string>();
-
-  const load = () => {
-    if (!id) return;
-    setLoading(true);
-    setError(undefined);
-    purchasesApi.get(id).then(
-      (value) => {
-        setOrder(value);
-        setLoading(false);
-      },
-      (reason: unknown) => {
-        setError(
-          getUserFacingErrorMessage(
-            reason,
-            "Không thể tải đơn hàng. Vui lòng thử lại.",
-          ),
-        );
-        setLoading(false);
-      },
-    );
-  };
-
-  useEffect(() => {
-    load();
-  }, [id]);
+  const {
+    beginResumePayment,
+    error,
+    load,
+    loading,
+    order,
+    payment,
+    resumingPayment,
+  } = useOrderDetail(id);
 
   const cardClass =
     "mb-3.5 rounded-mini-lg border border-line bg-surface p-4 shadow-mini-soft";
@@ -75,33 +53,11 @@ function OrderDetailContent() {
     );
   }
 
-  const activePayosPayment = order.payments.find(
-    (payment) =>
-      payment.method === "payos" &&
-      payment.status === "pending" &&
-      payment.checkoutUrl &&
-      !payment.isExpired &&
-      !["CANCELLED", "EXPIRED", "FAILED"].includes(
-        payment.providerStatus?.toUpperCase() ?? "",
-      ),
-  );
-  const latestPayosPayment =
-    activePayosPayment ??
-    order.payments.find((payment) => payment.method === "payos");
-  const paymentExpired = Boolean(
-    latestPayosPayment?.isExpired ||
-      latestPayosPayment?.providerStatus === "EXPIRED",
-  );
-  const canResumePayment =
-    order.status === "pending" && order.paymentAction !== "NONE";
+  const paymentExpired = payment?.expired ?? false;
+  const canResumePayment = payment?.resumable ?? false;
   const paymentActionLabel =
     order.paymentAction === "RESUME" ? "Tiếp tục thanh toán" : "Thanh toán lại";
-  const paymentExpiry =
-    order.paymentAction === "RESUME"
-      ? order.paymentExpiresAt
-      : paymentExpired
-        ? latestPayosPayment?.expiredAt
-        : undefined;
+  const paymentExpiry = payment?.expiry;
 
   return (
     <Page className="min-h-page w-full min-w-0">
@@ -134,7 +90,8 @@ function OrderDetailContent() {
                 {item.productTitle}
               </Text.Title>
               <Text size="small" className={mutedClass}>
-                {item.quantity} sản phẩm · Đơn giá {formatCurrency(item.unitPrice)}
+                {item.quantity} sản phẩm · Đơn giá{" "}
+                {formatCurrency(item.unitPrice)}
               </Text>
             </div>
           </div>
@@ -204,10 +161,12 @@ function OrderDetailContent() {
             loading={resumingPayment}
             disabled={resumingPayment}
             suffixIcon={
-              resumingPayment ? undefined : <Icon icon="zi-chevron-right" size={18} />
+              resumingPayment ? undefined : (
+                <Icon icon="zi-chevron-right" size={18} />
+              )
             }
             onClick={() => {
-              setResumingPayment(true);
+              beginResumePayment();
               navigate(
                 `${ROUTES.checkout}?orderId=${encodeURIComponent(order.id)}`,
               );
@@ -221,8 +180,8 @@ function OrderDetailContent() {
       {order.status === "pending" && order.paymentAction === "NONE" ? (
         <Box className={`${cardClass} bg-surface-muted`}>
           <Text className="leading-relaxed text-ink-soft">
-            Đơn hàng này không còn đủ điều kiện thanh toán lại. Vui lòng tạo
-            một đơn hàng mới nếu bạn vẫn muốn mua sản phẩm.
+            Đơn hàng này không còn đủ điều kiện thanh toán lại. Vui lòng tạo một
+            đơn hàng mới nếu bạn vẫn muốn mua sản phẩm.
           </Text>
         </Box>
       ) : null}

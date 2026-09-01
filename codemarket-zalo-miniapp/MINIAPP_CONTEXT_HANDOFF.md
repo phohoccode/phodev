@@ -76,3 +76,35 @@ Dependency note: `npm audit --omit=dev` currently reports five moderate
 transitive advisories through the pinned ZMP/ZaUI dependency tree; do not
 downgrade or force-upgrade these runtime packages without vendor compatibility
 review.
+
+## Clean architecture refactor baseline (2026-09-01)
+
+The follow-up F-015 refactor keeps the existing service, auth, cart, payment,
+private attachment and ZaUI boundaries intact. Async/business orchestration is
+now isolated in focused domain hooks:
+
+- `pages/checkout/use-checkout.ts` owns cart/order loading, payment polling and
+  resume, reconciliation, cancellation, coupon mutations and safe feedback.
+- `pages/products/use-product-detail.ts` owns product loading, gallery state,
+  secure viewer state and authenticated add-to-cart recovery.
+- `pages/sellers/use-seller-storefront.ts` owns seller/product loading,
+  cancellation, retry and bounded continuation.
+- `pages/disputes/use-dispute-detail.ts` owns dispute loading and attachment
+  projection; existing secure preview/document hooks remain the private Blob
+  boundary.
+- `pages/cart/use-cart.ts`, `pages/orders/use-order-detail.ts`,
+  `pages/refunds/use-refund-list.ts` and `pages/refunds/use-refund-detail.ts`
+  own post-purchase/cart async lifecycle and retry state.
+- `pages/checkout/status.ts` contains pure payment status presentation rules,
+  covered by focused unit tests.
+
+Pages remain responsible for route parameters, navigation and explicit UI
+composition. No generic entity abstraction, new UI library, schema change,
+migration or deployment was introduced. Payment authority, active-payment reuse,
+idempotency, cart reactivity, private attachment authorization and object URL
+cleanup remain unchanged.
+
+Residual F-015 debt is limited to intentionally explicit JSX/presentation
+density and existing shared patterns that do not yet have a proven reusable
+boundary. Release status remains **READY FOR MANUAL DEVICE QA**, not production
+approved.

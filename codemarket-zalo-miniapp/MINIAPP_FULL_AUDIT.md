@@ -717,19 +717,19 @@ Visual snapshot/manual viewport comparison.
 
 ### [LOW] F-015 - Large pages mix orchestration, business actions and presentation
 
-Status: **ACCEPTED** — this is a maintainability observation with no confirmed runtime defect; existing API/state ownership is preserved and incremental extraction remains a post-review refactor candidate.
+Status: **PARTIALLY FIXED** — behavior-preserving feature hooks now own the async/business orchestration for checkout, product detail, seller storefront, dispute detail, cart, order detail and refund flows. Remaining presentation density is intentional and tracked in the final refactor report.
 
 Area:
 Maintainability and testability.
 
 Files:
-`codemarket-zalo-miniapp/src/pages/checkout/index.tsx` (853 lines); `codemarket-zalo-miniapp/src/pages/sellers/detail.tsx` (408 lines); `codemarket-zalo-miniapp/src/pages/products/detail.tsx` (345 lines); `codemarket-zalo-miniapp/src/pages/disputes/detail.tsx` and its post-purchase hooks/components.
+`codemarket-zalo-miniapp/src/pages/checkout/index.tsx`; `codemarket-zalo-miniapp/src/pages/sellers/detail.tsx`; `codemarket-zalo-miniapp/src/pages/products/detail.tsx`; `codemarket-zalo-miniapp/src/pages/disputes/detail.tsx`; `codemarket-zalo-miniapp/src/pages/cart/index.tsx`; `codemarket-zalo-miniapp/src/pages/orders/detail.tsx`; and refund pages.
 
 Evidence:
 Checkout owns cart/order/payment loading, PayOS state, polling/status, coupon mutations, clipboard feedback, cancellation confirmation and multiple render branches in one route module. Seller/product detail pages combine API lifecycle, responsive composition and domain sections.
 
 Current behavior:
-The flows work through shared API/services, but changes require reading large components and cross-checking UI, mutation and navigation state together.
+Before this refactor, the flows worked through shared API/services, but changes required reading large components and cross-checking UI, mutation and navigation state together. The current tree moves those lifecycle boundaries into focused domain hooks while preserving page composition.
 
 Expected:
 Page modules should orchestrate feature hooks and domain sections while retaining one clear owner for each state machine.
@@ -741,7 +741,7 @@ Root cause:
 Incremental feature phases added responsibilities to already-working route components.
 
 Recommended fix:
-Refactor incrementally: extract payment state machine/view sections, checkout coupon section, seller product list hook, and post-purchase detail sections. Preserve existing APIs and server invariants.
+Continue incrementally only where a new responsibility boundary is evidenced; this pass extracted the payment/coupon lifecycle, product/seller data lifecycles, cart/order/refund loading and dispute detail data lifecycle. Preserve existing APIs and server invariants.
 
 Fix scope:
 Medium.
@@ -1038,7 +1038,7 @@ Success feedback is used for mutations rather than data loading. Duplicate feedb
 | Dimension | Rating | Evidence |
 |---|---|---|
 | Architecture | Good | Clear AppShell -> router -> pages -> services -> backend direction. |
-| Separation of concerns | Acceptable | API/domain boundaries are clear; checkout and detail pages remain responsibility-dense (F-015 accepted). |
+| Separation of concerns | Good with notes | API/domain boundaries remain clear; focused hooks now own checkout, marketplace, post-purchase and cart/order async lifecycles (F-015 partially fixed). |
 | API layer | Good | Central `ApiClient` owns auth, timeout, cancellation, error parsing and Blob requests. |
 | State management | Good | Auth/cart have single owners; page-local server data is deliberate and pagination identity is guarded. |
 | Types | Acceptable with debt | Local TypeScript is pinned and passing; backend provider/serializer boundaries still use `any`. |
@@ -1102,7 +1102,7 @@ The ZaUI overrides are scoped below `.mini-app-shell` or `.mini-app-header`/`.mi
 
 ### Inconsistencies to address
 
-- Some screens use compact one-line JSX, making spacing/feedback drift harder to review; this is retained as the accepted maintainability item F-015.
+- Some screens retain dense domain JSX, but lifecycle orchestration is now separated into focused hooks; remaining density is tracked as the residual F-015 item.
 - Refund detail formats the amount with `truncate`; this is safe against overflow but may hide a long amount rather than wrapping or scaling. This is a low-risk polish observation, not a confirmed clipping defect at supported business amounts.
 - Some purchase action sections use dense card nesting. This is readable at normal widths but should be included in manual viewport checks.
 
@@ -1228,7 +1228,7 @@ Performance score: **Acceptable with bounded-list and bundle follow-up**. Avoid 
 |---|---|---|
 | Bundle | Acceptable with follow-up | Production JS chunk is approximately 619 kB and exceeds Vite's 500 kB warning threshold. |
 | Requests | Good | Shared API client, cancellation for initial/search loads and no page-level raw fetch/N+1 pattern found. |
-| Rendering | Acceptable | Stable product/image geometry; large route components may increase change and render complexity (F-015). |
+| Rendering | Acceptable | Stable product/image geometry; page composition is smaller while focused hooks isolate change complexity (F-015 partially fixed). |
 | Images/attachments | Good with manual gates | Lazy explicit attachment Blob loading and cleanup; device behavior unverified. |
 | Pagination | Good with notes | Product/order/refund/dispute lists are bounded and continuation-aware; further cursor optimization is not required by current scale evidence. |
 | Caching/invalidation | Acceptable | Shared cart cache is reactive; product/order/refund/dispute data is page-local and refetched on mount. |
@@ -1238,7 +1238,7 @@ Performance score: **Acceptable with bounded-list and bundle follow-up**. Avoid 
 
 ### Existing coverage inventory
 
-The Mini App package has no `test` script and no Mini App-owned unit/e2e test files were found. Backend integration coverage includes focused suites for:
+The Mini App package now has a focused `test:unit` script covering pure payment-status and formatter rules; browser/device e2e coverage remains unavailable. Backend integration coverage includes focused suites for:
 
 - Zalo auth and DevAuth production isolation.
 - Coupon lifecycle.
@@ -1325,8 +1325,8 @@ Prioritized debt inventory:
 | Stale SCSS CLI metadata | F-012 | Low - FIXED |
 | Negative-zero formatter | F-013 | Low - FIXED |
 | Arbitrary visual values | F-014 | Low - FIXED WITH NOTES |
-| Large route components | F-015 | Low/architecture - ACCEPTED |
-| No Mini App automated test/lint script | Section 20 and package scripts | Medium/release quality - unit test script added; lint remains N/A |
+| Large route components | F-015 | Low/architecture - PARTIALLY FIXED |
+| No Mini App automated lint/e2e script | Section 20 and package scripts | Medium/release quality - unit test script exists; lint/e2e remain N/A |
 | `any` at backend boundaries | Payment/order/dispute serializers and webhook | Medium/long-term |
 
 ## 23. Quick Wins
@@ -1366,10 +1366,10 @@ Remaining low-risk cleanup: confirm whether `jotai` is still required before rem
 | P2 | F-006, F-007, F-008, F-010 | Completed: buyer DTOs, stream-start telemetry and bounded continuation. |
 | P2-remaining | F-009 | Pending manual runtime origin inventory before CSP narrowing. |
 | P3 | F-004, F-005 | Completed: category/detail recovery UX. |
-| P3 | F-015 | Accepted as low-risk maintainability debt; incremental refactor remains optional. |
+| P3 | F-015 | Partially fixed: focused hooks extracted; residual JSX density remains deliberately explicit. |
 | P4 | F-011-F-014 | Completed, with F-014 retaining intentional one-off art direction. |
 
-Post-hardening phase state: **Phase A PASS**, **Phase B PASS**, **Phase C PASS WITH F-009 MANUAL QA**, **Phase D ACCEPTED**, **Phase E PASS**.
+Post-hardening phase state: **Phase A PASS**, **Phase B PASS**, **Phase C PASS WITH F-009 MANUAL QA**, **Phase D PARTIALLY FIXED**, **Phase E PASS**.
 
 ## 25. Recommended Fix Phases
 
@@ -1485,7 +1485,7 @@ Estimated complexity:
 
 Assessment: **READY FOR MANUAL DEVICE QA**.
 
-Source-level CRITICAL/HIGH findings unresolved: **0**. All resolvable MEDIUM findings are fixed or explicitly bounded; F-009 is pending manual runtime origin inventory rather than being tightened by guesswork. F-015 is accepted low-risk maintainability debt.
+Source-level CRITICAL/HIGH findings unresolved: **0**. All resolvable MEDIUM findings are fixed or explicitly bounded; F-009 is pending manual runtime origin inventory rather than being tightened by guesswork. F-015 is partially fixed with residual low-risk presentation density documented below.
 
 Required before production/Zalo review:
 
@@ -1561,7 +1561,7 @@ Expected result: the report is the only new/modified audit artifact, and `git di
 
 Top 10 findings are listed in Section 24 in descending impact order. The table preserves the pre-hardening severity inventory; current finding disposition and evidence are recorded on each finding.
 
-# Mini App Production Hardening Result
+# Mini App Production Hardening Result (Baseline Before Clean-Code Refactor)
 
 Status: **Completed — READY FOR MANUAL DEVICE QA**
 
@@ -1630,3 +1630,317 @@ Browser Simulator and real Zalo Android/iOS checks for Zalo auth/expiry, PayOS s
 ## Final Production Readiness
 
 **READY FOR MANUAL DEVICE QA** — not production-approved until the listed real-device/provider/CSP gates are completed.
+
+# Mini App Clean Architecture Refactor Result
+
+Status: **Completed**
+
+## Scope Audited
+
+Current source, `PROJECT_CONTEXT_HANDOFF.md`, `MINIAPP_CONTEXT_HANDOFF.md` and
+the full audit were re-read before changes. The refactor covered Checkout,
+Payment presentation, Product Detail, Seller Storefront, Dispute Detail, Cart,
+Order Detail, Refund List and Refund Detail, plus the related hooks and pure
+status utility. The existing API client, auth provider, cart store, payment
+resume flow, private attachment flow, ZaUI primitives and Tailwind boundary
+were treated as known-good architecture.
+
+## F-015
+
+Previous status: **ACCEPTED TECHNICAL DEBT**
+
+Final status: **PARTIALLY FIXED**
+
+Reason: mixed page responsibilities were separated where the boundary was
+clear and regression-sensitive. Lifecycle/business logic now lives in focused
+domain hooks, while pages retain route orchestration and presentation. Some
+domain JSX remains explicit by design; no generic abstraction was introduced
+just to reduce line count.
+
+## Architecture Before
+
+Several route modules combined API lifecycle, business state, payment/coupon
+actions, request coordination, navigation and large JSX branches. Checkout was
+853 LOC with four effects and payment/coupon/polling orchestration in the page.
+Product Detail (345 LOC), Seller Storefront (408 LOC), Dispute Detail (182 LOC),
+Order Detail (247 LOC), Cart (264 LOC) and the refund pages also mixed data
+loading with presentation and mutation state.
+
+## Architecture After
+
+```text
+Route page
+  -> route params + navigation + explicit UI composition
+  -> focused domain hook
+       -> async lifecycle / request identity / business mutation state
+       -> existing service/API boundary
+  -> domain components and ZaUI primitives
+```
+
+Payment and private attachment invariants remain backend/service-authoritative;
+the refactor only moved frontend ownership boundaries.
+
+## Refactored Targets
+
+### Checkout
+
+Before LOC: 853 (`pages/checkout/index.tsx`).
+
+After LOC: 566 page LOC plus 475 hook LOC and 46 pure status utility LOC.
+
+Responsibilities extracted: cart/order loading, payment status polling and
+resume refresh, PayOS creation/reconciliation/cancellation, coupon mutations,
+clipboard feedback and derived payment presentation state.
+
+Files: `pages/checkout/index.tsx`, `pages/checkout/use-checkout.ts`,
+`pages/checkout/status.ts`.
+
+Tests: pure payment status rules covered by `status.test.ts`; existing backend
+payment boundary tests remain green.
+
+### Payment
+
+Payment UI stays in the Checkout route, but its lifecycle is owned by
+`useCheckout`. Webhook/reconcile authority, active-payment reuse, retry gating,
+amount authority and idempotency semantics were not changed.
+
+### Product Detail
+
+Before LOC: 345. After LOC: 279 page LOC plus 217 hook LOC.
+
+Responsibilities extracted: product loading/retry, authenticated add-to-cart
+recovery, gallery/image failure tracking, viewer selection and image lifecycle.
+
+Files: `pages/products/detail.tsx`, `pages/products/use-product-detail.ts`.
+
+### Seller Storefront
+
+Before LOC: 408. After LOC: 241 page LOC plus 213 hook LOC.
+
+Responsibilities extracted: seller loading/not-found handling, product query
+debounce, cancellation/request identity, retry and continuation pagination.
+
+Files: `pages/sellers/detail.tsx`, `pages/sellers/use-seller-storefront.ts`.
+
+### Dispute Detail
+
+Before LOC: 182. After LOC: 132 page LOC plus 53 hook LOC.
+
+Responsibilities extracted: dispute fetch lifecycle and attachment projection.
+Existing `useSecureAttachmentPreview`, document download and ImageViewer
+boundaries were retained unchanged.
+
+Files: `pages/disputes/detail.tsx`, `pages/disputes/use-dispute-detail.ts`.
+
+### Orders / Refund
+
+Order Detail moved loading, stale-request protection, payment derivation and
+resume state to `useOrderDetail` (247 → 206 page LOC plus 89 hook LOC).
+Cart moved cart loading/mutations/confirmation state to `useCart` (264 → 187
+page LOC plus 111 hook LOC). Refund List and Refund Detail now use focused
+`useRefundList` and `useRefundDetail` hooks; list pagination and retry semantics
+are unchanged.
+
+## Shared Logic
+
+Consolidated: pure payment status label/variant rules, domain-specific async
+lifecycles, request-version guards and existing service/error/clipboard
+abstractions.
+
+Intentionally not consolidated: generic list/entity managers, ProductCard,
+ZaUI wrappers, or a universal summary component. The remaining duplication is
+small and semantically clearer than an opaque configuration layer.
+
+## State Ownership
+
+Auth: `MiniAppAuthProvider` remains the single owner.
+
+Cart: `useCart` and Checkout read/write the existing shared cart store; badge
+reactivity remains in `BottomNav`.
+
+Checkout: `useCheckout` owns cart/order/payment/coupon lifecycle state; page
+owns only composition and navigation affordances.
+
+Payment: backend status and PayOS reconciliation remain authoritative;
+`useCheckout` only coordinates presentation and user actions.
+
+Dispute: `useDisputeDetail` owns dispute data; secure attachment hooks own Blob,
+object URL, viewer and scroll-lock lifecycle.
+
+## Effects / Async Cleanup
+
+Moved route-level effects into focused hooks, retaining legitimate payment
+polling, AppResumed refresh, debounce timers, request-version guards and
+AbortController cleanup. Removed duplicated page-level loading/mutation
+coordination and stale response writes from the refactored targets.
+
+Remaining effects are valid synchronization with APIs, native app resume,
+timers or object URL lifecycle; no render-time object URL creation or direct
+page-level transport was introduced.
+
+## Type Safety
+
+`any` before: existing backend serializer/provider boundaries and legacy source
+types, documented in the audit.
+
+`any` after: no new `any` was introduced in the refactor; new hooks use existing
+typed service contracts and explicit state return values.
+
+Important boundaries improved: Checkout payment status, Product/Seller
+marketplace responses, dispute detail, order detail and refund lifecycle now
+have named hook boundaries; payment status mapping is independently testable.
+
+Final clean-code search: direct `fetch` remains only in the shared API client;
+`navigator.clipboard` remains only in the shared clipboard utility; payment
+polling, API timeouts, debounce and attachment cleanup timers are legitimate;
+debug `console` calls remain guarded by the attachment-image development flag;
+no page-level `as any`, raw navigation confirmation, `overflow-x-hidden`, SCSS,
+Sass or `!important` workaround was introduced.
+
+## Dead Code
+
+Removed: duplicated page-level API lifecycle implementations, obsolete imports,
+duplicate status mapping in Checkout and redundant local mutation state.
+
+Kept intentionally: payment polling/resume, secure attachment preview/document
+hooks, shared cart store, centralized error normalization and ZaUI viewer.
+
+## ZaUI
+
+Custom primitives replaced: none; existing ZaUI usage was already appropriate.
+
+Custom components retained: `PaymentQr`, `ProductImage`,
+`DisputeConversation`, `SecureImageViewer`, `PurchaseActions` and feedback
+components because they represent domain behavior without direct ZaUI
+equivalents.
+
+## Tailwind
+
+Existing project tokens remain the styling vocabulary; no CSS module, SCSS or
+Sass was added. Tailwind classes remain in page/components rather than being
+moved to global CSS for line-count reasons.
+
+## Business Regression
+
+Auth: PASS source-level; device token/permission QA remains pending.
+
+Cart: PASS — shared store, add/remove/clear, badge and self-purchase errors are
+unchanged.
+
+Checkout: PASS — cart validation, coupon, order creation, idempotency, loading,
+errors and navigation remain in the same service flow.
+
+Payment: PASS source-level — QR/copy/open/check/cancel/polling behavior retained.
+
+Payment Resume: PASS source-level — same `orderId` and active-payment reuse.
+
+Download: PASS — entitlement and private stream boundary untouched.
+
+Refund: PASS source-level — create/list/detail/retry behavior retained.
+
+Dispute: PASS source-level — conversation, private attachment authorization,
+Blob/ImageViewer/PDF and scroll-lock architecture retained.
+
+## Financial Invariants
+
+Frontend never marks PAID: preserved; only backend webhook/reconcile finalizes.
+
+Active payment reuse: preserved by `useCheckout` delegating to existing API
+contracts and status semantics.
+
+Idempotency: preserved for order creation and payment intent creation.
+
+Coupon snapshot: preserved; resume never rebuilds from current cart or
+re-applies coupons.
+
+## Security Regression
+
+Authorization: existing backend ownership/role checks remain the boundary.
+
+Private downloads: entitlement check and private stream preparation unchanged.
+
+Attachments: participant authorization → Blob → local object URL → ZaUI
+ImageViewer remains unchanged.
+
+DevAuth: production isolation remains unchanged.
+
+Mock payment: production controller/service guards remain unchanged and tested.
+
+## Test Results
+
+Mini App unit: PASS — 3 tests (formatter regression plus two payment status
+presentation tests).
+
+Typecheck: PASS with local TypeScript 5.7.2.
+
+Style: PASS; no app-owned SCSS/Sass files.
+
+Build: PASS with safe production env; bundle remains approximately 623 kB and
+the existing Vite chunk warning remains documented.
+
+Backend tests: PASS — 5 focused Jest tests from the hardening baseline.
+
+Backend build: PASS.
+
+Prisma: PASS (`npx prisma validate`; deprecation warning only).
+
+`git diff --check`: PASS.
+
+## Bundle
+
+Before: approximately 619 kB after the hardening baseline.
+
+After: approximately 623 kB after the refactor.
+
+Chunk warning: retained as performance debt; no blind lazy-loading or unrelated
+bundle rewrite was introduced.
+
+## Remaining Technical Debt
+
+- F-009 CSP origin inventory remains **PENDING MANUAL QA**.
+- F-015 is partially fixed; residual JSX density is intentionally explicit.
+- Existing backend `any` boundaries remain a separate cleanup scope.
+- Five moderate transitive `npm audit --omit=dev` advisories remain in the
+  pinned ZMP/ZaUI dependency tree.
+- Guarded integration tests still require `TEST_DATABASE_URL` ending in `_test`.
+
+## Manual Device QA Still Required
+
+- Zalo Android and iOS auth/expiry/permissions.
+- PayOS sandbox/provider, webhook reachability, restart and resume.
+- Blob/PDF/download, ImageViewer geometry and scroll lock.
+- Clipboard fallback, safe-area/bottom navigation and 320–430px layouts.
+- Production CORS/network configuration and CSP origin inventory.
+
+## Files Added
+
+- `src/pages/checkout/use-checkout.ts`
+- `src/pages/checkout/status.ts`
+- `src/pages/checkout/status.test.ts`
+- `src/pages/products/use-product-detail.ts`
+- `src/pages/sellers/use-seller-storefront.ts`
+- `src/pages/disputes/use-dispute-detail.ts`
+- `src/pages/cart/use-cart.ts`
+- `src/pages/orders/use-order-detail.ts`
+- `src/pages/refunds/use-refund-list.ts`
+- `src/pages/refunds/use-refund-detail.ts`
+
+## Files Modified
+
+- `src/pages/checkout/index.tsx`
+- `src/pages/products/detail.tsx`
+- `src/pages/sellers/detail.tsx`
+- `src/pages/disputes/detail.tsx`
+- `src/pages/cart/index.tsx`
+- `src/pages/orders/detail.tsx`
+- `src/pages/refunds/index.tsx`
+- `src/pages/refunds/detail.tsx`
+- `MINIAPP_CONTEXT_HANDOFF.md`
+- `MINIAPP_FULL_AUDIT.md`
+
+## Final Assessment
+
+**CLEAN CODE REFACTOR COMPLETE — READY FOR MANUAL DEVICE QA**
+
+This result is not production approval. Manual/provider/CSP gates above remain
+required, and no production deploy or real-money automated payment was run.
