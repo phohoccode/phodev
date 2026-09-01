@@ -15,6 +15,7 @@
     "prisma:studio": "npx prisma studio",
     "prisma:seed": "npx prisma db seed",
     "test": "npm run test:integration",
+    "test:unit": "jest --config jest.unit.config.js --runInBand",
     "test:integration:prepare": "node test/prepare-test-database.js",
     "test:integration": "npm run test:integration:prepare && jest --config jest.integration.config.js --runInBand",
     "cleanup:invalid-products": "ts-node prisma/cleanup-invalid-products.ts",

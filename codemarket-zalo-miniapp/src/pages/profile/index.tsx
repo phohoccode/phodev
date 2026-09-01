@@ -94,7 +94,7 @@ function ProfileContent() {
 
   return (
     <Page className="min-h-page w-full min-w-0">
-      <div className="mb-3.5 flex min-w-0 items-center gap-3 rounded-mini-lg bg-gradient-to-br from-[#155fc5] to-[#1d7be4] p-[18px] text-white shadow-[0_10px_22px_rgba(18,100,216,0.18)]">
+      <div className="mb-3.5 flex min-w-0 items-center gap-3 rounded-mini-lg bg-gradient-to-br from-[#155fc5] to-[#1d7be4] p-4.5 text-white shadow-[0_10px_22px_rgba(18,100,216,0.18)]">
         <FallbackAvatar
           className="shrink-0"
           src={user?.avatarUrl}

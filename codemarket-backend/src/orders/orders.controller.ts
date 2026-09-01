@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Param, Post, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { MaintenanceScope, RoleName } from '@prisma/client';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
@@ -8,6 +8,7 @@ import { RolesGuard } from '../common/guards/roles.guard';
 import { AuthenticatedUser } from '../auth/interfaces/jwt-payload.interface';
 import { MaintenanceScopes } from '../maintenance/maintenance-scope.decorator';
 import { CreateOrderDto } from './dto/create-order.dto';
+import { OrderQueryDto } from './dto/order-query.dto';
 import { OrdersService } from './orders.service';
 import { SellerApprovalGuard } from '../seller/seller-approval.guard';
 
@@ -28,8 +29,8 @@ export class OrdersController {
   @Get()
   @ApiOperation({ summary: 'Get current user order history' })
   @ApiOkResponse({ description: 'Current user orders' })
-  findMine(@CurrentUser('id') userId: string) {
-    return this.ordersService.findUserOrders(userId);
+  findMine(@CurrentUser('id') userId: string, @Query() query: OrderQueryDto) {
+    return this.ordersService.findUserOrders(userId, query);
   }
 
   @Get('seller')

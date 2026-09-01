@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   Box,
   Button,
@@ -53,6 +53,10 @@ export default function ProductsPage() {
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState<string>();
+  const [categoriesError, setCategoriesError] = useState<string>();
+  const [categoryRetryKey, setCategoryRetryKey] = useState(0);
+  const queryVersionRef = useRef(0);
+  const loadMoreControllerRef = useRef<AbortController>();
   useEffect(() => {
     setSearch(params.get("q") ?? "");
     setCategory(params.get("category") ?? undefined);
@@ -61,11 +65,29 @@ export default function ProductsPage() {
   useEffect(() => {
     const controller = new AbortController();
     getCategories(controller.signal)
-      .then(setCategories)
-      .catch(() => undefined);
+      .then((value) => {
+        if (!controller.signal.aborted) {
+          setCategories(value);
+          setCategoriesError(undefined);
+        }
+      })
+      .catch((reason: unknown) => {
+        if (!controller.signal.aborted) {
+          setCategoriesError(
+            getUserFacingErrorMessage(
+              reason,
+              "Không thể tải danh mục. Vui lòng thử lại.",
+            ),
+          );
+        }
+      });
     return () => controller.abort();
-  }, []);
+  }, [categoryRetryKey]);
   useEffect(() => {
+    const requestVersion = ++queryVersionRef.current;
+    loadMoreControllerRef.current?.abort();
+    loadMoreControllerRef.current = undefined;
+    setLoadingMore(false);
     const controller = new AbortController();
     const timer = globalThis.setTimeout(() => {
       setLoading(true);
@@ -77,6 +99,7 @@ export default function ProductsPage() {
         controller.signal,
       ).then(
         (result) => {
+          if (controller.signal.aborted || requestVersion !== queryVersionRef.current) return;
           setProducts(result.items);
           setHasNext(result.hasNext);
           setLoading(false);
@@ -113,6 +136,10 @@ export default function ProductsPage() {
   };
   const loadMore = () => {
     if (loadingMore || !hasNext) return;
+    const requestVersion = queryVersionRef.current;
+    const controller = new AbortController();
+    loadMoreControllerRef.current?.abort();
+    loadMoreControllerRef.current = controller;
     setLoadingMore(true);
     getProducts({
       q: search.trim() || undefined,
@@ -120,8 +147,9 @@ export default function ProductsPage() {
       sort,
       page: page + 1,
       limit: 12,
-    }).then(
+    }, controller.signal).then(
       (result) => {
+        if (controller.signal.aborted || requestVersion !== queryVersionRef.current) return;
         setProducts((current) => {
           const ids = new Set(current.map((item) => item.id));
           return [
@@ -134,6 +162,7 @@ export default function ProductsPage() {
         setLoadingMore(false);
       },
       (reason: unknown) => {
+        if (controller.signal.aborted || requestVersion !== queryVersionRef.current) return;
         setError(
           getUserFacingErrorMessage(
             reason,
@@ -142,7 +171,12 @@ export default function ProductsPage() {
         );
         setLoadingMore(false);
       },
-    );
+    ).finally(() => {
+      if (loadMoreControllerRef.current === controller) {
+        loadMoreControllerRef.current = undefined;
+        setLoadingMore(false);
+      }
+    });
   };
   return (
     <Page className="min-h-page w-full min-w-0">
@@ -166,14 +200,21 @@ export default function ProductsPage() {
           }}
           onSubmit={() => updateUrl({ q: search, category, sort })}
         />
-        <CategoryChips
-          categories={categories}
-          selected={category}
-          onSelect={(value) => {
-            setCategory(value);
-            updateUrl({ q: search, category: value, sort });
-          }}
-        />
+        {categoriesError ? (
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-mini-md border border-danger/20 bg-danger-soft p-3" role="alert">
+            <Text size="small" className="min-w-0 flex-1 break-words text-danger">{categoriesError}</Text>
+            <Button size="small" variant="tertiary" onClick={() => setCategoryRetryKey((value) => value + 1)}>Thử lại</Button>
+          </div>
+        ) : (
+          <CategoryChips
+            categories={categories}
+            selected={category}
+            onSelect={(value) => {
+              setCategory(value);
+              updateUrl({ q: search, category: value, sort });
+            }}
+          />
+        )}
         <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3">
           <Text size="small" className="min-w-0 flex-1 basis-32 break-words">
             {products.length

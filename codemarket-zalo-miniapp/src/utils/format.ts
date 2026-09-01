@@ -5,7 +5,8 @@ const currencyFormatter = new Intl.NumberFormat("vi-VN", {
 });
 
 export function formatCurrency(value: number): string {
-  return currencyFormatter.format(Number.isFinite(value) ? value : 0);
+  const normalized = Number.isFinite(value) ? value : 0;
+  return currencyFormatter.format(Object.is(normalized, -0) ? 0 : normalized);
 }
 
 const dateFormatter = new Intl.DateTimeFormat("vi-VN", { day: "2-digit", month: "2-digit", year: "numeric" });

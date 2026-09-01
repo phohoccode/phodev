@@ -25,7 +25,7 @@ function CartNavIcon({ icon, count }: { icon: IconName; count: number }) {
     <span className="relative inline-flex z-10">
       <Icon icon={icon} />
       {count > 0 ? (
-        <span className="pointer-events-none absolute -right-2.5 -top-2 min-w-4 rounded-full bg-danger px-1 py-px text-center text-[10px] font-semibold leading-[14px] text-white">
+        <span className="pointer-events-none absolute -right-2.5 -top-2 min-w-4 rounded-full bg-danger px-1 py-px text-mini-caption font-semibold leading-[14px] text-white">
           {count > 99 ? "99+" : count}
         </span>
       ) : null}

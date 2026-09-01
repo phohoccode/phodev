@@ -53,6 +53,9 @@ export class PaymentsService {
   ) {}
 
   async payMock(userId: string, dto: MockPaymentDto) {
+    if (process.env.NODE_ENV === "production") {
+      throw new NotFoundException();
+    }
     await this.couponsService.expireReservations();
     const order = await this.prisma.order.findUnique({
       where: { id: dto.orderId },

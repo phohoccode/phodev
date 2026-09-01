@@ -125,7 +125,7 @@ function OrderDetailContent() {
         <Box className={cardClass} key={item.id}>
           <div className="flex min-w-0 items-center gap-2.5">
             <ProductImage
-              className="h-[50px] w-14 shrink-0 rounded-lg object-cover"
+              className="h-12.5 w-14 shrink-0 rounded-lg object-cover"
               src={undefined}
               alt={item.productTitle}
             />
@@ -174,7 +174,7 @@ function OrderDetailContent() {
               : formatCurrency(0)}
           </strong>
         </Text>
-        <Text className="flex min-w-0 items-baseline justify-between gap-3 border-t border-line pt-3 text-[17px] font-bold">
+        <Text className="flex min-w-0 items-baseline justify-between gap-3 border-t border-line pt-3 text-mini-total font-bold">
           Tổng cộng
           <strong className="ml-auto shrink-0 whitespace-nowrap tabular-nums">
             {formatCurrency(order.total)}

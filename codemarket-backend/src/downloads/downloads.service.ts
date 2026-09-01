@@ -1,6 +1,7 @@
 import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { OrderStatus } from '@prisma/client';
 import { createReadStream, existsSync, statSync } from 'fs';
+import type { Readable } from 'stream';
 import * as path from 'path';
 import { PrismaService } from '../prisma/prisma.service';
 import { StorageService } from '../storage/storage.service';
@@ -116,6 +117,43 @@ export class DownloadsService {
 
     const orderItem = await this.assertCanDownloadProduct(userId, productFile.productId);
 
+    // Prepare the stream before recording telemetry. A failed R2/file lookup
+    // must not create a successful-looking download event or increment stats.
+    let preparedFile: {
+      stream: Readable;
+      fileName: string;
+      mimeType: string;
+      size: number;
+    };
+    if (productFile.storageDriver === 'r2' && productFile.storageKey) {
+      const privateFile = await this.storageService.streamPrivateFile(productFile.storageKey);
+      preparedFile = {
+        stream: privateFile.stream,
+        fileName: productFile.originalName,
+        mimeType: privateFile.contentType || productFile.mimeType || 'application/octet-stream',
+        size: privateFile.contentLength ?? productFile.size,
+      };
+    } else {
+      const filePath = path.isAbsolute(productFile.path)
+        ? productFile.path
+        : path.join(process.cwd(), productFile.path);
+
+      if (!existsSync(filePath)) {
+        throw new NotFoundException('Tệp sản phẩm không còn trên hệ thống.');
+      }
+
+      const stat = statSync(filePath);
+      preparedFile = {
+        stream: createReadStream(filePath),
+        fileName: productFile.originalName,
+        mimeType: productFile.mimeType || 'application/octet-stream',
+        size: stat.size,
+      };
+    }
+
+    // This is a "started" event: authorization and stream acquisition have
+    // succeeded. Completion/failure telemetry is intentionally a separate
+    // concern from this request path.
     await this.prisma.$transaction([
       this.prisma.download.create({
         data: {
@@ -132,33 +170,7 @@ export class DownloadsService {
         data: { downloadCount: { increment: 1 } },
       }),
     ]);
-
-    if (productFile.storageDriver === 'r2' && productFile.storageKey) {
-      const privateFile = await this.storageService.streamPrivateFile(productFile.storageKey);
-      return {
-        stream: privateFile.stream,
-        fileName: productFile.originalName,
-        mimeType: privateFile.contentType || productFile.mimeType || 'application/octet-stream',
-        size: privateFile.contentLength ?? productFile.size,
-      };
-    }
-
-    const filePath = path.isAbsolute(productFile.path)
-      ? productFile.path
-      : path.join(process.cwd(), productFile.path);
-
-    if (!existsSync(filePath)) {
-      throw new NotFoundException('Tệp sản phẩm không còn trên hệ thống.');
-    }
-
-    const stat = statSync(filePath);
-
-    return {
-      stream: createReadStream(filePath),
-      fileName: productFile.originalName,
-      mimeType: productFile.mimeType || 'application/octet-stream',
-      size: stat.size,
-    };
+    return preparedFile;
   }
 
   private async assertCanDownloadProduct(userId: string, productId: string) {

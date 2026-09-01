@@ -1,10 +1,12 @@
 import { apiClient } from "@/services/api";
 import type { ApiRequestOptions } from "@/types/api";
-import type { OrderSummary } from "@/services/checkout";
+import type { OrderPage, OrderSummary } from "@/services/checkout";
 import type { Dispute, DownloadFile, PurchasedProduct, RefundPage, RefundSummary, ReviewEligibility } from "./types";
 
 export const purchasesApi = {
-  list(): Promise<OrderSummary[]> { return apiClient.get<OrderSummary[]>("/orders"); },
+  list(page = 1, limit = 20): Promise<OrderPage> {
+    return apiClient.get<OrderPage>("/orders", { query: { page, limit } });
+  },
   get(id: string): Promise<OrderSummary> { return apiClient.get<OrderSummary>(`/orders/${encodeURIComponent(id)}`); },
 };
 
@@ -20,13 +22,13 @@ export const reviewsApi = {
 };
 
 export const refundsApi = {
-  list(): Promise<RefundPage> { return apiClient.get<RefundPage>("/refunds", { query: { page: 1, limit: 50 } }); },
+  list(page = 1, limit = 20): Promise<RefundPage> { return apiClient.get<RefundPage>("/refunds", { query: { page, limit } }); },
   get(id: string): Promise<RefundSummary> { return apiClient.get<RefundSummary>(`/refunds/${encodeURIComponent(id)}`); },
   request(payload: { orderId: string; orderItemId: string; reason: string; bankCode: string; accountNumber: string; accountName: string }): Promise<RefundSummary> { return apiClient.post<RefundSummary>("/refunds", payload); },
 };
 
 export const disputesApi = {
-  list(): Promise<{ items: Dispute[]; total: number; hasNext: boolean }> { return apiClient.get<{ items: Dispute[]; total: number; hasNext: boolean }>("/disputes/mine", { query: { page: 1, limit: 50 } }); },
+  list(page = 1, limit = 20): Promise<{ items: Dispute[]; total: number; page: number; limit: number; totalPages: number; hasNext: boolean; hasPrev: boolean }> { return apiClient.get("/disputes/mine", { query: { page, limit } }); },
   get(id: string): Promise<Dispute> { return apiClient.get<Dispute>(`/disputes/${encodeURIComponent(id)}`); },
   async create(payload: { orderId: string; orderItemId: string; reason: string; description: string; attachments: File[] }): Promise<Dispute> {
     const form = new FormData();

@@ -41,6 +41,13 @@ module.exports = {
         "mini-sm": "8px",
         "mini-md": "12px",
         "mini-lg": "18px",
+        "mini-compact": "10px",
+        "mini-xl": "14px",
+      },
+      fontSize: {
+        "mini-caption": "10px",
+        "mini-total": "17px",
+        "mini-price": "22px",
       },
       boxShadow: {
         "mini-soft": "0 8px 24px rgba(28, 49, 78, 0.06)",
@@ -50,9 +57,12 @@ module.exports = {
       },
       maxWidth: {
         mini: "520px",
+        "mini-hero": "270px",
       },
       spacing: {
         "4.5": "1.125rem",
+        "9.5": "2.375rem",
+        "12.5": "3.125rem",
       },
       aspectRatio: {
         product: "1.08",

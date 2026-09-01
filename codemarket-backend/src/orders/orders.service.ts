@@ -18,6 +18,7 @@ import {
 import { PrismaService } from '../prisma/prisma.service';
 import { CouponsService } from '../coupons/coupons.service';
 import { CreateOrderDto } from './dto/create-order.dto';
+import { OrderQueryDto } from './dto/order-query.dto';
 import { SellerApprovalService } from '../seller/seller-approval.service';
 
 const orderInclude = {
@@ -333,20 +334,37 @@ export class OrdersService {
     return this.findOne(userId, RoleName.user, result.orderId);
   }
 
-  async findUserOrders(userId: string) {
-    const orders = await this.prisma.order.findMany({
-      where: { userId, deletedAt: null },
-      include: {
-        ...orderInclude,
-        payments: orderListPaymentInclude,
-        couponRedemptions: orderListCouponRedemptionInclude,
-      },
-      orderBy: { createdAt: 'desc' },
-    });
-
-    return orders.map((order) =>
-      this.serializeOrder(order, { includePaymentDetails: false }),
+  async findUserOrders(userId: string, query: OrderQueryDto = {}) {
+    const page = query.page ?? 1;
+    const limit = query.limit ?? 20;
+    const where = { userId, deletedAt: null };
+    const [orders, total] = await Promise.all([
+      this.prisma.order.findMany({
+        where,
+        include: {
+          ...orderInclude,
+          payments: orderListPaymentInclude,
+          couponRedemptions: orderListCouponRedemptionInclude,
+        },
+        orderBy: { createdAt: 'desc' },
+        skip: (page - 1) * limit,
+        take: limit,
+      }),
+      this.prisma.order.count({ where }),
+    ]);
+    const items = orders.map((order) =>
+      this.serializeOrder(order, { includePaymentDetails: false, audience: 'buyer' }),
     );
+    const totalPages = Math.max(1, Math.ceil(total / limit));
+    return {
+      items,
+      total,
+      page,
+      limit,
+      totalPages,
+      hasNext: page < totalPages,
+      hasPrev: page > 1,
+    };
   }
 
   async findAllAdmin() {
@@ -415,8 +433,11 @@ export class OrdersService {
       throw new NotFoundException('Không tìm thấy đơn hàng.');
     }
 
-    if (role === RoleName.admin || order.userId === userId) {
+    if (role === RoleName.admin) {
       return this.serializeOrder(order);
+    }
+    if (order.userId === userId) {
+      return this.serializeOrder(order, { audience: 'buyer' });
     }
 
     if (role === RoleName.seller) {
@@ -439,8 +460,12 @@ export class OrdersService {
 
   private serializeOrder(
     order: any,
-    options: { includePaymentDetails?: boolean } = {},
+    options: {
+      includePaymentDetails?: boolean;
+      audience?: 'buyer' | 'seller' | 'admin';
+    } = {},
   ) {
+    const buyerSafe = options.audience === 'buyer';
     const items = order.items.map((item: any) => ({
       id: item.id,
       productId: item.productId,
@@ -451,20 +476,39 @@ export class OrdersService {
       quantity: item.quantity,
       totalPrice: Number(item.totalPrice),
       discountAmount: Number(item.discountAmount ?? 0),
-      couponId: item.couponId,
-      couponCode: item.couponCode,
-      couponType: item.couponType,
-      couponValue:
-        item.couponValue === null || item.couponValue === undefined
-          ? null
-          : Number(item.couponValue),
+      ...(buyerSafe
+        ? {}
+        : {
+            couponId: item.couponId,
+            couponCode: item.couponCode,
+            couponType: item.couponType,
+            couponValue:
+              item.couponValue === null || item.couponValue === undefined
+                ? null
+                : Number(item.couponValue),
+          }),
       product: item.product
-        ? {
-            ...item.product,
-            price: Number(item.product.price),
-          }
+        ? buyerSafe
+          ? {
+              id: item.product.id,
+              title: item.product.title,
+              slug: item.product.slug,
+              price: Number(item.product.price),
+            }
+          : {
+              ...item.product,
+              price: Number(item.product.price),
+            }
         : null,
-      seller: item.seller,
+      seller: item.seller
+        ? buyerSafe
+          ? {
+              id: item.seller.id,
+              shopName: item.seller.shopName,
+              slug: item.seller.slug,
+            }
+          : item.seller
+        : null,
       refund: item.refunds?.[0]
         ? {
             ...item.refunds[0],
@@ -483,9 +527,8 @@ export class OrdersService {
             ? 'RETRY'
             : 'NONE';
 
-    return {
+    const buyerPayload = {
       id: order.id,
-      userId: order.userId,
       orderNumber: order.orderNumber,
       status: order.status,
       subtotal: Number(order.subtotal),
@@ -493,7 +536,6 @@ export class OrdersService {
       total: Number(order.total),
       paidAt: order.paidAt,
       createdAt: order.createdAt,
-      updatedAt: order.updatedAt,
       paymentAction,
       paymentExpiresAt:
         paymentAction === 'RESUME' ? activePayment?.expiredAt ?? null : null,
@@ -503,6 +545,12 @@ export class OrdersService {
         : order.payments?.map((payment: any) =>
             this.serializeOrderPayment(payment),
           ) ?? [],
+    };
+    if (buyerSafe) return buyerPayload;
+    return {
+      ...buyerPayload,
+      userId: order.userId,
+      updatedAt: order.updatedAt,
       user: order.user,
     };
   }

@@ -67,6 +67,16 @@ export interface OrderSummary {
   payments: Payment[];
 }
 
+export interface OrderPage {
+  items: OrderSummary[];
+  total: number;
+  page: number;
+  limit: number;
+  totalPages: number;
+  hasNext: boolean;
+  hasPrev: boolean;
+}
+
 export interface CheckoutPreview {
   cart: Cart;
 }

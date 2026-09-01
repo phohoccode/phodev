@@ -32,7 +32,7 @@ export function DisputeAttachmentCard({
   const documentLoading = documentLoadingId === attachment.id;
 
   return (
-    <div className="min-w-0 overflow-hidden rounded-[10px] bg-surface-muted p-2.5">
+    <div className="min-w-0 overflow-hidden rounded-mini-compact bg-surface-muted p-2.5">
       <div className="flex min-w-0 flex-wrap items-center gap-2">
         <span className="shrink-0 text-brand" aria-hidden="true">
           <Icon icon={image ? "zi-photo" : "zi-file"} size={18} />

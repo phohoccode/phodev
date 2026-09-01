@@ -5,6 +5,7 @@ import {
   HttpCode,
   Param,
   Post,
+  NotFoundException,
   UseGuards,
 } from "@nestjs/common";
 import {
@@ -13,6 +14,7 @@ import {
   ApiOperation,
   ApiTags,
 } from "@nestjs/swagger";
+import { ConfigService } from "@nestjs/config";
 import { Throttle } from "@nestjs/throttler";
 import { CurrentUser } from "../common/decorators/current-user.decorator";
 import { Roles } from "../common/decorators/roles.decorator";
@@ -29,7 +31,10 @@ import { PaymentsService } from "./payments.service";
 @ApiTags("Payments")
 @Controller()
 export class PaymentsController {
-  constructor(private readonly paymentsService: PaymentsService) {}
+  constructor(
+    private readonly paymentsService: PaymentsService,
+    private readonly configService: ConfigService,
+  ) {}
 
   @Post("payments/mock")
   @MaintenanceScopes(MaintenanceScope.CHECKOUT)
@@ -40,6 +45,9 @@ export class PaymentsController {
   })
   @ApiOkResponse({ description: "Payment record" })
   payMock(@CurrentUser("id") userId: string, @Body() dto: MockPaymentDto) {
+    if (this.configService.get<string>("NODE_ENV") === "production") {
+      throw new NotFoundException();
+    }
     return this.paymentsService.payMock(userId, dto);
   }
 

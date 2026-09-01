@@ -14,12 +14,17 @@ function OrdersContent() {
   const [orders, setOrders] = useState<OrderSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string>();
+  const [page, setPage] = useState(1);
+  const [hasNext, setHasNext] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
   const load = () => {
     setLoading(true);
     setError(undefined);
-    purchasesApi.list().then(
+    purchasesApi.list(1, 20).then(
       (value) => {
-        setOrders(value);
+        setOrders(value.items);
+        setPage(value.page);
+        setHasNext(value.hasNext);
         setLoading(false);
       },
       (reason: unknown) => {
@@ -36,6 +41,23 @@ function OrdersContent() {
   useEffect(() => {
     load();
   }, []);
+  const loadMore = () => {
+    if (loadingMore || !hasNext) return;
+    setLoadingMore(true);
+    purchasesApi.list(page + 1, 20).then(
+      (value) => {
+        setOrders((current) => {
+          const ids = new Set(current.map((order) => order.id));
+          return [...current, ...value.items.filter((order) => !ids.has(order.id))];
+        });
+        setPage(value.page);
+        setHasNext(value.hasNext);
+      },
+      (reason: unknown) => {
+        setError(getUserFacingErrorMessage(reason, "Không thể tải thêm đơn hàng. Vui lòng thử lại."));
+      },
+    ).finally(() => setLoadingMore(false));
+  };
   const cardClass = "mb-3.5 rounded-mini-lg border border-line bg-surface p-4 shadow-mini-soft";
   const mutedClass = "mt-1.5 flex min-w-0 flex-wrap items-center gap-1 text-xs leading-tight text-muted";
   return (
@@ -72,6 +94,11 @@ function OrdersContent() {
               </button>
             ))}
           </div>
+          {hasNext ? (
+            <Button className="mt-3.5" fullWidth loading={loadingMore} onClick={loadMore}>
+              Tải thêm đơn hàng
+            </Button>
+          ) : null}
         </>
       ) : (
         <Box className={cardClass}>

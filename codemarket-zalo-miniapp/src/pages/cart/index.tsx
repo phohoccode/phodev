@@ -212,7 +212,7 @@ function CartContent() {
                 </strong>
               </Text>
             ) : null}
-            <Text className="flex min-w-0 items-baseline justify-between gap-3 border-t border-line pt-3 text-[17px] font-bold">
+            <Text className="flex min-w-0 items-baseline justify-between gap-3 border-t border-line pt-3 text-mini-total font-bold">
               Tổng{" "}
               <strong className="ml-auto shrink-0 whitespace-nowrap tabular-nums">
                 {formatCurrency(cart.total)}

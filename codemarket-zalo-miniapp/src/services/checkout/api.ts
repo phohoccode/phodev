@@ -1,6 +1,6 @@
 import { apiClient } from "@/services/api";
 import type { Cart } from "@/services/cart";
-import type { OrderPaymentStatus, OrderSummary, PayosPaymentResponse } from "./types";
+import type { OrderPage, OrderPaymentStatus, OrderSummary, PayosPaymentResponse } from "./types";
 
 export const checkoutApi = {
   getCart(signal?: AbortSignal): Promise<Cart> {
@@ -30,7 +30,7 @@ export const checkoutApi = {
   getOrder(orderId: string): Promise<OrderSummary> {
     return apiClient.get<OrderSummary>(`/orders/${encodeURIComponent(orderId)}`);
   },
-  getOrders(): Promise<OrderSummary[]> {
-    return apiClient.get<OrderSummary[]>("/orders");
+  getOrders(page = 1, limit = 20): Promise<OrderPage> {
+    return apiClient.get<OrderPage>("/orders", { query: { page, limit } });
   },
 };

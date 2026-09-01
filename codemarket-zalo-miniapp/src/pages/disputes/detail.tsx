@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Box, Button, Page, Text, useNavigate, useParams } from "zmp-ui";
 import { ProtectedPage } from "@/components/auth/protected-page";
 import {
@@ -30,26 +30,25 @@ function DisputeDetailContent() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const pageAnchorRef = useRef<HTMLSpanElement>(null);
+  const requestVersionRef = useRef(0);
   const [dispute, setDispute] = useState<Dispute>();
   const [error, setError] = useState<string>();
 
-  useEffect(() => {
-    let active = true;
+  const load = useCallback(() => {
+    const requestVersion = ++requestVersionRef.current;
     setDispute(undefined);
     setError(undefined);
 
     if (!id) {
-      return () => {
-        active = false;
-      };
+      return;
     }
 
     disputesApi.get(id).then(
       (value) => {
-        if (active) setDispute(value);
+        if (requestVersion === requestVersionRef.current) setDispute(value);
       },
       (reason: unknown) => {
-        if (active) {
+        if (requestVersion === requestVersionRef.current) {
           setError(
             getUserFacingErrorMessage(
               reason,
@@ -59,11 +58,9 @@ function DisputeDetailContent() {
         }
       },
     );
-
-    return () => {
-      active = false;
-    };
   }, [id]);
+
+  useEffect(() => { load(); }, [load]);
 
   const attachments = useMemo(
     () =>
@@ -90,7 +87,7 @@ function DisputeDetailContent() {
   if (error) {
     return (
       <Page className="min-h-page w-full min-w-0">
-        <ErrorState message={error} />
+        <ErrorState message={error} onRetry={load} />
       </Page>
     );
   }

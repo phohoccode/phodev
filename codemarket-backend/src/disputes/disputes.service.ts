@@ -180,7 +180,7 @@ export class DisputesService {
       include: this.include(),
     });
 
-    return this.serialize(dispute);
+    return this.serialize(dispute, 'buyer');
   }
 
   private isDuplicateDisputeError(error: unknown) {
@@ -244,7 +244,7 @@ export class DisputesService {
     ]);
 
     return this.paginate(
-      items.map((item) => this.serialize(item)),
+      items.map((item) => this.serialize(item, scope)),
       total,
       page,
       limit,
@@ -258,7 +258,7 @@ export class DisputesService {
     });
     if (!dispute) throw new NotFoundException("Không tìm thấy tranh chấp.");
     await this.assertCanView(userId, role, dispute);
-    return this.serialize(dispute);
+    return this.serialize(dispute, role === RoleName.admin ? 'admin' : role === RoleName.seller ? 'seller' : 'buyer');
   }
 
   async streamAttachment(
@@ -600,9 +600,62 @@ export class DisputesService {
     };
   }
 
-  private serialize(dispute: any) {
-    return {
-      ...dispute,
+  private serialize(dispute: any, audience: 'buyer' | 'seller' | 'admin' = 'admin') {
+    const buyerSafe = audience === 'buyer';
+    const comments = dispute.comments?.map((comment: any) =>
+      buyerSafe
+        ? {
+            id: comment.id,
+            message: comment.message,
+            authorRole: comment.authorRole,
+            senderRole: comment.authorRole,
+            senderName:
+              comment.author?.fullName ??
+              comment.author?.username ??
+              comment.author?.email?.split('@')[0] ??
+              null,
+            createdAt: comment.createdAt,
+            attachments: toPublicDisputeAttachmentMetadata(comment.attachments),
+          }
+        : {
+            ...comment,
+            attachments: toPublicDisputeAttachmentMetadata(comment.attachments),
+            senderRole: comment.authorRole,
+            senderName:
+              comment.author?.fullName ??
+              comment.author?.username ??
+              comment.author?.email?.split('@')[0] ??
+              null,
+          },
+    );
+    const payload = {
+      ...(buyerSafe
+        ? {
+            id: dispute.id,
+            orderId: dispute.orderId,
+            orderItemId: dispute.orderItemId,
+            reason: dispute.reason,
+            description: dispute.description,
+            status: dispute.status,
+            createdAt: dispute.createdAt,
+            resolvedAt: dispute.resolvedAt,
+            order: dispute.order
+              ? {
+                  id: dispute.order.id,
+                  orderNumber: dispute.order.orderNumber,
+                  status: dispute.order.status,
+                  paidAt: dispute.order.paidAt,
+                }
+              : null,
+            product: dispute.product
+              ? {
+                  id: dispute.product.id,
+                  title: dispute.product.title,
+                  slug: dispute.product.slug,
+                }
+              : null,
+          }
+        : dispute),
       outcome:
         dispute.status === DisputeStatus.rejected
           ? DisputeResolutionOutcome.SELLER_WON
@@ -615,16 +668,18 @@ export class DisputesService {
             totalPrice: Number(dispute.orderItem.totalPrice),
           }
         : null,
-      comments: dispute.comments?.map((comment: any) => ({
-        ...comment,
-        attachments: toPublicDisputeAttachmentMetadata(comment.attachments),
-        senderRole: comment.authorRole,
-        senderName:
-          comment.author?.fullName ??
-          comment.author?.username ??
-          comment.author?.email?.split("@")[0] ??
-          null,
-      })),
+      comments,
     };
+    if (buyerSafe) {
+      payload.orderItem = dispute.orderItem
+        ? {
+            id: dispute.orderItem.id,
+            productTitle: dispute.orderItem.productTitle,
+            productSlug: dispute.orderItem.productSlug,
+            totalPrice: Number(dispute.orderItem.totalPrice),
+          }
+        : null;
+    }
+    return payload;
   }
 }

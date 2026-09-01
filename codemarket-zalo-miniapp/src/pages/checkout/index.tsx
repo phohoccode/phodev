@@ -610,7 +610,7 @@ function CheckoutContent() {
         </div>
         <Box className={`${cardClass} flex flex-col gap-3`}>
           <div className="flex min-w-0 items-center gap-3 rounded-xl bg-warning-soft p-3.5">
-            <span className="inline-flex h-[38px] w-[38px] shrink-0 items-center justify-center rounded-xl bg-[#ffe8b1] text-warning">
+            <span className="inline-flex h-9.5 w-9.5 shrink-0 items-center justify-center rounded-xl bg-[#ffe8b1] text-warning">
               <Icon icon={isPaymentEnded ? "zi-info-circle" : "zi-clock-1"} />
             </span>
             <div className="min-w-0 flex-1">
@@ -783,7 +783,7 @@ function CheckoutContent() {
           cart.items.map((item) => (
             <div className="border-b border-line py-3 first:pt-0 last:border-0 last:pb-0" key={item.id}>
               <div className="flex min-w-0 items-center gap-2.5">
-                <ProductImage className="h-[50px] w-14 shrink-0 rounded-lg object-cover" src={item.product.thumbnailUrl} alt={item.product.title} />
+                <ProductImage className="h-12.5 w-14 shrink-0 rounded-lg object-cover" src={item.product.thumbnailUrl} alt={item.product.title} />
                 <div className="min-w-0 flex-1">
                   <Text className="block overflow-hidden break-words text-base font-semibold leading-tight">{item.product.title}</Text>
                   <Text size="small" className={mutedClass}>{formatCurrency(item.lineTotal)}</Text>
@@ -834,7 +834,7 @@ function CheckoutContent() {
         <Box className={summaryClass}>
           <Text className="flex min-w-0 items-baseline justify-between gap-3">Tạm tính <strong className="ml-auto shrink-0 whitespace-nowrap tabular-nums">{formatCurrency(cart.subtotal)}</strong></Text>
           <Text className="flex min-w-0 items-baseline justify-between gap-3">Giảm giá <strong className="ml-auto shrink-0 whitespace-nowrap tabular-nums">{cart.discountTotal > 0 ? `-${formatCurrency(cart.discountTotal)}` : formatCurrency(0)}</strong></Text>
-          <Text className="flex min-w-0 items-baseline justify-between gap-3 border-t border-line pt-3 text-[17px] font-bold">Tổng cộng <strong className="ml-auto shrink-0 whitespace-nowrap tabular-nums">{formatCurrency(cart.total)}</strong></Text>
+          <Text className="flex min-w-0 items-baseline justify-between gap-3 border-t border-line pt-3 text-mini-total font-bold">Tổng cộng <strong className="ml-auto shrink-0 whitespace-nowrap tabular-nums">{formatCurrency(cart.total)}</strong></Text>
           <Button fullWidth loading={creating} onClick={() => void createPayment()}>Tiếp tục thanh toán</Button>
         </Box>
       ) : (

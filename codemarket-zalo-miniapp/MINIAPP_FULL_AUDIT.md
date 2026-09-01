@@ -1,0 +1,1632 @@
+# CodeMarket Zalo Mini App - Full Audit
+
+Audit date: 2026-09-01
+Audited branch: `feat/zalo-miniapp`
+Audited commit: `19f1b82`
+Audit mode: source-first audit followed by scoped hardening; no schema, deployment, or production data was changed.
+
+## 1. Executive Summary
+
+The Mini App has a coherent buyer-facing architecture and several strong production patterns: a centralized API client, server-authoritative checkout/payment state, durable payment resume semantics, authenticated private-file access, shared cart reactivity, centralized feedback copy, ZaUI primitives, and a Tailwind-first styling boundary.
+
+The original audit blockers F-001/F-002 have been remediated in the current working tree. The remaining release boundary is manual/provider verification, especially CSP origin inventory and real Zalo/PayOS/device behavior; the source-level reliability and DTO findings have been addressed below.
+
+The most important conclusion is:
+
+- Correct: payment finalization, PayOS reconciliation, payment resume, cart authority, attachment authorization, download entitlement, public product visibility, and DevAuth isolation are mostly backend-authoritative and structurally sound.
+- Fixed in this hardening pass: production mock-payment access is denied, local type validation is authoritative, pagination/retry/telemetry/list-boundary paths are hardened, and buyer DTOs are minimized.
+- Duplicated or debt-heavy: raw `any` at backend serialization boundaries, large mixed-responsibility page components, arbitrary visual values, floating `latest` dependencies, and stale SCSS metadata.
+- Not fully verified: real Zalo device auth, browser simulator interactions, iOS safe-area behavior, PayOS/webhook reachability, private file behavior on real devices, production CORS, and integration tests requiring the guarded test database.
+
+Final readiness: **READY FOR MANUAL DEVICE QA**. This is not a production approval: real Zalo, PayOS, CSP-origin and device/provider gates remain explicitly pending.
+
+## 2. Scope
+
+Audited source and configuration:
+
+- `codemarket-zalo-miniapp/src/**`
+- `codemarket-zalo-miniapp/package.json`
+- `codemarket-zalo-miniapp/package-lock.json`
+- `codemarket-zalo-miniapp/tsconfig.json`
+- `codemarket-zalo-miniapp/vite.config.mts`
+- `codemarket-zalo-miniapp/vite.build.config.mts`
+- `codemarket-zalo-miniapp/tailwind.config.js`
+- `codemarket-zalo-miniapp/postcss.config.js`
+- `codemarket-zalo-miniapp/zmp-cli.json`
+- `codemarket-zalo-miniapp/app-config.json`
+- `codemarket-zalo-miniapp/index.html`
+- Relevant Mini App-consumed controllers, DTOs, services, Prisma models and tests in `codemarket-backend/**`
+
+In scope:
+
+- Buyer marketplace, seller storefront, cart, checkout, PayOS QR/fallback, payment resume, orders, downloads, reviews, refunds, disputes, private attachments, auth, state/cache, UI/UX, responsive behavior, security boundaries, API contracts, and release verification.
+
+Out of scope:
+
+- Seller/Admin UI redesign, unrelated chat/admin audits, database migrations, dependency upgrades, deployment, real-money payment, real-Zalo login, and destructive test-database operations.
+
+The current source is authoritative. Older handoff and audit documents were used only to locate areas for verification; claims were accepted only when confirmed in source or command output.
+
+## 3. Repository / Build State
+
+Before the report was created, the repository was on `feat/zalo-miniapp` at `19f1b82` with a clean worktree. No pre-existing Mini App changes were discarded. The only intended repository change from this audit is the new report itself: `codemarket-zalo-miniapp/MINIAPP_FULL_AUDIT.md`.
+
+### Stack versions
+
+| Package or tool | Manifest range | Installed resolution |
+|---|---:|---:|
+| React | `^18.3.1` | `18.3.1` |
+| React DOM | `^18.3.1` | `18.3.1` |
+| Vite | `^5.2.13` | `5.4.21` |
+| TypeScript | not declared | no local `node_modules/.bin/tsc` |
+| Tailwind CSS | `^3.4.3` | `3.4.19` |
+| ZaUI `zmp-ui` | `latest` | `1.11.14` |
+| ZMP SDK `zmp-sdk` | `latest` | `2.53.0` |
+| ZMP Vite plugin | `latest` | `1.1.6` |
+| QR library | `qrcode ^1.5.4` | `1.5.4` |
+| State package | `jotai ^2.12.1` | `2.20.3` |
+| Router | provided by `zmp-ui` (`ZMPRouter`, `AnimationRoutes`) | `zmp-ui 1.11.14` |
+
+### Verification state
+
+| Command | Result | Interpretation |
+|---|---|---|
+| `npm run check:styles` in Mini App | PASS | No app-owned SCSS/Sass source files detected. |
+| `npm run build` with checked-in local env | EXPECTED FAIL | Production guard rejects the localhost API origin. This is a useful guard, not a source build error. |
+| Production build with `VITE_API_BASE_URL=https://audit.invalid/api` and `VITE_MINI_APP_ENV=production` | PASS | Bundle builds; Vite reports a large JavaScript chunk of approximately 619 kB. |
+| `npm run typecheck` | PASS | `typescript@5.7.2` is pinned in Mini App devDependencies; local `node_modules/.bin/tsc` exists and the command passes. |
+| `npm run lint` | N/A | No Mini App lint script exists in `package.json`. |
+| Backend `npm run build` | PASS | NestJS backend compiles. Prisma 7 config deprecation warning remains. |
+| Backend `npx prisma validate` | PASS | Current Prisma schema validates. |
+| Integration tests | NOT RUN | Guarded `TEST_DATABASE_URL` was not provided; no fallback to development DB was attempted. |
+| `git diff --check` | PASS | No whitespace errors; a direct report scan also found zero trailing-whitespace lines. |
+
+The build result must not be interpreted as real-device or provider verification. The default `.env` remains development-oriented and was not edited.
+
+## 4. Architecture Map
+
+```text
+src/app.ts
+  -> src/app/app.tsx
+    -> AppShell
+      -> ZaUI App
+      -> SnackbarProvider
+      -> MiniAppAuthProvider
+      -> ZMPRouter
+        -> AppErrorBoundary
+        -> MobileHeader
+        -> AppRouter / AnimationRoutes
+        -> page modules
+        -> BottomNav
+
+Pages
+  -> domain components and feature hooks
+    -> services/* API modules
+      -> services/api/client.ts
+        -> authenticated REST API at /api
+          -> NestJS controllers/services
+            -> Prisma / PayOS / R2 / other backend providers
+```
+
+Responsibility map:
+
+| Area | Current responsibility | Assessment |
+|---|---|---|
+| `src/app.ts` | ZMP stylesheet, global CSS, React root, app config | Clear entry point. |
+| `src/app/*` | App composition and routes | Clear; router is centralized. |
+| `src/components/layout/*` | Header, shell and bottom navigation | Good shell boundary. |
+| `src/components/auth/*` | Protected route gate and auth indicators/prompts | Appropriate domain boundary. |
+| `src/components/feedback/*` | Error, loading, empty, modal and Snackbar abstractions | Good shared feedback layer. |
+| `src/components/marketplace/*` | Search, categories, images and product cards | Domain-specific compositions are appropriate. |
+| `src/components/post-purchase/*` | Purchase actions, secure attachments and document downloads | Correct feature boundary, with some lifecycle complexity. |
+| `src/pages/*` | Route orchestration, local UI state and feature composition | Generally understandable; checkout and seller/detail pages are large. |
+| `src/services/*` | Auth, cart, checkout, marketplace and post-purchase API/domain helpers | Correct page-to-API direction. |
+| `src/hooks/*` | Cross-cutting overlay behavior | Small and focused. |
+| `src/utils/*` | Clipboard, format, route and status mapping | Correct shared utility location. |
+| `src/css/globals.css` | Tailwind layers, tokens, safe area, scrollbar and scoped ZaUI overrides | Within the styling rule; see CSS findings. |
+
+The only architectural concern is responsibility density in `checkout/index.tsx`, `sellers/detail.tsx`, and `products/detail.tsx`; this is a refactor candidate, not evidence for a rewrite.
+
+## 5. Route Map
+
+The route map below is taken from `src/app/router.tsx` and `src/constants/routes.ts`. Payment, purchases, secure downloads, reviews and auth are capabilities inside existing routes/services, not invented routes.
+
+| Route | Page | Auth? | Purpose | Entry points | Exit paths | Error / empty / loading | Status |
+|---|---|---|---|---|---|---|---|
+| `/` | `pages/home/index.tsx` | No | Marketplace landing, search entry, categories and latest products | App open, bottom nav | Products, product detail, seller | Loading, error retry, empty product section | PASS WITH NOTES |
+| `/products` | `pages/products/index.tsx` | No | Search, category filter, sort and paginated product grid | Home, bottom nav, direct link | Product detail, seller | Loading, error retry, category retry, empty result | PASS WITH NOTES |
+| `/products/:id` | `pages/products/detail.tsx` | No | Public product detail, gallery, seller link, coupon display and review area | Product card, direct link | Seller, cart, products | Loading, not found, error retry, empty reviews | PASS WITH NOTES |
+| `/sellers/:slug` | `pages/sellers/detail.tsx` | No | Public seller profile and seller product list | Product detail, direct link | Product detail, products | Separate seller/product loading and retry, empty products | PASS WITH NOTES |
+| `/cart` | `pages/cart/index.tsx` | Yes | Persistent cart, remove, clear and checkout CTA | Bottom nav, product add action | Checkout, products, product detail | Loading, error retry, empty cart | PASS |
+| `/checkout` | `pages/checkout/index.tsx` | Yes | New checkout and existing-order payment resume; coupon and PayOS UI | Cart, pending order detail | Orders, order detail, external PayOS only after tap | Loading, error retry, empty cart, status states, confirmation modal | PASS WITH NOTES |
+| `/orders` | `pages/orders/index.tsx` | Yes | Buyer order history | Bottom nav, profile, post-payment | Order detail, products, refunds/disputes entry | Loading, error retry, bounded continuation, empty orders | PASS WITH NOTES |
+| `/orders/:id` | `pages/orders/detail.tsx` | Yes | Order detail, payment action, purchased-item actions | Orders, checkout result, direct link | Checkout resume, download/review/refund/dispute | Loading, error retry, not found | PASS WITH NOTES |
+| `/refunds` | `pages/refunds/index.tsx` | Yes | Refund request history | Profile, order actions | Refund detail | Loading, error retry, empty refunds | PASS WITH NOTES |
+| `/refunds/:id` | `pages/refunds/detail.tsx` | Yes | Refund status/detail | Refund list, direct link | Refund list | Loading, error retry | PASS WITH NOTES |
+| `/disputes` | `pages/disputes/index.tsx` | Yes | Dispute history | Profile, order actions | Dispute detail | Loading, error retry, empty disputes | PASS WITH NOTES |
+| `/disputes/:id` | `pages/disputes/detail.tsx` | Yes | Dispute conversation and private attachment preview | Dispute list, direct link | Disputes | Loading, error retry, attachment errors inline/Snackbar | PASS WITH NOTES |
+| `/profile` | `pages/profile/index.tsx` | Yes | Account summary, post-purchase navigation and logout/linking | Bottom nav | Orders, refunds, disputes, auth actions | Auth gate and action feedback | PASS WITH NOTES |
+| `*` | `pages/not-found/index.tsx` | No | Unknown route recovery | Direct invalid link | Home | Empty state with home CTA | PASS |
+
+Not separately routed by current source:
+
+- Payment: embedded in `/checkout`.
+- Purchases/secure download: actions and entitlement are embedded in order detail through `PurchaseActions` and secure download services.
+- Reviews: eligibility and creation are embedded in the purchased product/order action flow.
+- Auth: provider, `ProtectedPage`, `AuthPrompt` and Zalo/DevAuth adapters; no Mini App auth page route.
+
+## 6. Feature / Business Flow Scorecard
+
+This is a source-level scorecard. `PASS WITH NOTES` means the code path is coherent but has an identified release gate or non-blocking finding. It does not claim device/provider QA.
+
+| Flow | Status | Risk | Notes |
+|---|---|---|---|
+| Auth | PASS WITH NOTES | Medium | Server-verified Zalo token and protected routes are present; real Zalo login not executed. |
+| Browse | PASS WITH NOTES | Low | Home, products, detail and seller navigation are wired; direct routes load from API. |
+| Search / Filter | PASS WITH NOTES | Low | URL state, cancellation and query identity now protect initial and load-more requests. |
+| Product Detail | PASS WITH NOTES | Low | Public visibility is server-filtered; gallery and review empty states exist. |
+| Seller | PASS WITH NOTES | Low | Public seller and product endpoints filter approved/active data; manual responsive QA pending. |
+| Cart | PASS | Low | Shared external cart store updates badge and page mutations without tab switching. |
+| Checkout | PASS WITH NOTES | Medium | Server pricing/idempotency are present; provider/device verification remains. |
+| Coupon | PASS WITH NOTES | Medium | Reservation/consumption is backend-authoritative; user-facing validation depends on API response. |
+| Payment | PASS WITH NOTES | Medium | PayOS authority/reconciliation and production mock guard are covered; real provider verification remains. |
+| Payment Resume | PASS WITH NOTES | High | Existing order and active intent are reused; real PayOS restart/recovery is untested. |
+| Orders | PASS WITH NOTES | Low | Ownership is enforced and responses are bounded/paginated with Mini App continuation. |
+| Download | PASS WITH NOTES | Low | Entitlement precedes stream and started telemetry follows stream preparation; completion telemetry remains a future enhancement. |
+| Reviews | PASS WITH NOTES | Low | Eligibility and creation are server-backed; edit/delete is not implemented in Mini App scope. |
+| Refund | PASS WITH NOTES | Low | Backend lifecycle/ownership and list continuation are present; real-device UX remains pending. |
+| Dispute | PASS WITH NOTES | Low | Participant checks, private attachments, retry and buyer-safe DTO are covered; device viewer QA remains pending. |
+| Attachments | PASS WITH NOTES | Low | Blob/object URL/ImageViewer lifecycle is explicit; real iOS/Zalo file QA is pending. |
+| Account | PASS WITH NOTES | Medium | Logout clears auth/cart/checkout attempt state; auth/session UX depends on runtime behavior. |
+
+## 7. Business Flow Findings
+
+### Journey map
+
+| Journey | Start | Continue | Recover | Complete | Error handling | Assessment |
+|---|---|---|---|---|---|---|
+| A - Browse | App open -> Home | Search/category -> Products -> Detail -> Seller | Direct route reload fetches from backend | User reaches product or storefront | Home/products/detail/seller/category have normalized error/retry states | PASS WITH NOTES |
+| B - Cart | Add from product/card | Shared cart state -> Cart | Auth gate and API retry; mutations preserve cache updates | Remove, clear or checkout | Mutation Snackbar; cart load retry | PASS |
+| C - Checkout | Cart -> Checkout | Server cart, coupon, summary, create order | Idempotency key and server revalidation | Pending order created without trusting client total | Inline coupon errors, page error, mutation feedback | PASS WITH NOTES |
+| D - Payment | Pending order -> checkout payment | Existing PayOS intent, QR/status/reconcile | Reload/resume, explicit retry after terminal provider state | Webhook/reconcile finalizes order | Status error and payment action copy; production mock route denied | PASS WITH NOTES |
+| E - Resume payment | Leave pending payment | Orders -> detail -> shared checkout `orderId` | Active payment reused; expired payment reconciled | Same order reaches paid state | Retry and conflict messages | PASS WITH NOTES |
+| F - Paid purchase | Paid order | Order detail -> purchase action | Direct order reload and backend entitlement | Download/review/refund/dispute action | Snackbar/inline action errors | PASS WITH NOTES |
+| G - Review | Eligible purchased item | Eligibility -> review form -> create | API retry by user action is limited to action repeat | Review created | Inline validation and Snackbar | PASS WITH NOTES |
+| H - Refund | Paid item -> refund action | Form -> confirmation -> persistent request | Request is idempotent/duplicate guarded server-side; detail has retry on load failure | Request appears in list/detail | Inline form errors and Snackbar | PASS WITH NOTES |
+| I - Dispute | Eligible item -> dispute form | Description/files -> confirmation -> detail | Private attachment endpoint and Blob viewer | Dispute/conversation visible | Detail retry plus inline/Snackbar attachment feedback | PASS WITH NOTES |
+| J - Seller storefront | Product -> seller | Public seller profile -> seller products -> detail | Direct slug route fetch | User returns to a product | Seller/product retry states | PASS WITH NOTES |
+| K - App restart | Cart/auth/pending order/detail | Native storage and backend refetch | Auth refresh, order/payment recovery, cart refresh | User resumes safely | Environment/device behavior untested | PASS WITH NOTES |
+
+### [CRITICAL] F-001 - Production-accessible mock payment can mark orders paid
+
+Status: **FIXED** — production runtime/controller guards now return not-found, and `test/unit/payments-mock-production.spec.ts` proves the service is not invoked under `NODE_ENV=production`.
+
+Area:
+Financial security and payment state authority.
+
+Files:
+`codemarket-backend/src/payments/payments.controller.ts:34-44`; `codemarket-backend/src/payments/payments.service.ts:55-150`.
+
+Evidence:
+The authenticated `POST /payments/mock` controller has `JwtAuthGuard` but no environment guard. `payMock` accepts an authenticated order owner, accepts `shouldSucceed`, creates a mock success payment, and updates an order from `pending` or `cancelled` to `paid`.
+
+Current behavior:
+Any authenticated user who can reach the deployed API can submit the mock endpoint and request a successful payment transition. The Mini App does not call this endpoint, but the endpoint remains part of the backend financial surface.
+
+Expected:
+Mock payment must be unreachable in production, or be removed from the production module/build. Only verified PayOS webhook/reconciliation paths may finalize a production order.
+
+Risk:
+An attacker can obtain paid-order entitlements, downloads, sales/wallet effects, coupon consumption and downstream notifications without paying. A cancelled-order path also exercises late-payment behavior without an external payment proof.
+
+Root cause:
+The development-only intent is documented in context but is not enforced at controller/module/runtime boundary.
+
+Recommended fix:
+Gate registration and execution on a server-side development/test environment, or delete the route from production builds. Add an integration test that proves a production-configured application returns 404/disabled behavior and cannot mutate order/payment state through this route.
+
+Fix scope:
+Small.
+
+Regression risk:
+Medium.
+
+Dependencies:
+Backend environment policy, integration test harness, and release configuration. No Mini App change is required for the immediate containment.
+
+### [HIGH] F-002 - Typecheck command is false-green in a clean Mini App install
+
+Status: **FIXED** — Mini App now pins `typescript@5.7.2`; `node_modules/.bin/tsc` exists and `npm run typecheck` passes.
+
+Area:
+Build and release verification.
+
+Files:
+`codemarket-zalo-miniapp/package.json`; `codemarket-zalo-miniapp/tsconfig.json`.
+
+Evidence:
+`package.json` defines `typecheck: "tsc --noEmit"`, but `typescript` is not declared in dependencies/devDependencies and `node_modules/.bin/tsc` is absent. The observed `npm run typecheck` exited 0 through an external shim/global command rather than a repository-pinned compiler.
+
+Current behavior:
+A clean install cannot prove that the Mini App source typechecks. CI or a developer machine may report success based on an unrelated global executable or shim.
+
+Expected:
+The repository must install and invoke a pinned local TypeScript compiler, and CI must fail when type errors are present.
+
+Risk:
+Release checks can miss broken imports, incompatible ZaUI types, invalid DTO assumptions and strict-mode regressions.
+
+Root cause:
+The script exists without its toolchain dependency and no CI guard verifies the local binary.
+
+Recommended fix:
+Add a compatible pinned `typescript` devDependency and lockfile entry, then verify `npm exec --no -- tsc --noEmit` or the local binary in CI. Keep the strict compiler settings and add a clean-install check.
+
+Fix scope:
+Small.
+
+Regression risk:
+Low.
+
+Dependencies:
+TypeScript version compatibility with Vite/ZMP types and package-lock regeneration.
+
+### [MEDIUM] F-003 - Product load-more can append a response for an older query
+
+Status: **FIXED** — load-more requests use an AbortController and query-version identity checks before mutating state.
+
+Area:
+Async race and marketplace state.
+
+Files:
+`codemarket-zalo-miniapp/src/pages/products/index.tsx:114-145`.
+
+Evidence:
+Initial query loads use an `AbortController` and a debounced effect, but `loadMore` calls `getProducts` without a signal or request identity. The callback reads mutable `search`, `category`, `sort`, `page` and appends its response when it resolves.
+
+Current behavior:
+If a user triggers load-more and then changes search/category/sort before the old response returns, the old page can append into the new result set or update `page`/`hasNext` for the wrong query.
+
+Expected:
+Each result must be associated with the query key and page that initiated it. Stale responses must be ignored or cancelled.
+
+Risk:
+Mixed product results, incorrect pagination controls, confusing navigation and duplicated requests.
+
+Root cause:
+The initial-load effect has lifecycle protection, but pagination was added through a separate path without the same cancellation/request identity contract.
+
+Recommended fix:
+Use a query-generation ref and `AbortController` for pagination, or centralize list loading in a feature hook that owns query identity. Do not append or update pagination metadata after query invalidation.
+
+Fix scope:
+Medium.
+
+Regression risk:
+Medium.
+
+Dependencies:
+Marketplace API signal support, list UX decisions for retry, and manual rapid-query testing.
+
+### [MEDIUM] F-004 - Category API failures are silently hidden
+
+Status: **FIXED** — category failures render normalized error copy with an in-place `Thử lại` action.
+
+Area:
+Marketplace loading and feedback.
+
+Files:
+`codemarket-zalo-miniapp/src/pages/products/index.tsx:61-67`; `codemarket-zalo-miniapp/src/pages/home/index.tsx`.
+
+Evidence:
+The products page starts `getCategories(controller.signal)` and ends with `.catch(() => undefined)`. No category-specific error state, retry action or diagnostic state is set.
+
+Current behavior:
+The product page can render without category chips while the user receives no indication that category data failed. Home similarly has no independent category error state.
+
+Expected:
+A non-critical category failure should either show a compact retryable message or clearly communicate that filters are temporarily unavailable while keeping products usable.
+
+Risk:
+Silent loss of a primary browse/filter affordance and harder support diagnosis.
+
+Root cause:
+Category loading is treated as optional without an explicit UI state model.
+
+Recommended fix:
+Track category loading/error independently, provide a compact retry action, and preserve already loaded products. Abort errors should remain silent.
+
+Fix scope:
+Small.
+
+Regression risk:
+Low.
+
+Dependencies:
+Shared feedback copy and a decision whether Home needs the same compact state.
+
+### [MEDIUM] F-005 - Refund and dispute detail load failures have no retry
+
+Status: **FIXED** — both detail pages expose retry actions and request-version guards for stale responses.
+
+Area:
+Post-purchase recovery UX.
+
+Files:
+`codemarket-zalo-miniapp/src/pages/refunds/detail.tsx:17-20`; `codemarket-zalo-miniapp/src/pages/disputes/detail.tsx:92-101`.
+
+Evidence:
+Both pages render `ErrorState` with `message` only. `ErrorState` renders a retry button only when `onRetry` is supplied. Their list pages and order detail do pass retry callbacks, so this is an inconsistent detail-page implementation.
+
+Current behavior:
+After a transient network/server failure, the user sees an error state and must navigate away and back to retry.
+
+Expected:
+All initial-load detail failures should provide an in-place retry action and retain the route ID.
+
+Risk:
+Users can be stranded while tracking a financial/refund/dispute case, especially from a deep link.
+
+Root cause:
+The detail effects are written as one-line fire-and-set handlers instead of a shared load lifecycle with retry state.
+
+Recommended fix:
+Extract stable `load` callbacks, pass `onRetry={load}`, and make effect cleanup/request identity explicit while preserving the existing generic error normalization.
+
+Fix scope:
+Small.
+
+Regression risk:
+Low.
+
+Dependencies:
+None beyond focused page tests/manual retry verification.
+
+### [MEDIUM] F-006 - Dispute serialization includes unnecessary PII and internal relations
+
+Status: **FIXED** — buyer dispute payloads now use an explicit safe projection; buyer DTO unit coverage asserts emails and raw author relations are absent.
+
+Area:
+Data minimization and API DTO boundary.
+
+Files:
+`codemarket-backend/src/disputes/disputes.service.ts:512-548`; `codemarket-backend/src/disputes/disputes.service.ts:603-628`.
+
+Evidence:
+The common include selects buyer email, buyer username, resolver email and comment-author email. `serialize` begins with `...dispute`, so selected relationship objects can be returned in the buyer-facing response even though the Mini App only needs participant-safe display data and comment sender label.
+
+Current behavior:
+The same broad include/serializer is used across buyer, seller and Admin paths, and the serializer spreads the database-shaped object before adding public attachment metadata.
+
+Expected:
+Each role should receive an explicit DTO containing only fields required by that role. Buyer responses should not include buyer/resolver email or raw author relations.
+
+Risk:
+Unnecessary exposure of account identifiers and accidental future exposure when include fields are expanded. This is not currently an attachment IDOR based on the observed participant check, but it is avoidable PII surface.
+
+Root cause:
+Database include shape and transport DTO shape are coupled through object spread.
+
+Recommended fix:
+Define role-specific selects/serializers. Keep `senderName` as an explicitly derived field and remove email/author/buyer/resolver relation objects from buyer DTOs. Add response-shape tests for buyer and seller roles.
+
+Fix scope:
+Medium.
+
+Regression risk:
+Medium.
+
+Dependencies:
+Backend consumers outside the Mini App must be checked before narrowing shared serializers.
+
+### [MEDIUM] F-007 - Download count and log are committed before the file stream succeeds
+
+Status: **FIXED** — R2/local stream preparation occurs before the download row and product counter transaction; the event is documented as stream-start telemetry.
+
+Area:
+Secure downloads and telemetry correctness.
+
+Files:
+`codemarket-backend/src/downloads/downloads.service.ts:95-143`.
+
+Evidence:
+`prepareDownload` verifies entitlement, then creates a `download` row and increments `product.downloadCount` at lines 119-134. Only after that does it call R2/file-system stream preparation at lines 136-161.
+
+Current behavior:
+Missing files, R2 errors, stream setup failures or later stream failures can leave a successful-looking download record and incremented count.
+
+Expected:
+Authorization must happen before access, but telemetry should represent a defined event such as stream acquisition or completed transfer. Failed preparation must not increment the count.
+
+Risk:
+Inflated seller/product analytics, misleading audit records and difficult reconciliation when storage is unavailable. Entitlement itself remains guarded.
+
+Root cause:
+The service combines authorization, telemetry and stream preparation in a single method without defining the download event boundary.
+
+Recommended fix:
+Prepare/validate the stream first, then record a `started` event only after stream acquisition, or introduce explicit started/completed/failed telemetry with a documented metric definition. Preserve the entitlement query and avoid moving storage calls into a long database transaction.
+
+Fix scope:
+Medium.
+
+Regression risk:
+Medium.
+
+Dependencies:
+Analytics semantics, stream lifecycle instrumentation and possible schema/event changes.
+
+### [MEDIUM] F-008 - Orders are unbounded and refund/dispute lists ignore continuation
+
+Status: **FIXED** — orders now return bounded page metadata; Mini App orders, refunds and disputes expose continuation/load-more UX.
+
+Area:
+Pagination and bounded client data.
+
+Files:
+`codemarket-backend/src/orders/orders.service.ts:336-350`; `codemarket-backend/src/orders/orders.controller.ts:28-33`; `codemarket-zalo-miniapp/src/services/post-purchase/api.ts` refund/dispute list methods.
+
+Evidence:
+Buyer orders use `findMany` with no `skip`, `take`, query DTO or `hasNext`. Mini App refund and dispute APIs request `page: 1, limit: 50` and expose `hasNext`, but the pages do not load subsequent pages.
+
+Current behavior:
+History responses grow without a server bound for orders. Refund/dispute lists silently show only the first 50 records when more exist.
+
+Expected:
+All list endpoints should have a bounded response and a deliberate pagination/load-more or bounded-history UX. If the business intentionally caps history, the contract should state that explicitly.
+
+Risk:
+Increasing payload and render cost for long-lived accounts, incomplete case history and hidden active requests.
+
+Root cause:
+Pagination was implemented for products/seller products but not consistently carried through post-purchase domains.
+
+Recommended fix:
+Add validated pagination DTOs and stable ordering to orders, then add continuation UX or a documented cap for refunds/disputes. Test `hasNext` behavior and deep lists.
+
+Fix scope:
+Medium.
+
+Regression risk:
+Medium.
+
+Dependencies:
+API contract changes, list UX, and backend integration coverage.
+
+### [MEDIUM] F-009 - CSP is much broader than the observed runtime needs
+
+Status: **PENDING MANUAL QA** — no speculative CSP tightening was applied; Simulator/Zalo/PayOS origin inventory is required before safely narrowing directives.
+
+Area:
+Browser security policy.
+
+Files:
+`codemarket-zalo-miniapp/index.html:5-8`.
+
+Evidence:
+The policy uses `default-src * 'self' 'unsafe-inline' 'unsafe-eval' data: gap: content:` while `img-src` separately includes `self`, `data`, `blob`, `http`, and `https`.
+
+Current behavior:
+The Mini App allows broad sources and unsafe script/style capabilities. `blob:` for local private attachment images is justified, but the default policy is not least-privilege.
+
+Expected:
+The policy should enumerate the actual script, style, connect, image, font and frame origins required by Vite/ZMP/Zalo/remote product images/PayOS as verified in the target runtime.
+
+Risk:
+An injection or compromised remote resource has a wider execution/loading surface. Tightening without runtime verification could break the Mini App, so this is a separate security-hardening task.
+
+Root cause:
+The policy was widened to support embedded runtime and remote media without a source inventory.
+
+Recommended fix:
+Inventory actual network/runtime requirements in Simulator and Zalo, then narrow directives incrementally. Retain `blob:` only for the secure viewer requirement and do not add arbitrary origins during attachment fixes.
+
+Fix scope:
+Medium.
+
+Regression risk:
+High.
+
+Dependencies:
+ZMP runtime documentation, production CDN/API origins, PayOS fallback behavior and real-device smoke tests.
+
+### [MEDIUM] F-010 - Order response shape exposes more internal fields than the Mini App needs
+
+Status: **FIXED** — buyer order serialization omits user/internal fields, raw seller user IDs, coupon internals and file metadata; buyer DTO coverage added.
+
+Area:
+Data minimization and contract hygiene.
+
+Files:
+`codemarket-backend/src/orders/orders.service.ts:23-67`; `codemarket-backend/src/orders/orders.service.ts:444-506`.
+
+Evidence:
+The shared include selects seller `userId` and product file metadata. The serializer returns `sellerId`, coupon identifiers/type/value, `userId`, `user`, and raw seller relation data. Payment serialization is intentionally safer than raw provider data, but the order DTO still mixes buyer presentation and internal identifiers.
+
+Current behavior:
+Buyer order responses contain fields that are not required to render order status, payment action, purchased-item actions or seller display.
+
+Expected:
+Buyer order DTOs should be explicit and minimal: stable order/item identifiers needed by actions, snapshots needed for display, safe seller summary, safe refund summary and safe payment presentation only.
+
+Risk:
+Unnecessary internal ID exposure and future accidental leakage when shared relation includes evolve. This is a minimization issue, not evidence that buyer authorization is bypassed.
+
+Root cause:
+Shared serializer spread/field selection serves multiple roles and historical consumers.
+
+Recommended fix:
+Create buyer-safe and seller/admin-specific DTO serializers; remove unused fields from buyer responses after consumer inventory. Add contract snapshots for payment/order resume responses.
+
+Fix scope:
+Medium.
+
+Regression risk:
+Medium.
+
+Dependencies:
+Frontend/backend consumer inventory and API contract tests.
+
+### [LOW] F-011 - Floating `latest` dependency ranges reduce reproducibility
+
+Status: **FIXED** — `zmp-sdk`, `zmp-ui` and `zmp-vite-plugin` are pinned to reviewed lockfile resolutions.
+
+Area:
+Dependency and release hygiene.
+
+Files:
+`codemarket-zalo-miniapp/package.json:24-26`; `codemarket-zalo-miniapp/package-lock.json`.
+
+Evidence:
+`zmp-sdk`, `zmp-ui` and `zmp-vite-plugin` use the `latest` range. The lockfile currently resolves `zmp-sdk 2.53.0`, `zmp-ui 1.11.14` and `zmp-vite-plugin 1.1.6`.
+
+Current behavior:
+A future lockfile refresh can change the ZMP runtime/UI toolchain without an explicit compatibility decision.
+
+Expected:
+Runtime-critical packages use reviewed ranges or exact versions with a changelog/compatibility check.
+
+Risk:
+Unexpected build/runtime or ZaUI API changes during install/update.
+
+Root cause:
+Template-style `latest` ranges remain after the project moved into a production-hardening phase.
+
+Recommended fix:
+Pin or tightly bound the packages in a dedicated dependency maintenance change; do not combine this with business fixes.
+
+Fix scope:
+Small.
+
+Regression risk:
+Medium.
+
+Dependencies:
+ZMP/ZaUI compatibility review and lockfile regeneration.
+
+### [LOW] F-012 - ZMP configuration still advertises SCSS after the Tailwind migration
+
+Status: **FIXED** — obsolete `cssPreProcessor: "scss"` metadata was removed; style check remains clean.
+
+Area:
+Configuration consistency.
+
+Files:
+`codemarket-zalo-miniapp/zmp-cli.json:1-10`; `codemarket-zalo-miniapp/src/css/globals.css`.
+
+Evidence:
+`zmp-cli.json` retains `cssPreProcessor: "scss"`, while the style check reports no app-owned SCSS/Sass files and the source uses `globals.css` plus Tailwind utilities.
+
+Current behavior:
+Tooling metadata suggests an obsolete styling path and can mislead future scaffolding or maintenance work.
+
+Expected:
+Configuration should describe the active styling pipeline, or the retained value should be documented as required by ZMP tooling.
+
+Risk:
+Low functional risk; moderate onboarding and accidental legacy-style risk.
+
+Root cause:
+The migration removed source SCSS but did not reconcile all CLI metadata.
+
+Recommended fix:
+Verify whether the ZMP CLI requires the field, then remove/update it in a configuration-only change if safe.
+
+Fix scope:
+Small.
+
+Regression risk:
+Low.
+
+Dependencies:
+ZMP CLI schema/documentation.
+
+### [LOW] F-013 - Currency formatter can render negative zero
+
+Status: **FIXED** — formatter normalizes `-0`; a Vitest regression test passes.
+
+Area:
+Formatter consistency.
+
+Files:
+`codemarket-zalo-miniapp/src/utils/format.ts`.
+
+Evidence:
+The current currency formatter preserves the sign of JavaScript `-0`, producing a display equivalent to `-0 VND` for a negative-zero input.
+
+Current behavior:
+Rounded or calculated values that become `-0` can show a negative sign even though the amount is zero.
+
+Expected:
+Normalize `Object.is(value, -0)` to zero before formatting.
+
+Risk:
+Minor trust/polish issue in totals, discounts or refund amounts.
+
+Root cause:
+Formatting delegates to numeric formatting without negative-zero normalization.
+
+Recommended fix:
+Normalize negative zero in the shared formatter and add a focused unit test.
+
+Fix scope:
+Small.
+
+Regression risk:
+Low.
+
+Dependencies:
+None.
+
+### [LOW] F-014 - Repeated arbitrary Tailwind values make visual tokens drift
+
+Status: **FIXED WITH NOTES** — repeated spacing, radius, size and typography values now use project Tailwind tokens; one-off art-directed values remain intentionally local.
+
+Area:
+Tailwind/design-token maintenance.
+
+Files:
+`codemarket-zalo-miniapp/src/pages/home/index.tsx`; `codemarket-zalo-miniapp/src/pages/products/detail.tsx`; `codemarket-zalo-miniapp/src/pages/profile/index.tsx`; `codemarket-zalo-miniapp/src/pages/checkout/index.tsx`.
+
+Evidence:
+The source uses recurring one-off values such as `rounded-[14px]`, `rounded-[10px]`, `p-[18px]`, `text-[22px]`, `h-[50px]`, and custom color/shadow literals alongside project tokens such as `rounded-mini-*` and `shadow-mini-*`.
+
+Current behavior:
+The UI is broadly consistent, but new screens can copy slightly different values instead of using the existing scale.
+
+Expected:
+Repeated values should use existing tokens; genuinely expressive hero/geometry values should remain local and documented by context.
+
+Risk:
+Slow visual divergence and harder global refinement, not an immediate user blocker.
+
+Root cause:
+Tailwind migration preserved some design-specific literals and did not classify them into reusable tokens.
+
+Recommended fix:
+Group only repeated values into the existing Tailwind theme; leave unique hero/art-direction values alone. Avoid creating a large design system.
+
+Fix scope:
+Small.
+
+Regression risk:
+Low.
+
+Dependencies:
+Visual snapshot/manual viewport comparison.
+
+### [LOW] F-015 - Large pages mix orchestration, business actions and presentation
+
+Status: **ACCEPTED** — this is a maintainability observation with no confirmed runtime defect; existing API/state ownership is preserved and incremental extraction remains a post-review refactor candidate.
+
+Area:
+Maintainability and testability.
+
+Files:
+`codemarket-zalo-miniapp/src/pages/checkout/index.tsx` (853 lines); `codemarket-zalo-miniapp/src/pages/sellers/detail.tsx` (408 lines); `codemarket-zalo-miniapp/src/pages/products/detail.tsx` (345 lines); `codemarket-zalo-miniapp/src/pages/disputes/detail.tsx` and its post-purchase hooks/components.
+
+Evidence:
+Checkout owns cart/order/payment loading, PayOS state, polling/status, coupon mutations, clipboard feedback, cancellation confirmation and multiple render branches in one route module. Seller/product detail pages combine API lifecycle, responsive composition and domain sections.
+
+Current behavior:
+The flows work through shared API/services, but changes require reading large components and cross-checking UI, mutation and navigation state together.
+
+Expected:
+Page modules should orchestrate feature hooks and domain sections while retaining one clear owner for each state machine.
+
+Risk:
+Future changes can introduce stale closures, duplicated feedback or inconsistent loading behavior.
+
+Root cause:
+Incremental feature phases added responsibilities to already-working route components.
+
+Recommended fix:
+Refactor incrementally: extract payment state machine/view sections, checkout coupon section, seller product list hook, and post-purchase detail sections. Preserve existing APIs and server invariants.
+
+Fix scope:
+Medium.
+
+Regression risk:
+Medium.
+
+Dependencies:
+Focused tests and behavior snapshots before moving state ownership.
+
+### [INFO] F-016 - Purchases, download and auth are intentionally capability flows, not routes
+
+Status: **ACCEPTED** — contextual capability flow is intentional and verified in the current route map.
+
+Area:
+Scope and information architecture.
+
+Files:
+`codemarket-zalo-miniapp/src/app/router.tsx`; `codemarket-zalo-miniapp/src/pages/orders/detail.tsx`; `codemarket-zalo-miniapp/src/services/auth/*`.
+
+Evidence:
+The router defines no `/purchases`, `/downloads` or `/auth` page. Purchase actions live in order detail, secure file calls live in post-purchase services, and auth is managed by the provider/protected-page flow.
+
+Current behavior:
+Users reach these capabilities contextually rather than through separate top-level destinations.
+
+Expected:
+This is acceptable if contextual discovery remains intentional and product requirements do not require a dedicated library/auth route.
+
+Risk:
+No current defect. A future request for a purchase library should add a route deliberately rather than treating its absence as a broken hidden route.
+
+Root cause:
+Scope choice recorded in current architecture.
+
+Recommended fix:
+No action for this audit; document any future information-architecture decision before adding navigation.
+
+Fix scope:
+None.
+
+Regression risk:
+Low.
+
+Dependencies:
+Product requirements only.
+
+### [INFO] F-017 - Runtime/device verification remains an explicit release gate
+
+Status: **PENDING MANUAL QA** — source/build verification is complete, but Simulator and real-device/provider execution was not available.
+
+Area:
+Verification boundary.
+
+Files:
+`codemarket-zalo-miniapp/index.html`; `codemarket-zalo-miniapp/src/services/zalo/runtime.ts`; `codemarket-zalo-miniapp/src/components/post-purchase/secure-image-viewer.tsx`.
+
+Evidence:
+Source contains Zalo-runtime branches, Blob/object URL attachment handling, safe-area CSS and external PayOS opening, but no Browser Simulator or real-device execution was available in this audit.
+
+Current behavior:
+Static/build checks pass for supported configurations, while runtime-specific behavior is unverified.
+
+Expected:
+Release sign-off must record simulator and real-device results separately from source/build results.
+
+Risk:
+Unseen differences in clipboard permissions, Zalo auth, safe area, Blob downloads, viewer geometry, external webview and iOS file handling.
+
+Root cause:
+Environment/tool availability, not a confirmed source bug.
+
+Recommended fix:
+Execute the manual QA matrix in Section 20 before production or Zalo review.
+
+Fix scope:
+Medium.
+
+Regression risk:
+Medium.
+
+Dependencies:
+Browser Simulator, real Zalo devices, valid backend/PayOS environment and test accounts.
+
+## 8. Payment / Financial Audit
+
+### Order and payment state matrix
+
+The backend order enum is `pending | paid | cancelled | refunded`; payment status is `pending | success | failed | cancelled`. The Mini App-facing payment action is `RESUME | RETRY | NONE`.
+
+| Order state | Payment condition | UI/action | Forbidden action | Assessment |
+|---|---|---|---|---|
+| `pending` | Active PayOS payment with non-terminal provider state | `RESUME` -> Continue payment; existing QR/link reused | Blindly create another link | PASS |
+| `pending` | Expired/terminal PayOS payment and coupons still valid | `RETRY` -> reconcile first, then create a new authorized link | Treat return URL/click as proof | PASS WITH NOTES |
+| `pending` | No active payment and retry not allowed | `NONE`; status/error/recovery path should be explicit | Create payment without server authorization | AMBIGUITY TO TEST |
+| `paid` | Any prior payment record | `NONE`; purchased actions | Payment CTA or second settlement | PASS |
+| `cancelled` | No active payable order | `NONE`; no active QR | Client-side reactivation | PASS |
+| `cancelled` | Late verified PayOS payment | Backend late-payment refund/reconciliation path | Silently grant or discard funds | PASS WITH NOTES |
+| `refunded` | Terminal refund outcome | Refund status and purchased-action restrictions as returned | New payment/resume CTA | PASS WITH NOTES |
+
+Evidence for action derivation is in `codemarket-backend/src/orders/orders.service.ts:476-505` and payment creation/resume handling in `codemarket-backend/src/payments/payments.service.ts:340-470`.
+
+### Invariant review
+
+- Frontend does not set `paid`; it requests order/payment operations and consumes backend status.
+- Checkout total, item snapshots, coupon validation and order creation are server-side.
+- Existing-order checkout uses `orderId` and does not recalculate from the current cart.
+- PayOS status is verified/reconciled server-side; the frontend cannot finalize payment from a button click or return URL.
+- PayOS creation reuses active payment and uses an intent claim/lock before creating a new link.
+- Webhook and reconciliation call the same idempotent finalization path; amount/order-code/provider identifiers are checked before finalization (`payments.service.ts:701-758`).
+- Cart cleanup, coupon reconciliation, sale transaction and late-payment refund behavior remain in backend finalization paths.
+- The former F-001 exception is now guarded at both controller and service boundaries; production requests receive not-found and cannot create a mock success payment.
+
+### Duplicate payment audit
+
+| Scenario | Source behavior | Result |
+|---|---|---|
+| Double checkout submit | UI `creating` state plus backend checkout idempotency key | Protected with notes; UI test needed. |
+| Refresh payment page | Existing `orderId` loads persisted order/payment | No blind creation; PASS WITH NOTES. |
+| Resume pending order | `RESUME` action and active payment reuse | Correct; PASS. |
+| Double retry | Backend intent claim/conditional update and UI loading | Correct in design; concurrent integration test pending. |
+| Two tabs | Backend order/payment locking and intent uniqueness | Strong backend boundary; browser multi-tab test pending. |
+| Webhook plus manual refresh | Reconcile and webhook use guarded finalization | Correct in design; provider test pending. |
+| Expired payment retry | Reconcile provider state before creating link | Correct; coupon reservation preservation is explicit. |
+| Mock payment | Production controller/service guard rejects the endpoint; dev/test delegation is unit-tested | FIXED F-001. |
+
+No frontend evidence was found that trusts a PayOS return URL, accepts a client amount as authority, reapplies a coupon during resume, or finalizes an order after opening an external URL.
+
+## 9. Auth / Authorization Audit
+
+### Authentication
+
+- Zalo auth uses a server-verified Zalo access token through backend Zalo provider services; the client does not supply a user ID/name as authority.
+- Mini App access/refresh tokens are stored through `zmp-sdk nativeStorage`; browser `sessionStorage` is enabled only for the development browser adapter and memory fallback remains available.
+- `ApiClient` attaches bearer auth, has a single-flight refresh promise, retries a non-auth request once after refresh, and invokes session-expiry UX when refresh fails (`src/services/api/client.ts:46-160`).
+- Logout clears auth storage, cart cache and checkout attempt state (`src/services/auth/auth-context.tsx`).
+- `ProtectedPage` gates cart, checkout, orders, refunds, disputes and profile; public marketplace routes remain accessible.
+- DevAuth frontend selection requires `import.meta.env.DEV`, `VITE_ENABLE_DEV_AUTH=true` and non-Zalo runtime (`src/services/auth/adapters/create-auth-adapter.ts:6-12`).
+- Backend DevAuth controller is registered only for `NODE_ENV=development` and independently returns not-found outside development (`codemarket-backend/src/auth/auth.module.ts:12-24`; `dev-auth.controller.ts:24-32`).
+
+Assessment: **PASS WITH NOTES**. The boundary is strong; real-Zalo/device verification remains a release gate.
+
+### Authorization matrix
+
+| User-controlled identifier | Backend authority observed | Assessment |
+|---|---|---|
+| `productId` / product slug | Public product visibility filters approved product, approved seller and active user; product detail loads server-side | PASS |
+| `sellerId` / seller slug | Public seller profile/product queries require approved seller and active user | PASS |
+| `orderId` | Buyer ownership check in orders/payments; seller scoped item view; admin role guard | PASS |
+| `paymentIntentId` | Mini App does not submit raw intent key; backend binds payment to order/user and locks intent | PASS WITH NOTES |
+| `refundId` | Buyer `getMine` and request path are authenticated/owner scoped; admin routes use role guard | PASS |
+| `disputeId` | `assertCanView` checks buyer, approved seller ownership or admin; comments use `authorRole` checks | PASS |
+| `attachmentId` | Dispute attachment route is behind auth and participant check before binary response | PASS |
+| `productFileId` | Download entitlement requires a paid order item for the same authenticated user and excludes completed refunds | PASS |
+
+Frontend IDs are not treated as a security boundary. No IDOR was confirmed in the audited Mini App-consumed paths. F-006 and F-010 are minimization issues, not authorization bypass findings.
+
+## 10. State / Cache / Reactivity Audit
+
+### Authority inventory
+
+| Domain | Authority | Storage/cache | Assessment |
+|---|---|---|---|
+| Auth | `MiniAppAuthProvider` + backend session | ZMP native storage, dev-only session storage, memory fallback | Good single owner. |
+| Cart | `src/services/cart/state.ts` external store plus API refresh | In-memory shared cache | Good: Cart and BottomNav subscribe to the same store. |
+| Products/categories | Page local state and URL query | No global product cache | Acceptable for current scope; pagination uses cancellation/request identity. |
+| Payment | Backend order/payment state; checkout local presentation | Durable backend order/payment, in-memory/session checkout attempt | Good authority; real restart QA pending. |
+| Orders | Backend list/detail | Page-local state, no shared query cache | Correct; refetches on route mount and uses bounded page metadata. |
+| Refund/dispute | Backend list/detail | Page-local state | Correct authority; bounded continuation and detail retry are exposed. |
+| Favorites | None | No model/endpoint/current feature | Intentionally deferred; do not invent client-only authority. |
+
+### Cart reactivity
+
+The conceptual flow is correct:
+
+```text
+add/remove/clear mutation
+  -> cart API result
+    -> shared cart store/cache update
+      -> Cart page subscription + BottomNav subscription
+        -> immediate item/badge update without tab switch
+```
+
+`BottomNav` reads `getCachedCart`, derives `getCartCount`, subscribes with `useSyncExternalStore`, and refreshes once for authenticated users without a cache. The active cart tab still renders the badge. Mutation success/error uses the shared Snackbar abstraction.
+
+Cache/invalidation conclusions:
+
+- Cart mutations update the shared cache and badge.
+- Payment success clears cart through the existing checkout/finalization path and clears client state on logout.
+- Orders/refunds/disputes are refetched on their list/detail route mount; no stale global order cache was found.
+- Review creation does not appear to optimistically update product rating; the current flow can rely on a later detail refetch, but this should be confirmed as a product requirement.
+- Product list query state is URL-backed and load-more now uses request cancellation/version identity to prevent cross-contamination.
+
+## 11. API / Backend Contract Audit
+
+### Mini App-consumed contract matrix
+
+| Method | Route | Auth | Request | Response/semantics |
+|---|---|---|---|---|
+| `GET` | `/products` | No | Search/category/sort/page/limit | Paginated public products; approved/active visibility. |
+| `GET` | `/products/categories` | No | None | Active categories. |
+| `GET` | `/products/:slug` | No | Slug | Public product with safe images/coupons/reviews. |
+| `GET` | `/sellers/:slug` | No | Slug | Public approved seller summary. |
+| `GET` | `/sellers/:slug/products` | No | Search/filter/page/limit | Paginated approved seller products. |
+| `GET` | `/cart` | Yes | None | Current authenticated cart. |
+| `POST` | `/cart/items` | Yes | Product ID | Server validates product/self-purchase/business rules and returns cart. |
+| `DELETE` | `/cart/items/:itemId` | Yes | Item ID | Owner-scoped removal and cart response. |
+| `DELETE` | `/cart` | Yes | None | Owner-scoped clear and cart response. |
+| `POST/DELETE` | `/cart/items/:itemId/coupon` | Yes | Coupon code / item ID | Server reservation and recalculated cart. |
+| `POST` | `/orders` | Yes | Idempotency key | Server-authoritative order from current cart. |
+| `GET` | `/orders` | Yes | `page`, `limit` (bounded) | Buyer-safe paginated order list with continuation metadata. |
+| `GET` | `/orders/:id` | Yes | Order ID | Owner/scoped order detail with safe payment action. |
+| `POST` | `/payments/payos/create` | Yes | Order ID | Reuse/create PayOS presentation after server checks. |
+| `GET` | `/payments/orders/:id/status` | Yes | Order ID | Server payment/order state. |
+| `POST` | `/payments/orders/:id/reconcile` | Yes | Order ID | Provider status verification and guarded finalization. |
+| `POST` | `/orders/:id/cancel` | Yes | Order ID | Buyer cancellation of unpaid order. |
+| `GET` | `/downloads` | Yes | None | Paid products/files without storage keys. |
+| `GET` | `/downloads/products/:productId` | Yes | Product ID | Entitled active files. |
+| `GET` | `/downloads/files/:fileId` | Yes | Product file ID | Authenticated binary stream. |
+| `GET/POST` | `/products/:productId/reviews` and `/eligibility` | Yes for buyer actions | Product ID, rating/content | Eligibility and server-authorized review creation. |
+| `GET/POST` | `/refunds`, `/refunds/:id` | Yes | Refund query/request | Buyer-scoped refund lifecycle. |
+| `GET/POST` | `/disputes/mine`, `/disputes/:id`, `/disputes` | Yes | List ID or multipart form | Buyer-scoped dispute and private attachments. |
+| `GET` | `/disputes/:id/attachments/:attachmentId` | Yes | Dispute and attachment IDs | Participant-scoped binary response. |
+| `POST` | `/auth/zalo/miniapp` / `/auth/zalo/link` | No/flow-specific | Server-verified Zalo token or CodeMarket credentials | CodeMarket session. |
+
+The frontend follows `Page -> service module -> ApiClient -> backend`, with one Blob-specific method (`requestBlob`) in the shared client. No direct page-level `fetch` or duplicated base URL was found in the audited Mini App source.
+
+### Contract mismatches or risks
+
+- F-008 is resolved: orders are bounded/paginated and refund/dispute `hasNext` is consumed by continuation UX.
+- F-006/F-010 are resolved for buyer responses through explicit safe projections; seller/admin serializers remain role-specific legacy contracts.
+- The frontend response mappers use `unknown`/record guards for marketplace data, which is defensive but can silently drop malformed fields; errors are raised for invalid primary product/seller records.
+- The backend still has broad `any` in service/controller boundaries, especially webhook and serializer code; see Section 13.
+
+## 12. Error / Feedback Audit
+
+The shared error path is structurally good:
+
+```text
+ApiClient response
+  -> ApiError / normalized backend payload
+    -> getUserFacingErrorMessage()
+      -> ErrorState for initial load
+      -> inline field/message for validation
+      -> shared ZaUI Snackbar for mutation
+      -> auth/session flow for 401 expiry
+```
+
+Observed strengths:
+
+- `src/services/api/errors.ts` preserves safe localized 4xx business messages and replaces technical/provider/internal details with safe fallback copy.
+- 401 refresh/session expiration is centralized and does not create duplicate mutation errors.
+- Initial-load failure is mostly rendered through `ErrorState`; product, seller, order and list pages provide retry.
+- Coupon/refund/dispute form validation is inline; mutations use the shared Snackbar where appropriate.
+- Attachment decode/request failures are generic and do not expose browser, R2 or API internals.
+- There is one ZaUI `SnackbarProvider` in `AppShell`; `useAppSnackbar` adds dedupe windows and duration defaults.
+
+Gaps:
+
+- Category and detail retry gaps (F-004/F-005) are resolved with normalized copy and in-place retry actions.
+- Some components still have dense one-line JSX, making it harder to see whether every error branch has a useful action.
+
+Success feedback is used for mutations rather than data loading. Duplicate feedback is generally deduped by key, and no second toast library was found.
+
+## 13. Code Quality Audit
+
+### Separation and maintainability
+
+- API access is centralized in `src/services/*`; no raw HTTP call was found in pages.
+- Domain components are appropriately custom where ZaUI has no semantic equivalent: product cards, order/refund/dispute cards, status badges, secure viewer composition and feedback states.
+- `checkout/index.tsx` is the primary mixed-responsibility component: it owns HTTP orchestration, payment state, coupon mutations, Clipboard action, navigation, modal state and presentation.
+- `disputes/detail.tsx` and secure attachment hooks correctly isolate Blob lifecycle but still have complex request maps and viewer state that should be covered by focused tests.
+- `products/index.tsx` has a split initial-load/pagination state machine; F-003 is the concrete symptom.
+- `sellers/detail.tsx` has separate seller and product loads, which is understandable but a feature hook could simplify retry/state transitions.
+
+### TypeScript quality
+
+- Mini App source uses strict compiler options and now pins local TypeScript 5.7.2; `noImplicitAny` remains explicitly false and is a separate long-term typing decision.
+- Frontend API boundaries favor `unknown` plus runtime mapping in marketplace services, which is safer than unchecked `any`.
+- Backend uses many `any` assertions in Prisma serialization and provider/webhook paths, including `payments.controller.ts:86` and order/dispute serializers. This is technical debt at security/financial boundaries, but no new critical bypass beyond F-001 was inferred solely from the assertions.
+- DTO types in the Mini App are manually maintained and should be contract-tested against backend serialization, especially payment/order/refund/dispute fields.
+
+### Duplication and dead code
+
+- Shared format/status/error/Snackbar/clipboard abstractions exist and are reused.
+- Product image, avatar fallback, empty/error/loading and status badge patterns are shared.
+- No app-owned SCSS legacy file was found. The old styling path exists only in metadata (F-012).
+- No browser-native `window.confirm`, `window.alert`, duplicate clipboard implementation or second toast library was found.
+- `jotai` is declared and present, but no current `from "jotai"` import was observed in the Mini App source; confirm whether it is template residue before removal. Do not remove it as part of a financial fix.
+- No broad `console.log`, temporary debug probe, or commented-out old payment implementation was found in the Mini App source scan. Existing development-only attachment diagnostics should remain development-gated.
+
+### Code quality scorecard
+
+| Dimension | Rating | Evidence |
+|---|---|---|
+| Architecture | Good | Clear AppShell -> router -> pages -> services -> backend direction. |
+| Separation of concerns | Acceptable | API/domain boundaries are clear; checkout and detail pages remain responsibility-dense (F-015 accepted). |
+| API layer | Good | Central `ApiClient` owns auth, timeout, cancellation, error parsing and Blob requests. |
+| State management | Good | Auth/cart have single owners; page-local server data is deliberate and pagination identity is guarded. |
+| Types | Acceptable with debt | Local TypeScript is pinned and passing; backend provider/serializer boundaries still use `any`. |
+| Duplication | Good | Shared feedback, status, formatting, clipboard and image abstractions are reused. |
+| Dead code/config residue | Acceptable | No confirmed app dead path; `jotai` remains for compatibility pending separate usage removal review. |
+| Error handling | Good | Normalized safe errors, category retry and detail retry are now present. |
+| Testability | Needs work | No Mini App test script/files; critical browser/device journeys remain uncovered. |
+
+## 14. ZaUI Adoption Audit
+
+The installed package is `zmp-ui@1.11.14`; the audit compared source usage with its installed types/runtime and the available ZaUI documentation snapshot.
+
+| Concern | Current implementation | ZaUI equivalent | Decision |
+|---|---|---|---|
+| App/page/router | `App`, `Page`, `ZMPRouter`, `AnimationRoutes` | Direct ZaUI primitives | Keep. |
+| Header | `MobileHeader` composes ZaUI `Header` | `Header` | Keep domain wrapper; scoped CSS only. |
+| Bottom navigation | `BottomNav` composes `BottomNavigation` and items | `BottomNavigation` | Keep; cart badge is domain-specific. |
+| Buttons/icons | ZaUI `Button` and `Icon` | Same | Keep. |
+| Inputs/search | `SearchBar` uses `Input.Search` | `Input.Search` | Correct. |
+| Select/coupon/forms | ZaUI `Select`, `Input.TextArea` | Same | Correct. |
+| Modal confirmation | Shared `ConfirmModal` uses `Modal` | `Modal` | Correct; no native confirm/alert. |
+| Snackbar | Shared `SnackbarProvider`/hook | `SnackbarProvider` | Correct; no duplicate provider. |
+| Product gallery | `Swiper`, `ImageViewer`, custom product frame | `Swiper`, `ImageViewer` | Correct; custom frame adds stable geometry. |
+| Secure attachment viewer | Domain `SecureImageViewer` around ZaUI viewer | `ImageViewer` | Correct; Blob lifecycle/portal/scroll lock are domain responsibilities. |
+| Profile navigation | ZaUI `List`/`List.Item` with domain action rows | `List` | Appropriate; native buttons remain for keyboard/action semantics. |
+| Avatar | Domain fallback wrapper around ZaUI `Avatar` | `Avatar` | Appropriate. |
+| Empty/error/loading | Custom domain states | No exact ZaUI semantic equivalent | Keep. |
+| Product/order/refund/dispute cards | Custom compositions | No exact equivalent | Keep; do not blindly replace. |
+
+No additional UI library was found. ZaUI adoption is **GOOD** for generic primitives. Remaining work is compatibility testing, not a wholesale component replacement.
+
+## 15. Tailwind / CSS Audit
+
+### Tailwind
+
+- Tailwind is the default styling system; `tailwind.config.js` defines project colors, radius, shadows, safe page height, gallery/product aspect ratios and the `xs` breakpoint.
+- `npm run check:styles` passed and found no app-owned `.scss`/`.sass` source.
+- No CSS Modules, styled-components or ordinary large custom stylesheet was found in Mini App source.
+- `globals.css` retains only Tailwind directives, root ZaUI variables, base normalization, scoped ZaUI typography/navigation overrides, safe-area helpers, scrollbar utility and reduced-motion rules.
+- Arbitrary values are now concentrated in intentionally art-directed surfaces and unique geometry; repeated spacing/radius/typography values use project tokens (F-014).
+
+### Global CSS and override safety
+
+The ZaUI overrides are scoped below `.mini-app-shell` or `.mini-app-header`/`.mini-app-bottom-nav`; there is no unscoped override of every `.zaui-*` element. The only `!important` usage is in the reduced-motion media query, where it is intentional to suppress animation. The `.zaui-page` overflow override is explicitly documented as avoiding a nested page scroller, but it remains a version-sensitive integration point and should be checked after ZaUI upgrades.
+
+### Styling configuration finding
+
+`zmp-cli.json` no longer declares the obsolete SCSS preprocessor; no app-owned SCSS/Sass source is present.
+
+## 16. UI Consistency Audit
+
+### Consistent patterns observed
+
+- Shared page background, mobile header, fixed bottom navigation and safe-area main padding.
+- Repeated card vocabulary: surface background, line border, `rounded-mini-*`, and `shadow-mini-*`.
+- Shared typography overrides for ZaUI buttons, inputs, body text, titles and nav labels.
+- Shared Vietnamese status mapping through `src/utils/status.ts`; raw order/payment/refund/dispute enums are not intentionally shown.
+- Shared `StatusBadge`, `EmptyState`, `ErrorState`, `LoadingState`, `FallbackAvatar`, `ProductImage` and Snackbar abstractions.
+- Primary/secondary/tertiary button hierarchy is generally clear; pending payment outranks back navigation in order detail.
+- Meaningful ZaUI icons are used for navigation, cart, retry, attachment, copy, file and image actions; no random emoji or second icon library was found.
+
+### Inconsistencies to address
+
+- Some screens use compact one-line JSX, making spacing/feedback drift harder to review; this is retained as the accepted maintainability item F-015.
+- Refund detail formats the amount with `truncate`; this is safe against overflow but may hide a long amount rather than wrapping or scaling. This is a low-risk polish observation, not a confirmed clipping defect at supported business amounts.
+- Some purchase action sections use dense card nesting. This is readable at normal widths but should be included in manual viewport checks.
+
+### UI consistency scorecard
+
+| Dimension | Rating | Evidence |
+|---|---|---|
+| Typography | Good with notes | Shared ZaUI typography overrides and project font stack; a few local arbitrary sizes remain (F-014). |
+| Spacing/cards | Good with notes | Shared surface, border, radius and shadow vocabulary; some one-off values drift. |
+| Buttons/forms | Good | ZaUI controls, clear primary/secondary hierarchy and inline form validation are used. |
+| Status badges | Good | Centralized Vietnamese status/variant mapping is reused across post-purchase flows. |
+| Icons/navigation | Good | ZaUI icons and shared header/bottom navigation; no competing icon library found. |
+| Loading/empty/error | Good | Shared states cover major pages and refund/dispute detail retry is available. |
+| Responsive | Good with manual gates | Static 320-430px review is positive; no interactive viewport/device run was available. |
+| Safe area | Good with manual gates | Explicit safe-area helpers and overlay scroll lock exist; iOS verification is pending. |
+| ZaUI adoption | Good | Generic primitives use installed ZaUI; domain cards/viewers remain custom where appropriate. |
+| Tailwind consistency | Good | Tailwind-first, no source Sass, and repeated values use project tokens; unique art direction remains local. |
+
+The correct goal is consistent primitives and hierarchy, not pixel-identical layouts across marketplace, payment and post-purchase contexts.
+
+## 17. Responsive / Safe Area Audit
+
+### Required viewport static review
+
+| Viewport | Static result | Runtime result |
+|---|---|---|
+| 320 x 568 | Utilities include `min-w-0`, wrapping, truncate/line-clamp and mobile-first single-column grids | NOT TESTED |
+| 360 x 640 | `xs` breakpoint begins at 360px; category scroller and card wrapping are defined | NOT TESTED |
+| 375 x 667 | Product/order/refund/dispute cards use flexible bases and shrink-safe controls | NOT TESTED |
+| 390 x 844 | Page width constrained by `sm:max-w-mini`; fixed bottom navigation is padded by safe-area main | NOT TESTED |
+| 393 x 852 | Same as 390px; attachment grids switch only at `xs` | NOT TESTED |
+| 414 x 896 | Wider cards and two-column attachment layouts are expected | NOT TESTED |
+| 430 x 932 | Same responsive rules; no fixed page width observed | NOT TESTED |
+
+### Horizontal scroll
+
+- Category chips intentionally use `overflow-x-auto`, `shrink-0`/nowrap-style item behavior and hidden scrollbar (`category-chips.tsx`).
+- Product detail thumbnail strip is an intentional horizontal scroller.
+- No global `overflow-x-hidden` band-aid was found on the app shell.
+- Page-level widths use `w-full`, `min-w-0`, flex shrink/basis and wrapping in major cards.
+- Long Vietnamese copy, seller names, attachment filenames and IDs use `break-words`, `overflow-wrap:anywhere`, `truncate` or line clamp in the audited components.
+
+### Vertical scroll and safe area
+
+- `globals.css` documents that `AnimationRoutes` owns the page scroll surface and sets ZaUI page overflow visible to avoid nested scrolling.
+- Bottom navigation is fixed; `.safe-area-main` adds bottom padding including `env(safe-area-inset-bottom)` and additional nav space.
+- Checkout intentionally hides bottom navigation to keep the focused payment CTA clear.
+- Secure ImageViewer uses the overlay scroll-lock hook and restores body/scroll-owner state on close/unmount.
+- No evidence of a second global safe-area padding layer was confirmed, but iOS simulator/device verification is still required.
+
+Static responsive posture is **GOOD WITH MANUAL GATES**. The report does not claim that all seven viewport sizes were interactively tested.
+
+## 18. Security Audit
+
+### Critical boundaries
+
+- Payment: F-001 is remediated by production controller/service guards. PayOS create/reconcile/webhook paths keep secrets/provider verification on the backend and compare order code/amount/provider identifiers.
+- Download: entitlement query requires authenticated user, paid order, matching product and no completed refund (`downloads.service.ts:164-183`). No storage key or permanent private URL is returned to the Mini App.
+- Dispute: `assertCanView` checks buyer, approved seller association or admin before returning detail/comments; attachment retrieval is participant scoped. No IDOR was confirmed.
+- DevAuth: frontend and backend environment gates are both present; endpoint accepts configured server-side test email rather than client-selected identity.
+- Errors: normalized frontend copy filters raw status/provider/internal details; no raw Prisma/SQL/R2/stack/CSP payload is intentionally rendered.
+
+### Security debt
+
+- F-009: broad CSP remains pending evidence-based runtime tightening.
+- F-006/F-010: historical broad DTO issue is fixed for buyer responses; role-specific seller/admin contracts remain intentionally broader.
+- Backend `any` at webhook/serialization boundaries should be reduced, but no direct exploit was inferred without a concrete unsafe path.
+- Production CORS, proxy headers, cookie/security deployment settings and real ZMP origins remain environment-dependent and were not asserted from the Mini App repo alone.
+
+### Security scorecard
+
+| Dimension | Rating | Evidence |
+|---|---|---|
+| Authentication | Good with manual gates | Server-verified Zalo token, bearer refresh flow and protected routes; real Zalo execution not tested. |
+| Authorization | Good | Backend ownership/role/participant checks cover orders, refunds, disputes, attachments and downloads. |
+| Payment | Good with manual gate | PayOS webhook/reconcile invariants and production mock guard are covered; real provider verification remains. |
+| Private files | Good | Entitlement precedes binary stream, telemetry follows preparation and public DTOs omit storage keys. |
+| Dispute attachments | Good | Participant-scoped endpoint, Blob/object URL lifecycle and viewer cleanup are present. |
+| Data minimization | Good with notes | Buyer dispute/order DTOs are explicit and minimal; seller/admin legacy contracts remain role-specific. |
+| DevAuth isolation | Good | Frontend and backend environment gates prevent arbitrary production DevAuth. |
+| Error leakage | Good | Technical/provider/internal errors are normalized to safe user-facing copy. |
+| External URLs/CSP | Needs hardening | PayOS host is constrained for explicit opens; CSP remains broader than least privilege (F-009). |
+| Secrets | Good | No client PayOS/R2/JWT/SMTP/database secrets found in audited bundle/config paths. |
+
+### Data flow: private dispute attachment
+
+```text
+private R2/storage
+  -> authenticated backend attachment endpoint
+    -> dispute participant authorization
+      -> binary response
+        -> ApiClient.requestBlob()
+          -> Blob/object URL
+            -> SecureImageViewer / ZaUI ImageViewer
+              -> revoke on close/unmount
+```
+
+Supported image types are restricted to JPEG/PNG/WEBP; PDFs use a separate secure document download/open path. Object URL cleanup, abort controllers, viewer portal geometry and background scroll lock are present. No public-R2 workaround or permanent signed URL is used by the Mini App.
+
+## 19. Performance Audit
+
+### Bundle and rendering
+
+- Production build passes with safe production env and reports approximately 619 kB JavaScript chunk size, above Vite's 500 kB warning threshold.
+- No evidence of an eager fetch of all private attachments; image blobs load after explicit selection and only valid images are passed to the viewer.
+- Product list requests are paginated at 12; seller product requests are also paginated.
+- Orders, refunds and disputes are now bounded/paginated with Mini App continuation; backend/admin legacy list paths remain separately scoped.
+- Product cards use stable dimensions/image wrappers and fallback image behavior; attachments use Blob lifecycle cleanup.
+
+### Request and render behavior
+
+- API client has a 15-second timeout and caller cancellation.
+- Search/debounced initial loading and pagination both use cancellation/request identity (F-003 resolved).
+- Cart badge subscribes to an external store rather than refetching per render.
+- Payment status polling/reconcile is scoped to checkout/payment state; no N+1 request per order card was found in the Mini App.
+- Seller public profile and products are separate requests, which is reasonable for independent loading/retry but can be combined only with evidence of a user-visible latency issue.
+
+Performance score: **Acceptable with bounded-list and bundle follow-up**. Avoid premature memoization or a new query library before fixing correctness and measuring real-device behavior.
+
+### Performance scorecard
+
+| Dimension | Rating | Evidence |
+|---|---|---|
+| Bundle | Acceptable with follow-up | Production JS chunk is approximately 619 kB and exceeds Vite's 500 kB warning threshold. |
+| Requests | Good | Shared API client, cancellation for initial/search loads and no page-level raw fetch/N+1 pattern found. |
+| Rendering | Acceptable | Stable product/image geometry; large route components may increase change and render complexity (F-015). |
+| Images/attachments | Good with manual gates | Lazy explicit attachment Blob loading and cleanup; device behavior unverified. |
+| Pagination | Good with notes | Product/order/refund/dispute lists are bounded and continuation-aware; further cursor optimization is not required by current scale evidence. |
+| Caching/invalidation | Acceptable | Shared cart cache is reactive; product/order/refund/dispute data is page-local and refetched on mount. |
+| Polling | Good with provider gate | Payment polling/reconcile is scoped to checkout state; PayOS reachability not tested. |
+
+## 20. Test Coverage Audit
+
+### Existing coverage inventory
+
+The Mini App package has no `test` script and no Mini App-owned unit/e2e test files were found. Backend integration coverage includes focused suites for:
+
+- Zalo auth and DevAuth production isolation.
+- Coupon lifecycle.
+- Refund cancellation.
+- Dispute attachment creation/access.
+- R2 cleanup/orphan safety.
+- Product moderation and seller approval.
+- Maintenance behavior.
+- Notification/worker and seller transaction paths.
+
+### Critical coverage gaps
+
+| Area | Existing evidence | Gap |
+|---|---|---|
+| Auth | Backend Zalo auth integration and source gates | Real Zalo SDK/device login, expiry and permission denial. |
+| Cart | Source-level shared store and prior verification | Automated Mini App mutation/reactivity test. |
+| Checkout | Backend integration architecture and build | Browser double-submit, stale cart, coupon edge cases. |
+| Payment | Backend reconciliation code and focused source review | Real PayOS, webhook reachability, duplicate tabs, provider terminal states. |
+| Payment resume | Durable route/state implementation | Reload/restart/manual device verification. |
+| Secure download | Backend entitlement source and integration coverage for related private files | Stream failure telemetry semantics and real Zalo Blob download. |
+| Refund | Backend refund integration suites | Mini App form/detail retry and long-list behavior. |
+| Dispute | Attachment create/access integration suites | Mini App viewer geometry/scroll lock and response-shape assertions. |
+| Responsive/accessibility | Static CSS review | Seven viewport sizes, screen-reader/keyboard basics, touch targets. |
+
+## Manual QA Matrix
+
+Results are deliberately left as `NOT RUN`; no real device or Browser Simulator execution was available in this audit.
+
+| Journey | Browser Simulator | Real Zalo Device | Result | Notes |
+|---|---|---|---|---|
+| Auth/login/expiry/logout | NOT RUN | NOT RUN | NOT TESTED | Verify Zalo token, refresh and session-expiry prompt. |
+| Browse/search/filter | NOT RUN | NOT RUN | NOT TESTED | Include rapid query + load-more race. |
+| Category horizontal scroll | NOT RUN | NOT RUN | NOT TESTED | Test 320-430 widths and touch scrolling. |
+| Product gallery/ImageViewer | NOT RUN | NOT RUN | NOT TESTED | Test failed image, multiple images, fullscreen geometry. |
+| Cart add/remove/clear/badge | NOT RUN | NOT RUN | NOT TESTED | Confirm badge updates without tab switch. |
+| Checkout/coupon | NOT RUN | NOT RUN | NOT TESTED | Verify inline error, loading and duplicate submit. |
+| PayOS QR/copy/open/status | NOT RUN | NOT RUN | NOT TESTED | Use sandbox/test provider only; verify explicit external action. |
+| Payment resume after reload/restart | NOT RUN | NOT RUN | NOT TESTED | Confirm same active payment is reused. |
+| Order detail/download | NOT RUN | NOT RUN | NOT TESTED | Verify entitlement and Blob/file behavior. |
+| Review | NOT RUN | NOT RUN | NOT TESTED | Verify eligibility and feedback. |
+| Refund create/list/detail | NOT RUN | NOT RUN | NOT TESTED | Include transient detail failure and retry. |
+| Dispute/create/list/detail | NOT RUN | NOT RUN | NOT TESTED | Include participant and invalid attachment cases. |
+| Private attachment viewer | NOT RUN | NOT RUN | NOT TESTED | JPEG/PNG/WEBP/PDF, revoke, scroll lock, iOS. |
+| Safe area/bottom nav | NOT RUN | NOT RUN | NOT TESTED | Check final CTA and bottom inset on iPhone. |
+| External URL/CSP | NOT RUN | NOT RUN | NOT TESTED | Verify PayOS host restriction and remote media. |
+
+## 21. Known Good Architecture - Do Not Rewrite
+
+Preserve these unless a concrete regression or requirement requires change:
+
+- Centralized `ApiClient` with bearer auth, timeout, cancellation, single-flight refresh and normalized Blob requests.
+- Server-side Zalo token verification and backend ownership/role/seller-approval checks.
+- Native ZMP token storage with logout cleanup and development-only browser storage fallback.
+- Shared cart external store and BottomNav subscription/badge.
+- Server-authoritative checkout pricing, coupon reservations and order snapshots.
+- Checkout idempotency key, payment intent claim/locking and PayOS webhook/reconcile authority.
+- Durable pending-payment resume through `/checkout?orderId=...`; opening order detail does not create a payment.
+- Backend amount/order-code/provider verification before PayOS finalization.
+- Late payment handling after cancellation through refund/reconciliation paths.
+- Private download entitlement check before binary stream; no public source URLs/storage keys in Mini App DTOs.
+- Private dispute attachment participant check -> binary Blob -> local object URL -> secure viewer flow.
+- Object URL cleanup, abort handling and background scroll lock for attachments.
+- ZaUI primitives for generic UI and custom domain compositions where no suitable primitive exists.
+- Tailwind-first styling with scoped global CSS exceptions and safe-area helpers.
+- Shared Vietnamese status labels, error normalization, Snackbar dedupe, modal confirmation, empty/error/loading states.
+- Backend integration tests guarded by `_test` database naming; do not bypass the guard.
+
+## 22. Technical Debt
+
+Prioritized debt inventory:
+
+| Debt | Evidence | Priority / status |
+|---|---|---|
+| Mock payment not environment-gated | F-001 | Immediate - FIXED |
+| Missing local TypeScript compiler | F-002 | Immediate - FIXED |
+| Product pagination race | F-003 | High - FIXED |
+| Silent categories failure | F-004 | Medium - FIXED |
+| Detail retry inconsistency | F-005 | Medium - FIXED |
+| Broad dispute/order DTOs | F-006/F-010 | Medium - FIXED for buyer DTOs |
+| Download metric event boundary | F-007 | Medium - FIXED as started telemetry |
+| Unbounded/incomplete list pagination | F-008 | Medium - FIXED |
+| Broad CSP | F-009 | Security hardening - PENDING MANUAL QA |
+| Floating ZMP dependencies | F-011 | Low/release hygiene - FIXED |
+| Stale SCSS CLI metadata | F-012 | Low - FIXED |
+| Negative-zero formatter | F-013 | Low - FIXED |
+| Arbitrary visual values | F-014 | Low - FIXED WITH NOTES |
+| Large route components | F-015 | Low/architecture - ACCEPTED |
+| No Mini App automated test/lint script | Section 20 and package scripts | Medium/release quality - unit test script added; lint remains N/A |
+| `any` at backend boundaries | Payment/order/dispute serializers and webhook | Medium/long-term |
+
+## 23. Quick Wins
+
+Low-risk fixes completed in this hardening pass:
+
+- Normalize negative zero in `src/utils/format.ts` with a focused Vitest regression test.
+- Add stable retry actions and request identity to refund/dispute detail pages.
+- Replace silent category failure with a compact retryable state.
+- Add local TypeScript and a unit test proving production mock-payment isolation.
+- Remove stale `cssPreProcessor` metadata and pin runtime-critical ZMP dependencies.
+- Add focused buyer DTO response tests before narrowing serializers.
+
+Remaining low-risk cleanup: confirm whether `jotai` is still required before removing it; no removal is inferred from static imports alone.
+
+## 24. Prioritized Findings
+
+### Top 10 by impact
+
+1. **F-001 / CRITICAL:** Production-accessible mock payment can grant paid state and entitlements.
+2. **F-002 / HIGH:** Typecheck is false-green because TypeScript is not pinned/installed locally.
+3. **F-003 / MEDIUM:** Product load-more response can belong to an older query.
+4. **F-006 / MEDIUM:** Dispute response can expose PII/internal relations through object spread.
+5. **F-008 / MEDIUM:** Orders are unbounded and refund/dispute continuation is ignored.
+6. **F-009 / MEDIUM:** CSP uses broad sources and unsafe execution allowances.
+7. **F-007 / MEDIUM:** Download telemetry is recorded before stream preparation succeeds.
+8. **F-010 / MEDIUM:** Buyer order DTO includes unnecessary internal fields.
+9. **F-005 / MEDIUM:** Refund/dispute detail errors have no retry action.
+10. **F-004 / MEDIUM:** Category failures disappear without user feedback.
+
+### Release ordering
+
+| Priority | Findings | Required decision |
+|---|---|---|
+| P0 | F-001 | Completed: production mock payment is denied and unit-tested. |
+| P1 | F-002, F-003 | Completed: local type verification and pagination request identity. |
+| P2 | F-006, F-007, F-008, F-010 | Completed: buyer DTOs, stream-start telemetry and bounded continuation. |
+| P2-remaining | F-009 | Pending manual runtime origin inventory before CSP narrowing. |
+| P3 | F-004, F-005 | Completed: category/detail recovery UX. |
+| P3 | F-015 | Accepted as low-risk maintainability debt; incremental refactor remains optional. |
+| P4 | F-011-F-014 | Completed, with F-014 retaining intentional one-off art direction. |
+
+Post-hardening phase state: **Phase A PASS**, **Phase B PASS**, **Phase C PASS WITH F-009 MANUAL QA**, **Phase D ACCEPTED**, **Phase E PASS**.
+
+## 25. Recommended Fix Phases
+
+### Phase A - Production Blockers (COMPLETED)
+
+Scope:
+
+- Gate/remove `POST /payments/mock` outside development/test.
+- Add an integration test proving production configuration cannot invoke it.
+- Add local TypeScript and make typecheck fail on missing local toolchain.
+
+Files/domains:
+
+- Backend payments/auth module configuration.
+- Mini App `package.json` and lockfile.
+
+Dependencies:
+
+- Environment policy, guarded test database, dependency compatibility.
+
+Estimated complexity:
+
+- Small.
+
+### Phase B - Business Flow Reliability (COMPLETED)
+
+Scope:
+
+- Add query identity/cancellation to product pagination.
+- Add category error/retry state.
+- Add refund/dispute detail retry.
+- Define order/refund/dispute pagination contract and consume `hasNext`.
+- Define download metric event semantics and prevent failed-stream counts.
+
+Files/domains:
+
+- `pages/products/index.tsx`, marketplace list hook/API.
+- Refund/dispute pages and post-purchase API.
+- Backend orders/downloads and list DTOs.
+
+Dependencies:
+
+- API contract and manual rapid-navigation/list tests.
+
+Estimated complexity:
+
+- Medium.
+
+### Phase C - Security and Contract Hardening (COMPLETED WITH F-009 PENDING MANUAL QA)
+
+Scope:
+
+- Replace broad dispute/order object spreading with role-specific DTOs.
+- Audit all buyer-visible payment/order/refund/dispute fields.
+- Narrow CSP after Simulator/device source inventory.
+- Reduce `any` at payment webhook and serializer boundaries.
+
+Files/domains:
+
+- Backend disputes/orders/payments serialization.
+- `index.html` CSP and release configuration.
+
+Dependencies:
+
+- Consumer inventory, real runtime network inspection, contract tests.
+
+Estimated complexity:
+
+- Medium to large.
+
+### Phase D - Architecture / Clean Code (ACCEPTED INCREMENTAL DEBT)
+
+Scope:
+
+- Extract checkout payment/coupon state sections without changing server authority.
+- Extract seller/product list hooks and post-purchase presentation sections.
+- Add Mini App unit/component test harness for critical state machines.
+
+Files/domains:
+
+- `pages/checkout/index.tsx`, seller/product detail pages, post-purchase hooks/components.
+
+Dependencies:
+
+- Baseline behavior tests and stable API types.
+
+Estimated complexity:
+
+- Medium.
+
+### Phase E - UI Consistency / Performance / Polish (COMPLETED)
+
+Scope:
+
+- Standardize repeated Tailwind values and stale CLI metadata.
+- Pin reviewed ZMP/ZaUI dependencies.
+- Investigate bundle split only after measurement.
+- Execute all viewport, accessibility, safe-area, viewer and clipboard QA.
+
+Files/domains:
+
+- Tailwind config/components, `zmp-cli.json`, package manifest, release QA.
+
+Dependencies:
+
+- Design review, ZaUI compatibility review, Simulator and device access.
+
+Estimated complexity:
+
+- Small to medium.
+
+## 26. Production Readiness
+
+Assessment: **READY FOR MANUAL DEVICE QA**.
+
+Source-level CRITICAL/HIGH findings unresolved: **0**. All resolvable MEDIUM findings are fixed or explicitly bounded; F-009 is pending manual runtime origin inventory rather than being tightened by guesswork. F-015 is accepted low-risk maintainability debt.
+
+Required before production/Zalo review:
+
+- Run Browser Simulator and real Zalo Android/iOS matrix for auth, payment resume, attachments, clipboard, safe area, external webview and viewer scroll lock.
+- Verify production API/CORS/PayOS webhook/network configuration and execute provider sandbox/manual payment recovery checks.
+- Run guarded backend integration suites with `TEST_DATABASE_URL` ending in `_test`.
+- Inventory actual runtime CSP origins and narrow directives only with evidence.
+- Confirm rollback bundle and release monitoring plan before upload/deploy.
+
+This report does not claim production-ready status or real-money/device verification.
+
+## 27. Verification
+
+### Commands run or recorded
+
+- `git status --short`, branch and HEAD inspection: clean pre-report on `feat/zalo-miniapp` at `19f1b82`.
+- `npm ls --depth=0 --json` in `codemarket-zalo-miniapp`: recorded installed versions above.
+- `npm run check:styles`: passed.
+- `npm run build`: default local-origin guard failed as intended; production-safe env build passed.
+- `npm run typecheck`: passed with repository-local `typescript@5.7.2` and `node_modules/.bin/tsc`.
+- `npm run test:unit`: passed (Mini App Vitest formatter regression; backend Jest mock-payment and buyer-DTO boundary tests: 5 tests).
+- `npm run lint`: N/A; no script exists.
+- Backend `npm run build`: passed.
+- Backend `npx prisma validate`: passed.
+- Integration tests: not run because `TEST_DATABASE_URL` was absent; no fallback database was used.
+- `git diff --check`: passed after hardening changes; direct report whitespace scan found zero trailing-whitespace lines.
+
+### Acceptance checklist
+
+| Requirement | Result |
+|---|---|
+| Current source read and treated as authoritative | PASS |
+| Context not used instead of source | PASS |
+| Route map verified | PASS |
+| Major buyer journeys audited | PASS |
+| Pending payment resume audited | PASS |
+| Payment duplication and financial invariants audited | PASS WITH F-001 FIXED |
+| Cart state/reactivity audited | PASS |
+| Coupon UX/business audited | PASS WITH NOTES |
+| Orders/refunds/disputes/downloads audited | PASS WITH FINDINGS RESOLVED |
+| Private attachment auth/viewer/scroll lock audited | PASS WITH DEVICE GATE |
+| Auth/DevAuth/API/error/state/cache/async audited | PASS WITH FINDINGS RESOLVED |
+| ZaUI/Tailwind/CSS/responsive/safe area audited | PASS WITH DEVICE GATE |
+| Security/data minimization/payment/download audited | PASS WITH F-001/F-006/F-010 FIXED; F-009 PENDING MANUAL QA |
+| Performance/pagination/N+1 audited | PASS WITH F-003/F-008 FIXED |
+| Tests inventoried | PASS |
+| Build verification run where available | PASS |
+| `git diff --check` run | PASS |
+| No production deploy or production data changed | PASS |
+| No production deploy | PASS |
+
+### Final repository check
+
+After saving this report, run:
+
+```text
+git status --short
+git diff --check
+```
+
+Expected result: the report is the only new/modified audit artifact, and `git diff --check` reports no whitespace errors.
+
+## Final Summary Table (Pre-hardening Baseline)
+
+| Severity | Count |
+|---|---:|
+| CRITICAL | 1 |
+| HIGH | 1 |
+| MEDIUM | 8 |
+| LOW | 5 |
+| INFO | 2 |
+| Total findings | 17 |
+
+Top 10 findings are listed in Section 24 in descending impact order. The table preserves the pre-hardening severity inventory; current finding disposition and evidence are recorded on each finding.
+
+# Mini App Production Hardening Result
+
+Status: **Completed — READY FOR MANUAL DEVICE QA**
+
+## Findings
+
+| Severity | Before | After |
+|---|---:|---:|
+| CRITICAL | 1 | 0 unresolved |
+| HIGH | 1 | 0 unresolved |
+| MEDIUM | 8 | 0 unresolved; F-009 pending manual QA |
+| LOW | 5 | 0 open; F-015 accepted |
+| INFO | 2 | 0 open; F-017 pending manual QA |
+
+## Fixed Findings
+
+F-001 through F-008, F-010 through F-014 are fixed or fixed with notes. Changes include production mock-payment guards and tests, local TypeScript, request identity/cancellation, retryable category/detail states, bounded continuation, stream-start telemetry ordering, buyer-safe DTOs, pinned ZMP packages, removal of stale SCSS metadata, negative-zero normalization and Tailwind tokenization.
+
+## Remaining Findings
+
+- F-009: CSP narrowing is **PENDING MANUAL QA** until actual ZaUI/ZMP/Zalo/remote-image/API/PayOS origins are captured.
+- F-015: accepted low-risk maintainability debt; incremental extraction may follow behavior baselines.
+- F-017: real Simulator/device/provider execution remains pending.
+- Backend `any` boundary cleanup and `jotai` usage confirmation remain non-blocking follow-up debt.
+- `npm audit --omit=dev` reports 5 moderate transitive advisories through the pinned ZMP/ZaUI stack (Sentry/react-router); no compatible non-breaking remediation was applied and vendor compatibility review remains required.
+
+## Financial Verification
+
+- Frontend still cannot set `PAID` or finalize an order.
+- PayOS webhook/reconcile remains authoritative and idempotent.
+- Existing active payment is reused; resume does not rebuild from cart or reapply coupons.
+- Production `/payments/mock` is denied at controller and service boundaries and covered by a unit test.
+
+## Security Verification
+
+- Buyer ownership, seller/admin roles, download entitlement and dispute attachment participant checks remain backend-enforced.
+- Buyer order/dispute DTOs no longer expose raw user/author relations, seller user IDs or unnecessary internal fields.
+- No storage keys or provider secrets are returned to the Mini App; internal errors are normalized.
+
+## Business Flow Regression
+
+Source-level re-audit covers Auth, Browse, Search/Filter, Product Detail, Seller Storefront, Cart, Checkout, Coupon, Payment, Payment Resume, Orders, Secure Download, Reviews, Refund, Dispute, Private Attachments and Account. Each has a start/continue/recover/complete path or an explicit error/retry state; no new dead-end was found.
+
+## Build / Typecheck
+
+- Mini App `npm run test:unit`: PASS (1 test).
+- Mini App `npm run typecheck` with local TypeScript 5.7.2: PASS.
+- Mini App `npm run check:styles`: PASS.
+- Mini App production-safe `npm run build`: PASS; approximately 619 kB JS chunk warning remains.
+- Backend unit tests: PASS (5 tests).
+- Backend `npm run build`: PASS.
+- Backend `npx prisma validate`: PASS (Prisma 7 config deprecation warning only).
+- Guarded integration tests: not run; `TEST_DATABASE_URL` was unavailable and no development DB fallback was attempted.
+- `git diff --check`: PASS.
+
+## Device QA Still Required
+
+Browser Simulator and real Zalo Android/iOS checks for Zalo auth/expiry, PayOS sandbox/webhook/restart, clipboard permissions, Blob/PDF handling, ImageViewer geometry and scroll lock, safe-area/bottom-nav overlap, responsive widths 320–430px, external webview and CSP origin inventory.
+
+## Files Modified
+
+- Backend: payment guards/tests, buyer DTO serializers/tests, bounded order query, download telemetry ordering.
+- Mini App: pagination/retry flows, local TypeScript/Vitest, Tailwind tokens, formatter, pinned dependencies, ZMP metadata.
+- Web frontend: order-page response adapter/types for the bounded backend contract.
+- Documentation: this audit and the final architecture handoff update.
+
+## Final Production Readiness
+
+**READY FOR MANUAL DEVICE QA** — not production-approved until the listed real-device/provider/CSP gates are completed.

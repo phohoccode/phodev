@@ -41,7 +41,7 @@ export function PaymentQr({ payload, label }: { payload: string; label: string }
     <div className="flex min-h-56 items-center justify-center rounded-mini-md bg-white p-4">
       {dataUrl ? (
         <img
-          className="h-auto w-full max-w-[270px]"
+          className="h-auto w-full max-w-mini-hero"
           src={dataUrl}
           alt={label}
         />

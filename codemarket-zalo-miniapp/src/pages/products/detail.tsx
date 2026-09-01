@@ -174,11 +174,11 @@ export default function ProductDetailPage() {
       <span ref={pageAnchorRef} className="hidden" aria-hidden="true" />
       <Box className={cardClass}>
         <div className="-mx-0.5 mb-4">
-          <div className="relative aspect-gallery w-full overflow-hidden rounded-[14px] bg-surface-muted">
+          <div className="relative aspect-gallery w-full overflow-hidden rounded-mini-xl bg-surface-muted">
             <Swiper
               key={product.id}
               ref={swiperRef}
-              className="absolute inset-0 h-full w-full rounded-[14px] bg-surface-muted [&_.zaui-swiper-item]:h-full [&_.zaui-swiper-wrapper]:h-full"
+              className="absolute inset-0 h-full w-full rounded-mini-xl bg-surface-muted [&_.zaui-swiper-item]:h-full [&_.zaui-swiper-wrapper]:h-full"
               defaultActive={activeImage}
               dots={images.length > 1}
               afterChange={setActiveImage}
@@ -251,7 +251,7 @@ export default function ProductDetailPage() {
           ) : null}
         </div>
         <Text.Title size="xLarge" className="break-words">{product.title}</Text.Title>
-        <Text className="mt-2 block max-w-full truncate text-[22px] font-bold leading-tight tabular-nums text-brand-strong">
+        <Text className="mt-2 block max-w-full truncate text-mini-price font-bold leading-tight tabular-nums text-brand-strong">
           {formatCurrency(product.price)}
         </Text>
         <Text className="mt-1.5 flex min-w-0 flex-wrap items-center gap-1 text-xs leading-tight text-ink-soft">
@@ -292,7 +292,7 @@ export default function ProductDetailPage() {
         {product.seller ? (
           <button
             type="button"
-            className="mb-[18px] flex w-full min-w-0 items-center gap-2.5 text-left text-ink"
+            className="mb-4.5 flex w-full min-w-0 items-center gap-2.5 text-left text-ink"
             onClick={() =>
               navigate(
                 `/sellers/${encodeURIComponent(product.seller?.slug ?? "")}`,

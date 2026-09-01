@@ -2,7 +2,6 @@
   "cwd": ".",
   "name": "codemarket-zalo-miniapp",
   "framework": "react-typescript",
-  "cssPreProcessor": "scss",
   "includeTailwind": true,
   "package": "zmp-ui",
   "stateManagement": "jotai",
