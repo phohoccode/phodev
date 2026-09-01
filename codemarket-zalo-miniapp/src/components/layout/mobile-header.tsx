@@ -21,8 +21,9 @@ export function MobileHeader() {
   const title = titles[location.pathname]
     ?? (location.pathname.startsWith("/products/") ? "Chi tiết sản phẩm"
       : location.pathname.startsWith("/orders/") ? "Chi tiết đơn hàng"
-        : location.pathname.startsWith("/refunds/") ? "Chi tiết hoàn tiền"
-          : location.pathname.startsWith("/disputes/") ? "Chi tiết tranh chấp" : env.appName);
+          : location.pathname.startsWith("/refunds/") ? "Chi tiết hoàn tiền"
+          : location.pathname.startsWith("/disputes/") ? "Chi tiết tranh chấp"
+            : location.pathname.startsWith("/sellers/") ? "Gian hàng" : env.appName);
 
   return <Header title={title} showBackIcon={!isHome} onBackClick={() => navigate(-1)} className="mini-app-header sticky top-0 z-10" />;
 }

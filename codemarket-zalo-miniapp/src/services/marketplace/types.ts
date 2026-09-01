@@ -87,3 +87,11 @@ export interface ProductQuery {
   page?: number;
   limit?: number;
 }
+
+export interface SellerProductQuery {
+  search?: string;
+  sortBy?: ProductSort;
+  sortOrder?: "asc" | "desc";
+  page?: number;
+  limit?: number;
+}

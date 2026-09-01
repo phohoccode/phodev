@@ -1,5 +1,5 @@
 import { apiClient } from "@/services/api";
-import type { ProductQuery, ProductPage, MarketplaceCategory, MarketplaceProduct, MarketplaceSellerProfile } from "./types";
+import type { ProductQuery, ProductPage, MarketplaceCategory, MarketplaceProduct, MarketplaceSellerProfile, SellerProductQuery } from "./types";
 
 const asRecord = (value: unknown): Record<string, unknown> =>
   value && typeof value === "object" ? (value as Record<string, unknown>) : {};
@@ -77,6 +77,21 @@ function mapPage(value: unknown): ProductPage {
 
 export async function getProducts(query: ProductQuery = {}, signal?: AbortSignal): Promise<ProductPage> {
   const response = await apiClient.get<unknown>("/products", { query: query as Record<string, string | number | boolean | null | undefined>, signal });
+  return mapPage(response);
+}
+
+export async function getSellerProducts(
+  slug: string,
+  query: SellerProductQuery = {},
+  signal?: AbortSignal,
+): Promise<ProductPage> {
+  const response = await apiClient.get<unknown>(
+    `/sellers/${encodeURIComponent(slug)}/products`,
+    {
+      query: query as Record<string, string | number | boolean | null | undefined>,
+      signal,
+    },
+  );
   return mapPage(response);
 }
 

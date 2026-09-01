@@ -168,6 +168,14 @@
   .zaui-bottom-navigation-item-label {
   font-weight: 600;
 }
+.mini-app-bottom-nav-neutral .zaui-bottom-navigation-item-active {
+  color: inherit;
+}
+.mini-app-bottom-nav-neutral
+  .zaui-bottom-navigation-item-active
+  .zaui-bottom-navigation-item-label {
+  font-weight: 400;
+}
 
 @media (prefers-reduced-motion: reduce) {
   *,

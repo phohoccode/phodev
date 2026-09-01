@@ -18,7 +18,8 @@ const tabs = [
   { key: ROUTES.profile, label: "Tài khoản", icon: "zi-user", activeIcon: "zi-user-solid" },
 ] as const;
 
-function activeTab(pathname: string): string {
+function activeTab(pathname: string): string | undefined {
+  if (pathname.startsWith("/sellers")) return undefined;
   if (pathname.startsWith("/products")) return ROUTES.products;
   if (pathname.startsWith("/cart")) return ROUTES.cart;
   if (pathname.startsWith("/orders")) return ROUTES.orders;
@@ -31,6 +32,7 @@ function activeTab(pathname: string): string {
 export function BottomNav() {
   const { pathname } = useLocation();
   const { state } = useMiniAppAuth();
+  const neutral = pathname.startsWith("/sellers");
   const cart = useSyncExternalStore(subscribeCart, getCachedCart, getCachedCart);
   const count = getCartCount(cart);
   useEffect(() => {
@@ -42,7 +44,7 @@ export function BottomNav() {
       activeKey={activeTab(pathname)}
       fixed
       zIndex={20}
-      className="mini-app-bottom-nav"
+      className={`mini-app-bottom-nav${neutral ? " mini-app-bottom-nav-neutral" : ""}`}
     >
       {tabs.map((tab) => (
         <BottomNavigation.Item
