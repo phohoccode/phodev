@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Box, Button, Page, Text, useNavigate, useParams } from "zmp-ui";
 import { ProtectedPage } from "@/components/auth/protected-page";
 import {
@@ -21,6 +21,7 @@ import {
 import { getUserFacingErrorMessage } from "@/services/api/errors";
 import { ROUTES } from "@/constants/routes";
 import { disputeStatusLabel, disputeStatusVariant } from "@/utils/status";
+import { useOverlayScrollLock } from "@/hooks/use-overlay-scroll-lock";
 
 const cardClass =
   "mb-3.5 rounded-mini-lg border border-line bg-surface p-4 shadow-mini-soft";
@@ -28,6 +29,7 @@ const cardClass =
 function DisputeDetailContent() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const pageAnchorRef = useRef<HTMLSpanElement>(null);
   const [dispute, setDispute] = useState<Dispute>();
   const [error, setError] = useState<string>();
 
@@ -83,6 +85,7 @@ function DisputeDetailContent() {
   } = useSecureAttachmentPreview(id, attachments);
   const { loadingAttachmentId, openDocument } =
     useSecureDocumentDownload(id);
+  useOverlayScrollLock(viewerOpen, pageAnchorRef);
 
   if (error) {
     return (
@@ -103,6 +106,7 @@ function DisputeDetailContent() {
   return (
     <>
       <Page className="min-h-page w-full min-w-0">
+        <span ref={pageAnchorRef} className="hidden" aria-hidden="true" />
         <div className="mb-5 mt-1">
           <span className="mb-1 block text-xs font-semibold uppercase tracking-wide text-brand">
             Hỗ trợ sau mua

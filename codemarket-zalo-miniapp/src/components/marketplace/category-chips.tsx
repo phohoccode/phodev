@@ -12,31 +12,33 @@ export function CategoryChips({
 }) {
   return (
     <div
-      className="scrollbar-none -mx-0.5 flex gap-2 overflow-x-auto px-0 py-0.5 pb-1"
+      className="scrollbar-none min-w-0 overflow-x-auto overscroll-x-contain pb-1"
       role="group"
       aria-label="Danh mục sản phẩm"
     >
-      <Button
-        className="min-h-9 shrink-0"
-        size="small"
-        variant={!selected ? "primary" : "secondary"}
-        aria-pressed={!selected}
-        onClick={() => onSelect(undefined)}
-      >
-        Tất cả
-      </Button>
-      {categories.map((category) => (
+      <div className="flex w-max min-w-full gap-2 py-0.5">
         <Button
-          className="min-h-9 shrink-0"
-          key={category.id}
+          className="min-h-9 shrink-0 whitespace-nowrap"
           size="small"
-          variant={selected === category.slug ? "primary" : "secondary"}
-          aria-pressed={selected === category.slug}
-          onClick={() => onSelect(category.slug)}
+          variant={!selected ? "primary" : "secondary"}
+          aria-pressed={!selected}
+          onClick={() => onSelect(undefined)}
         >
-          {category.name}
+          Tất cả
         </Button>
-      ))}
+        {categories.map((category) => (
+          <Button
+            className="min-h-9 shrink-0 whitespace-nowrap"
+            key={category.id}
+            size="small"
+            variant={selected === category.slug ? "primary" : "secondary"}
+            aria-pressed={selected === category.slug}
+            onClick={() => onSelect(category.slug)}
+          >
+            {category.name}
+          </Button>
+        ))}
+      </div>
     </div>
   );
 }

@@ -10,6 +10,8 @@ import {
 } from "@/services/cart";
 import { useMiniAppAuth } from "@/services/auth";
 
+type IconName = keyof typeof import("zmp-ui/icon").IconString;
+
 const tabs = [
   { key: ROUTES.home, label: "Trang chủ", icon: "zi-home", activeIcon: "zi-home" },
   { key: ROUTES.products, label: "Sản phẩm", icon: "zi-search", activeIcon: "zi-search" },
@@ -17,6 +19,19 @@ const tabs = [
   { key: ROUTES.orders, label: "Đơn mua", icon: "zi-list-1", activeIcon: "zi-list-1" },
   { key: ROUTES.profile, label: "Tài khoản", icon: "zi-user", activeIcon: "zi-user-solid" },
 ] as const;
+
+function CartNavIcon({ icon, count }: { icon: IconName; count: number }) {
+  return (
+    <span className="relative inline-flex z-10">
+      <Icon icon={icon} />
+      {count > 0 ? (
+        <span className="pointer-events-none absolute -right-2.5 -top-2 min-w-4 rounded-full bg-danger px-1 py-px text-center text-[10px] font-semibold leading-[14px] text-white">
+          {count > 99 ? "99+" : count}
+        </span>
+      ) : null}
+    </span>
+  );
+}
 
 function activeTab(pathname: string): string | undefined {
   if (pathname.startsWith("/sellers")) return undefined;
@@ -52,15 +67,16 @@ export function BottomNav() {
           itemKey={tab.key}
           label={tab.label}
           linkTo={tab.key}
-          activeIcon={<Icon icon={tab.activeIcon} />}
+          activeIcon={
+            tab.key === ROUTES.cart ? (
+              <CartNavIcon icon={tab.activeIcon} count={count} />
+            ) : (
+              <Icon icon={tab.activeIcon} />
+            )
+          }
           icon={
-            tab.key === ROUTES.cart && count > 0 ? (
-              <span className="relative inline-flex">
-                <Icon icon={tab.icon} />
-                <span className="absolute -right-2.5 -top-2 min-w-4 rounded-full bg-danger px-1 py-px text-center text-[10px] font-semibold leading-[14px] text-white">
-                  {count > 99 ? "99+" : count}
-                </span>
-              </span>
+            tab.key === ROUTES.cart ? (
+              <CartNavIcon icon={tab.icon} count={count} />
             ) : (
               <Icon icon={tab.icon} />
             )

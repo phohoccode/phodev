@@ -203,6 +203,12 @@ For `codemarket-zalo-miniapp`:
 
 `npm run check:styles` validates that no app-owned SCSS/Sass files are introduced under `codemarket-zalo-miniapp/src`.
 
+### Clipboard
+
+- Feature components use `codemarket-zalo-miniapp/src/utils/clipboard.ts` instead of calling `navigator.clipboard` or `execCommand` directly.
+- The shared helper respects the document clipboard policy, uses the browser Clipboard API when available, and falls back to a temporary DOM selection path for embedded runtimes.
+- Copy success and failure use the existing ZaUI Snackbar abstraction; no Permissions Policy is broadened for the Mini App.
+
 ### ZaUI Usage Rule
 
 For `codemarket-zalo-miniapp`:

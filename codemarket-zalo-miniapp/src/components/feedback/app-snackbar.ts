@@ -29,7 +29,7 @@ export const SNACKBAR_MESSAGES = {
   cartClearError: "Không thể xóa giỏ hàng. Vui lòng thử lại.",
   couponApplied: "Đã áp dụng mã giảm giá.",
   couponRemoved: "Đã bỏ mã giảm giá.",
-  couponApplyError: "Không thể áp dụng mã giảm giá. Vui lòng thử lại.",
+  couponApplyError: "Không thể kiểm tra mã giảm giá. Vui lòng thử lại.",
   couponRemoveError: "Không thể bỏ mã giảm giá. Vui lòng thử lại.",
   paymentCreateError: "Không thể tạo phiên thanh toán. Vui lòng thử lại.",
   paymentOpenError: "Không thể mở trang thanh toán. Vui lòng thử lại.",

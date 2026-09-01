@@ -45,6 +45,7 @@ import {
   setCachedCart,
   subscribeCart,
 } from "@/services/cart";
+import { copyText } from "@/utils/clipboard";
 import { formatCurrency } from "@/utils/format";
 import {
   getUserFacingErrorMessage,
@@ -80,23 +81,6 @@ const statusVariant = (
   return "warning";
 };
 
-async function copyText(value: string): Promise<void> {
-  if (navigator.clipboard?.writeText) {
-    await navigator.clipboard.writeText(value);
-    return;
-  }
-  const input = document.createElement("textarea");
-  input.value = value;
-  input.setAttribute("readonly", "true");
-  input.style.position = "fixed";
-  input.style.opacity = "0";
-  document.body.appendChild(input);
-  input.select();
-  const copied = document.execCommand("copy");
-  input.remove();
-  if (!copied) throw new Error("Clipboard unavailable");
-}
-
 function PaymentDetailRow({
   label,
   value,
@@ -125,7 +109,7 @@ function PaymentDetailRow({
             icon={<Icon icon="zi-copy" size={18} />}
             className="mt-0.5 shrink-0 text-brand"
             aria-label={`Sao chép ${label.toLowerCase()}`}
-            onClick={() => onCopy(value)}
+            onClick={() => void onCopy(value)}
           />
         ) : null}
       </div>
@@ -155,8 +139,12 @@ function CheckoutContent() {
   const [canceling, setCanceling] = useState(false);
   const [cancelConfirmVisible, setCancelConfirmVisible] = useState(false);
   const [couponCode, setCouponCode] = useState<Record<string, string>>({});
-  const [couponPending, setCouponPending] = useState<string>();
-  const [couponError, setCouponError] = useState<string>();
+  const [couponPending, setCouponPending] = useState<Record<string, boolean>>(
+    {},
+  );
+  const [couponValidationErrors, setCouponValidationErrors] = useState<
+    Record<string, string>
+  >({});
   const pollingErrorShown = useRef(false);
   const requestInFlight = useRef(false);
 
@@ -416,69 +404,100 @@ function CheckoutContent() {
   };
 
   const copyPaymentValue = async (value: string) => {
-    try {
-      await copyText(value);
+    const copied = await copyText(value);
+    if (copied) {
       showSuccess(SNACKBAR_MESSAGES.paymentCopied);
-    } catch {
-      showError(SNACKBAR_MESSAGES.paymentCopyError);
+    } else showError(SNACKBAR_MESSAGES.paymentCopyError);
+  };
+
+  const updateCouponCode = (itemId: string, value: string) => {
+    setCouponCode((current) => ({ ...current, [itemId]: value }));
+    setCouponValidationErrors((current) => {
+      if (!current[itemId]) return current;
+      const next = { ...current };
+      delete next[itemId];
+      return next;
+    });
+  };
+
+  const applyCoupon = async (itemId: string) => {
+    const code = couponCode[itemId]?.trim();
+    if (!code) {
+      setCouponValidationErrors((current) => ({
+        ...current,
+        [itemId]: "Vui lòng nhập mã giảm giá.",
+      }));
+      return;
+    }
+    if (couponPending[itemId]) return;
+
+    setCouponPending((current) => ({ ...current, [itemId]: true }));
+    setCouponValidationErrors((current) => {
+      if (!current[itemId]) return current;
+      const next = { ...current };
+      delete next[itemId];
+      return next;
+    });
+    try {
+      const next = await checkoutApi.applyCoupon(itemId, code);
+      setCachedCart(next);
+      setAttempt(rotateAttempt(next));
+      setCouponCode((current) => ({ ...current, [itemId]: "" }));
+      showSuccess(SNACKBAR_MESSAGES.couponApplied, {
+        dedupeKey: `coupon:applied:${itemId}`,
+      });
+    } catch (reason: unknown) {
+      if (isAuthError(reason)) return;
+      const normalized = normalizeApiError(reason);
+      showError(
+        getUserFacingErrorMessage(reason, SNACKBAR_MESSAGES.couponApplyError),
+        {
+          dedupeKey: `coupon:apply:${itemId}:${normalized.code ?? normalized.kind}`,
+        },
+      );
+    } finally {
+      setCouponPending((current) => {
+        if (!current[itemId]) return current;
+        const next = { ...current };
+        delete next[itemId];
+        return next;
+      });
     }
   };
 
-  const applyCoupon = (itemId: string) => {
-    const code = couponCode[itemId]?.trim();
-    if (!code || couponPending) return;
-    setCouponPending(itemId);
-    setCouponError(undefined);
-    checkoutApi.applyCoupon(itemId, code).then(
-      (next) => {
-        setCachedCart(next);
-        setAttempt(rotateAttempt(next));
-        setCouponCode((current) => ({ ...current, [itemId]: "" }));
-        showSuccess(SNACKBAR_MESSAGES.couponApplied);
-      },
-      (reason: unknown) => {
-        const normalized = normalizeApiError(reason);
-        if (normalized.kind === "auth") return;
-        if (
-          normalized.kind === "business" ||
-          normalized.kind === "validation" ||
-          normalized.kind === "resource"
-        ) {
-          setCouponError(
-            getUserFacingErrorMessage(
-              reason,
-              SNACKBAR_MESSAGES.couponApplyError,
-            ),
-          );
-        } else {
-          showError(
-            getUserFacingErrorMessage(
-              reason,
-              SNACKBAR_MESSAGES.couponApplyError,
-            ),
-          );
-        }
-      },
-    ).finally(() => setCouponPending(undefined));
-  };
-
-  const removeCoupon = (itemId: string) => {
-    if (couponPending) return;
-    setCouponPending(itemId);
-    setCouponError(undefined);
-    checkoutApi.removeCoupon(itemId).then(
-      (next) => {
-        setCachedCart(next);
-        setAttempt(rotateAttempt(next));
-        showSuccess(SNACKBAR_MESSAGES.couponRemoved);
-      },
-      (reason: unknown) => {
-        if (isAuthError(reason)) return;
-        showError(
-          getUserFacingErrorMessage(reason, SNACKBAR_MESSAGES.couponRemoveError),
-        );
-      },
-    ).finally(() => setCouponPending(undefined));
+  const removeCoupon = async (itemId: string) => {
+    if (couponPending[itemId]) return;
+    setCouponPending((current) => ({ ...current, [itemId]: true }));
+    try {
+      const next = await checkoutApi.removeCoupon(itemId);
+      setCachedCart(next);
+      setAttempt(rotateAttempt(next));
+      setCouponValidationErrors((current) => {
+        if (!current[itemId]) return current;
+        const nextErrors = { ...current };
+        delete nextErrors[itemId];
+        return nextErrors;
+      });
+      showSuccess(SNACKBAR_MESSAGES.couponRemoved, {
+        dedupeKey: `coupon:removed:${itemId}`,
+      });
+    } catch (reason: unknown) {
+      if (isAuthError(reason)) return;
+      const normalized = normalizeApiError(reason);
+      showError(
+        getUserFacingErrorMessage(reason, SNACKBAR_MESSAGES.couponRemoveError),
+        {
+          dedupeKey: `coupon:remove:${itemId}:${normalized.code ?? normalized.kind}`,
+        },
+      );
+    } finally {
+      setCouponPending((current) => {
+        if (!current[itemId]) return current;
+        const next = { ...current };
+        delete next[itemId];
+        return next;
+      });
+    }
   };
 
   const cardClass =
@@ -680,12 +699,35 @@ function CheckoutContent() {
               {item.coupon ? (
                 <div className="mt-2 flex flex-wrap items-center gap-2">
                   <Text size="small" className="min-w-0 flex-1 basis-36 break-words">Mã {item.coupon.code} · giảm {formatCurrency(item.discountAmount)}</Text>
-                  <Button className="shrink-0" size="small" variant="tertiary" prefixIcon={couponPending === item.id ? undefined : <Icon icon="zi-close" size={18} />} loading={couponPending === item.id} onClick={() => removeCoupon(item.id)}>Bỏ mã</Button>
+                  <Button className="shrink-0" size="small" variant="tertiary" prefixIcon={couponPending[item.id] ? undefined : <Icon icon="zi-close" size={18} />} loading={Boolean(couponPending[item.id])} disabled={Boolean(couponPending[item.id])} onClick={() => void removeCoupon(item.id)}>Bỏ mã</Button>
                 </div>
               ) : (
                 <div className="mt-2 flex flex-wrap items-center gap-2">
-                  <Input className="min-w-0 flex-1 basis-36" placeholder="Nhập mã giảm giá" value={couponCode[item.id] ?? ""} onChange={(event) => setCouponCode((current) => ({ ...current, [item.id]: event.target.value }))} />
-                  <Button className="shrink-0" size="small" prefixIcon={couponPending === item.id ? undefined : <Icon icon="zi-check" size={18} />} loading={couponPending === item.id} onClick={() => applyCoupon(item.id)}>Áp dụng</Button>
+                  <Input
+                    className="min-w-0 flex-1 basis-36"
+                    placeholder="Nhập mã giảm giá"
+                    value={couponCode[item.id] ?? ""}
+                    status={couponValidationErrors[item.id] ? "error" : undefined}
+                    errorText={couponValidationErrors[item.id]}
+                    aria-invalid={Boolean(couponValidationErrors[item.id])}
+                    aria-describedby={
+                      couponValidationErrors[item.id]
+                        ? `coupon-error-${item.id}`
+                        : undefined
+                    }
+                    onChange={(event) =>
+                      updateCouponCode(item.id, event.target.value)
+                    }
+                  />
+                  {couponValidationErrors[item.id] ? (
+                    <span
+                      id={`coupon-error-${item.id}`}
+                      className="sr-only"
+                    >
+                      {couponValidationErrors[item.id]}
+                    </span>
+                  ) : null}
+                  <Button className="shrink-0" size="small" prefixIcon={couponPending[item.id] ? undefined : <Icon icon="zi-check" size={18} />} loading={Boolean(couponPending[item.id])} disabled={Boolean(couponPending[item.id])} onClick={() => void applyCoupon(item.id)}>Áp dụng</Button>
                 </div>
               )}
               {item.couponError ? <Text size="small" className="mt-1 block break-words text-sm leading-tight text-danger">Mã giảm giá không còn hợp lệ.</Text> : null}
@@ -698,14 +740,13 @@ function CheckoutContent() {
       {cart?.items.length ? (
         <Box className={summaryClass}>
           <Text className="flex min-w-0 items-baseline justify-between gap-3">Tạm tính <strong className="ml-auto shrink-0 whitespace-nowrap tabular-nums">{formatCurrency(cart.subtotal)}</strong></Text>
-          <Text className="flex min-w-0 items-baseline justify-between gap-3">Giảm giá <strong className="ml-auto shrink-0 whitespace-nowrap tabular-nums">-{formatCurrency(cart.discountTotal)}</strong></Text>
+          <Text className="flex min-w-0 items-baseline justify-between gap-3">Giảm giá <strong className="ml-auto shrink-0 whitespace-nowrap tabular-nums">{cart.discountTotal > 0 ? `-${formatCurrency(cart.discountTotal)}` : formatCurrency(0)}</strong></Text>
           <Text className="flex min-w-0 items-baseline justify-between gap-3 border-t border-line pt-3 text-[17px] font-bold">Tổng cộng <strong className="ml-auto shrink-0 whitespace-nowrap tabular-nums">{formatCurrency(cart.total)}</strong></Text>
           <Button fullWidth loading={creating} onClick={() => void createPayment()}>Tiếp tục thanh toán</Button>
         </Box>
       ) : (
         <Button fullWidth onClick={() => navigate(ROUTES.products)}>Khám phá sản phẩm</Button>
       )}
-      {couponError ? <Text className={errorClass}>{couponError}</Text> : null}
     </Page>
   );
 }

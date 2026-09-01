@@ -12,10 +12,12 @@ import {
 } from "@/services/api/errors";
 import { useMiniAppAuth } from "@/services/auth";
 import { cartApi, setCachedCart } from "@/services/cart";
+import { useOverlayScrollLock } from "@/hooks/use-overlay-scroll-lock";
 
 export default function ProductDetailPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
+  const pageAnchorRef = useRef<HTMLSpanElement>(null);
   const { showSuccess, showError } = useAppSnackbar();
   const { state, error: authError, login } = useMiniAppAuth();
   const [product, setProduct] = useState<MarketplaceProduct>();
@@ -30,6 +32,7 @@ export default function ProductDetailPage() {
   const [adding, setAdding] = useState(false);
   const [added, setAdded] = useState(false);
   const [resumeAdd, setResumeAdd] = useState(false);
+  useOverlayScrollLock(viewerVisible, pageAnchorRef);
   const cardClass = "mb-3.5 rounded-mini-lg border border-line bg-surface p-4 shadow-mini-soft";
   const load = () => {
     if (!id) return;
@@ -168,6 +171,7 @@ export default function ProductDetailPage() {
   };
   return (
     <Page className="min-h-page w-full min-w-0">
+      <span ref={pageAnchorRef} className="hidden" aria-hidden="true" />
       <Box className={cardClass}>
         <div className="-mx-0.5 mb-4">
           <div className="relative aspect-gallery w-full overflow-hidden rounded-[14px] bg-surface-muted">
