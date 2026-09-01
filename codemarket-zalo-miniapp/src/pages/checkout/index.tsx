@@ -77,6 +77,7 @@ const statusVariant = (
   if (orderStatus === "refunded") return "neutral";
   if (orderStatus === "paid" || paymentStatus === "success") return "success";
   if (orderStatus === "cancelled" || paymentStatus === "failed" || paymentStatus === "cancelled") return "danger";
+  if (providerStatus === "CANCELLED" || providerStatus === "FAILED" || providerStatus === "EXPIRED") return "danger";
   if (providerStatus === "PROCESSING") return "info";
   return "warning";
 };
@@ -167,13 +168,6 @@ function CheckoutContent() {
     setError(undefined);
     setPayment(undefined);
     setStatus(undefined);
-    let cartError: unknown;
-    try {
-      const nextCart = await refreshCart();
-      setAttempt(getAttempt(nextCart));
-    } catch (reason: unknown) {
-      cartError = reason;
-    }
     if (orderId) {
       try {
         const nextStatus = await checkoutApi.getOrderStatus(orderId);
@@ -186,10 +180,16 @@ function CheckoutContent() {
           ),
         );
       }
-    } else if (cartError) {
+      setLoading(false);
+      return;
+    }
+    try {
+      const nextCart = await refreshCart();
+      setAttempt(getAttempt(nextCart));
+    } catch (reason: unknown) {
       setError(
         getUserFacingErrorMessage(
-          cartError,
+          reason,
           "Không thể tải giỏ hàng. Vui lòng thử lại.",
         ),
       );
@@ -206,6 +206,7 @@ function CheckoutContent() {
       !payment?.orderId ||
       status?.status === "paid" ||
       status?.status === "cancelled" ||
+      status?.paymentAction === "RETRY" ||
       status?.payment?.status === "failed" ||
       status?.payment?.status === "cancelled"
     )
@@ -317,6 +318,7 @@ function CheckoutContent() {
         orderId: result.orderId,
         orderNumber: result.orderNumber,
         status: result.status,
+        paymentAction: result.paymentAction ?? "RESUME",
         total: result.payment?.amount ?? cart?.total ?? 0,
         payment: result.payment,
       };
@@ -510,14 +512,26 @@ function CheckoutContent() {
   const currentPayment = status?.payment ?? payment?.payment;
   const currentPaymentStatus = currentPayment?.status;
   const currentProviderStatus = currentPayment?.providerStatus ?? undefined;
+  const paymentExpired = Boolean(
+    currentPayment?.isExpired || currentProviderStatus === "EXPIRED",
+  );
+  const effectiveProviderStatus =
+    paymentExpired &&
+    (!currentProviderStatus ||
+      ["PENDING", "PROCESSING"].includes(currentProviderStatus))
+      ? "EXPIRED"
+      : currentProviderStatus;
   const isPaymentEnded =
+    status?.paymentAction === "RETRY" ||
+    (status?.status === "pending" && status.paymentAction === "NONE") ||
     status?.status === "cancelled" ||
     status?.status === "refunded" ||
     currentPaymentStatus === "failed" ||
     currentPaymentStatus === "cancelled" ||
     currentProviderStatus === "CANCELLED" ||
     currentProviderStatus === "FAILED" ||
-    currentProviderStatus === "EXPIRED";
+    currentProviderStatus === "EXPIRED" ||
+    paymentExpired;
 
   if (loading) {
     return (
@@ -526,7 +540,7 @@ function CheckoutContent() {
       </Page>
     );
   }
-  if (error && (!cart || Boolean(orderId && !payment && !status))) {
+  if (error && (!cart || Boolean(orderId && !status))) {
     return (
       <Page className="min-h-page w-full min-w-0">
         <ErrorState message={error} onRetry={load} />
@@ -563,6 +577,19 @@ function CheckoutContent() {
       </Page>
     );
   }
+  if (status?.status === "refunded") {
+    return (
+      <Page className="min-h-page w-full min-w-0">
+        <Box className={`${cardClass} flex flex-col gap-3 pt-7 text-center`}>
+          <Text.Title size="large">Đơn hàng đã hoàn tiền</Text.Title>
+          <Text>Đơn hàng này không còn cần thanh toán.</Text>
+          <Button variant="secondary" fullWidth onClick={() => navigate(ROUTES.orders)}>
+            Quay lại đơn mua
+          </Button>
+        </Box>
+      </Page>
+    );
+  }
   if (payment && status) {
     const amount = currentPayment?.amount ?? status.total;
     const description = currentPayment?.transferDescription ?? `CodeMarket ${payment.orderNumber}`;
@@ -588,13 +615,13 @@ function CheckoutContent() {
             </span>
             <div className="min-w-0 flex-1">
               <Text.Title size="normal">
-                {statusLabel(status.status, currentPaymentStatus, currentProviderStatus)}
+                {statusLabel(status.status, currentPaymentStatus, effectiveProviderStatus)}
               </Text.Title>
               <Text size="small" className={mutedClass}>Đơn hàng {payment.orderNumber}</Text>
             </div>
             <StatusBadge
-              label={statusLabel(status.status, currentPaymentStatus, currentProviderStatus)}
-              variant={statusVariant(status.status, currentPaymentStatus, currentProviderStatus)}
+              label={statusLabel(status.status, currentPaymentStatus, effectiveProviderStatus)}
+              variant={statusVariant(status.status, currentPaymentStatus, effectiveProviderStatus)}
             />
           </div>
           {showQr ? (
@@ -613,9 +640,11 @@ function CheckoutContent() {
             </Text>
           ) : (
             <Text className="rounded-xl bg-surface-muted p-3.5 text-sm leading-relaxed text-ink-soft">
-              {currentProviderStatus === "EXPIRED"
-                ? "Mã thanh toán đã hết hạn. Bạn có thể hủy đơn hàng để quay lại mua sắm."
-                : "Phiên thanh toán này đã kết thúc. Bạn có thể hủy đơn hàng để quay lại mua sắm."}
+              {effectiveProviderStatus === "EXPIRED"
+                ? "Mã thanh toán đã hết hạn. Bạn có thể thanh toán lại hoặc hủy đơn hàng."
+                : status.paymentAction === "NONE"
+                  ? "Đơn hàng này không còn đủ điều kiện để thanh toán lại. Bạn có thể hủy đơn hàng."
+                  : "Phiên thanh toán này đã kết thúc. Bạn có thể thanh toán lại hoặc hủy đơn hàng."}
             </Text>
           )}
           <div className="rounded-xl bg-surface-muted px-3.5 py-1">
@@ -646,6 +675,19 @@ function CheckoutContent() {
               Mở trang payOS
             </Button>
           ) : null}
+          {status.status === "pending" && status.paymentAction === "RETRY" ? (
+            isPaymentEnded ? (
+              <Button
+                fullWidth
+                loading={creating}
+                disabled={creating}
+                prefixIcon={creating ? undefined : <Icon icon="zi-retry" size={18} />}
+                onClick={() => void createPayment()}
+              >
+                {creating ? "Đang tạo phiên mới..." : "Thanh toán lại"}
+              </Button>
+            ) : null
+          ) : null}
           {status.status === "pending" ? (
             <Button
               variant="tertiary"
@@ -670,6 +712,57 @@ function CheckoutContent() {
           onCancel={() => setCancelConfirmVisible(false)}
           onConfirm={() => void cancelPayment()}
         />
+      </Page>
+    );
+  }
+  if (
+    orderId &&
+    status?.status === "pending" &&
+    status.paymentAction === "RETRY" &&
+    !payment
+  ) {
+    return (
+      <Page className="min-h-page w-full min-w-0">
+        <Box className={`${cardClass} flex flex-col gap-3 pt-7 text-center`}>
+          <Text.Title size="large">Chưa có phiên thanh toán đang hoạt động</Text.Title>
+          <Text>
+            Phiên thanh toán trước đó không còn khả dụng. Bạn có thể tạo lại
+            phiên thanh toán cho đúng đơn hàng này.
+          </Text>
+          <Button
+            fullWidth
+            loading={creating}
+            disabled={creating}
+            prefixIcon={creating ? undefined : <Icon icon="zi-retry" size={18} />}
+            onClick={() => void createPayment()}
+          >
+            {creating ? "Đang tạo phiên mới..." : "Thanh toán lại"}
+          </Button>
+          <Button variant="secondary" fullWidth onClick={() => navigate(ROUTES.orders)}>
+            Quay lại đơn mua
+          </Button>
+        </Box>
+      </Page>
+    );
+  }
+  if (orderId && status && !payment) {
+    return (
+      <Page className="min-h-page w-full min-w-0">
+        <Box className={`${cardClass} flex flex-col gap-3 pt-7 text-center`}>
+          <Text.Title size="large">
+            {status.paymentAction === "NONE"
+              ? "Đơn hàng không thể thanh toán"
+              : "Chưa có phiên thanh toán đang hoạt động"}
+          </Text.Title>
+          <Text>
+            {status.paymentAction === "NONE"
+              ? "Đơn hàng này không còn đủ điều kiện để tạo phiên thanh toán."
+              : "Phiên thanh toán trước đó không còn khả dụng. Bạn có thể tạo lại phiên thanh toán cho đúng đơn hàng này."}
+          </Text>
+          <Button variant="secondary" fullWidth onClick={() => navigate(ROUTES.orders)}>
+            Quay lại đơn mua
+          </Button>
+        </Box>
       </Page>
     );
   }

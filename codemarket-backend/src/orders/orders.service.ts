@@ -7,7 +7,14 @@ import {
   Logger,
   NotFoundException,
 } from '@nestjs/common';
-import { OrderStatus, Prisma, ProductStatus, RoleName } from '@prisma/client';
+import {
+  OrderStatus,
+  PaymentMethod,
+  PaymentStatus,
+  Prisma,
+  ProductStatus,
+  RoleName,
+} from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { CouponsService } from '../coupons/coupons.service';
 import { CreateOrderDto } from './dto/create-order.dto';
@@ -50,7 +57,34 @@ const orderInclude = {
   payments: {
     orderBy: { createdAt: 'desc' as const },
   },
+  couponRedemptions: {
+    select: {
+      orderItemId: true,
+      status: true,
+      expiresAt: true,
+    },
+  },
 };
+
+const orderListPaymentInclude = {
+  orderBy: { createdAt: 'desc' as const },
+  select: {
+    method: true,
+    status: true,
+    checkoutUrl: true,
+    expiredAt: true,
+  },
+};
+
+const orderListCouponRedemptionInclude = {
+  select: {
+    orderItemId: true,
+    status: true,
+    expiresAt: true,
+  },
+};
+
+type PaymentAction = 'RESUME' | 'RETRY' | 'NONE';
 
 @Injectable()
 export class OrdersService {
@@ -302,11 +336,17 @@ export class OrdersService {
   async findUserOrders(userId: string) {
     const orders = await this.prisma.order.findMany({
       where: { userId, deletedAt: null },
-      include: orderInclude,
+      include: {
+        ...orderInclude,
+        payments: orderListPaymentInclude,
+        couponRedemptions: orderListCouponRedemptionInclude,
+      },
       orderBy: { createdAt: 'desc' },
     });
 
-    return orders.map((order) => this.serializeOrder(order));
+    return orders.map((order) =>
+      this.serializeOrder(order, { includePaymentDetails: false }),
+    );
   }
 
   async findAllAdmin() {
@@ -397,7 +437,10 @@ export class OrdersService {
     throw new ForbiddenException('Bạn không có quyền xem đơn hàng này.');
   }
 
-  private serializeOrder(order: any) {
+  private serializeOrder(
+    order: any,
+    options: { includePaymentDetails?: boolean } = {},
+  ) {
     const items = order.items.map((item: any) => ({
       id: item.id,
       productId: item.productId,
@@ -430,6 +473,16 @@ export class OrdersService {
         : null,
     }));
 
+    const activePayment = this.activePayosPayment(order.payments ?? []);
+    const paymentAction: PaymentAction =
+      order.status !== OrderStatus.pending
+        ? 'NONE'
+        : activePayment
+          ? 'RESUME'
+          : this.canRetryPayment(order)
+            ? 'RETRY'
+            : 'NONE';
+
     return {
       id: order.id,
       userId: order.userId,
@@ -441,11 +494,15 @@ export class OrdersService {
       paidAt: order.paidAt,
       createdAt: order.createdAt,
       updatedAt: order.updatedAt,
+      paymentAction,
+      paymentExpiresAt:
+        paymentAction === 'RESUME' ? activePayment?.expiredAt ?? null : null,
       items,
-      payments:
-        order.payments?.map((payment: any) =>
-          this.serializeOrderPayment(payment),
-        ) ?? [],
+      payments: options.includePaymentDetails === false
+        ? []
+        : order.payments?.map((payment: any) =>
+            this.serializeOrderPayment(payment),
+          ) ?? [],
       user: order.user,
     };
   }
@@ -455,6 +512,15 @@ export class OrdersService {
   }
 
   private serializeOrderPayment(payment: any) {
+    const providerData =
+      payment.providerData && typeof payment.providerData === 'object'
+        ? (payment.providerData as Record<string, unknown>)
+        : {};
+    const storedProviderStatus =
+      typeof providerData.status === 'string'
+        ? providerData.status
+        : undefined;
+    const paymentExpired = this.isPaymentExpired(payment);
     return {
       id: payment.id,
       orderId: payment.orderId,
@@ -467,9 +533,74 @@ export class OrdersService {
       checkoutUrl: payment.checkoutUrl,
       qrCode: payment.qrCode,
       expiredAt: payment.expiredAt,
+      isExpired: paymentExpired,
       paidAt: payment.paidAt,
+      providerStatus: storedProviderStatus,
       createdAt: payment.createdAt,
     };
+  }
+
+  private activePayosPayment(payments: any[]) {
+    return payments.find(
+      (payment) =>
+        payment.method === PaymentMethod.payos &&
+        payment.status === PaymentStatus.pending &&
+        Boolean(payment.checkoutUrl) &&
+        this.isActivePayment(payment),
+    );
+  }
+
+  private canRetryPayment(order: any) {
+    const couponItems = (order.items ?? []).filter(
+      (item: any) => item.couponId,
+    );
+    if (!couponItems.length) return true;
+    const redemptions = new Map<
+      string,
+      { status: string; expiresAt: Date | string }
+    >(
+      (order.couponRedemptions ?? []).map((redemption: any) => [
+        redemption.orderItemId,
+        redemption,
+      ]),
+    );
+    const now = Date.now();
+    return couponItems.every((item: any) => {
+      const redemption = redemptions.get(item.id);
+      if (!redemption) return false;
+      if (redemption.status === 'consumed') return true;
+      return (
+        redemption.status === 'reserved' &&
+        new Date(redemption.expiresAt).getTime() > now
+      );
+    });
+  }
+
+  private isActivePayment(payment: any) {
+    return (
+      !this.isPaymentExpired(payment) &&
+      !this.isTerminalProviderStatus(payment)
+    );
+  }
+
+  private isPaymentExpired(payment: any) {
+    if (payment.status !== PaymentStatus.pending || !payment.expiredAt) {
+      return false;
+    }
+    const timestamp = new Date(payment.expiredAt).getTime();
+    return Number.isFinite(timestamp) && timestamp <= Date.now();
+  }
+
+  private isTerminalProviderStatus(payment: any) {
+    const providerData =
+      payment.providerData && typeof payment.providerData === 'object'
+        ? (payment.providerData as Record<string, unknown>)
+        : {};
+    const providerStatus =
+      typeof providerData.status === 'string'
+        ? providerData.status.toUpperCase()
+        : undefined;
+    return ['CANCELLED', 'EXPIRED', 'FAILED'].includes(providerStatus ?? '');
   }
 
   private findByCheckoutKey(userId: string, checkoutKey: string) {

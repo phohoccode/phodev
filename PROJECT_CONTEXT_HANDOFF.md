@@ -301,3 +301,10 @@ For `codemarket-zalo-miniapp`:
 - 401 responses are handled by the existing auth/session UX and do not create duplicate mutation Snackbars. Initial-load failures use `ErrorState`; mutation failures use the existing ZaUI Snackbar; field-specific coupon/refund/dispute errors remain inline where appropriate.
 - 5xx/provider/network responses never expose raw Prisma, SQL, R2/storage, JWT, stack, path, or payment-provider details. Validation arrays are filtered and reduced to safe plain-text messages; error codes are never rendered as user copy.
 - Feature fallbacks remain available for unknown/internal failures, while safe backend business messages are preserved for cart, checkout/payment, order, review, refund, dispute, download and seller flows. No business logic or backend contract was changed.
+
+### Zalo Mini App pending payment resume
+
+- Pending orders now expose a primary `Tiếp tục thanh toán` or `Thanh toán lại` action in Order Detail and navigate to the shared durable route `/checkout?orderId=...`; opening Order Detail never creates a PayOS payment.
+- The shared Checkout screen resolves payment state from the buyer-owned backend order, does not require the current cart for an existing `orderId`, and keeps the same QR, payment details, status check, payOS link and cancellation behavior for resumed payments.
+- PayOS payment presentation remains recoverable from persisted safe fields. Expired links are reconciled with PayOS before retry; an active link is reused, a provider-paid payment finalizes through the existing idempotent path, and a new link is created only after backend-authorized terminal state.
+- Backend order/payment serialization exposes only buyer-safe presentation data plus `paymentAction` (`RESUME`/`RETRY`/`NONE`) and `isExpired`; ownership checks, webhook authority, server-side reconciliation, order financial snapshots and coupon lifecycle remain backend-authoritative. No Prisma migration was required.

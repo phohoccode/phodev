@@ -1,5 +1,7 @@
 import type { Cart } from "@/services/cart";
 
+export type PaymentAction = "RESUME" | "RETRY" | "NONE";
+
 export interface Payment {
   id: string;
   orderId: string;
@@ -19,6 +21,7 @@ export interface Payment {
     accountName?: string;
   };
   expiredAt?: string | null;
+  isExpired?: boolean;
   paidAt?: string | null;
 }
 
@@ -26,12 +29,14 @@ export interface PayosPaymentResponse {
   orderId: string;
   orderNumber: string;
   status: "pending" | "paid" | "cancelled" | "refunded";
+  paymentAction?: PaymentAction;
   payment: Payment | null;
 }
 
 export interface OrderPaymentStatus extends PayosPaymentResponse {
   total: number;
   paidAt?: string | null;
+  paymentAction: PaymentAction;
 }
 
 export interface OrderSummary {
@@ -43,6 +48,8 @@ export interface OrderSummary {
   total: number;
   paidAt?: string | null;
   createdAt?: string;
+  paymentAction: PaymentAction;
+  paymentExpiresAt?: string | null;
   items: Array<{
     id: string;
     productId: string;

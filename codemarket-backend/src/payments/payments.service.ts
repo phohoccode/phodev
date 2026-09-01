@@ -209,7 +209,13 @@ export class PaymentsService {
   ) {
     const snapshot = await this.prisma.order.findUnique({
       where: { id: orderId },
-      include: { payments: { orderBy: { createdAt: "desc" } } },
+      include: {
+        items: { select: { id: true, couponId: true } },
+        payments: { orderBy: { createdAt: "desc" } },
+        couponRedemptions: {
+          select: { orderItemId: true, status: true, expiresAt: true },
+        },
+      },
     });
     if (!snapshot || snapshot.deletedAt) {
       throw new NotFoundException("Không tìm thấy đơn hàng.");
@@ -354,12 +360,42 @@ export class PaymentsService {
         orderId: order.id,
         orderNumber: order.orderNumber,
         status: order.status,
+        paymentAction: "NONE",
         payment: payment ? this.serializePayment(payment) : null,
       };
     }
 
     if (order.status !== OrderStatus.pending) {
       throw this.orderNotPayable(order.id, order.status);
+    }
+
+    const activePayment = this.activePayosPayment(order.payments);
+    const expiredPayment = activePayment
+      ? undefined
+      : order.payments.find(
+      (payment) =>
+        payment.method === PaymentMethod.payos &&
+        payment.status === PaymentStatus.pending &&
+        payment.checkoutUrl &&
+        (this.isPayosPaymentExpired(payment) ||
+          this.isTerminalPayosProviderStatus(payment)),
+        );
+    const expiredPaymentIdentifier = expiredPayment?.providerTransactionId ??
+      (expiredPayment?.orderCode ? Number(expiredPayment.orderCode) : null);
+    if (expiredPaymentIdentifier) {
+      const reconciled = await this.reconcilePayosPayment(
+        userId,
+        RoleName.user,
+        order.id,
+        { preserveCouponReservation: true },
+      );
+      if (reconciled.status !== OrderStatus.pending) return reconciled;
+      const providerStatus = reconciled.payment?.providerStatus?.toUpperCase();
+      if (!providerStatus || !["CANCELLED", "EXPIRED", "FAILED"].includes(providerStatus)) {
+        throw new ConflictException(
+          "Phiên thanh toán cũ đang được xác minh. Vui lòng thử lại sau ít giây.",
+        );
+      }
     }
 
     await this.prisma.$transaction((tx) =>
@@ -370,7 +406,8 @@ export class PaymentsService {
       (payment) =>
         payment.method === PaymentMethod.payos &&
         payment.status === PaymentStatus.pending &&
-        payment.checkoutUrl,
+        payment.checkoutUrl &&
+        this.isActivePayosPayment(payment),
     );
 
     if (existingPayment) {
@@ -378,6 +415,7 @@ export class PaymentsService {
         orderId: order.id,
         orderNumber: order.orderNumber,
         status: order.status,
+        paymentAction: "RESUME",
         payment: this.serializePayment(existingPayment),
       };
     }
@@ -389,10 +427,15 @@ export class PaymentsService {
 
     const intent = await this.claimPayosIntent(order, userId);
     if (!intent.shouldCreateLink) {
+      const responseStatus =
+        intent.payment.status === PaymentStatus.success
+          ? OrderStatus.paid
+          : order.status;
       return {
         orderId: order.id,
         orderNumber: order.orderNumber,
-        status: order.status,
+        status: responseStatus,
+        paymentAction: responseStatus === OrderStatus.paid ? "NONE" : "RESUME",
         payment: this.serializePayment(intent.payment),
       };
     }
@@ -511,11 +554,15 @@ export class PaymentsService {
     const payment = await this.prisma.payment.findUniqueOrThrow({
       where: { id: paymentId },
     });
-
+    const responseStatus =
+      payment.status === PaymentStatus.success
+        ? OrderStatus.paid
+        : order.status;
     return {
       orderId: order.id,
       orderNumber: order.orderNumber,
-      status: order.status,
+      status: responseStatus,
+      paymentAction: responseStatus === OrderStatus.paid ? "NONE" : "RESUME",
       payment: this.serializePayment(payment),
     };
   }
@@ -605,7 +652,12 @@ export class PaymentsService {
     return { success: true };
   }
 
-  async reconcilePayosPayment(userId: string, role: RoleName, orderId: string) {
+  async reconcilePayosPayment(
+    userId: string,
+    role: RoleName,
+    orderId: string,
+    options: { preserveCouponReservation?: boolean } = {},
+  ) {
     const current = await this.getOrderPaymentStatus(userId, role, orderId);
     if (current.status === OrderStatus.paid) return current;
 
@@ -713,6 +765,7 @@ export class PaymentsService {
           providerPayment.status === "EXPIRED"
           ? PaymentStatus.cancelled
           : PaymentStatus.failed,
+        !options.preserveCouponReservation,
       );
     }
 
@@ -733,15 +786,26 @@ export class PaymentsService {
       throw new ForbiddenException("Bạn không có quyền xem đơn hàng này.");
     }
 
+    const payment =
+      this.activePayosPayment(order.payments) ??
+      order.payments.find((item) => item.method === PaymentMethod.payos) ??
+      order.payments[0];
+    const paymentAction =
+      order.status !== OrderStatus.pending
+        ? "NONE"
+        : this.activePayosPayment(order.payments)
+          ? "RESUME"
+          : this.canRetryPayment(order)
+            ? "RETRY"
+            : "NONE";
     return {
       orderId: order.id,
       orderNumber: order.orderNumber,
       status: order.status,
+      paymentAction,
       paidAt: order.paidAt,
       total: Number(order.total),
-      payment: order.payments[0]
-        ? this.serializePayment(order.payments[0])
-        : null,
+      payment: payment ? this.serializePayment(payment) : null,
     };
   }
 
@@ -762,6 +826,11 @@ export class PaymentsService {
           : undefined,
     };
     const hasBankDetails = Object.values(bank).some(Boolean);
+    const storedProviderStatus =
+      typeof providerData.status === "string"
+        ? providerData.status
+        : undefined;
+    const paymentExpired = this.isPayosPaymentExpired(payment);
     return {
       id: payment.id,
       orderId: payment.orderId,
@@ -773,6 +842,7 @@ export class PaymentsService {
       orderCode: payment.orderCode,
       paymentLinkId: payment.providerTransactionId,
       expiredAt: payment.expiredAt,
+      isExpired: paymentExpired,
       paidAt: payment.paidAt,
       currency:
         typeof providerData.currency === "string"
@@ -782,10 +852,7 @@ export class PaymentsService {
         typeof providerData.description === "string"
           ? providerData.description
           : undefined,
-      providerStatus:
-        typeof providerData.status === "string"
-          ? providerData.status
-          : undefined,
+      providerStatus: storedProviderStatus,
       ...(hasBankDetails ? { bank } : {}),
     };
   }
@@ -924,6 +991,7 @@ export class PaymentsService {
     reason: string,
     providerStatus: Record<string, unknown>,
     terminalStatus: PaymentStatus,
+    releaseCouponReservation = true,
   ) {
     await this.prisma.$transaction(async (tx) => {
       const payment = await tx.payment.findUnique({
@@ -944,7 +1012,7 @@ export class PaymentsService {
           providerData: { ...existing, ...providerStatus } as any,
         },
       });
-      if (failed.count > 0) {
+      if (failed.count > 0 && releaseCouponReservation) {
         await this.couponsService.releaseOrderRedemptions(tx, payment.orderId);
       }
     });
@@ -1002,10 +1070,43 @@ export class PaymentsService {
 
       if (
         existing.status === PaymentStatus.success ||
-        (existing.status === PaymentStatus.pending && existing.checkoutUrl)
+        (existing.status === PaymentStatus.pending &&
+          existing.checkoutUrl &&
+          this.isActivePayosPayment(existing))
       ) {
         this.logPayosIntent("reused", order.id, existing.id);
         return { payment: existing, shouldCreateLink: false };
+      }
+
+      if (
+        existing.status === PaymentStatus.pending &&
+        existing.checkoutUrl &&
+        !this.isActivePayosPayment(existing)
+      ) {
+        const expired = await this.prisma.$transaction(async (tx) => {
+          await tx.$queryRaw`SELECT id FROM orders WHERE id = ${order.id} FOR UPDATE`;
+          const currentOrder = await tx.order.findUniqueOrThrow({
+            where: { id: order.id },
+            select: { status: true },
+          });
+          if (currentOrder.status !== OrderStatus.pending) {
+            throw this.orderNotPayable(order.id, currentOrder.status);
+          }
+          return tx.payment.updateMany({
+            where: {
+              id: existing.id,
+              orderId: order.id,
+              intentKey,
+              status: PaymentStatus.pending,
+            },
+            data: {
+              intentKey: null,
+              status: PaymentStatus.cancelled,
+              failedReason: "payOS payment expired",
+            },
+          });
+        });
+        if (expired.count === 1) continue;
       }
 
       if (
@@ -1048,7 +1149,12 @@ export class PaymentsService {
       const current = await this.prisma.payment.findUnique({
         where: { intentKey },
       });
-      if (current?.checkoutUrl || current?.status === PaymentStatus.success) {
+      if (
+        current?.status === PaymentStatus.success ||
+        (current?.status === PaymentStatus.pending &&
+          current.checkoutUrl &&
+          this.isActivePayosPayment(current))
+      ) {
         this.logPayosIntent("reused_after_race", order.id, current.id);
         return { payment: current, shouldCreateLink: false };
       }
@@ -1078,6 +1184,72 @@ export class PaymentsService {
       orderId,
       orderStatus,
     });
+  }
+
+  private isPayosPaymentExpired(payment: {
+    status: PaymentStatus;
+    expiredAt?: Date | string | null;
+  }) {
+    return (
+      payment.status === PaymentStatus.pending &&
+      Boolean(payment.expiredAt) &&
+      new Date(payment.expiredAt as Date | string).getTime() <= Date.now()
+    );
+  }
+
+  private activePayosPayment(payments: any[]) {
+    return payments.find(
+      (payment) =>
+        payment.method === PaymentMethod.payos &&
+        payment.status === PaymentStatus.pending &&
+        Boolean(payment.checkoutUrl) &&
+        this.isActivePayosPayment(payment),
+    );
+  }
+
+  private canRetryPayment(order: any) {
+    const couponItems = (order.items ?? []).filter(
+      (item: any) => item.couponId,
+    );
+    if (!couponItems.length) return true;
+    const redemptions = new Map<
+      string,
+      { status: string; expiresAt: Date | string }
+    >(
+      (order.couponRedemptions ?? []).map((redemption: any) => [
+        redemption.orderItemId,
+        redemption,
+      ]),
+    );
+    const now = Date.now();
+    return couponItems.every((item: any) => {
+      const redemption = redemptions.get(item.id);
+      if (!redemption) return false;
+      if (redemption.status === "consumed") return true;
+      return (
+        redemption.status === "reserved" &&
+        new Date(redemption.expiresAt).getTime() > now
+      );
+    });
+  }
+
+  private isActivePayosPayment(payment: any) {
+    return (
+      !this.isPayosPaymentExpired(payment) &&
+      !this.isTerminalPayosProviderStatus(payment)
+    );
+  }
+
+  private isTerminalPayosProviderStatus(payment: any) {
+    const providerData =
+      payment.providerData && typeof payment.providerData === "object"
+        ? (payment.providerData as Record<string, unknown>)
+        : {};
+    const providerStatus =
+      typeof providerData.status === "string"
+        ? providerData.status.toUpperCase()
+        : undefined;
+    return ["CANCELLED", "EXPIRED", "FAILED"].includes(providerStatus ?? "");
   }
 
   private payosIntentLeaseMs() {
