@@ -6,6 +6,7 @@ import { AdminPageHeader } from "@/components/admin/admin-page-header";
 import { AdminPagination, pageMeta } from "@/components/admin/admin-pagination";
 import { StatusBadge } from "@/components/admin/status-badge";
 import { Button } from "@/components/ui/button";
+import { Pagination } from "@/components/ui/pagination";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Dialog } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -569,13 +570,12 @@ export default function AdminSellersPage() {
                         Chưa có điều chỉnh.
                       </p>
                     ) : null}
-                    {adjustmentTotalPages > 1 ? (
-                      <div className="mt-3 flex items-center justify-between gap-3 border-t-2 border-black pt-3">
-                        <Button type="button" variant="secondary" disabled={adjustmentPage <= 1 || adjustLoading} onClick={() => adjustSeller && void openAdjustment(adjustSeller, adjustmentPage - 1)}>Trang trước</Button>
-                        <span className="font-black">{adjustmentPage}/{adjustmentTotalPages}</span>
-                        <Button type="button" variant="secondary" disabled={adjustmentPage >= adjustmentTotalPages || adjustLoading} onClick={() => adjustSeller && void openAdjustment(adjustSeller, adjustmentPage + 1)}>Trang sau</Button>
-                      </div>
-                    ) : null}
+                    <Pagination
+                      page={adjustmentPage}
+                      totalPages={adjustmentTotalPages}
+                      disabled={adjustLoading}
+                      onPageChange={(nextPage) => adjustSeller && void openAdjustment(adjustSeller, nextPage)}
+                    />
                   </div>
                 </div>
               </>

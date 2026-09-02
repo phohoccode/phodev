@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Download } from "lucide-react";
 import { Button, buttonClassName } from "@/components/ui/button";
+import { Pagination } from "@/components/ui/pagination";
 import { Toast } from "@/components/ui/toast";
 import { downloadApi } from "@/lib/commerce";
 import { formatCurrency } from "@/lib/utils";
@@ -139,13 +140,7 @@ export default function DownloadsPage() {
           </article>
         ))}
       </div>
-      {!loading && totalPages > 1 ? (
-        <div className="mt-4 flex items-center justify-between gap-3 neo-panel p-3">
-          <button type="button" className={buttonClassName("secondary", "h-10")} disabled={page <= 1} onClick={async () => { const result = await downloadApi.getPurchasedProductsPage({ page: page - 1, limit: 20 }); setProducts(result.items); setPage(result.page); }}>Trang trước</button>
-          <span className="font-black">{page}/{totalPages}</span>
-          <button type="button" className={buttonClassName("secondary", "h-10")} disabled={page >= totalPages} onClick={async () => { const result = await downloadApi.getPurchasedProductsPage({ page: page + 1, limit: 20 }); setProducts(result.items); setPage(result.page); }}>Trang sau</button>
-        </div>
-      ) : null}
+      {!loading ? <Pagination page={page} totalPages={totalPages} onPageChange={async (nextPage) => { const result = await downloadApi.getPurchasedProductsPage({ page: nextPage, limit: 20 }); setProducts(result.items); setPage(result.page); }} /> : null}
       <Toast message={message} type={toastType} />
     </div>
   );

@@ -5,6 +5,7 @@ import { AdminLoadingState } from "@/components/admin/admin-loading-state";
 import { AdminPageHeader } from "@/components/admin/admin-page-header";
 import { StatusBadge } from "@/components/admin/status-badge";
 import { Button } from "@/components/ui/button";
+import { Pagination } from "@/components/ui/pagination";
 import { ConfirmationSummary } from "@/components/ui/confirmation-summary";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Toast } from "@/components/ui/toast";
@@ -228,13 +229,7 @@ export default function AdminSellerTransactionsPage() {
             Không có giao dịch chờ duyệt.
           </div>
         ) : null}
-        {!loading && totalPages > 1 ? (
-          <div className="mt-4 flex items-center justify-between gap-3 border-t-2 border-black pt-3">
-            <Button variant="secondary" disabled={page <= 1} onClick={() => setPage((current) => current - 1)}>Trang trước</Button>
-            <span className="font-black">{page}/{totalPages}</span>
-            <Button variant="secondary" disabled={page >= totalPages} onClick={() => setPage((current) => current + 1)}>Trang sau</Button>
-          </div>
-        ) : null}
+        {!loading ? <Pagination page={page} totalPages={totalPages} disabled={loading} onPageChange={setPage} /> : null}
       </section>
 
       <ConfirmDialog

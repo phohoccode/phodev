@@ -2,11 +2,11 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { ChevronLeft, ChevronRight } from "lucide-react";
 import { EmptyState } from "@/components/common/empty-state";
 import { ErrorState } from "@/components/common/error-state";
 import { LoadingSkeleton } from "@/components/common/loading-skeleton";
 import { Button } from "@/components/ui/button";
+import { Pagination } from "@/components/ui/pagination";
 import { SORT_OPTIONS } from "@/lib/constants";
 import {
   buildProductCatalogSearchParams,
@@ -317,34 +317,8 @@ export function ProductCatalog({
           <p className="text-sm font-black text-black">
             {products.length}/{total} sản phẩm
           </p>
-          <div className="flex items-center gap-2">
-            <Button
-              type="button"
-              variant="secondary"
-              disabled={page <= 1}
-              onClick={() => setPage((current) => Math.max(1, current - 1))}
-              aria-label="Trang truoc"
-              className="w-12 px-0"
-            >
-              <ChevronLeft className="h-4 w-4" />
-            </Button>
-            <span className="border-2 border-black bg-white px-3 py-3 text-sm font-black text-black shadow-brutal-sm">
-              {page}/{totalPages}
-            </span>
-            <Button
-              type="button"
-              variant="secondary"
-              disabled={page >= totalPages}
-              onClick={() =>
-                setPage((current) => Math.min(totalPages, current + 1))
-              }
-              aria-label="Trang sau"
-              className="w-12 px-0"
-            >
-              <ChevronRight className="h-4 w-4" />
-            </Button>
-          </div>
         </div>
+        <Pagination page={page} totalPages={totalPages} onPageChange={setPage} />
       </section>
     </div>
   );

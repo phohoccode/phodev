@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Eye, EyeOff, Send, Trash2 } from "lucide-react";
 import { Button, buttonClassName } from "@/components/ui/button";
+import { Pagination } from "@/components/ui/pagination";
 import { Toast } from "@/components/ui/toast";
 import { VI } from "@/lib/i18n/vi";
 import { getProductStatusLabel } from "@/lib/i18n/status-mapper";
@@ -269,13 +270,7 @@ export default function SellerProductsPage() {
           </tbody>
         </table>
       </div>
-      {!loading && totalPages > 1 ? (
-        <div className="mt-4 flex items-center justify-between gap-3 neo-panel p-3">
-          <button type="button" className={buttonClassName("secondary", "h-10")} disabled={page <= 1} onClick={() => void loadProducts(page - 1)}>Trang trước</button>
-          <span className="font-black">{page}/{totalPages}</span>
-          <button type="button" className={buttonClassName("secondary", "h-10")} disabled={page >= totalPages} onClick={() => void loadProducts(page + 1)}>Trang sau</button>
-        </div>
-      ) : null}
+      {!loading ? <Pagination page={page} totalPages={totalPages} onPageChange={(nextPage) => void loadProducts(nextPage)} /> : null}
       <Toast message={message} type={toastType} />
 
       <ConfirmDialog

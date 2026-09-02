@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { buttonClassName } from "@/components/ui/button";
+import { Pagination } from "@/components/ui/pagination";
 import { Toast } from "@/components/ui/toast";
 import { sellerApi } from "@/lib/seller";
 import { formatCurrency, formatStatus } from "@/lib/utils";
@@ -106,13 +107,7 @@ export default function SellerOrdersPage() {
           </div>
         ) : null}
       </div>
-      {!loading && totalPages > 1 ? (
-        <div className="mt-4 flex items-center justify-between gap-3 neo-panel p-3">
-          <button type="button" className={buttonClassName("secondary", "h-10")} disabled={page <= 1} onClick={async () => { const result = await sellerApi.getOrdersPage({ page: page - 1, limit: 20 }); setOrders(result.items); setPage(result.page); }}>Trang trước</button>
-          <span className="font-black">{page}/{totalPages}</span>
-          <button type="button" className={buttonClassName("secondary", "h-10")} disabled={page >= totalPages} onClick={async () => { const result = await sellerApi.getOrdersPage({ page: page + 1, limit: 20 }); setOrders(result.items); setPage(result.page); }}>Trang sau</button>
-        </div>
-      ) : null}
+      {!loading ? <Pagination page={page} totalPages={totalPages} onPageChange={async (nextPage) => { const result = await sellerApi.getOrdersPage({ page: nextPage, limit: 20 }); setOrders(result.items); setPage(result.page); }} /> : null}
       <Toast message={message} type="error" />
     </div>
   );

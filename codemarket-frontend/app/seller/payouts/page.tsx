@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { Banknote, CreditCard, Landmark, Wallet } from "lucide-react";
 import { StatusBadge } from "@/components/admin/status-badge";
 import { Button } from "@/components/ui/button";
+import { Pagination } from "@/components/ui/pagination";
 import { ConfirmationSummary } from "@/components/ui/confirmation-summary";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Toast } from "@/components/ui/toast";
@@ -309,13 +310,7 @@ export default function SellerPayoutsPage() {
           </div>
         ) : null}
       </div>
-      {!loading && totalPages > 1 ? (
-        <div className="mt-4 flex items-center justify-between gap-3 neo-panel p-3">
-          <button type="button" className="font-black underline" disabled={page <= 1} onClick={() => void load(page - 1)}>Trang trước</button>
-          <span className="font-black">{page}/{totalPages}</span>
-          <button type="button" className="font-black underline" disabled={page >= totalPages} onClick={() => void load(page + 1)}>Trang sau</button>
-        </div>
-      ) : null}
+      {!loading ? <Pagination page={page} totalPages={totalPages} onPageChange={(nextPage) => void load(nextPage)} /> : null}
       <Toast message={message} type={toastType} />
       <ConfirmDialog
         open={confirmPayout}

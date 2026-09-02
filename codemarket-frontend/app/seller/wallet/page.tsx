@@ -5,6 +5,7 @@ import { Banknote, Clock, HandCoins, ShieldAlert, Wallet } from "lucide-react";
 import { StatusBadge } from "@/components/admin/status-badge";
 import { SellerStatCard } from "@/components/seller/seller-stat-card";
 import { Toast } from "@/components/ui/toast";
+import { Pagination } from "@/components/ui/pagination";
 import { sellerApi } from "@/lib/seller";
 import { formatCurrency, formatStatus } from "@/lib/utils";
 import type { SellerTransaction, SellerWallet, SellerWalletAdjustment } from "@/types/seller";
@@ -154,13 +155,7 @@ export default function SellerWalletPage() {
           ) : null}
         </div>
       </section>
-      {!loading && transactionTotalPages > 1 ? (
-        <div className="mt-3 flex items-center justify-between gap-3 neo-panel p-3">
-          <button type="button" className="font-black underline" disabled={transactionPage <= 1} onClick={() => void loadPage(transactionPage - 1, adjustmentPage)}>Trang trước</button>
-          <span className="font-black">{transactionPage}/{transactionTotalPages}</span>
-          <button type="button" className="font-black underline" disabled={transactionPage >= transactionTotalPages} onClick={() => void loadPage(transactionPage + 1, adjustmentPage)}>Trang sau</button>
-        </div>
-      ) : null}
+      {!loading ? <Pagination page={transactionPage} totalPages={transactionTotalPages} onPageChange={(nextPage) => void loadPage(nextPage, adjustmentPage)} /> : null}
       <section className="mt-6 neo-card bg-white p-5">
         <h2 className="border-b-2 border-black pb-3 neo-section-title">Lịch sử điều chỉnh số dư</h2>
         <div className="mt-4 space-y-2">
@@ -173,13 +168,7 @@ export default function SellerWalletPage() {
           ))}
           {!adjustments.length && !loading ? <p className="font-semibold text-muted">Chưa có điều chỉnh số dư.</p> : null}
         </div>
-      {!loading && adjustmentTotalPages > 1 ? (
-        <div className="mt-3 flex items-center justify-between gap-3 neo-panel p-3">
-          <button type="button" className="font-black underline" disabled={adjustmentPage <= 1} onClick={() => void loadPage(transactionPage, adjustmentPage - 1)}>Trang trước</button>
-          <span className="font-black">{adjustmentPage}/{adjustmentTotalPages}</span>
-          <button type="button" className="font-black underline" disabled={adjustmentPage >= adjustmentTotalPages} onClick={() => void loadPage(transactionPage, adjustmentPage + 1)}>Trang sau</button>
-        </div>
-      ) : null}
+      {!loading ? <Pagination page={adjustmentPage} totalPages={adjustmentTotalPages} onPageChange={(nextPage) => void loadPage(transactionPage, nextPage)} /> : null}
       </section>
       <Toast message={message} type="error" />
     </div>

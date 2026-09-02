@@ -7,6 +7,7 @@ import { adminApi } from "@/lib/admin";
 import { cn } from "@/lib/utils";
 import type { Announcement, AnnouncementType } from "@/types/admin";
 import { Button } from "@/components/ui/button";
+import { Pagination } from "@/components/ui/pagination";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
 import { Toast } from "@/components/ui/toast";
@@ -101,7 +102,10 @@ export default function AdminAnnouncementsPage() {
   const loadData = useCallback(async (nextPage = 1) => {
     setLoading(true);
     try {
-      const response = await adminApi.announcementsPage({ page: nextPage, limit: 20 });
+      const response = await adminApi.announcementsPage({
+        page: nextPage,
+        limit: 20,
+      });
       setItems(response.items);
       setPage(response.page);
       setTotalPages(response.totalPages);
@@ -492,12 +496,12 @@ export default function AdminAnnouncementsPage() {
           </div>
         )}
       </div>
-      {!loading && totalPages > 1 ? (
-        <div className="mt-4 flex items-center justify-between gap-3 neo-panel p-3">
-          <Button type="button" variant="secondary" disabled={page <= 1} onClick={() => void loadData(page - 1)}>Trang trước</Button>
-          <span className="font-black">{page}/{totalPages}</span>
-          <Button type="button" variant="secondary" disabled={page >= totalPages} onClick={() => void loadData(page + 1)}>Trang sau</Button>
-        </div>
+      {!loading ? (
+        <Pagination
+          page={page}
+          totalPages={totalPages}
+          onPageChange={(nextPage) => void loadData(nextPage)}
+        />
       ) : null}
 
       <ConfirmDialog

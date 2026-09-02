@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { Pause, Pencil, Play, Plus, TicketPercent, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { Pagination } from "@/components/ui/pagination";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { sellerApi } from "@/lib/seller";
@@ -394,27 +395,12 @@ export function SellerCouponManager({
             ))}
           </div>
 
-          {totalPages > 1 ? (
-            <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t-2 border-black pt-3">
-              <Button
-                type="button"
-                variant="secondary"
-                disabled={loading || page <= 1}
-                onClick={() => setPage((current) => current - 1)}
-              >
-                Trang trước
-              </Button>
-              <span className="text-sm font-black">Trang {page}/{totalPages}</span>
-              <Button
-                type="button"
-                variant="secondary"
-                disabled={loading || page >= totalPages}
-                onClick={() => setPage((current) => current + 1)}
-              >
-                Trang sau
-              </Button>
-            </div>
-          ) : null}
+          <Pagination
+            page={page}
+            totalPages={totalPages}
+            disabled={loading}
+            onPageChange={setPage}
+          />
         </>
       ) : null}
     </section>
