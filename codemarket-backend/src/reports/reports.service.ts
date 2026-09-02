@@ -165,7 +165,7 @@ export class ReportsService {
       this.prisma.productReport.findMany({
         where,
         include: this.include(),
-        orderBy: { createdAt: "desc" },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
         skip,
         take: limit,
       }),
@@ -188,7 +188,7 @@ export class ReportsService {
       this.prisma.productReport.findMany({
         where,
         include: this.userInclude(),
-        orderBy: { createdAt: "desc" },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
         skip,
         take: limit,
       }),

@@ -121,7 +121,10 @@ export interface Dispute {
   };
   seller: { id: string; shopName: string; slug: string };
   comments?: DisputeComment[];
+  commentsTotal?: number;
 }
+
+export type DisputeCommentPage = PageResult<DisputeComment>;
 
 export type ProductReportPage = PageResult<ProductReport>;
 export type MyProductReportPage = PageResult<MyProductReport>;

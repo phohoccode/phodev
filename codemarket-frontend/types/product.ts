@@ -34,6 +34,7 @@ export interface Product {
   images?: ProductImage[];
   reviews?: ProductReview[];
   coupons?: ProductCoupon[];
+  couponsTotal?: number;
 }
 
 export type CouponType = "fixed" | "percent";

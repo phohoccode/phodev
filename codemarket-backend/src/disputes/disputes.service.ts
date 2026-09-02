@@ -29,6 +29,7 @@ import { WalletService } from "../wallet/wallet.service";
 import { CreateDisputeCommentDto } from "./dto/create-dispute-comment.dto";
 import { CreateDisputeDto } from "./dto/create-dispute.dto";
 import { DisputeQueryDto } from "./dto/dispute-query.dto";
+import { OrderQueryDto } from "../orders/dto/order-query.dto";
 import {
   DisputeResolutionOutcome,
   UpdateDisputeDto,
@@ -50,6 +51,7 @@ import type { StorageUploadFile } from "../storage/storage.interface";
 
 @Injectable()
 export class DisputesService {
+  private static readonly COMMENT_PREVIEW_LIMIT = 20;
   private readonly logger = new Logger(DisputesService.name);
 
   constructor(
@@ -236,7 +238,7 @@ export class DisputesService {
       this.prisma.dispute.findMany({
         where,
         include: this.include(),
-        orderBy: { createdAt: "desc" },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
         skip,
         take: limit,
       }),
@@ -252,13 +254,59 @@ export class DisputesService {
   }
 
   async get(userId: string, role: RoleName, id: string) {
+    const [dispute, commentsTotal] = await Promise.all([
+      this.prisma.dispute.findUnique({
+        where: { id },
+        include: this.include(true),
+      }),
+      this.prisma.disputeComment.count({ where: { disputeId: id } }),
+    ]);
+    if (!dispute) throw new NotFoundException("Không tìm thấy tranh chấp.");
+    await this.assertCanView(userId, role, dispute);
+    return this.serialize(
+      dispute,
+      role === RoleName.admin ? 'admin' : role === RoleName.seller ? 'seller' : 'buyer',
+      commentsTotal,
+    );
+  }
+
+  async listCommentsPage(
+    userId: string,
+    role: RoleName,
+    disputeId: string,
+    query: OrderQueryDto = {},
+  ) {
     const dispute = await this.prisma.dispute.findUnique({
-      where: { id },
-      include: this.include(true),
+      where: { id: disputeId },
+      select: { buyerId: true, sellerId: true },
     });
     if (!dispute) throw new NotFoundException("Không tìm thấy tranh chấp.");
     await this.assertCanView(userId, role, dispute);
-    return this.serialize(dispute, role === RoleName.admin ? 'admin' : role === RoleName.seller ? 'seller' : 'buyer');
+
+    const page = query.page ?? 1;
+    const limit = query.limit ?? 20;
+    const where = { disputeId };
+    const [comments, total] = await Promise.all([
+      this.prisma.disputeComment.findMany({
+        where,
+        include: {
+          author: {
+            select: { id: true, email: true, fullName: true, username: true },
+          },
+        },
+        orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+        skip: (page - 1) * limit,
+        take: limit,
+      }),
+      this.prisma.disputeComment.count({ where }),
+    ]);
+    const audience = role === RoleName.admin ? "admin" : role === RoleName.seller ? "seller" : "buyer";
+    return this.paginate(
+      comments.map((comment) => this.serializeComment(comment, audience)),
+      total,
+      page,
+      limit,
+    );
   }
 
   async streamAttachment(
@@ -274,12 +322,16 @@ export class DisputesService {
   }> {
     const dispute = await this.prisma.dispute.findUnique({
       where: { id: disputeId },
-      include: this.include(true),
+      include: this.include(false),
     });
     if (!dispute) throw new NotFoundException("Không tìm thấy tranh chấp.");
     await this.assertCanView(userId, role, dispute);
 
-    const attachment = (dispute.comments ?? [])
+    const comments = await this.prisma.disputeComment.findMany({
+      where: { disputeId },
+      select: { attachments: true },
+    });
+    const attachment = comments
       .flatMap((comment: any) =>
         normalizeDisputeAttachmentMetadata(comment.attachments),
       )
@@ -542,7 +594,8 @@ export class DisputesService {
                 },
               },
             },
-            orderBy: { createdAt: "asc" as const },
+            orderBy: [{ createdAt: "asc" as const }, { id: "asc" as const }],
+            take: DisputesService.COMMENT_PREVIEW_LIMIT,
           }
         : false,
     };
@@ -600,10 +653,9 @@ export class DisputesService {
     };
   }
 
-  private serialize(dispute: any, audience: 'buyer' | 'seller' | 'admin' = 'admin') {
+  private serializeComment(comment: any, audience: 'buyer' | 'seller' | 'admin') {
     const buyerSafe = audience === 'buyer';
-    const comments = dispute.comments?.map((comment: any) =>
-      buyerSafe
+    return buyerSafe
         ? {
             id: comment.id,
             message: comment.message,
@@ -626,7 +678,17 @@ export class DisputesService {
               comment.author?.username ??
               comment.author?.email?.split('@')[0] ??
               null,
-          },
+          };
+  }
+
+  private serialize(
+    dispute: any,
+    audience: 'buyer' | 'seller' | 'admin' = 'admin',
+    commentsTotal?: number,
+  ) {
+    const buyerSafe = audience === 'buyer';
+    const comments = dispute.comments?.map((comment: any) =>
+      this.serializeComment(comment, audience),
     );
     const payload = {
       ...(buyerSafe
@@ -676,6 +738,7 @@ export class DisputesService {
           }
         : null,
       comments,
+      ...(commentsTotal === undefined ? {} : { commentsTotal }),
     };
     if (buyerSafe) {
       payload.orderItem = dispute.orderItem

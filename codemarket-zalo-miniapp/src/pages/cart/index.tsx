@@ -37,7 +37,7 @@ function CartContent() {
         <div>
           {cart?.items.length ? (
             <span className="min-w-0 break-words text-sm leading-tight text-muted">
-              {cart.items.length} sản phẩm trong giỏ
+              {cart.items.length}/{cart.maxItems ?? 50} sản phẩm trong giỏ
             </span>
           ) : null}
         </div>

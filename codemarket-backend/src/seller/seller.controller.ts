@@ -6,6 +6,7 @@ import {
   Param,
   Patch,
   Post,
+  Query,
   UploadedFile,
   UploadedFiles,
   UseGuards,
@@ -35,6 +36,8 @@ import { UpsertSellerProfileDto } from "./dto/upsert-seller-profile.dto";
 import { SellerService } from "./seller.service";
 import { AllowUnapprovedSeller } from "./seller-approval.decorator";
 import { SellerApprovalGuard } from "./seller-approval.guard";
+import { OrderQueryDto } from "../orders/dto/order-query.dto";
+import { ReviewQueryDto } from "../reviews/dto/review-query.dto";
 
 const MAX_PRODUCT_IMAGES = Number(process.env.MAX_PRODUCT_IMAGES ?? 11);
 
@@ -130,6 +133,15 @@ export class SellerController {
   @ApiOperation({ summary: "List seller products" })
   listProducts(@CurrentUser() user: AuthenticatedUser) {
     return this.sellerService.listProducts(user.id, user.role);
+  }
+
+  @Get("products/page")
+  @ApiOperation({ summary: "List seller products with pagination" })
+  listProductsPage(
+    @CurrentUser() user: AuthenticatedUser,
+    @Query() query: OrderQueryDto,
+  ) {
+    return this.sellerService.listProductsPage(user.id, user.role, query);
   }
 
   @Post("products")
@@ -341,6 +353,15 @@ export class SellerController {
     return this.sellerService.listOrders(user.id, user.role);
   }
 
+  @Get("orders/page")
+  @ApiOperation({ summary: "List seller orders with pagination" })
+  listOrdersPage(
+    @CurrentUser() user: AuthenticatedUser,
+    @Query() query: OrderQueryDto,
+  ) {
+    return this.sellerService.listOrdersPage(user.id, user.role, query);
+  }
+
   @Get("orders/:id")
   @ApiOperation({ summary: "Get seller-scoped order detail" })
   getOrder(
@@ -361,5 +382,14 @@ export class SellerController {
   @ApiOperation({ summary: "List reviews for seller products" })
   listReviews(@CurrentUser() user: AuthenticatedUser) {
     return this.sellerService.listReviews(user.id, user.role);
+  }
+
+  @Get("reviews/page")
+  @ApiOperation({ summary: "List seller reviews with pagination" })
+  listReviewsPage(
+    @CurrentUser() user: AuthenticatedUser,
+    @Query() query: ReviewQueryDto,
+  ) {
+    return this.sellerService.listReviewsPage(user.id, user.role, query);
   }
 }

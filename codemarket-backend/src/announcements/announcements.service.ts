@@ -5,6 +5,7 @@ import {
   CreateAnnouncementDto,
   UpdateAnnouncementDto,
 } from "./dto/announcement.dto";
+import { AdminQueryDto } from "../admin/dto/admin-query.dto";
 
 @Injectable()
 export class AnnouncementsService {
@@ -16,6 +17,30 @@ export class AnnouncementsService {
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     });
     return { items: items.map((item) => this.serialize(item)) };
+  }
+
+  async adminListPage(query: AdminQueryDto) {
+    const page = query.page ?? 1;
+    const limit = query.limit ?? 20;
+    const [items, total] = await Promise.all([
+      this.prisma.announcement.findMany({
+        include: { createdBy: { select: { id: true, email: true, fullName: true } } },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        skip: (page - 1) * limit,
+        take: limit,
+      }),
+      this.prisma.announcement.count(),
+    ]);
+    const totalPages = Math.max(1, Math.ceil(total / limit));
+    return {
+      items: items.map((item) => this.serialize(item)),
+      total,
+      page,
+      limit,
+      totalPages,
+      hasNext: page < totalPages,
+      hasPrev: page > 1,
+    };
   }
 
   async adminDetail(id: string) {

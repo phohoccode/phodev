@@ -167,6 +167,8 @@ export default function AdminSellersPage() {
   const [adjustSeller, setAdjustSeller] = useState<AdminSeller | null>(null);
   const [adjustWallet, setAdjustWallet] = useState<SellerWallet | null>(null);
   const [adjustments, setAdjustments] = useState<SellerWalletAdjustment[]>([]);
+  const [adjustmentPage, setAdjustmentPage] = useState(1);
+  const [adjustmentTotalPages, setAdjustmentTotalPages] = useState(1);
   const [adjustLoading, setAdjustLoading] = useState(false);
   const [adjustSubmitting, setAdjustSubmitting] = useState(false);
   const [adjustDirection, setAdjustDirection] =
@@ -177,16 +179,18 @@ export default function AdminSellersPage() {
   const [adjustNote, setAdjustNote] = useState("");
   const [pendingAdjustment, setPendingAdjustment] = useState(false);
 
-  async function openAdjustment(seller: AdminSeller) {
+  async function openAdjustment(seller: AdminSeller, page = 1) {
     setAdjustSeller(seller);
     setAdjustLoading(true);
     try {
       const [wallet, history] = await Promise.all([
         adminApi.sellerWallet(seller.id),
-        adminApi.walletAdjustments(seller.id, { limit: 20 }),
+        adminApi.walletAdjustments(seller.id, { page, limit: 20 }),
       ]);
       setAdjustWallet(wallet);
       setAdjustments(history.items);
+      setAdjustmentPage(history.page);
+      setAdjustmentTotalPages(history.totalPages);
     } catch (error) {
       setAdjustSeller(null);
       setMessage(
@@ -564,6 +568,13 @@ export default function AdminSellersPage() {
                       <p className="text-sm font-semibold text-muted">
                         Chưa có điều chỉnh.
                       </p>
+                    ) : null}
+                    {adjustmentTotalPages > 1 ? (
+                      <div className="mt-3 flex items-center justify-between gap-3 border-t-2 border-black pt-3">
+                        <Button type="button" variant="secondary" disabled={adjustmentPage <= 1 || adjustLoading} onClick={() => adjustSeller && void openAdjustment(adjustSeller, adjustmentPage - 1)}>Trang trước</Button>
+                        <span className="font-black">{adjustmentPage}/{adjustmentTotalPages}</span>
+                        <Button type="button" variant="secondary" disabled={adjustmentPage >= adjustmentTotalPages || adjustLoading} onClick={() => adjustSeller && void openAdjustment(adjustSeller, adjustmentPage + 1)}>Trang sau</Button>
+                      </div>
                     ) : null}
                   </div>
                 </div>

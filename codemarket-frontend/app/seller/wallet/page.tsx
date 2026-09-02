@@ -13,20 +13,27 @@ export default function SellerWalletPage() {
   const [wallet, setWallet] = useState<SellerWallet | null>(null);
   const [transactions, setTransactions] = useState<SellerTransaction[]>([]);
   const [adjustments, setAdjustments] = useState<SellerWalletAdjustment[]>([]);
+  const [transactionPage, setTransactionPage] = useState(1);
+  const [transactionTotalPages, setTransactionTotalPages] = useState(1);
+  const [adjustmentPage, setAdjustmentPage] = useState(1);
+  const [adjustmentTotalPages, setAdjustmentTotalPages] = useState(1);
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState("");
 
-  useEffect(() => {
-    async function load() {
+  async function loadPage(nextTransactionPage = transactionPage, nextAdjustmentPage = adjustmentPage) {
       try {
         const [nextWallet, nextTransactions, nextAdjustments] = await Promise.all([
           sellerApi.getWallet(),
-          sellerApi.getWalletTransactions(),
-          sellerApi.getWalletAdjustments({ limit: 20 }),
+          sellerApi.getWalletTransactions({ page: nextTransactionPage, limit: 20 }),
+          sellerApi.getWalletAdjustments({ page: nextAdjustmentPage, limit: 20 }),
         ]);
         setWallet(nextWallet);
         setTransactions(nextTransactions.items);
+        setTransactionPage(nextTransactions.page);
+        setTransactionTotalPages(nextTransactions.totalPages);
         setAdjustments(nextAdjustments.items);
+        setAdjustmentPage(nextAdjustments.page);
+        setAdjustmentTotalPages(nextAdjustments.totalPages);
       } catch (error) {
         setMessage(
           error instanceof Error
@@ -36,8 +43,10 @@ export default function SellerWalletPage() {
       } finally {
         setLoading(false);
       }
-    }
-    void load();
+  }
+
+  useEffect(() => {
+    void loadPage(1, 1);
   }, []);
 
   return (
@@ -145,6 +154,13 @@ export default function SellerWalletPage() {
           ) : null}
         </div>
       </section>
+      {!loading && transactionTotalPages > 1 ? (
+        <div className="mt-3 flex items-center justify-between gap-3 neo-panel p-3">
+          <button type="button" className="font-black underline" disabled={transactionPage <= 1} onClick={() => void loadPage(transactionPage - 1, adjustmentPage)}>Trang trước</button>
+          <span className="font-black">{transactionPage}/{transactionTotalPages}</span>
+          <button type="button" className="font-black underline" disabled={transactionPage >= transactionTotalPages} onClick={() => void loadPage(transactionPage + 1, adjustmentPage)}>Trang sau</button>
+        </div>
+      ) : null}
       <section className="mt-6 neo-card bg-white p-5">
         <h2 className="border-b-2 border-black pb-3 neo-section-title">Lịch sử điều chỉnh số dư</h2>
         <div className="mt-4 space-y-2">
@@ -157,6 +173,13 @@ export default function SellerWalletPage() {
           ))}
           {!adjustments.length && !loading ? <p className="font-semibold text-muted">Chưa có điều chỉnh số dư.</p> : null}
         </div>
+      {!loading && adjustmentTotalPages > 1 ? (
+        <div className="mt-3 flex items-center justify-between gap-3 neo-panel p-3">
+          <button type="button" className="font-black underline" disabled={adjustmentPage <= 1} onClick={() => void loadPage(transactionPage, adjustmentPage - 1)}>Trang trước</button>
+          <span className="font-black">{adjustmentPage}/{adjustmentTotalPages}</span>
+          <button type="button" className="font-black underline" disabled={adjustmentPage >= adjustmentTotalPages} onClick={() => void loadPage(transactionPage, adjustmentPage + 1)}>Trang sau</button>
+        </div>
+      ) : null}
       </section>
       <Toast message={message} type="error" />
     </div>

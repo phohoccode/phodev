@@ -7,6 +7,9 @@ const r2PublicImagesHost = r2PublicImagesUrl ? new URL(r2PublicImagesUrl) : null
 
 const nextConfig: NextConfig = {
   reactStrictMode: false,
+  // Allow CI/audit builds to use an isolated output directory when a dev
+  // server owns the default `.next` directory.
+  distDir: process.env.NEXT_DIST_DIR ?? ".next",
   images: {
     formats: ["image/webp"],
     remotePatterns: [

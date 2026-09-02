@@ -4,14 +4,28 @@ import { useState } from "react";
 import { Check, Copy, TicketPercent } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { formatCurrency } from "@/lib/utils";
+import { productsApi } from "@/lib/products";
 import type { ProductCoupon } from "@/types/product";
 
-export function ProductCoupons({ coupons }: { coupons: ProductCoupon[] }) {
-  const [expanded, setExpanded] = useState(false);
+export function ProductCoupons({
+  productId,
+  coupons,
+  total = coupons.length,
+}: {
+  productId: string;
+  coupons: ProductCoupon[];
+  total?: number;
+}) {
+  const [expanded, setExpanded] = useState(coupons.length === 0);
   const [copied, setCopied] = useState<string | null>(null);
-  if (!coupons.length) return null;
+  const [allCoupons, setAllCoupons] = useState(coupons);
+  const [page, setPage] = useState(coupons.length === 0 ? 0 : 1);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [hasMore, setHasMore] = useState(total > coupons.length);
+  const [loadError, setLoadError] = useState("");
+  if (!coupons.length && !total) return null;
 
-  const visible = expanded ? coupons : coupons.slice(0, 3);
+  const visible = expanded ? allCoupons : allCoupons.slice(0, 3);
 
   async function copy(code: string) {
     try {
@@ -20,6 +34,29 @@ export function ProductCoupons({ coupons }: { coupons: ProductCoupon[] }) {
       window.setTimeout(() => setCopied(null), 2200);
     } catch {
       setCopied(null);
+    }
+  }
+
+  async function loadMore() {
+    try {
+      setLoadingMore(true);
+      setLoadError("");
+      const result = await productsApi.couponsPage(productId, page + 1, 20);
+      setAllCoupons((current) => {
+        const existing = new Set(current.map((coupon) => coupon.id));
+        return [
+          ...current,
+          ...result.items.filter((coupon) => !existing.has(coupon.id)),
+        ];
+      });
+      setPage(result.page);
+      setHasMore(result.hasNext);
+    } catch (error) {
+      setLoadError(
+        error instanceof Error ? error.message : "Không thể tải thêm ưu đãi.",
+      );
+    } finally {
+      setLoadingMore(false);
     }
   }
 
@@ -60,6 +97,18 @@ export function ProductCoupons({ coupons }: { coupons: ProductCoupon[] }) {
           {expanded ? "Thu gọn ưu đãi" : "Xem tất cả ưu đãi"}
         </button>
       ) : null}
+      {expanded && hasMore ? (
+        <Button
+          type="button"
+          variant="secondary"
+          className="mt-3 w-full"
+          disabled={loadingMore}
+          onClick={() => void loadMore()}
+        >
+          {loadingMore ? "Đang tải..." : "Tải thêm ưu đãi"}
+        </Button>
+      ) : null}
+      {loadError ? <p className="mt-2 text-sm font-bold text-red-700">{loadError}</p> : null}
       <p className="sr-only" aria-live="polite">
         {copied ? `Đã sao chép mã ${copied}` : ""}
       </p>

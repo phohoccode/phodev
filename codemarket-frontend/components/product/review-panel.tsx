@@ -11,11 +11,15 @@ import { Toast } from '../ui/toast';
 interface ReviewPanelProps {
   productId: string;
   initialReviews: ProductReview[];
+  totalReviews?: number;
 }
 
-export function ReviewPanel({ productId, initialReviews }: ReviewPanelProps) {
+export function ReviewPanel({ productId, initialReviews, totalReviews = initialReviews.length }: ReviewPanelProps) {
   const router = useRouter();
   const [reviews, setReviews] = useState(initialReviews);
+  const [reviewPage, setReviewPage] = useState(1);
+  const [hasMoreReviews, setHasMoreReviews] = useState(totalReviews > initialReviews.length);
+  const [loadingMoreReviews, setLoadingMoreReviews] = useState(false);
   const [eligibility, setEligibility] = useState({ canReview: false, hasPurchased: false, hasReviewed: false });
   const [rating, setRating] = useState(5);
   const [content, setContent] = useState('');
@@ -43,6 +47,23 @@ export function ReviewPanel({ productId, initialReviews }: ReviewPanelProps) {
       setMessage(error instanceof Error ? error.message : 'Gửi đánh giá thất bại.');
     } finally {
       setLoading(false);
+    }
+  }
+
+  async function loadMoreReviews() {
+    setLoadingMoreReviews(true);
+    try {
+      const result = await productsApi.reviewsPage(productId, reviewPage + 1, 20);
+      setReviews((current) => [
+        ...current,
+        ...result.items.filter((item) => !current.some((existing) => existing.id === item.id)),
+      ]);
+      setReviewPage(result.page);
+      setHasMoreReviews(result.hasNext);
+    } catch {
+      setHasMoreReviews(false);
+    } finally {
+      setLoadingMoreReviews(false);
     }
   }
 
@@ -82,6 +103,11 @@ export function ReviewPanel({ productId, initialReviews }: ReviewPanelProps) {
         ))}
         {!reviews.length ? <p className="font-black uppercase text-muted">Chưa có đánh giá</p> : null}
       </div>
+      {hasMoreReviews ? (
+        <Button type="button" variant="secondary" className="mt-4" disabled={loadingMoreReviews} onClick={() => void loadMoreReviews()}>
+          {loadingMoreReviews ? 'Đang tải...' : 'Xem thêm đánh giá'}
+        </Button>
+      ) : null}
       <Toast message={message} type={toastType} />
     </div>
   );

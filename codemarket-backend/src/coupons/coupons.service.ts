@@ -21,6 +21,7 @@ import type { RealtimeNotification } from "../notifications/user-notification-re
 import { normalizeCouponCode } from "./coupon-code.util";
 import { CreateProductCouponDto } from "./dto/create-product-coupon.dto";
 import { UpdateProductCouponDto } from "./dto/update-product-coupon.dto";
+import { OrderQueryDto } from "../orders/dto/order-query.dto";
 
 type DbClient = PrismaService | Prisma.TransactionClient;
 const MAX_DECIMAL_12_2 = 9_999_999_999.99;
@@ -76,9 +77,40 @@ export class CouponsService {
     await this.requireOwnedProduct(userId, productId);
     const coupons = await this.prisma.coupon.findMany({
       where: { productId, deletedAt: null },
-      orderBy: { createdAt: "desc" },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     });
     return coupons.map((coupon) => this.serializeCoupon(coupon));
+  }
+
+  async listSellerCouponsPage(
+    userId: string,
+    productId: string,
+    query: OrderQueryDto = {},
+  ) {
+    await this.expireReservations();
+    await this.requireOwnedProduct(userId, productId);
+    const page = query.page ?? 1;
+    const limit = query.limit ?? 20;
+    const where = { productId, deletedAt: null };
+    const [coupons, total] = await Promise.all([
+      this.prisma.coupon.findMany({
+        where,
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        skip: (page - 1) * limit,
+        take: limit,
+      }),
+      this.prisma.coupon.count({ where }),
+    ]);
+    const totalPages = Math.max(1, Math.ceil(total / limit));
+    return {
+      items: coupons.map((coupon) => this.serializeCoupon(coupon)),
+      total,
+      page,
+      limit,
+      totalPages,
+      hasNext: page < totalPages,
+      hasPrev: page > 1,
+    };
   }
 
   async createSellerCoupon(

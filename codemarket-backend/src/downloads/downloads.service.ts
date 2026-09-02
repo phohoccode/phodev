@@ -5,6 +5,7 @@ import type { Readable } from 'stream';
 import * as path from 'path';
 import { PrismaService } from '../prisma/prisma.service';
 import { StorageService } from '../storage/storage.service';
+import { OrderQueryDto } from '../orders/dto/order-query.dto';
 
 @Injectable()
 export class DownloadsService {
@@ -49,7 +50,7 @@ export class DownloadsService {
           },
         },
       },
-      orderBy: { createdAt: 'desc' },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
     });
 
     const byProduct = new Map<string, any>();
@@ -68,6 +69,90 @@ export class DownloadsService {
     }
 
     return Array.from(byProduct.values());
+  }
+
+  async findPurchasedProductsPage(userId: string, query: OrderQueryDto) {
+    const page = query.page ?? 1;
+    const limit = query.limit ?? 20;
+    const skip = (page - 1) * limit;
+    // Group by product in SQL before applying OFFSET/LIMIT. This preserves the
+    // legacy one-entry-per-product semantics without materializing every paid
+    // order item in Node.js.
+    const [rows, countRows] = await Promise.all([
+      this.prisma.$queryRaw<Array<{ productId: string }>>`
+        SELECT oi.product_id AS productId
+        FROM order_items oi
+        INNER JOIN orders o ON o.id = oi.order_id
+        WHERE o.user_id = ${userId}
+          AND o.status = 'paid'
+          AND o.deleted_at IS NULL
+          AND NOT EXISTS (
+            SELECT 1 FROM refunds r
+            WHERE r.order_item_id = oi.id AND r.status = 'COMPLETED'
+          )
+        GROUP BY oi.product_id
+        ORDER BY MAX(oi.created_at) DESC, oi.product_id DESC
+        LIMIT ${limit} OFFSET ${skip}
+      `,
+      this.prisma.$queryRaw<Array<{ total: number }>>`
+        SELECT COUNT(DISTINCT oi.product_id) AS total
+        FROM order_items oi
+        INNER JOIN orders o ON o.id = oi.order_id
+        WHERE o.user_id = ${userId}
+          AND o.status = 'paid'
+          AND o.deleted_at IS NULL
+          AND NOT EXISTS (
+            SELECT 1 FROM refunds r
+            WHERE r.order_item_id = oi.id AND r.status = 'COMPLETED'
+          )
+      `,
+    ]);
+    const ids = rows.map((row) => row.productId);
+    if (!ids.length) {
+      return this.paginate([], Number(countRows[0]?.total ?? 0), page, limit);
+    }
+    const products = await this.prisma.product.findMany({
+      where: { id: { in: ids } },
+      select: {
+        id: true,
+        title: true,
+        slug: true,
+        price: true,
+        category: { select: { id: true, name: true, slug: true } },
+        seller: { select: { id: true, shopName: true, slug: true } },
+        files: {
+          where: { isActive: true, deletedAt: null },
+          select: { id: true, originalName: true, fileName: true, fileExt: true, mimeType: true, size: true, version: true, createdAt: true },
+        },
+        orderItems: {
+          where: {
+            order: { userId, status: OrderStatus.paid, deletedAt: null },
+            refunds: { none: { status: 'COMPLETED' } },
+          },
+          select: { id: true, order: { select: { id: true, orderNumber: true, paidAt: true } } },
+          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+          take: 1,
+        },
+      },
+    });
+    const byId = new Map(products.map((product) => [product.id, product]));
+    const items = ids.flatMap((id) => {
+      const product = byId.get(id);
+      const orderItem = product?.orderItems[0];
+      if (!product || !orderItem) return [];
+      return [{
+        orderItemId: orderItem.id,
+        order: orderItem.order,
+        product: { id: product.id, title: product.title, slug: product.slug, price: Number(product.price), category: product.category, seller: product.seller },
+        files: product.files,
+      }];
+    });
+    return this.paginate(items, Number(countRows[0]?.total ?? 0), page, limit);
+  }
+
+  private paginate(items: unknown[], total: number, page: number, limit: number) {
+    const totalPages = Math.max(1, Math.ceil(total / limit));
+    return { items, total, page, limit, totalPages, hasNext: page < totalPages, hasPrev: page > 1 };
   }
 
   async findProductFiles(userId: string, productId: string) {
@@ -89,7 +174,7 @@ export class DownloadsService {
         version: true,
         createdAt: true,
       },
-      orderBy: { createdAt: 'desc' },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
     });
   }
 

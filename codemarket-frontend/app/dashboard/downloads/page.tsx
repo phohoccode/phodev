@@ -11,6 +11,8 @@ import type { PurchasedProduct } from "@/types/order";
 
 export default function DownloadsPage() {
   const [products, setProducts] = useState<PurchasedProduct[]>([]);
+  const [page, setPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState("");
   const [toastType, setToastType] = useState<"success" | "error">("success");
@@ -21,7 +23,10 @@ export default function DownloadsPage() {
   useEffect(() => {
     async function load() {
       try {
-        setProducts(await downloadApi.getPurchasedProducts());
+        const result = await downloadApi.getPurchasedProductsPage({ page: 1, limit: 20 });
+        setProducts(result.items);
+        setPage(result.page);
+        setTotalPages(result.totalPages);
       } catch (error) {
         setToastType("error");
         setMessage(
@@ -134,6 +139,13 @@ export default function DownloadsPage() {
           </article>
         ))}
       </div>
+      {!loading && totalPages > 1 ? (
+        <div className="mt-4 flex items-center justify-between gap-3 neo-panel p-3">
+          <button type="button" className={buttonClassName("secondary", "h-10")} disabled={page <= 1} onClick={async () => { const result = await downloadApi.getPurchasedProductsPage({ page: page - 1, limit: 20 }); setProducts(result.items); setPage(result.page); }}>Trang trước</button>
+          <span className="font-black">{page}/{totalPages}</span>
+          <button type="button" className={buttonClassName("secondary", "h-10")} disabled={page >= totalPages} onClick={async () => { const result = await downloadApi.getPurchasedProductsPage({ page: page + 1, limit: 20 }); setProducts(result.items); setPage(result.page); }}>Trang sau</button>
+        </div>
+      ) : null}
       <Toast message={message} type={toastType} />
     </div>
   );

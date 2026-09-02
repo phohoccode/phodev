@@ -29,6 +29,8 @@ import type { StorageObject } from '../storage/storage.interface';
 import { CreateSellerProductDto } from './dto/create-seller-product.dto';
 import { UpdateSellerProductDto } from './dto/update-seller-product.dto';
 import { UpsertSellerProfileDto } from './dto/upsert-seller-profile.dto';
+import { OrderQueryDto } from '../orders/dto/order-query.dto';
+import { ReviewQueryDto } from '../reviews/dto/review-query.dto';
 
 type ProductAssetFiles = {
   sourceFile?: any;
@@ -196,12 +198,40 @@ export class SellerService {
       include: {
         category: { select: { id: true, name: true, slug: true } },
         images: { orderBy: { sortOrder: 'asc' } },
-        files: { where: { deletedAt: null }, orderBy: { createdAt: 'desc' } },
+        files: {
+          where: { isActive: true, deletedAt: null },
+          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        },
       },
-      orderBy: { createdAt: 'desc' },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
     });
 
     return products.map((product) => this.serializeProduct(product));
+  }
+
+  async listProductsPage(userId: string, role: RoleName, query: OrderQueryDto) {
+    const seller = await this.requireSellerProfile(userId, role);
+    const page = query.page ?? 1;
+    const limit = query.limit ?? 20;
+    const where = { sellerId: seller.id, deletedAt: null };
+    const [products, total] = await Promise.all([
+      this.prisma.product.findMany({
+        where,
+        include: {
+          category: { select: { id: true, name: true, slug: true } },
+          images: { orderBy: [{ isThumbnail: 'desc' }, { sortOrder: 'asc' }] },
+          files: {
+            where: { isActive: true, deletedAt: null },
+            orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+          },
+        },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        skip: (page - 1) * limit,
+        take: limit,
+      }),
+      this.prisma.product.count({ where }),
+    ]);
+    return this.paginate(products.map((product) => this.serializeProduct(product)), total, page, limit);
   }
 
   async createProduct(userId: string, role: RoleName, dto: CreateSellerProductDto, files: ProductAssetFiles = {}) {
@@ -298,7 +328,10 @@ export class SellerService {
         include: {
           category: { select: { id: true, name: true, slug: true } },
           images: true,
-          files: true,
+          files: {
+            where: { isActive: true, deletedAt: null },
+            orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+          },
         },
       });
 
@@ -437,7 +470,10 @@ export class SellerService {
         include: {
           category: { select: { id: true, name: true, slug: true } },
           images: true,
-          files: true,
+          files: {
+            where: { isActive: true, deletedAt: null },
+            orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+          },
         },
       });
 
@@ -714,10 +750,38 @@ export class SellerService {
           include: { product: { select: { id: true, title: true, slug: true } } },
         },
       },
-      orderBy: { createdAt: 'desc' },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
     });
 
-    return orders.map((order) => ({
+    return orders.map((order) => this.serializeSellerOrder(order));
+  }
+
+  async listOrdersPage(userId: string, role: RoleName, query: OrderQueryDto) {
+    const seller = await this.requireSellerProfile(userId, role);
+    const page = query.page ?? 1;
+    const limit = query.limit ?? 20;
+    const where = { deletedAt: null, items: { some: { sellerId: seller.id } } };
+    const [orders, total] = await Promise.all([
+      this.prisma.order.findMany({
+        where,
+        include: {
+          user: { select: { id: true, email: true, fullName: true } },
+          items: {
+            where: { sellerId: seller.id },
+            include: { product: { select: { id: true, title: true, slug: true } } },
+          },
+        },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        skip: (page - 1) * limit,
+        take: limit,
+      }),
+      this.prisma.order.count({ where }),
+    ]);
+    return this.paginate(orders.map((order) => this.serializeSellerOrder(order)), total, page, limit);
+  }
+
+  private serializeSellerOrder(order: any) {
+    return {
       id: order.id,
       orderNumber: order.orderNumber,
       status: order.status,
@@ -736,59 +800,87 @@ export class SellerService {
         discountAmount: Number(item.discountAmount),
         couponCode: item.couponCode,
       })),
-    }));
+    };
   }
 
   async getOrder(userId: string, role: RoleName, orderId: string) {
-    const orders = await this.listOrders(userId, role);
-    const order = orders.find((item) => item.id === orderId);
+    const seller = await this.requireSellerProfile(userId, role);
+    const order = await this.prisma.order.findFirst({
+      where: { id: orderId, deletedAt: null, items: { some: { sellerId: seller.id } } },
+      include: {
+        user: { select: { id: true, email: true, fullName: true } },
+        items: {
+          where: { sellerId: seller.id },
+          include: { product: { select: { id: true, title: true, slug: true } } },
+        },
+      },
+    });
     if (!order) throw new NotFoundException('Không tìm thấy đơn hàng.');
-    return order;
+    return this.serializeSellerOrder(order);
   }
 
   async getRevenue(userId: string, role: RoleName) {
     const seller = await this.requireSellerProfile(userId, role);
-
-    const items = await this.prisma.orderItem.findMany({
-      where: {
-        sellerId: seller.id,
-        order: { status: OrderStatus.paid, deletedAt: null },
-      },
-      include: {
-        order: { select: { paidAt: true, createdAt: true } },
-        product: { select: { id: true, title: true, slug: true } },
-      },
+    const where = { sellerId: seller.id, order: { status: OrderStatus.paid, deletedAt: null } };
+    const [summary, grouped, monthly] = await Promise.all([
+      this.prisma.orderItem.aggregate({
+        where,
+        _sum: { totalPrice: true, quantity: true },
+        _count: { _all: true },
+      }),
+      this.prisma.orderItem.groupBy({
+        by: ['productId'],
+        where,
+        _sum: { totalPrice: true, quantity: true },
+      }),
+      this.prisma.$queryRaw<Array<{ month: string; revenue: string }>>`
+        SELECT DATE_FORMAT(COALESCE(o.paid_at, o.created_at), '%Y-%m') AS month,
+               COALESCE(SUM(oi.total_price), 0) AS revenue
+        FROM order_items oi
+        INNER JOIN orders o ON o.id = oi.order_id
+        WHERE oi.seller_id = ${seller.id}
+          AND o.status = 'paid'
+          AND o.deleted_at IS NULL
+        GROUP BY DATE_FORMAT(COALESCE(o.paid_at, o.created_at), '%Y-%m')
+        ORDER BY month ASC
+      `,
+    ]);
+    const topGroups = [...grouped]
+      .sort((a, b) => {
+        const revenueDelta = Number(b._sum.totalPrice ?? 0) - Number(a._sum.totalPrice ?? 0);
+        return revenueDelta || String(a.productId).localeCompare(String(b.productId));
+      })
+      .slice(0, 5);
+    const products = await this.prisma.product.findMany({
+      where: { id: { in: topGroups.map((item) => item.productId) } },
+      select: { id: true, title: true, slug: true },
     });
-
-    const monthlyMap = new Map<string, number>();
-    const productMap = new Map<string, { productId: string; title: string; slug: string; sales: number; revenue: number }>();
-
-    for (const item of items) {
-      const date = item.order.paidAt ?? item.order.createdAt;
-      const key = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}`;
-      const revenue = Number(item.totalPrice);
-      monthlyMap.set(key, (monthlyMap.get(key) ?? 0) + revenue);
-
-      const current = productMap.get(item.productId) ?? {
-        productId: item.productId,
-        title: item.productTitle,
-        slug: item.productSlug,
-        sales: 0,
-        revenue: 0,
-      };
-      current.sales += item.quantity;
-      current.revenue += revenue;
-      productMap.set(item.productId, current);
-    }
-
+    const productById = new Map(products.map((product) => [product.id, product]));
+    const snapshots = await this.prisma.orderItem.findMany({
+      where: { sellerId: seller.id, productId: { in: topGroups.map((item) => item.productId) }, order: { status: OrderStatus.paid, deletedAt: null } },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      distinct: ['productId'],
+      select: { productId: true, productTitle: true, productSlug: true },
+    });
+    const snapshotById = new Map(snapshots.map((item) => [item.productId, item]));
     return {
-      totalRevenue: items.reduce((sum, item) => sum + Number(item.totalPrice), 0),
-      totalSales: items.reduce((sum, item) => sum + item.quantity, 0),
-      orderItemCount: items.length,
-      monthlyRevenue: Array.from(monthlyMap.entries())
-        .map(([month, revenue]) => ({ month, revenue }))
-        .sort((a, b) => a.month.localeCompare(b.month)),
-      topProducts: Array.from(productMap.values()).sort((a, b) => b.revenue - a.revenue).slice(0, 5),
+      totalRevenue: Number(summary._sum.totalPrice ?? 0),
+      totalSales: Number(summary._sum.quantity ?? 0),
+      orderItemCount: summary._count._all,
+      monthlyRevenue: monthly.map((item) => ({ month: item.month, revenue: Number(item.revenue) })),
+      topProducts: topGroups.map((item) => {
+        const product = productById.get(item.productId);
+        const snapshot = snapshotById.get(item.productId);
+        return {
+          productId: item.productId,
+          // Legacy revenue used the order-item snapshot so historical names
+          // remain stable even when the live product is later edited.
+          title: snapshot?.productTitle ?? product?.title ?? 'Sản phẩm',
+          slug: snapshot?.productSlug ?? product?.slug ?? item.productId,
+          sales: Number(item._sum.quantity ?? 0),
+          revenue: Number(item._sum.totalPrice ?? 0),
+        };
+      }),
     };
   }
 
@@ -800,7 +892,7 @@ export class SellerService {
         user: { select: { id: true, email: true, fullName: true } },
         product: { select: { id: true, title: true, slug: true, averageRating: true, reviewCount: true } },
       },
-      orderBy: { createdAt: 'desc' },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
     });
 
     return reviews.map((review) => ({
@@ -810,6 +902,31 @@ export class SellerService {
         averageRating: Number(review.product.averageRating),
       },
     }));
+  }
+
+  async listReviewsPage(userId: string, role: RoleName, query: ReviewQueryDto) {
+    const seller = await this.requireSellerProfile(userId, role);
+    const page = query.page ?? 1;
+    const limit = query.limit ?? 20;
+    const where = { deletedAt: null, product: { sellerId: seller.id } };
+    const [reviews, total] = await Promise.all([
+      this.prisma.review.findMany({
+        where,
+        include: {
+          user: { select: { id: true, email: true, fullName: true } },
+          product: { select: { id: true, title: true, slug: true, averageRating: true, reviewCount: true } },
+        },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        skip: (page - 1) * limit,
+        take: limit,
+      }),
+      this.prisma.review.count({ where }),
+    ]);
+    const items = reviews.map((review) => ({
+      ...review,
+      product: { ...review.product, averageRating: Number(review.product.averageRating) },
+    }));
+    return this.paginate(items, total, page, limit);
   }
 
   private async requireSellerProfile(userId: string, role: RoleName) {
@@ -835,7 +952,10 @@ export class SellerService {
       include: {
         category: { select: { id: true, name: true, slug: true } },
         images: { orderBy: { sortOrder: 'asc' } },
-        files: { where: { deletedAt: null }, orderBy: { createdAt: 'desc' } },
+        files: {
+          where: { isActive: true, deletedAt: null },
+          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        },
       },
     });
 
@@ -904,7 +1024,10 @@ export class SellerService {
       include: {
         category: { select: { id: true, name: true, slug: true } },
         images: { orderBy: { sortOrder: 'asc' } },
-        files: { where: { deletedAt: null }, orderBy: { createdAt: 'desc' } },
+        files: {
+          where: { isActive: true, deletedAt: null },
+          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        },
       },
     });
   }
@@ -1168,6 +1291,19 @@ export class SellerService {
     productId: string,
   ) {
     await tx.$queryRaw`SELECT id FROM products WHERE id = ${productId} FOR UPDATE`;
+  }
+
+  private paginate(items: unknown[], total: number, page: number, limit: number) {
+    const totalPages = Math.max(1, Math.ceil(total / limit));
+    return {
+      items,
+      total,
+      page,
+      limit,
+      totalPages,
+      hasNext: page < totalPages,
+      hasPrev: page > 1,
+    };
   }
 
   private normalizeTechnologies(value: unknown) {

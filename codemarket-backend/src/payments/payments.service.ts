@@ -20,6 +20,7 @@ import { MailService } from "../auth/mail.service";
 import { WalletService } from "../wallet/wallet.service";
 import { CreatePayosPaymentDto } from "./dto/create-payos-payment.dto";
 import { MockPaymentDto } from "./dto/mock-payment.dto";
+import { OrderQueryDto } from "../orders/dto/order-query.dto";
 import { PayosService } from "./payos.service";
 import { CouponsService } from "../coupons/coupons.service";
 import { RefundsService } from "../refunds/refunds.service";
@@ -27,6 +28,7 @@ import { UserNotificationService } from "../notifications/user-notification.serv
 import type { RealtimeNotification } from "../notifications/user-notification-realtime.service";
 
 export const ORDER_NOT_PAYABLE_CODE = "ORDER_NOT_PAYABLE";
+const PAYMENT_PREVIEW_LIMIT = 20;
 
 type PayosPaymentConfirmation = {
   orderCode: string | number;
@@ -214,7 +216,17 @@ export class PaymentsService {
       where: { id: orderId },
       include: {
         items: { select: { id: true, couponId: true } },
-        payments: { orderBy: { createdAt: "desc" } },
+        payments: {
+          where: {
+            method: PaymentMethod.payos,
+            status: { not: PaymentStatus.success },
+            OR: [
+              { providerTransactionId: { not: null } },
+              { orderCode: { not: null } },
+            ],
+          },
+          orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        },
         couponRedemptions: {
           select: { orderItemId: true, status: true, expiresAt: true },
         },
@@ -319,32 +331,85 @@ export class PaymentsService {
   }
 
   async findByOrder(userId: string, role: RoleName, orderId: string) {
+    await this.assertOrderPaymentAccess(userId, role, orderId);
+
+    const payments = await this.prisma.payment.findMany({
+      where: { orderId },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    });
+
+    return payments.map((payment) => this.serializePayment(payment));
+  }
+
+  /** Paginated payment-attempt history; the legacy array route remains intact. */
+  async findByOrderPage(
+    userId: string,
+    role: RoleName,
+    orderId: string,
+    query: OrderQueryDto = {},
+  ) {
+    await this.assertOrderPaymentAccess(userId, role, orderId);
+    const page = query.page ?? 1;
+    const limit = query.limit ?? 20;
+    const where = { orderId };
+    const [payments, total] = await Promise.all([
+      this.prisma.payment.findMany({
+        where,
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        skip: (page - 1) * limit,
+        take: limit,
+      }),
+      this.prisma.payment.count({ where }),
+    ]);
+    return this.paginate(
+      payments.map((payment) => this.serializePayment(payment)),
+      total,
+      page,
+      limit,
+    );
+  }
+
+  private async assertOrderPaymentAccess(
+    userId: string,
+    role: RoleName,
+    orderId: string,
+  ) {
     const order = await this.prisma.order.findUnique({
       where: { id: orderId },
       select: { userId: true },
     });
-
-    if (!order) {
-      throw new NotFoundException("Không tìm thấy đơn hàng.");
-    }
-
+    if (!order) throw new NotFoundException("Không tìm thấy đơn hàng.");
     if (role !== RoleName.admin && order.userId !== userId) {
-      throw new ForbiddenException("Bạn không có quyền xem các giao dịch thanh toán này.");
+      throw new ForbiddenException(
+        "Bạn không có quyền xem các giao dịch thanh toán này.",
+      );
     }
+  }
 
-    const payments = await this.prisma.payment.findMany({
-      where: { orderId },
-      orderBy: { createdAt: "desc" },
-    });
-
-    return payments.map((payment) => this.serializePayment(payment));
+  private paginate(items: unknown[], total: number, page: number, limit: number) {
+    const totalPages = Math.max(1, Math.ceil(total / limit));
+    return {
+      items,
+      total,
+      page,
+      limit,
+      totalPages,
+      hasNext: page < totalPages,
+      hasPrev: page > 1,
+    };
   }
 
   async createPayosPayment(userId: string, dto: CreatePayosPaymentDto) {
     await this.couponsService.expireReservations();
     const order = await this.prisma.order.findUnique({
       where: { id: dto.orderId },
-      include: { items: true, payments: { orderBy: { createdAt: "desc" } } },
+      include: {
+        items: true,
+        payments: {
+          orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+          take: PAYMENT_PREVIEW_LIMIT,
+        },
+      },
     });
 
     if (!order || order.deletedAt) {
@@ -672,7 +737,7 @@ export class PaymentsService {
         status: PaymentStatus.pending,
       },
       include: { order: true },
-      orderBy: { createdAt: "desc" },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     });
     if (!payment || payment.order.status !== OrderStatus.pending) return current;
 
@@ -792,7 +857,10 @@ export class PaymentsService {
       where: { id: orderId },
       include: {
         items: { select: { id: true, couponId: true } },
-        payments: { orderBy: { createdAt: "desc" } },
+        payments: {
+          orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+          take: PAYMENT_PREVIEW_LIMIT,
+        },
         couponRedemptions: {
           select: { orderItemId: true, status: true, expiresAt: true },
         },

@@ -190,6 +190,7 @@ export default async function ProductDetailPage({
           <ReviewPanel
             productId={product.id}
             initialReviews={product.reviews ?? []}
+            totalReviews={product.reviewCount}
           />
         </div>
 
@@ -204,7 +205,11 @@ export default async function ProductDetailPage({
               reviewCount={product.reviewCount}
             />
           </div>
-          <ProductCoupons coupons={product.coupons ?? []} />
+          <ProductCoupons
+            productId={product.id}
+            coupons={product.coupons ?? []}
+            total={product.couponsTotal}
+          />
 
           <div className="mt-6">
             <ProductDetailActions

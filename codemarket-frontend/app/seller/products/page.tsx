@@ -25,6 +25,8 @@ type PendingAction = {
 
 export default function SellerProductsPage() {
   const [products, setProducts] = useState<SellerProduct[]>([]);
+  const [page, setPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState("");
   const [toastType, setToastType] = useState<"success" | "error">("success");
@@ -33,10 +35,13 @@ export default function SellerProductsPage() {
     null,
   );
 
-  async function loadProducts() {
+  async function loadProducts(nextPage = page) {
     try {
       setLoading(true);
-      setProducts(await sellerApi.getProducts());
+      const result = await sellerApi.getProductsPage({ page: nextPage, limit: 20 });
+      setProducts(result.items);
+      setPage(result.page);
+      setTotalPages(result.totalPages);
     } catch (error) {
       setToastType("error");
       setMessage(
@@ -59,7 +64,7 @@ export default function SellerProductsPage() {
       await action();
       setToastType("success");
       setMessage(success);
-      await loadProducts();
+      await loadProducts(page);
       if (pendingAction) setPendingAction(null);
     } catch (error) {
       setToastType("error");
@@ -73,7 +78,7 @@ export default function SellerProductsPage() {
   }
 
   useEffect(() => {
-    void loadProducts();
+    void loadProducts(1);
   }, []);
 
   return (
@@ -264,6 +269,13 @@ export default function SellerProductsPage() {
           </tbody>
         </table>
       </div>
+      {!loading && totalPages > 1 ? (
+        <div className="mt-4 flex items-center justify-between gap-3 neo-panel p-3">
+          <button type="button" className={buttonClassName("secondary", "h-10")} disabled={page <= 1} onClick={() => void loadProducts(page - 1)}>Trang trước</button>
+          <span className="font-black">{page}/{totalPages}</span>
+          <button type="button" className={buttonClassName("secondary", "h-10")} disabled={page >= totalPages} onClick={() => void loadProducts(page + 1)}>Trang sau</button>
+        </div>
+      ) : null}
       <Toast message={message} type={toastType} />
 
       <ConfirmDialog

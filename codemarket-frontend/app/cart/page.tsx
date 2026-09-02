@@ -294,7 +294,7 @@ export default function CartPage() {
             </h2>
             <div className="mt-4 flex justify-between text-sm font-black uppercase">
               <span>Số sản phẩm</span>
-              <span>{cart.items.length}</span>
+              <span>{cart.items.length}/{cart.maxItems ?? 50}</span>
             </div>
             <div className="mt-3 flex min-w-0 justify-between gap-3 font-black">
               <span>Tạm tính</span>

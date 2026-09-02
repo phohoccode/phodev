@@ -6,6 +6,7 @@ import {
   Param,
   Patch,
   Post,
+  Query,
   UseGuards,
 } from "@nestjs/common";
 import { ApiBearerAuth, ApiOperation, ApiTags } from "@nestjs/swagger";
@@ -19,6 +20,7 @@ import {
   CreateAnnouncementDto,
   UpdateAnnouncementDto,
 } from "./dto/announcement.dto";
+import { AdminQueryDto } from "../admin/dto/admin-query.dto";
 
 @ApiTags("Announcements")
 @Controller()
@@ -37,6 +39,14 @@ export class AnnouncementsController {
   @Get("admin/announcements")
   adminList() {
     return this.announcementsService.adminList();
+  }
+
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(RoleName.admin)
+  @Get("admin/announcements/page")
+  adminListPage(@Query() query: AdminQueryDto) {
+    return this.announcementsService.adminListPage(query);
   }
 
   @ApiBearerAuth()

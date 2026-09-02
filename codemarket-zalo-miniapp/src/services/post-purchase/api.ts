@@ -1,7 +1,7 @@
 import { apiClient } from "@/services/api";
 import type { ApiRequestOptions } from "@/types/api";
 import type { OrderPage, OrderSummary } from "@/services/checkout";
-import type { Dispute, DownloadFile, PurchasedProduct, RefundPage, RefundSummary, ReviewEligibility } from "./types";
+import type { Dispute, DisputeCommentPage, DownloadFile, PurchasedProduct, RefundPage, RefundSummary, ReviewEligibility } from "./types";
 
 export const purchasesApi = {
   list(page = 1, limit = 20): Promise<OrderPage> {
@@ -30,6 +30,9 @@ export const refundsApi = {
 export const disputesApi = {
   list(page = 1, limit = 20): Promise<{ items: Dispute[]; total: number; page: number; limit: number; totalPages: number; hasNext: boolean; hasPrev: boolean }> { return apiClient.get("/disputes/mine", { query: { page, limit } }); },
   get(id: string): Promise<Dispute> { return apiClient.get<Dispute>(`/disputes/${encodeURIComponent(id)}`); },
+  commentsPage(id: string, page = 1, limit = 20): Promise<DisputeCommentPage> {
+    return apiClient.get<DisputeCommentPage>(`/disputes/${encodeURIComponent(id)}/comments/page`, { query: { page, limit } });
+  },
   async create(payload: { orderId: string; orderItemId: string; reason: string; description: string; attachments: File[] }): Promise<Dispute> {
     const form = new FormData();
     form.append("orderId", payload.orderId); form.append("orderItemId", payload.orderItemId); form.append("reason", payload.reason); form.append("description", payload.description.trim());

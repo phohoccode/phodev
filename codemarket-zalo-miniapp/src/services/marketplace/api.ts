@@ -1,5 +1,5 @@
 import { apiClient } from "@/services/api";
-import type { ProductQuery, ProductPage, MarketplaceCategory, MarketplaceProduct, MarketplaceSellerProfile, SellerProductQuery } from "./types";
+import type { ProductQuery, ProductPage, MarketplaceCategory, MarketplaceProduct, MarketplaceSellerProfile, SellerProductQuery, MarketplaceReview, MarketplaceReviewPage } from "./types";
 
 const asRecord = (value: unknown): Record<string, unknown> =>
   value && typeof value === "object" ? (value as Record<string, unknown>) : {};
@@ -11,6 +11,49 @@ const asNumber = (value: unknown, fallback = 0): number => {
   const number = typeof value === "number" ? value : Number(value);
   return Number.isFinite(number) ? number : fallback;
 };
+
+function mapReview(value: unknown): MarketplaceReview | undefined {
+  const review = asRecord(value);
+  const id = asString(review.id);
+  if (!id) return undefined;
+  const user = asRecord(review.user);
+  return {
+    id,
+    rating: asNumber(review.rating),
+    content: asString(review.content),
+    createdAt: asString(review.createdAt),
+    user: {
+      fullName: asString(user.fullName),
+      username: asString(user.username),
+      avatarUrl: asString(user.avatarUrl),
+    },
+  };
+}
+
+function mapReviewPage(value: unknown): MarketplaceReviewPage {
+  const data = asRecord(value);
+  const items = (Array.isArray(data.items) ? data.items : []).reduce<MarketplaceReview[]>(
+    (all, item) => {
+      const review = mapReview(item);
+      if (review) all.push(review);
+      return all;
+    },
+    [],
+  );
+  const page = Math.max(1, asNumber(data.page, 1));
+  const limit = Math.max(1, asNumber(data.limit, 20));
+  const total = Math.max(items.length, asNumber(data.total, items.length));
+  const totalPages = Math.max(1, asNumber(data.totalPages, Math.ceil(total / limit)));
+  return {
+    items,
+    total,
+    page,
+    limit,
+    totalPages,
+    hasNext: data.hasNext === true || page < totalPages,
+    hasPrev: data.hasPrev === true || page > 1,
+  };
+}
 
 function mapCategory(value: unknown): MarketplaceCategory | undefined {
   const item = asRecord(value);
@@ -107,13 +150,24 @@ export async function getProduct(slug: string, signal?: AbortSignal): Promise<Ma
   if (!product) throw new Error("Dữ liệu sản phẩm không hợp lệ.");
   const rawReviews = asRecord(response).reviews;
   product.reviews = (Array.isArray(rawReviews) ? rawReviews : []).reduce<NonNullable<MarketplaceProduct["reviews"]>>((all, raw) => {
-    const review = asRecord(raw);
-    const id = asString(review.id);
-    if (!id) return all;
-    const user = asRecord(review.user);
-    all.push({ id, rating: asNumber(review.rating), content: asString(review.content), createdAt: asString(review.createdAt), user: { fullName: asString(user.fullName), username: asString(user.username), avatarUrl: asString(user.avatarUrl) } }); return all;
+    const review = mapReview(raw);
+    if (review) all.push(review);
+    return all;
   }, []);
   return product;
+}
+
+export async function getProductReviews(
+  productId: string,
+  page = 1,
+  limit = 20,
+  signal?: AbortSignal,
+): Promise<MarketplaceReviewPage> {
+  const response = await apiClient.get<unknown>(
+    `/products/${encodeURIComponent(productId)}/reviews/page`,
+    { query: { page, limit }, signal },
+  );
+  return mapReviewPage(response);
 }
 
 export async function getSeller(slug: string, signal?: AbortSignal): Promise<MarketplaceSellerProfile> {

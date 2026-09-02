@@ -1,4 +1,4 @@
-import { Controller, Get, Ip, Param, Req, Res, StreamableFile, UseGuards } from '@nestjs/common';
+import { Controller, Get, Ip, Param, Query, Req, Res, StreamableFile, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Request, Response } from 'express';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
@@ -6,6 +6,7 @@ import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { DownloadsService } from './downloads.service';
 import { MaintenanceScope } from '@prisma/client';
 import { MaintenanceScopes } from '../maintenance/maintenance-scope.decorator';
+import { OrderQueryDto } from '../orders/dto/order-query.dto';
 
 @ApiTags('Downloads')
 @ApiBearerAuth()
@@ -19,6 +20,15 @@ export class DownloadsController {
   @ApiOkResponse({ description: 'Purchased products with active files' })
   findPurchasedProducts(@CurrentUser('id') userId: string) {
     return this.downloadsService.findPurchasedProducts(userId);
+  }
+
+  @Get('page')
+  @ApiOperation({ summary: 'List purchased products with pagination' })
+  findPurchasedProductsPage(
+    @CurrentUser('id') userId: string,
+    @Query() query: OrderQueryDto,
+  ) {
+    return this.downloadsService.findPurchasedProductsPage(userId, query);
   }
 
   @Get('products/:productId')

@@ -24,7 +24,7 @@ export class CartController {
 
   @Post('items')
   @MaintenanceScopes(MaintenanceScope.CHECKOUT)
-  @ApiOperation({ summary: 'Add product to cart' })
+  @ApiOperation({ summary: 'Add product to cart (maximum 50 items)' })
   addItem(@CurrentUser('id') userId: string, @Body() dto: AddCartItemDto) {
     return this.cartService.addItem(userId, dto);
   }

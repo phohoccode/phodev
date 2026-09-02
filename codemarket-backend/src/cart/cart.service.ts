@@ -10,6 +10,8 @@ import { PrismaService } from '../prisma/prisma.service';
 import { AddCartItemDto } from './dto/add-cart-item.dto';
 import { CouponsService } from '../coupons/coupons.service';
 
+export const CART_ITEM_LIMIT = 50;
+
 const cartInclude = {
   items: {
     include: {
@@ -90,12 +92,21 @@ export class CartService {
     }
 
     try {
-      await this.prisma.cartItem.create({
-        data: {
-          cartId: cart.id,
-          productId: product.id,
-          price: product.price,
-        },
+      await this.prisma.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT id FROM carts WHERE id = ${cart.id} FOR UPDATE`;
+        const itemCount = await tx.cartItem.count({ where: { cartId: cart.id } });
+        if (itemCount >= CART_ITEM_LIMIT) {
+          throw new BadRequestException(
+            `Giỏ hàng chỉ có thể chứa tối đa ${CART_ITEM_LIMIT} sản phẩm.`,
+          );
+        }
+        await tx.cartItem.create({
+          data: {
+            cartId: cart.id,
+            productId: product.id,
+            price: product.price,
+          },
+        });
       });
     } catch (error) {
       if (
@@ -229,6 +240,7 @@ export class CartService {
       userId: cart.userId,
       items,
       itemCount: items.length,
+      maxItems: CART_ITEM_LIMIT,
       subtotal,
       discountTotal,
       total: subtotal - discountTotal,

@@ -6,6 +6,7 @@ import {
   Param,
   Post,
   NotFoundException,
+  Query,
   UseGuards,
 } from "@nestjs/common";
 import {
@@ -27,6 +28,7 @@ import { MaintenanceScopes } from "../maintenance/maintenance-scope.decorator";
 import { CreatePayosPaymentDto } from "./dto/create-payos-payment.dto";
 import { MockPaymentDto } from "./dto/mock-payment.dto";
 import { PaymentsService } from "./payments.service";
+import { OrderQueryDto } from "../orders/dto/order-query.dto";
 
 @ApiTags("Payments")
 @Controller()
@@ -148,5 +150,22 @@ export class PaymentsController {
     @Param("orderId") orderId: string,
   ) {
     return this.paymentsService.findByOrder(user.id, user.role, orderId);
+  }
+
+  @Get("orders/:orderId/payments/page")
+  @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
+  @ApiOperation({ summary: "Get paginated payment attempts for an order" })
+  findByOrderPage(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param("orderId") orderId: string,
+    @Query() query: OrderQueryDto,
+  ) {
+    return this.paymentsService.findByOrderPage(
+      user.id,
+      user.role,
+      orderId,
+      query,
+    );
   }
 }

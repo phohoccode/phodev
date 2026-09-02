@@ -1,0 +1,299 @@
+import { ProductsService } from '../../src/products/products.service';
+import { SellerService } from '../../src/seller/seller.service';
+import { PaymentsService } from '../../src/payments/payments.service';
+import { DisputesService } from '../../src/disputes/disputes.service';
+import { CartService } from '../../src/cart/cart.service';
+import { OrderQueryDto } from '../../src/orders/dto/order-query.dto';
+import { ReviewQueryDto } from '../../src/reviews/dto/review-query.dto';
+import { DownloadsService } from '../../src/downloads/downloads.service';
+import { ReviewsService } from '../../src/reviews/reviews.service';
+import { validate } from 'class-validator';
+import { plainToInstance } from 'class-transformer';
+import { AdminService } from '../../src/admin/admin.service';
+import { WalletService } from '../../src/wallet/wallet.service';
+import { ChatService } from '../../src/chat/chat.service';
+import { PaymentMethod, PaymentStatus, RoleName } from '@prisma/client';
+
+describe('pagination/scalability regressions', () => {
+  it('rejects invalid pagination values and accepts the documented maximum', async () => {
+    const invalidOrder = plainToInstance(OrderQueryDto, { page: 0, limit: 101 });
+    const invalidReview = plainToInstance(ReviewQueryDto, { page: -1, limit: 0 });
+    const [orderErrors, reviewErrors] = await Promise.all([
+      validate(invalidOrder),
+      validate(invalidReview),
+    ]);
+    expect(orderErrors).toHaveLength(2);
+    expect(reviewErrors).toHaveLength(2);
+
+    const valid = plainToInstance(OrderQueryDto, { page: 2, limit: 100 });
+    await expect(validate(valid)).resolves.toHaveLength(0);
+  });
+
+  it('filters products in the database and applies page bounds for technology searches', async () => {
+    const prisma = {
+      product: {
+        findMany: jest.fn().mockResolvedValue([]),
+        count: jest.fn().mockResolvedValue(0),
+      },
+    } as any;
+    const service = new ProductsService(prisma, { availabilityError: jest.fn() } as any);
+
+    await service.findAll({ technology: 'Next.js', page: 2, limit: 12 } as any);
+
+    expect(prisma.product.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      skip: 12,
+      take: 12,
+      where: expect.objectContaining({ AND: expect.any(Array) }),
+    }));
+    expect(prisma.product.count).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({ AND: expect.any(Array) }),
+    }));
+  });
+
+  it('keeps purchased downloads unique while paging the SQL product groups', async () => {
+    const prisma = {
+      $queryRaw: jest
+        .fn()
+        .mockResolvedValueOnce([{ productId: 'product-2' }])
+        .mockResolvedValueOnce([{ total: 51 }]),
+      product: {
+        findMany: jest.fn().mockResolvedValue([{
+          id: 'product-2', title: 'Product', slug: 'product', price: 100,
+          category: null, seller: null, files: [],
+          orderItems: [{ id: 'item-2', order: { id: 'order-2', orderNumber: 'CM-2', paidAt: new Date() } }],
+        }]),
+      },
+    } as any;
+    const service = new DownloadsService(prisma, {} as any);
+
+    const result = await service.findPurchasedProductsPage('buyer-1', { page: 2, limit: 20 });
+
+    expect(result).toMatchObject({ total: 51, page: 2, totalPages: 3, hasNext: true });
+    expect(result.items).toHaveLength(1);
+    expect(prisma.$queryRaw).toHaveBeenCalledTimes(2);
+  });
+
+  it('paginates public reviews with matching count and deterministic ordering', async () => {
+    const prisma = {
+      review: {
+        findMany: jest.fn().mockResolvedValue([{ id: 'review-21', rating: 5, content: 'Great', createdAt: new Date(), user: { id: 'user-1' } }]),
+        count: jest.fn().mockResolvedValue(21),
+      },
+    } as any;
+    const service = new ReviewsService(prisma);
+
+    const result = await service.listPage('product-1', { page: 2, limit: 20 });
+
+    expect(result).toMatchObject({ total: 21, page: 2, totalPages: 2, hasPrev: true, hasNext: false });
+    expect(prisma.review.findMany).toHaveBeenCalledWith(expect.objectContaining({ skip: 20, take: 20, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }] }));
+  });
+
+  it('loads one seller order directly instead of enumerating seller history', async () => {
+    const order = {
+      id: 'order-1',
+      orderNumber: 'CM-1',
+      status: 'paid',
+      createdAt: new Date(),
+      paidAt: new Date(),
+      user: { id: 'user-1', email: 'buyer@example.com', fullName: 'Buyer' },
+      items: [{
+        id: 'item-1', productId: 'product-1', productTitle: 'Product', productSlug: 'product',
+        quantity: 1, unitPrice: 100, totalPrice: 100, discountAmount: 0, couponCode: null,
+      }],
+    };
+    const prisma = {
+      sellerProfile: { findUnique: jest.fn().mockResolvedValue({ id: 'seller-1' }) },
+      order: { findFirst: jest.fn().mockResolvedValue(order), findMany: jest.fn() },
+    } as any;
+    const service = new SellerService(prisma, {} as any, {} as any, {} as any);
+
+    const result = await service.getOrder('user-1', 'seller' as any, 'order-1');
+
+    expect(result.id).toBe('order-1');
+    expect(prisma.order.findFirst).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({ id: 'order-1', items: { some: { sellerId: 'seller-1' } } }),
+    }));
+    expect(prisma.order.findMany).not.toHaveBeenCalled();
+  });
+
+  it('pages seller products without hiding non-public product states', async () => {
+    const prisma = {
+      sellerProfile: { findUnique: jest.fn().mockResolvedValue({ id: 'seller-1' }) },
+      product: {
+        findMany: jest.fn().mockResolvedValue([{
+          id: 'product-21', title: 'Draft', slug: 'draft', shortDescription: '', description: '',
+          price: 100, status: 'pending', averageRating: 0, reviewCount: 0, salesCount: 0,
+          createdAt: new Date(), category: null, images: [], files: [], technologies: [], seller: null,
+        }]),
+        count: jest.fn().mockResolvedValue(21),
+      },
+    } as any;
+    const service = new SellerService(prisma, {} as any, {} as any, {} as any);
+
+    const result = await service.listProductsPage('seller-user', RoleName.seller, { page: 2, limit: 20 });
+
+    expect(result).toMatchObject({ total: 21, page: 2, totalPages: 2, hasPrev: true });
+    expect(prisma.product.findMany).toHaveBeenCalledWith(expect.objectContaining({ skip: 20, take: 20, where: { sellerId: 'seller-1', deletedAt: null } }));
+  });
+
+  it('pages seller orders with seller-scoped order items', async () => {
+    const prisma = {
+      sellerProfile: { findUnique: jest.fn().mockResolvedValue({ id: 'seller-1' }) },
+      order: {
+        findMany: jest.fn().mockResolvedValue([{
+          id: 'order-21', orderNumber: 'CM-21', status: 'paid', createdAt: new Date(), paidAt: new Date(),
+          total: 100, user: { id: 'buyer-1', email: 'buyer@example.com', fullName: 'Buyer' },
+          items: [{ id: 'item-21', productId: 'product-1', productTitle: 'Product', productSlug: 'product', quantity: 1, unitPrice: 100, totalPrice: 100, discountAmount: 0, couponCode: null, product: { id: 'product-1', title: 'Product', slug: 'product' } }],
+        }]),
+        count: jest.fn().mockResolvedValue(21),
+      },
+    } as any;
+    const service = new SellerService(prisma, {} as any, {} as any, {} as any);
+
+    const result = await service.listOrdersPage('seller-user', RoleName.seller, { page: 2, limit: 20 });
+
+    expect(result).toMatchObject({ total: 21, page: 2, totalPages: 2, hasPrev: true });
+    expect(prisma.order.findMany).toHaveBeenCalledWith(expect.objectContaining({ skip: 20, take: 20, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }] }));
+  });
+
+  it('paginates payment attempts with an ownership check and deterministic ordering', async () => {
+    const prisma = {
+      order: { findUnique: jest.fn().mockResolvedValue({ userId: 'buyer-1' }) },
+      payment: {
+        findMany: jest.fn().mockResolvedValue([{
+          id: 'payment-1', orderId: 'order-1', userId: 'buyer-1', amount: 100,
+          method: PaymentMethod.payos, status: PaymentStatus.failed, createdAt: new Date(),
+        }]),
+        count: jest.fn().mockResolvedValue(21),
+      },
+    } as any;
+    const service = new PaymentsService(prisma, {} as any, {} as any, {} as any, {} as any, {} as any);
+
+    const result = await service.findByOrderPage('buyer-1', RoleName.user, 'order-1', { page: 2, limit: 20 });
+
+    expect(result).toMatchObject({ total: 21, page: 2, limit: 20, totalPages: 2, hasNext: false, hasPrev: true });
+    expect(prisma.payment.findMany).toHaveBeenCalledWith(expect.objectContaining({ skip: 20, take: 20, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }] }));
+  });
+
+  it('calculates seller revenue through aggregate/grouping queries', async () => {
+    const prisma = {
+      sellerProfile: { findUnique: jest.fn().mockResolvedValue({ id: 'seller-1' }) },
+      orderItem: {
+        aggregate: jest.fn().mockResolvedValue({ _sum: { totalPrice: 300, quantity: 3 }, _count: { _all: 2 } }),
+        groupBy: jest.fn().mockResolvedValue([{ productId: 'product-1', _sum: { totalPrice: 300, quantity: 3 } }]),
+        findMany: jest.fn().mockResolvedValue([{ productId: 'product-1', productTitle: 'Snapshot', productSlug: 'snapshot' }]),
+      },
+      product: { findMany: jest.fn().mockResolvedValue([{ id: 'product-1', title: 'Live', slug: 'live' }]) },
+      $queryRaw: jest.fn().mockResolvedValue([{ month: '2026-01', revenue: '300' }]),
+    } as any;
+    const service = new SellerService(prisma, {} as any, {} as any, {} as any);
+
+    await expect(service.getRevenue('seller-user', RoleName.seller)).resolves.toMatchObject({
+      totalRevenue: 300,
+      totalSales: 3,
+      orderItemCount: 2,
+      monthlyRevenue: [{ month: '2026-01', revenue: 300 }],
+      topProducts: [{ productId: 'product-1', title: 'Snapshot', revenue: 300 }],
+    });
+    expect(prisma.orderItem.aggregate).toHaveBeenCalled();
+    expect(prisma.orderItem.groupBy).toHaveBeenCalled();
+  });
+
+  it('calculates admin report totals without materializing all paid orders', async () => {
+    const prisma = {
+      user: { count: jest.fn().mockResolvedValue(10) },
+      sellerProfile: { count: jest.fn().mockResolvedValue(2) },
+      product: {
+        count: jest.fn().mockResolvedValue(8),
+        findMany: jest.fn().mockResolvedValue([{ id: 'product-1', title: 'Product', slug: 'product', salesCount: 5 }]),
+      },
+      order: { count: jest.fn().mockResolvedValue(12), aggregate: jest.fn().mockResolvedValue({ _sum: { total: 900 } }) },
+      $queryRaw: jest.fn().mockResolvedValue([{ month: '2026-01', revenue: '900' }]),
+    } as any;
+    const service = new AdminService(prisma, {} as any, {} as any, undefined, undefined);
+
+    await expect(service.reports()).resolves.toMatchObject({
+      users: 10,
+      sellers: 2,
+      products: 8,
+      orders: 12,
+      totalRevenue: 900,
+      monthlyRevenue: [{ month: '2026-01', revenue: 900 }],
+    });
+    expect(prisma.order.aggregate).toHaveBeenCalled();
+    expect(prisma.order.findMany).toBeUndefined();
+  });
+
+  it('keeps seller wallet and payout history on bounded page queries', async () => {
+    const prisma = {
+      sellerProfile: { findUnique: jest.fn().mockResolvedValue({ id: 'seller-1' }) },
+      sellerTransaction: {
+        findMany: jest.fn().mockResolvedValue([{ id: 'transaction-21', grossAmount: 100, platformFee: 10, platformFeeRate: 0.1, netAmount: 90, product: null, order: null, orderItem: null }]),
+        count: jest.fn().mockResolvedValue(21),
+      },
+      payoutRequest: {
+        findMany: jest.fn().mockResolvedValue([{ id: 'payout-21', amount: 100, wallet: null }]),
+        count: jest.fn().mockResolvedValue(21),
+      },
+    } as any;
+    const service = new WalletService(prisma, {} as any, {} as any, {} as any);
+
+    const transactions = await service.getSellerTransactions('seller-user', { page: 2, limit: 20 });
+    const payouts = await service.listSellerPayouts('seller-user', { page: 2, limit: 20 });
+
+    expect(transactions).toMatchObject({ total: 21, page: 2, totalPages: 2 });
+    expect(payouts).toMatchObject({ total: 21, page: 2, totalPages: 2 });
+    expect(prisma.sellerTransaction.findMany).toHaveBeenCalledWith(expect.objectContaining({ skip: 20, take: 20 }));
+    expect(prisma.payoutRequest.findMany).toHaveBeenCalledWith(expect.objectContaining({ skip: 20, take: 20 }));
+  });
+
+  it('bounds dispute detail comments and exposes a paginated continuation', async () => {
+    const prisma = {
+      dispute: { findUnique: jest.fn().mockResolvedValue({ buyerId: 'buyer-1', sellerId: 'seller-1' }) },
+      disputeComment: {
+        findMany: jest.fn().mockResolvedValue([{ id: 'comment-1', message: 'hello', authorRole: 'buyer', createdAt: new Date(), attachments: null, author: { fullName: 'Buyer' } }]),
+        count: jest.fn().mockResolvedValue(21),
+      },
+      sellerProfile: { findUnique: jest.fn() },
+    } as any;
+    const service = new DisputesService(prisma, {} as any, {} as any, {} as any);
+
+    const result = await service.listCommentsPage('buyer-1', RoleName.user, 'dispute-1', { page: 2, limit: 20 });
+
+    expect(result).toMatchObject({ total: 21, page: 2, totalPages: 2, hasPrev: true });
+    expect(prisma.disputeComment.findMany).toHaveBeenCalledWith(expect.objectContaining({ skip: 20, take: 20, orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] }));
+  });
+
+  it('rejects adding a cart item once the explicit business maximum is reached', async () => {
+    const tx = {
+      $queryRaw: jest.fn(),
+      cartItem: { count: jest.fn().mockResolvedValue(50), create: jest.fn() },
+    };
+    const prisma = {
+      product: { findFirst: jest.fn().mockResolvedValue({ id: 'product-1', price: 100, seller: { userId: 'seller-1' } }) },
+      cart: { findUnique: jest.fn().mockResolvedValue({ id: 'cart-1', userId: 'buyer-1', items: [] }) },
+      cartItem: { findUnique: jest.fn().mockResolvedValue(null) },
+      $transaction: jest.fn(async (work: (value: typeof tx) => unknown) => work(tx)),
+    } as any;
+    const service = new CartService(prisma, { expireReservations: jest.fn() } as any);
+
+    await expect(service.addItem('buyer-1', { productId: 'product-1' })).rejects.toThrow('tối đa 50');
+    expect(tx.cartItem.create).not.toHaveBeenCalled();
+  });
+
+  it('enforces the quick-reply cap inside the seller lock transaction', async () => {
+    const tx = {
+      $queryRaw: jest.fn(),
+      quickReply: { count: jest.fn().mockResolvedValue(50), create: jest.fn() },
+    };
+    const prisma = {
+      sellerProfile: { findUnique: jest.fn().mockResolvedValue({ id: 'seller-1' }) },
+      $transaction: jest.fn(async (work: (value: typeof tx) => unknown) => work(tx)),
+      auditLog: { create: jest.fn() },
+    } as any;
+    const service = new ChatService(prisma, {} as any, {} as any, { assertApproved: jest.fn() } as any, {} as any);
+
+    await expect(service.createQuickReply('seller-user', { title: 'Reply', content: 'Hello' } as any)).rejects.toThrow(/50/);
+    expect(tx.quickReply.create).not.toHaveBeenCalled();
+  });
+});

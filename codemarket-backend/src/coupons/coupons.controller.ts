@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Param, Patch, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { MaintenanceScope, RoleName } from '@prisma/client';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
@@ -9,6 +9,7 @@ import { MaintenanceScopes } from '../maintenance/maintenance-scope.decorator';
 import { SellerApprovalGuard } from '../seller/seller-approval.guard';
 import { CreateProductCouponDto } from './dto/create-product-coupon.dto';
 import { UpdateProductCouponDto } from './dto/update-product-coupon.dto';
+import { OrderQueryDto } from '../orders/dto/order-query.dto';
 import { CouponsService } from './coupons.service';
 
 @ApiTags('Product coupons')
@@ -26,6 +27,16 @@ export class CouponsController {
     @Param('productId') productId: string,
   ) {
     return this.couponsService.listSellerCoupons(userId, productId);
+  }
+
+  @Get('page')
+  @ApiOperation({ summary: 'Get paginated coupons for an owned product' })
+  listPage(
+    @CurrentUser('id') userId: string,
+    @Param('productId') productId: string,
+    @Query() query: OrderQueryDto,
+  ) {
+    return this.couponsService.listSellerCouponsPage(userId, productId, query);
   }
 
   @Post()

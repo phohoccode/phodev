@@ -326,6 +326,9 @@ export const adminApi = {
   announcements() {
     return apiRequest<{ items: Announcement[] }>("/admin/announcements");
   },
+  announcementsPage(params: { page?: number; limit?: number } = {}) {
+    return apiRequest<PageResult<Announcement>>(`/admin/announcements/page${qs(params)}`);
+  },
   announcement(id: string) {
     return apiRequest<Announcement>(`/admin/announcements/${id}`);
   },

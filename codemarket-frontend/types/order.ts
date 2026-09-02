@@ -28,6 +28,7 @@ export interface Cart {
   discountTotal: number;
   total: number;
   updatedAt: string;
+  maxItems?: number;
 }
 
 export interface Payment {

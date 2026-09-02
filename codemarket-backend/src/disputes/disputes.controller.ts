@@ -26,6 +26,7 @@ import { AuthenticatedUser } from '../auth/interfaces/jwt-payload.interface';
 import { CreateDisputeCommentDto } from './dto/create-dispute-comment.dto';
 import { CreateDisputeDto } from './dto/create-dispute.dto';
 import { DisputeQueryDto } from './dto/dispute-query.dto';
+import { OrderQueryDto } from '../orders/dto/order-query.dto';
 import { UpdateDisputeDto } from './dto/update-dispute.dto';
 import { DisputesService } from './disputes.service';
 import { SellerApprovalGuard } from '../seller/seller-approval.guard';
@@ -174,6 +175,15 @@ export class DisputesController {
     return this.disputesService.addComment(user.id, user.role, id, dto, files);
   }
 
+  @Get(':id/comments/page')
+  listCommentsPage(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id') id: string,
+    @Query() query: OrderQueryDto,
+  ) {
+    return this.disputesService.listCommentsPage(user.id, user.role, id, query);
+  }
+
   @Get(':id/attachments/:attachmentId')
   async attachment(
     @CurrentUser() user: AuthenticatedUser,
@@ -229,6 +239,15 @@ export class MyDisputesController {
     return this.disputesService.get(user.id, user.role, id);
   }
 
+  @Get(':id/comments/page')
+  listCommentsPage(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id') id: string,
+    @Query() query: OrderQueryDto,
+  ) {
+    return this.disputesService.listCommentsPage(user.id, user.role, id, query);
+  }
+
   @Post(':id/messages')
   @DisputeCommentUpload()
   comment(
@@ -259,6 +278,15 @@ export class SellerDisputesController {
     return this.disputesService.get(user.id, user.role, id);
   }
 
+  @Get(':id/comments/page')
+  listCommentsPage(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id') id: string,
+    @Query() query: OrderQueryDto,
+  ) {
+    return this.disputesService.listCommentsPage(user.id, user.role, id, query);
+  }
+
   @Post(':id/messages')
   @DisputeCommentUpload()
   comment(
@@ -287,6 +315,15 @@ export class AdminDisputesController {
   @Get(':id')
   get(@CurrentUser() user: AuthenticatedUser, @Param('id') id: string) {
     return this.disputesService.get(user.id, user.role, id);
+  }
+
+  @Get(':id/comments/page')
+  listCommentsPage(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param('id') id: string,
+    @Query() query: OrderQueryDto,
+  ) {
+    return this.disputesService.listCommentsPage(user.id, user.role, id, query);
   }
 
   @Post(':id/messages')

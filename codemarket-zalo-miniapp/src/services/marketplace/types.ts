@@ -30,6 +30,16 @@ export interface MarketplaceReview {
   user?: { fullName?: string; username?: string; avatarUrl?: string };
 }
 
+export interface MarketplaceReviewPage {
+  items: MarketplaceReview[];
+  total: number;
+  page: number;
+  limit: number;
+  totalPages: number;
+  hasNext: boolean;
+  hasPrev: boolean;
+}
+
 export interface MarketplaceProduct {
   id: string;
   title: string;

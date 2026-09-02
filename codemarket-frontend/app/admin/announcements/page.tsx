@@ -70,6 +70,8 @@ function getErrorMessage(error: unknown) {
 
 export default function AdminAnnouncementsPage() {
   const [items, setItems] = useState<Announcement[]>([]);
+  const [page, setPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
   const [form, setForm] = useState<FormState>(initialForm);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
@@ -96,11 +98,13 @@ export default function AdminAnnouncementsPage() {
     [items],
   );
 
-  const loadData = useCallback(async () => {
+  const loadData = useCallback(async (nextPage = 1) => {
     setLoading(true);
     try {
-      const response = await adminApi.announcements();
+      const response = await adminApi.announcementsPage({ page: nextPage, limit: 20 });
       setItems(response.items);
+      setPage(response.page);
+      setTotalPages(response.totalPages);
     } catch (error) {
       setToast({ message: getErrorMessage(error), type: "error" });
     } finally {
@@ -109,7 +113,7 @@ export default function AdminAnnouncementsPage() {
   }, []);
 
   useEffect(() => {
-    void loadData();
+    void loadData(1);
   }, [loadData]);
 
   useEffect(() => {
@@ -488,6 +492,13 @@ export default function AdminAnnouncementsPage() {
           </div>
         )}
       </div>
+      {!loading && totalPages > 1 ? (
+        <div className="mt-4 flex items-center justify-between gap-3 neo-panel p-3">
+          <Button type="button" variant="secondary" disabled={page <= 1} onClick={() => void loadData(page - 1)}>Trang trước</Button>
+          <span className="font-black">{page}/{totalPages}</span>
+          <Button type="button" variant="secondary" disabled={page >= totalPages} onClick={() => void loadData(page + 1)}>Trang sau</Button>
+        </div>
+      ) : null}
 
       <ConfirmDialog
         open={Boolean(confirm)}

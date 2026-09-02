@@ -4,6 +4,7 @@ import type {
   Dispute,
   DisputeResolutionOutcome,
   DisputePage,
+  DisputeCommentPage,
   DisputeReason,
   DisputeStatus,
   MyProductReport,
@@ -90,6 +91,9 @@ export const disputeApi = {
   },
   detail(id: string) {
     return apiRequest<Dispute>(`/disputes/${id}`);
+  },
+  commentsPage(id: string, params: { page?: number; limit?: number } = {}) {
+    return apiRequest<DisputeCommentPage>(`/disputes/${id}/comments/page${qs(params)}`);
   },
   comment(id: string, message: string, attachments: File[] = []) {
     const formData = new FormData();

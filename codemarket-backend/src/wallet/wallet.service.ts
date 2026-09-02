@@ -271,7 +271,7 @@ export class WalletService {
           product: { select: { id: true, title: true, slug: true } },
           order: { select: { id: true, orderNumber: true } },
         },
-        orderBy: { createdAt: "desc" },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
         skip,
         take: limit,
       }),
@@ -1596,7 +1596,7 @@ export class WalletService {
       this.prisma.sellerTransaction.findMany({
         where,
         include: this.transactionInclude(),
-        orderBy: { createdAt: "desc" },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
         skip,
         take: limit,
       }),
@@ -1623,7 +1623,7 @@ export class WalletService {
       this.prisma.payoutRequest.findMany({
         where: finalWhere,
         include: this.payoutInclude(),
-        orderBy: { requestedAt: "desc" },
+        orderBy: [{ requestedAt: "desc" }, { id: "desc" }],
         skip,
         take: limit,
       }),

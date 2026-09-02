@@ -35,6 +35,7 @@ const BLOCKED_CONTACT_MESSAGE =
 
 const RECALL_WINDOW_MS = 10 * 60 * 1000;
 const MAX_PINNED_MESSAGES = 3;
+const MAX_QUICK_REPLIES = 50;
 const MAX_CHAT_IMAGES = 10;
 const CHAT_IMAGE_UPLOAD_CONCURRENCY = 4;
 const MAX_CHAT_IMAGE_BYTES = 5 * 1024 * 1024;
@@ -901,17 +902,23 @@ export class ChatService {
   async createQuickReply(userId: string, dto: CreateQuickReplyDto) {
     const seller = await this.requireSellerProfile(userId);
     this.validateQuickReplyContent(dto.title, dto.content);
-    const sortOrder =
-      dto.sortOrder ??
-      (await this.prisma.quickReply.count({ where: { sellerId: seller.id } }));
-
-    const item = await this.prisma.quickReply.create({
-      data: {
-        sellerId: seller.id,
-        title: dto.title.trim(),
-        content: dto.content.trim(),
-        sortOrder,
-      },
+    const item = await this.prisma.$transaction(async (tx) => {
+      // Serialize concurrent creates for the same seller so the business cap
+      // cannot be bypassed by two requests observing the same count.
+      await tx.$queryRaw`SELECT id FROM seller_profiles WHERE id = ${seller.id} FOR UPDATE`;
+      const quickReplyCount = await tx.quickReply.count({ where: { sellerId: seller.id } });
+      if (quickReplyCount >= MAX_QUICK_REPLIES) {
+        throw new BadRequestException(`Mỗi người bán chỉ được tạo tối đa ${MAX_QUICK_REPLIES} tin nhắn mẫu.`);
+      }
+      const sortOrder = dto.sortOrder ?? quickReplyCount;
+      return tx.quickReply.create({
+        data: {
+          sellerId: seller.id,
+          title: dto.title.trim(),
+          content: dto.content.trim(),
+          sortOrder,
+        },
+      });
     });
 
     await this.audit(userId, "QUICK_REPLY_CREATED", "quick_reply", item.id, {

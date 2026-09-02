@@ -1,4 +1,5 @@
-import { Box, Icon, Text } from "zmp-ui";
+import { useState } from "react";
+import { Box, Button, Icon, Text } from "zmp-ui";
 import { EmptyState } from "@/components/feedback";
 import { FallbackAvatar } from "@/components/fallback-avatar";
 import type { MarketplaceReview } from "@/services/marketplace";
@@ -74,12 +75,19 @@ export function ReviewSection({
   averageRating,
   reviewCount,
   reviews = [],
+  hasMore = false,
+  loadingMore = false,
+  onLoadMore,
 }: {
   averageRating: number;
   reviewCount: number;
   reviews?: MarketplaceReview[];
+  hasMore?: boolean;
+  loadingMore?: boolean;
+  onLoadMore?: () => void;
 }) {
-  const visibleReviews = reviews.slice(0, 3);
+  const [expanded, setExpanded] = useState(false);
+  const visibleReviews = expanded ? reviews : reviews.slice(0, 3);
   const hasRecentSubset =
     visibleReviews.length > 0 && reviewCount > visibleReviews.length;
 
@@ -118,6 +126,20 @@ export function ReviewSection({
           message="Hãy là người đầu tiên chia sẻ trải nghiệm về sản phẩm này."
         />
       )}
+      {hasMore && onLoadMore ? (
+        <Button
+          className="mt-3 w-full"
+          variant="secondary"
+          loading={loadingMore}
+          disabled={loadingMore}
+          onClick={() => {
+            setExpanded(true);
+            onLoadMore();
+          }}
+        >
+          {loadingMore ? "Loading..." : "Xem them danh gia"}
+        </Button>
+      ) : null}
     </Box>
   );
 }

@@ -2,6 +2,7 @@ import { Controller, Get, Param, Query } from "@nestjs/common";
 import { ApiTags } from "@nestjs/swagger";
 import { ProductsService } from "./products.service";
 import { ProductQueryDto } from "./dto/product-query.dto";
+import { OrderQueryDto } from "../orders/dto/order-query.dto";
 
 @ApiTags("Products")
 @Controller("products")
@@ -16,6 +17,14 @@ export class ProductsController {
   @Get("categories")
   categories() {
     return this.productsService.categories();
+  }
+
+  @Get(":productId/coupons/page")
+  publicCouponsPage(
+    @Param("productId") productId: string,
+    @Query() query: OrderQueryDto,
+  ) {
+    return this.productsService.listPublicCouponsPage(productId, query);
   }
 
   @Get(":slug")

@@ -3,6 +3,7 @@ import { ProductStatus, ReviewStatus, SellerStatus, UserStatus } from "@prisma/c
 import { PrismaService } from "../prisma/prisma.service";
 import { ProductQueryDto } from "./dto/product-query.dto";
 import { CouponsService } from "../coupons/coupons.service";
+import { OrderQueryDto } from "../orders/dto/order-query.dto";
 
 @Injectable()
 export class ProductsService {
@@ -40,33 +41,33 @@ export class ProductsService {
     };
 
     if (query.q) {
-      where.OR = [
-        { title: { contains: query.q } },
-        { shortDescription: { contains: query.q } },
-        { description: { contains: query.q } },
-        { seller: { shopName: { contains: query.q } } },
+      where.AND = [
+        ...(where.AND ?? []),
+        {
+          OR: [
+            { title: { contains: query.q } },
+            { shortDescription: { contains: query.q } },
+            { description: { contains: query.q } },
+            { seller: { shopName: { contains: query.q } } },
+          ],
+        },
       ];
     }
 
     if (query.technology && query.technology !== "all") {
       const technology = this.normalizeTechnology(query.technology);
-      const candidates = await this.prisma.product.findMany({
-        where,
-        include: this.productInclude(),
-        orderBy: this.orderBy(query.sort),
-      });
-      const matched = candidates.filter((product) =>
-        this.productMatchesTechnology(product.technologies, technology),
-      );
-
-      return this.paginate(
-        matched
-          .slice(skip, skip + limit)
-          .map((item) => this.serializeProduct(item)),
-        matched.length,
-        page,
-        limit,
-      );
+      // `technologies` is a JSON array.  Use the database JSON operator so
+      // filtering, counting and paging all happen in SQL instead of loading
+      // every candidate into the application process.  Keep a few legacy
+      // spellings (for example Next.js/next-js) compatible with existing data.
+      where.AND = [
+        ...(where.AND ?? []),
+        {
+          OR: this.technologyCandidates(query.technology, technology).map(
+            (value) => ({ technologies: { array_contains: [value] } }),
+          ),
+        },
+      ];
     }
 
     const orderBy = this.orderBy(query.sort);
@@ -91,6 +92,8 @@ export class ProductsService {
 
   async findBySlug(slug: string) {
     await this.couponsService.expireReservations();
+    const now = new Date();
+    const couponWhere = this.publicCouponWhere(now);
     const product = await this.prisma.product.findFirst({
       where: {
         slug,
@@ -105,8 +108,9 @@ export class ProductsService {
       include: {
         ...this.productInclude(),
         coupons: {
-          where: { isPublic: true, isActive: true, deletedAt: null },
-          orderBy: { createdAt: "desc" },
+          where: couponWhere,
+          orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+          take: 20,
         },
         reviews: {
           where: { status: ReviewStatus.visible, deletedAt: null },
@@ -120,14 +124,60 @@ export class ProductsService {
               },
             },
           },
-          orderBy: { createdAt: "desc" },
+          orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+          take: 5,
         },
       },
     });
     if (!product) throw new NotFoundException("Không tìm thấy sản phẩm.");
+    const couponsTotal = await this.prisma.coupon.count({
+      where: { ...couponWhere, productId: product.id },
+    });
     return {
-      ...this.serializeProduct(product),
+      ...this.serializeProduct({ ...product, couponsTotal }),
       reviews: product.reviews.map((review) => this.serializeReview(review)),
+    };
+  }
+
+  async listPublicCouponsPage(productId: string, query: OrderQueryDto = {}) {
+    await this.couponsService.expireReservations();
+    const product = await this.prisma.product.findFirst({
+      where: {
+        id: productId,
+        deletedAt: null,
+        status: ProductStatus.approved,
+        seller: {
+          deletedAt: null,
+          status: SellerStatus.approved,
+          user: { status: UserStatus.active },
+        },
+      },
+      select: { id: true },
+    });
+    if (!product) throw new NotFoundException("Không tìm thấy sản phẩm.");
+    const page = query.page ?? 1;
+    const limit = query.limit ?? 20;
+    const where = this.publicCouponWhere(new Date(), productId);
+    const [coupons, total] = await Promise.all([
+      this.prisma.coupon.findMany({
+        where,
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        skip: (page - 1) * limit,
+        take: limit,
+      }),
+      this.prisma.coupon.count({ where }),
+    ]);
+    const totalPages = Math.max(1, Math.ceil(total / limit));
+    return {
+      items: coupons
+        .filter((coupon) => !this.couponsService.availabilityError(coupon))
+        .map((coupon) => this.couponsService.serializeCoupon(coupon)),
+      total,
+      page,
+      limit,
+      totalPages,
+      hasNext: page < totalPages,
+      hasPrev: page > 1,
     };
   }
 
@@ -160,13 +210,26 @@ export class ProductsService {
     };
   }
 
+  private publicCouponWhere(now: Date, productId?: string) {
+    return {
+      ...(productId ? { productId } : {}),
+      isPublic: true,
+      isActive: true,
+      deletedAt: null,
+      AND: [
+        { OR: [{ startsAt: null }, { startsAt: { lte: now } }] },
+        { OR: [{ endsAt: null }, { endsAt: { gt: now } }] },
+      ],
+    };
+  }
+
   private orderBy(sort = "latest"): any {
-    if (sort === "price_asc") return { price: "asc" };
-    if (sort === "price_desc") return { price: "desc" };
-    if (sort === "best_selling") return { salesCount: "desc" };
-    if (sort === "highest_rating") return { averageRating: "desc" };
-    if (sort === "most_reviewed") return { reviewCount: "desc" };
-    return { createdAt: "desc" };
+    if (sort === "price_asc") return [{ price: "asc" }, { id: "asc" }];
+    if (sort === "price_desc") return [{ price: "desc" }, { id: "desc" }];
+    if (sort === "best_selling") return [{ salesCount: "desc" }, { id: "desc" }];
+    if (sort === "highest_rating") return [{ averageRating: "desc" }, { id: "desc" }];
+    if (sort === "most_reviewed") return [{ reviewCount: "desc" }, { id: "desc" }];
+    return [{ createdAt: "desc" }, { id: "desc" }];
   }
 
   private paginate(
@@ -231,6 +294,9 @@ export class ProductsService {
               this.couponsService.serializeCoupon(coupon),
             )
         : undefined,
+      ...(product.couponsTotal === undefined
+        ? {}
+        : { couponsTotal: product.couponsTotal }),
     };
   }
 
@@ -250,22 +316,22 @@ export class ProductsService {
     };
   }
 
-  private productMatchesTechnology(technologies: unknown, selected: string) {
-    if (!selected) return true;
-    if (!Array.isArray(technologies)) return false;
-
-    return technologies.some((technology) => {
-      if (typeof technology === "string") {
-        return this.normalizeTechnology(technology) === selected;
-      }
-      if (technology && typeof technology === "object") {
-        const value = technology as { slug?: unknown; name?: unknown };
-        return [value.slug, value.name]
-          .filter((item): item is string => typeof item === "string")
-          .some((item) => this.normalizeTechnology(item) === selected);
-      }
-      return false;
-    });
+  private technologyCandidates(raw: string, normalized: string) {
+    const values = new Set<string>([raw.trim(), normalized]);
+    const display = raw
+      .trim()
+      .split(/[\s_-]+/)
+      .filter(Boolean)
+      .map((part) => part.charAt(0).toUpperCase() + part.slice(1))
+      .join(" ");
+    if (display) values.add(display);
+    if (normalized.endsWith("js")) {
+      const stem = normalized.slice(0, -2);
+      values.add(`${stem}.js`);
+      values.add(`${stem}-js`);
+      values.add(`${stem.charAt(0).toUpperCase()}${stem.slice(1)}.js`);
+    }
+    return Array.from(values).filter(Boolean);
   }
 
   private normalizeTechnology(value: string) {

@@ -38,12 +38,22 @@ export function DisputeDetailPage({ admin = false }: { admin?: boolean }) {
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
   const [toastType, setToastType] = useState<"success" | "error">("success");
+  const [commentsPage, setCommentsPage] = useState(1);
+  const [commentsTotalPages, setCommentsTotalPages] = useState(1);
+  const [commentsLoading, setCommentsLoading] = useState(false);
 
   async function load() {
     try {
       setLoading(true);
       const next = await disputeApi.detail(id);
       setDispute(next);
+      setCommentsPage(1);
+      setCommentsTotalPages(
+        Math.max(
+          1,
+          Math.ceil((next.commentsTotal ?? next.comments?.length ?? 0) / 20),
+        ),
+      );
       setAdminNote(next.adminNote ?? "");
       setResolution(next.resolution ?? "");
     } catch (error) {
@@ -53,6 +63,27 @@ export function DisputeDetailPage({ admin = false }: { admin?: boolean }) {
       );
     } finally {
       setLoading(false);
+    }
+  }
+
+  async function loadCommentsPage(page: number) {
+    try {
+      setCommentsLoading(true);
+      const result = await disputeApi.commentsPage(id, { page, limit: 20 });
+      setDispute((current) =>
+        current
+          ? { ...current, comments: result.items, commentsTotal: result.total }
+          : current,
+      );
+      setCommentsPage(result.page);
+      setCommentsTotalPages(result.totalPages);
+    } catch (error) {
+      setToastType("error");
+      setMessage(
+        error instanceof Error ? error.message : "Không thể tải trao đổi.",
+      );
+    } finally {
+      setCommentsLoading(false);
     }
   }
 
@@ -197,6 +228,29 @@ export function DisputeDetailPage({ admin = false }: { admin?: boolean }) {
           ))}
           {!dispute.comments?.length ? (
             <p className="font-black uppercase text-muted">Chưa có phản hồi.</p>
+          ) : null}
+          {commentsTotalPages > 1 ? (
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t-2 border-black pt-3">
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={commentsLoading || commentsPage <= 1}
+                onClick={() => void loadCommentsPage(commentsPage - 1)}
+              >
+                Trang trao đổi trước
+              </Button>
+              <span className="text-sm font-black">
+                Trang {commentsPage}/{commentsTotalPages}
+              </span>
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={commentsLoading || commentsPage >= commentsTotalPages}
+                onClick={() => void loadCommentsPage(commentsPage + 1)}
+              >
+                Trang trao đổi sau
+              </Button>
+            </div>
           ) : null}
         </div>
         <label className="mt-5 grid min-w-0 max-w-full gap-2">

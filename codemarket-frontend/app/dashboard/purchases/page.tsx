@@ -32,6 +32,8 @@ const disputeReasons: Array<{ value: DisputeReason; label: string }> = [
 export default function PurchasesPage() {
   const router = useRouter();
   const [orders, setOrders] = useState<Order[]>([]);
+  const [page, setPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState("");
   const [toastType, setToastType] = useState<"success" | "error">("error");
@@ -56,7 +58,10 @@ export default function PurchasesPage() {
   useEffect(() => {
     async function load() {
       try {
-        setOrders(await orderApi.getMine());
+        const result = await orderApi.getMinePage({ page: 1, limit: 20 });
+        setOrders(result.items);
+        setPage(result.page);
+        setTotalPages(result.totalPages);
       } catch (error) {
         setToastType("error");
         setMessage(
@@ -304,6 +309,13 @@ export default function PurchasesPage() {
           </article>
         ))}
       </div>
+      {!loading && totalPages > 1 ? (
+        <div className="mt-4 flex items-center justify-between gap-3 neo-panel p-3">
+          <button type="button" className={buttonClassName("secondary", "h-10")} disabled={page <= 1} onClick={async () => { const result = await orderApi.getMinePage({ page: page - 1, limit: 20 }); setOrders(result.items); setPage(result.page); }}>Trang trước</button>
+          <span className="font-black">{page}/{totalPages}</span>
+          <button type="button" className={buttonClassName("secondary", "h-10")} disabled={page >= totalPages} onClick={async () => { const result = await orderApi.getMinePage({ page: page + 1, limit: 20 }); setOrders(result.items); setPage(result.page); }}>Trang sau</button>
+        </div>
+      ) : null}
       <Dialog
         open={Boolean(disputeSelection)}
         title="Tạo tranh chấp"

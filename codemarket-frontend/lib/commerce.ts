@@ -7,6 +7,7 @@ import type {
   Payment,
   PurchasedProduct,
 } from '@/types/order';
+import type { PageResult } from '@/types/admin';
 import type {
   Refund,
   RefundDestinationInput,
@@ -60,6 +61,13 @@ export const orderApi = {
   },
   getMine() {
     return apiRequest<Order[]>('/orders');
+  },
+  getMinePage(params: { page?: number; limit?: number } = {}) {
+    const search = new URLSearchParams();
+    if (params.page) search.set('page', String(params.page));
+    if (params.limit) search.set('limit', String(params.limit));
+    const query = search.toString();
+    return apiRequest<PageResult<Order>>(`/orders/page${query ? `?${query}` : ''}`);
   },
   getOne(orderId: string) {
     return apiRequest<Order>(`/orders/${orderId}`);
@@ -117,11 +125,25 @@ export const paymentApi = {
   getOrderStatus(orderId: string) {
     return apiRequest<OrderPaymentStatus>(`/payments/orders/${orderId}/status`);
   },
+  getOrderPaymentsPage(orderId: string, params: { page?: number; limit?: number } = {}) {
+    const search = new URLSearchParams();
+    if (params.page) search.set('page', String(params.page));
+    if (params.limit) search.set('limit', String(params.limit));
+    const query = search.toString();
+    return apiRequest<PageResult<Payment>>(`/orders/${orderId}/payments/page${query ? `?${query}` : ''}`);
+  },
 };
 
 export const downloadApi = {
   getPurchasedProducts() {
     return apiRequest<PurchasedProduct[]>('/downloads');
+  },
+  getPurchasedProductsPage(params: { page?: number; limit?: number } = {}) {
+    const search = new URLSearchParams();
+    if (params.page) search.set('page', String(params.page));
+    if (params.limit) search.set('limit', String(params.limit));
+    const query = search.toString();
+    return apiRequest<PageResult<PurchasedProduct>>(`/downloads/page${query ? `?${query}` : ''}`);
   },
   getProductFiles(productId: string) {
     return apiRequest<DownloadFile[]>(`/downloads/products/${productId}`);

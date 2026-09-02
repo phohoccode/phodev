@@ -22,6 +22,8 @@ const MIN_PAYOUT_AMOUNT = PAYOUT_AMOUNTS[0];
 export default function SellerPayoutsPage() {
   const [wallet, setWallet] = useState<SellerWallet | null>(null);
   const [items, setItems] = useState<PayoutRequest[]>([]);
+  const [page, setPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
   const [limits, setLimits] = useState<SellerPayoutLimits | null>(null);
   const [selectedAmount, setSelectedAmount] = useState<number | null>(null);
   const [hasPayoutMethod, setHasPayoutMethod] = useState(false);
@@ -37,18 +39,20 @@ export default function SellerPayoutsPage() {
   const [toastType, setToastType] = useState<"success" | "error">("success");
   const payoutAttemptKeyRef = useRef<string | null>(null);
 
-  async function load() {
+  async function load(nextPage = page) {
     try {
       setLoading(true);
       const [nextWallet, payouts, payoutMethod, payoutLimits] =
         await Promise.all([
           sellerApi.getWallet(),
-          sellerApi.getPayouts(),
+          sellerApi.getPayouts({ page: nextPage, limit: 20 }),
           sellerApi.getPayoutMethod(),
           sellerApi.getPayoutLimits(),
         ]);
       setWallet(nextWallet);
       setItems(payouts.items);
+      setPage(payouts.page);
+      setTotalPages(payouts.totalPages);
       setLimits(payoutLimits);
       setPayoutMethod(payoutMethod.payoutMethod);
       setHasPayoutMethod(
@@ -96,7 +100,7 @@ export default function SellerPayoutsPage() {
       setConfirmPayout(false);
       setToastType("success");
       setMessage("Tạo yêu cầu rút tiền thành công.");
-      await load();
+      await load(page);
     } catch (error) {
       setToastType("error");
       setMessage(
@@ -305,6 +309,13 @@ export default function SellerPayoutsPage() {
           </div>
         ) : null}
       </div>
+      {!loading && totalPages > 1 ? (
+        <div className="mt-4 flex items-center justify-between gap-3 neo-panel p-3">
+          <button type="button" className="font-black underline" disabled={page <= 1} onClick={() => void load(page - 1)}>Trang trước</button>
+          <span className="font-black">{page}/{totalPages}</span>
+          <button type="button" className="font-black underline" disabled={page >= totalPages} onClick={() => void load(page + 1)}>Trang sau</button>
+        </div>
+      ) : null}
       <Toast message={message} type={toastType} />
       <ConfirmDialog
         open={confirmPayout}

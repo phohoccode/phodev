@@ -33,6 +33,8 @@ const orderInclude = {
           category: { select: { id: true, name: true, slug: true } },
           files: {
             where: { isActive: true, deletedAt: null },
+            orderBy: [{ createdAt: 'desc' as const }, { id: 'desc' as const }],
+            take: 20,
             select: { id: true, originalName: true, fileExt: true, size: true, version: true },
           },
         },
@@ -56,7 +58,10 @@ const orderInclude = {
     },
   },
   payments: {
-    orderBy: { createdAt: 'desc' as const },
+    orderBy: [{ createdAt: 'desc' as const }, { id: 'desc' as const }],
+    // Detail needs recent attempts for paymentAction. Older attempts are
+    // available through the dedicated paginated payment-history endpoint.
+    take: 20,
   },
   couponRedemptions: {
     select: {
@@ -68,7 +73,8 @@ const orderInclude = {
 };
 
 const orderListPaymentInclude = {
-  orderBy: { createdAt: 'desc' as const },
+  orderBy: [{ createdAt: 'desc' as const }, { id: 'desc' as const }],
+  take: 20,
   select: {
     method: true,
     status: true,
@@ -346,7 +352,7 @@ export class OrdersService {
           payments: orderListPaymentInclude,
           couponRedemptions: orderListCouponRedemptionInclude,
         },
-        orderBy: { createdAt: 'desc' },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         skip: (page - 1) * limit,
         take: limit,
       }),
@@ -375,7 +381,7 @@ export class OrdersService {
     const orders = await this.prisma.order.findMany({
       where: { userId, deletedAt: null },
       include: orderInclude,
-      orderBy: { createdAt: 'desc' },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
     });
 
     return orders.map((order) => this.serializeOrder(order));
@@ -388,7 +394,7 @@ export class OrdersService {
         ...orderInclude,
         user: { select: { id: true, email: true, fullName: true } },
       },
-      orderBy: { createdAt: 'desc' },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
     });
 
     return orders.map((order) => this.serializeOrder(order));
@@ -423,6 +429,8 @@ export class OrdersService {
                 category: { select: { id: true, name: true, slug: true } },
                 files: {
                   where: { isActive: true, deletedAt: null },
+                  orderBy: [{ createdAt: 'desc' as const }, { id: 'desc' as const }],
+                  take: 20,
                   select: { id: true, originalName: true, fileExt: true, size: true, version: true },
                 },
               },
@@ -431,7 +439,7 @@ export class OrdersService {
           },
         },
       },
-      orderBy: { createdAt: 'desc' },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
     });
 
     return orders.map((order) => this.serializeOrder(order));

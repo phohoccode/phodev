@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { SwiperRefObject } from "zmp-ui/swiper";
 import { SNACKBAR_MESSAGES, useAppSnackbar } from "@/components/feedback";
-import { getProduct, type MarketplaceProduct } from "@/services/marketplace";
+import { getProduct, getProductReviews, type MarketplaceProduct } from "@/services/marketplace";
 import { getUserFacingErrorMessage, isAuthError } from "@/services/api/errors";
 import { useMiniAppAuth } from "@/services/auth";
 import { cartApi, setCachedCart } from "@/services/cart";
@@ -10,6 +10,9 @@ export function useProductDetail(id: string | undefined) {
   const { showSuccess, showError } = useAppSnackbar();
   const { state: authState, error: authError, login } = useMiniAppAuth();
   const [product, setProduct] = useState<MarketplaceProduct>();
+  const [reviewsPage, setReviewsPage] = useState(1);
+  const [reviewsHasNext, setReviewsHasNext] = useState(false);
+  const [reviewsLoading, setReviewsLoading] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string>();
   const [activeImage, setActiveImage] = useState(0);
@@ -35,6 +38,8 @@ export function useProductDetail(id: string | undefined) {
     getProduct(id, controller.signal).then(
       (value) => {
         setProduct(value);
+        setReviewsPage(1);
+        setReviewsHasNext((value.reviews?.length ?? 0) < value.reviewCount);
         setActiveImage(0);
         setViewerVisible(false);
         setViewerImageId(undefined);
@@ -61,6 +66,34 @@ export function useProductDetail(id: string | undefined) {
     const controller = load();
     return () => controller?.abort();
   }, [load]);
+
+  const loadMoreReviews = useCallback(async () => {
+    if (!product || reviewsLoading || !reviewsHasNext) return;
+    setReviewsLoading(true);
+    try {
+      const result = await getProductReviews(product.id, reviewsPage + 1, 20);
+      setProduct((current) => {
+        if (!current) return current;
+        const currentReviews = current.reviews ?? [];
+        const existing = new Set(currentReviews.map((review) => review.id));
+        return {
+          ...current,
+          reviews: [
+            ...currentReviews,
+            ...result.items.filter((review) => !existing.has(review.id)),
+          ],
+        };
+      });
+      setReviewsPage(result.page);
+      setReviewsHasNext(result.hasNext);
+    } catch (reason: unknown) {
+      showError(
+        getUserFacingErrorMessage(reason, "Khong the tai them danh gia."),
+      );
+    } finally {
+      setReviewsLoading(false);
+    }
+  }, [product, reviewsHasNext, reviewsLoading, reviewsPage, showError]);
 
   useEffect(() => {
     if (resumeAdd && authState === "AUTHENTICATED" && product) {
@@ -202,10 +235,13 @@ export function useProductDetail(id: string | undefined) {
     loadedImageIds,
     load,
     loading,
+    loadMoreReviews,
     markImageFailed,
     markImageLoaded,
     openViewer,
     product,
+    reviewsHasNext,
+    reviewsLoading,
     setActiveImage,
     setViewerImageId,
     setViewerVisible,

@@ -21,7 +21,16 @@ function DisputeDetailContent() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const pageAnchorRef = useRef<HTMLSpanElement>(null);
-  const { attachments, dispute, error, load } = useDisputeDetail(id);
+  const {
+    attachments,
+    commentsLoading,
+    commentsPage,
+    commentsTotalPages,
+    dispute,
+    error,
+    load,
+    loadCommentsPage,
+  } = useDisputeDetail(id);
   const {
     attachmentErrors,
     attachmentStates,
@@ -102,6 +111,27 @@ function DisputeDetailContent() {
               message="Bộ phận hỗ trợ sẽ cập nhật tại đây."
             />
           )}
+          {commentsTotalPages > 1 ? (
+            <div className="mt-4 grid grid-cols-[1fr_auto_1fr] items-center gap-2 border-t border-line pt-3">
+              <Button
+                variant="secondary"
+                disabled={commentsLoading || commentsPage <= 1}
+                onClick={() => void loadCommentsPage(commentsPage - 1)}
+              >
+                Trang trước
+              </Button>
+              <Text className="text-xs font-semibold text-muted">
+                {commentsPage}/{commentsTotalPages}
+              </Text>
+              <Button
+                variant="secondary"
+                disabled={commentsLoading || commentsPage >= commentsTotalPages}
+                onClick={() => void loadCommentsPage(commentsPage + 1)}
+              >
+                Trang sau
+              </Button>
+            </div>
+          ) : null}
         </Box>
 
         <Button

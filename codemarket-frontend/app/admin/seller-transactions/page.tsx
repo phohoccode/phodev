@@ -18,6 +18,8 @@ export default function AdminSellerTransactionsPage() {
     transaction: SellerTransaction;
   } | null>(null);
   const [items, setItems] = useState<SellerTransaction[]>([]);
+  const [page, setPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
   const [loading, setLoading] = useState(true);
   const [actionId, setActionId] = useState<string | null>(null);
   const [message, setMessage] = useState("");
@@ -26,8 +28,10 @@ export default function AdminSellerTransactionsPage() {
   async function load() {
     setLoading(true);
     try {
-      const result = await adminApi.pendingSellerTransactions({ limit: 50 });
+      const result = await adminApi.pendingSellerTransactions({ page, limit: 20 });
       setItems(result.items);
+      setPage(result.page);
+      setTotalPages(result.totalPages);
     } catch (error) {
       showToast(
         error instanceof Error
@@ -42,7 +46,7 @@ export default function AdminSellerTransactionsPage() {
 
   useEffect(() => {
     void load();
-  }, []);
+  }, [page]);
 
   function showToast(text: string, type: "success" | "error") {
     setToastType(type);
@@ -222,6 +226,13 @@ export default function AdminSellerTransactionsPage() {
         {!items.length && !loading ? (
           <div className="p-6 text-center font-black uppercase text-muted">
             Không có giao dịch chờ duyệt.
+          </div>
+        ) : null}
+        {!loading && totalPages > 1 ? (
+          <div className="mt-4 flex items-center justify-between gap-3 border-t-2 border-black pt-3">
+            <Button variant="secondary" disabled={page <= 1} onClick={() => setPage((current) => current - 1)}>Trang trước</Button>
+            <span className="font-black">{page}/{totalPages}</span>
+            <Button variant="secondary" disabled={page >= totalPages} onClick={() => setPage((current) => current + 1)}>Trang sau</Button>
           </div>
         ) : null}
       </section>

@@ -78,7 +78,7 @@ export class RefundsService {
         items: { where: { id: dto.orderItemId } },
         payments: {
           where: { status: PaymentStatus.success },
-          orderBy: { paidAt: "desc" },
+          orderBy: [{ paidAt: "desc" }, { id: "desc" }],
           take: 1,
         },
       },
@@ -735,7 +735,7 @@ export class RefundsService {
       this.prisma.refund.findMany({
         where: finalWhere,
         include: this.include(),
-        orderBy: { requestedAt: "desc" },
+        orderBy: [{ requestedAt: "desc" }, { id: "desc" }],
         skip: (page - 1) * limit,
         take: limit,
       }),

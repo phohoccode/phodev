@@ -7,6 +7,7 @@ import {
 import { OrderStatus, ReviewStatus } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
 import { CreateReviewDto } from "./dto/create-review.dto";
+import { ReviewQueryDto } from "./dto/review-query.dto";
 
 @Injectable()
 export class ReviewsService {
@@ -25,7 +26,7 @@ export class ReviewsService {
         refunds: { none: { status: "COMPLETED" } },
         order: { userId, status: OrderStatus.paid, deletedAt: null },
       },
-      orderBy: { createdAt: "desc" },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     });
     if (!orderItem)
       throw new ForbiddenException("Chỉ người mua sản phẩm mới có thể đánh giá.");
@@ -83,8 +84,36 @@ export class ReviewsService {
           select: { id: true, fullName: true, username: true, avatarUrl: true },
         },
       },
-      orderBy: { createdAt: "desc" },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     });
+  }
+
+  async listPage(productId: string, query: ReviewQueryDto) {
+    const page = query.page ?? 1;
+    const limit = query.limit ?? 20;
+    const where = { productId, status: ReviewStatus.visible, deletedAt: null };
+    const [items, total] = await Promise.all([
+      this.prisma.review.findMany({
+        where,
+        include: {
+          user: { select: { id: true, fullName: true, username: true, avatarUrl: true } },
+        },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        skip: (page - 1) * limit,
+        take: limit,
+      }),
+      this.prisma.review.count({ where }),
+    ]);
+    const totalPages = Math.max(1, Math.ceil(total / limit));
+    return {
+      items,
+      total,
+      page,
+      limit,
+      totalPages,
+      hasNext: page < totalPages,
+      hasPrev: page > 1,
+    };
   }
 
   async eligibility(userId: string, productId: string) {
@@ -131,7 +160,7 @@ export class ReviewsService {
           },
         },
       },
-      orderBy: { createdAt: "desc" },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     });
   }
 

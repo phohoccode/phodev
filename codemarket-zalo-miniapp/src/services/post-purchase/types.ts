@@ -55,4 +55,15 @@ export interface Dispute {
   product?: { id: string; title: string; slug: string };
   seller?: { id: string; shopName: string; slug: string } | null;
   comments?: DisputeComment[];
+  commentsTotal?: number;
+}
+
+export interface DisputeCommentPage {
+  items: DisputeComment[];
+  total: number;
+  page: number;
+  limit: number;
+  totalPages: number;
+  hasNext: boolean;
+  hasPrev: boolean;
 }

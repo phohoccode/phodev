@@ -134,10 +134,16 @@ export function SellerCouponManager({
   const [draft, setDraft] = useState<ProductCouponPayload | null>(null);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
+  const [page, setPage] = useState(1);
+  const [totalPages, setTotalPages] = useState(1);
 
   async function load() {
+    setLoading(true);
     try {
-      setCoupons(await sellerApi.getCoupons(productId));
+      const result = await sellerApi.getCouponsPage(productId, { page, limit: 20 });
+      setCoupons(result.items);
+      setPage(result.page);
+      setTotalPages(result.totalPages);
     } catch (error) {
       setMessage(
         error instanceof Error ? error.message : "Không thể tải mã giảm giá.",
@@ -149,7 +155,7 @@ export function SellerCouponManager({
 
   useEffect(() => {
     void load();
-  }, [productId]);
+  }, [productId, page]);
 
   function edit(coupon: ProductCoupon) {
     setEditingId(coupon.id);
@@ -182,11 +188,16 @@ export function SellerCouponManager({
       const saved = editingId
         ? await sellerApi.updateCoupon(productId, editingId, draft)
         : await sellerApi.createCoupon(productId, draft);
-      setCoupons((current) =>
-        editingId
-          ? current.map((coupon) => (coupon.id === saved.id ? saved : coupon))
-          : [saved, ...current],
-      );
+      if (page === 1) {
+        setCoupons((current) =>
+          editingId
+            ? current.map((coupon) => (coupon.id === saved.id ? saved : coupon))
+            : [saved, ...current].slice(0, 20),
+        );
+      }
+      if (!editingId && page === 1 && coupons.length >= 20) {
+        setTotalPages((current) => current + 1);
+      }
       setDraft(null);
       setEditingId(null);
     } catch (error) {
@@ -382,6 +393,28 @@ export function SellerCouponManager({
               </article>
             ))}
           </div>
+
+          {totalPages > 1 ? (
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t-2 border-black pt-3">
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={loading || page <= 1}
+                onClick={() => setPage((current) => current - 1)}
+              >
+                Trang trước
+              </Button>
+              <span className="text-sm font-black">Trang {page}/{totalPages}</span>
+              <Button
+                type="button"
+                variant="secondary"
+                disabled={loading || page >= totalPages}
+                onClick={() => setPage((current) => current + 1)}
+              >
+                Trang sau
+              </Button>
+            </div>
+          ) : null}
         </>
       ) : null}
     </section>

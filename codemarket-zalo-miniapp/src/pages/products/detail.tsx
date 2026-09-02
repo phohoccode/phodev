@@ -34,11 +34,14 @@ export default function ProductDetailPage() {
     images,
     loadedImageIds,
     load,
+    loadMoreReviews,
     loading,
     markImageFailed,
     markImageLoaded,
     openViewer,
     product,
+    reviewsHasNext,
+    reviewsLoading,
     setActiveImage,
     swiperRef,
     viewerActiveIndex,
@@ -252,6 +255,9 @@ export default function ProductDetailPage() {
           averageRating={product.averageRating}
           reviewCount={product.reviewCount}
           reviews={product.reviews}
+          hasMore={reviewsHasNext}
+          loadingMore={reviewsLoading}
+          onLoadMore={() => void loadMoreReviews()}
         />
       </Box>
     </Page>

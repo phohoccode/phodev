@@ -117,6 +117,9 @@ export const sellerApi = {
   getProducts() {
     return apiRequest<SellerProduct[]>("/seller/products");
   },
+  getProductsPage(params: { page?: number; limit?: number } = {}) {
+    return apiRequest<PageResult<SellerProduct>>(`/seller/products/page${qs(params)}`);
+  },
   getProduct(id: string) {
     return apiRequest<SellerProduct>(`/seller/products/${id}`);
   },
@@ -129,6 +132,11 @@ export const sellerApi = {
   getCoupons(productId: string) {
     return apiRequest<ProductCoupon[]>(
       `/seller/products/${productId}/coupons`,
+    );
+  },
+  getCouponsPage(productId: string, params: { page?: number; limit?: number } = {}) {
+    return apiRequest<PageResult<ProductCoupon>>(
+      `/seller/products/${productId}/coupons/page${qs(params)}`,
     );
   },
   createCoupon(productId: string, payload: ProductCouponPayload) {
@@ -209,6 +217,9 @@ export const sellerApi = {
   getOrders() {
     return apiRequest<SellerOrder[]>("/seller/orders");
   },
+  getOrdersPage(params: { page?: number; limit?: number } = {}) {
+    return apiRequest<PageResult<SellerOrder>>(`/seller/orders/page${qs(params)}`);
+  },
   getOrder(id: string) {
     return apiRequest<SellerOrder>(`/seller/orders/${id}`);
   },
@@ -231,10 +242,19 @@ export const sellerApi = {
       }>
     >("/seller/reviews");
   },
+  getReviewsPage(params: { page?: number; limit?: number } = {}) {
+    return apiRequest<PageResult<{
+      id: string;
+      rating: number;
+      content?: string | null;
+      status: string;
+      product: { id: string; title: string; averageRating: number; reviewCount: number };
+    }>>(`/seller/reviews/page${qs(params)}`);
+  },
   getWallet() {
     return apiRequest<SellerWallet>("/seller/wallet");
   },
-  getWalletTransactions(params: { page?: number; status?: string } = {}) {
+  getWalletTransactions(params: { page?: number; limit?: number; status?: string } = {}) {
     return apiRequest<PageResult<SellerTransaction>>(
       `/seller/wallet/transactions${qs(params)}`,
     );
@@ -244,7 +264,7 @@ export const sellerApi = {
       `/seller/wallet/adjustments${qs(params)}`,
     );
   },
-  getPayouts(params: { page?: number; status?: string } = {}) {
+  getPayouts(params: { page?: number; limit?: number; status?: string } = {}) {
     return apiRequest<PageResult<PayoutRequest>>(
       `/seller/payouts${qs(params)}`,
     );

@@ -15,31 +15,19 @@ export class SellersService {
         status: SellerStatus.approved,
         user: { status: UserStatus.active },
       },
-      include: {
-        products: {
-          where: { status: ProductStatus.approved, deletedAt: null },
-          select: {
-            id: true,
-            averageRating: true,
-            salesCount: true,
-          },
-        },
-      },
+      select: { id: true, shopName: true, slug: true, bio: true, avatarUrl: true, createdAt: true },
     });
 
     if (!seller) throw new NotFoundException("Không tìm thấy người bán.");
 
-    const totalProducts = seller.products.length;
-    const totalSales = seller.products.reduce(
-      (sum, item) => sum + item.salesCount,
-      0,
-    );
-    const averageRating = totalProducts
-      ? seller.products.reduce(
-          (sum, item) => sum + Number(item.averageRating),
-          0,
-        ) / totalProducts
-      : 0;
+    const productWhere = { sellerId: seller.id, status: ProductStatus.approved, deletedAt: null };
+    const [productCount, productAggregate] = await Promise.all([
+      this.prisma.product.count({ where: productWhere }),
+      this.prisma.product.aggregate({ where: productWhere, _sum: { salesCount: true }, _avg: { averageRating: true } }),
+    ]);
+    const totalProducts = productCount;
+    const totalSales = productAggregate._sum.salesCount ?? 0;
+    const averageRating = Number(productAggregate._avg.averageRating ?? 0);
 
     return {
       id: seller.id,
@@ -115,12 +103,14 @@ export class SellersService {
   }
 
   private orderBy(sort = "latest", order?: "asc" | "desc"): any {
-    if (sort === "price_asc") return { price: "asc" };
-    if (sort === "price_desc") return { price: "desc" };
-    if (sort === "best_selling") return { salesCount: order ?? "desc" };
-    if (sort === "highest_rating") return { averageRating: order ?? "desc" };
-    if (sort === "most_reviewed") return { reviewCount: order ?? "desc" };
-    return { createdAt: order ?? "desc" };
+    if (sort === "price_asc") return [{ price: "asc" }, { id: "asc" }];
+    if (sort === "price_desc") return [{ price: "desc" }, { id: "desc" }];
+    const direction = order ?? "desc";
+    const tieDirection = direction === "asc" ? "asc" : "desc";
+    if (sort === "best_selling") return [{ salesCount: direction }, { id: tieDirection }];
+    if (sort === "highest_rating") return [{ averageRating: direction }, { id: tieDirection }];
+    if (sort === "most_reviewed") return [{ reviewCount: direction }, { id: tieDirection }];
+    return [{ createdAt: direction }, { id: tieDirection }];
   }
 
   private serializeProduct(product: any) {

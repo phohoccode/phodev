@@ -339,7 +339,7 @@ export class ProductReportNotificationService {
           ],
         },
       },
-      orderBy: { createdAt: "desc" },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       select: { createdAt: true },
     });
     if (!latestSent) return false;

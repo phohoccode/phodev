@@ -15,10 +15,10 @@ import { SellerStatCard } from "@/components/seller/seller-stat-card";
 import { sellerApi } from "@/lib/seller";
 import { formatCurrency } from "@/lib/utils";
 import { VI } from "@/lib/i18n/vi";
-import type { SellerProduct, SellerRevenue } from "@/types/seller";
+import type { SellerRevenue } from "@/types/seller";
 
 export default function SellerOverviewPage() {
-  const [products, setProducts] = useState<SellerProduct[]>([]);
+  const [productTotal, setProductTotal] = useState(0);
   const [revenue, setRevenue] = useState<SellerRevenue | null>(null);
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState("");
@@ -27,10 +27,10 @@ export default function SellerOverviewPage() {
     async function load() {
       try {
         const [productData, revenueData] = await Promise.all([
-          sellerApi.getProducts(),
+          sellerApi.getProductsPage({ page: 1, limit: 1 }),
           sellerApi.getRevenue(),
         ]);
-        setProducts(productData);
+        setProductTotal(productData.total);
         setRevenue(revenueData);
       } catch (error) {
         setMessage(
@@ -66,7 +66,7 @@ export default function SellerOverviewPage() {
       <div className="grid gap-4 md:grid-cols-4">
         <SellerStatCard
           label={VI.NAV.PRODUCTS}
-          value={products.length}
+          value={productTotal}
           tone="yellow"
           icon={Package}
         />
