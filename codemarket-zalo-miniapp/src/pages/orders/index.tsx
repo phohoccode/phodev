@@ -97,6 +97,7 @@ function OrdersContent() {
               className="flex-1 basis-32"
               size="small"
               variant="secondary"
+              prefixIcon={<Icon icon="zi-clock-1" size={18} />}
               onClick={() => navigate(ROUTES.refunds)}
             >
               Hoàn tiền
@@ -106,6 +107,7 @@ function OrdersContent() {
               size="small"
               variant="secondary"
               type="danger"
+              prefixIcon={<Icon icon="zi-warning-circle" size={18} />}
               onClick={() => navigate(ROUTES.disputes)}
             >
               Tranh chấp

@@ -305,6 +305,7 @@ function CheckoutContent() {
             <Button
               variant="tertiary"
               fullWidth
+              type="danger"
               disabled={canceling}
               onClick={() => setCancelConfirmVisible(true)}
             >

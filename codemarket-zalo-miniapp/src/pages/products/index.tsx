@@ -203,7 +203,14 @@ export default function ProductsPage() {
         {categoriesError ? (
           <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-mini-md border border-danger/20 bg-danger-soft p-3" role="alert">
             <Text size="small" className="min-w-0 flex-1 break-words text-danger">{categoriesError}</Text>
-            <Button size="small" variant="tertiary" onClick={() => setCategoryRetryKey((value) => value + 1)}>Thử lại</Button>
+            <Button
+              size="small"
+              variant="tertiary"
+              prefixIcon={<Icon icon="zi-retry" size={18} />}
+              onClick={() => setCategoryRetryKey((value) => value + 1)}
+            >
+              Thử lại
+            </Button>
           </div>
         ) : (
           <CategoryChips

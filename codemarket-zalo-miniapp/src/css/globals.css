@@ -12,6 +12,9 @@
   --zaui-light-header-background-color: rgba(255, 255, 255, 0.94);
   --zaui-light-header-divider: #e4e9f0;
   --zaui-light-bottom-navigation-active-color: #1264d8;
+  --zaui-light-bottom-navigation-color: #5f6368;
+  --zaui-light-input-placeholder-color: #586a82;
+  --zaui-light-input-helper-text-color: #586a82;
   /* ZaUI bottom nav: max(project min-height, 48px content + safe area). */
   --mini-bottom-nav-height: max(
     62px,

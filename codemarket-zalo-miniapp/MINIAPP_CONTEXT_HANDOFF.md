@@ -204,3 +204,83 @@ short-page scroll range. Route, BottomNav, ImageViewer, ConfirmModal and
 SecureImageViewer
 regressions were exercised. Chrome's bottom safe-area inset is zero; native
 Zalo/iOS safe-area QA remains required.
+
+## Color system audit and contrast fixes (2026-09-02)
+
+The latest Mini App color audit was completed with Chrome DevTools MCP before
+source edits. The palette remains intentionally small: brand `#1264d8`,
+brand-strong `#0b4cad`, canvas `#f6f8fb`, surface `#ffffff`, line `#e4e9f0`,
+ink `#152238`, and ink-soft `#53647c` were already coherent and were kept.
+
+Verified contrast fixes only:
+
+- Tailwind `muted` changed from `#718198` to `#586a82` (3.97:1 → 5.53:1 on
+  white); ZaUI placeholder/helper variables now reuse the same accessible
+  muted value.
+- ZaUI inactive BottomNavigation color changed from `#767a7f` to `#5f6368`
+  (4.32:1 → 6.05:1 on white).
+- `warning` changed from `#a86200` to `#965b00` (4.39:1 → 5.11:1 on
+  warning-soft); `success` changed from `#18864b` to `#177a43` (4.22:1 →
+  4.92:1 on success-soft).
+- Product-image fallback text now uses `text-muted` instead of hard-coded
+  `#93a2b5` (2.33:1 → 4.95:1, 4.56:1 at the darker gradient end).
+- Profile's light local gradient and translucent small text now use the
+  existing `brand-strong → brand` gradient, an opaque white admin badge with
+  brand-strong text, and full-opacity white email text.
+
+No layout/scroll/safe-area source was changed. Chrome MCP exercised all current
+routes at 320x568, 390x844, and 430x932. `.zaui-routes-item` remained the sole
+vertical owner; short Cart/Checkout had no fake range; no horizontal overflow
+was observed. ImageViewer was opened/closed and its lock behavior remained
+intact. The direct app page showed only existing React Router future-flag
+warnings and 200/204/304 app/API responses. The simulator wrapper also showed
+its expected initial iframe 404, fixture self-purchase cart 400, and expired
+auth-token 401; none affected the color/layout QA state.
+
+## Button and icon audit (2026-09-02)
+
+The Mini App button inventory covered 50 ZaUI `Button` declarations and 9
+native `button` declarations. Existing ZaUI icon API usage was retained. Three
+high-confidence semantic gaps were fixed:
+
+- `/products` category-load retry now uses a leading `zi-retry` (18px), matching
+  the shared `ErrorState` retry action.
+- `/orders`' adjacent `Hoàn tiền` shortcut now uses leading `zi-clock-1` (18px).
+- `/orders`' adjacent `Tranh chấp` shortcut now uses leading
+  `zi-warning-circle` (18px).
+
+No icon was replaced or removed. Primary/confirmation copy remains
+intentionally text-only (`Tiếp tục thanh toán`, `Thanh toán lại`, back/cancel/
+confirm, `Khám phá sản phẩm`, load-more and login), because those labels are
+already explicit. Whole-card navigation keeps a single trailing chevron.
+
+Before the patch, 21 ZaUI buttons and 6 native controls had semantic icons;
+afterwards this is 24 and 6. The installed `zmp-ui@1.11.14` icon enum
+contains every icon name used by the app, including the three additions. No
+new icon dependency, custom SVG or generic button abstraction was introduced.
+The 29 names are `zi-add-photo`, `zi-check`, `zi-chevron-right`, `zi-clock-1`,
+`zi-close`, `zi-copy`, `zi-delete`, `zi-download`, `zi-file`, `zi-home`,
+`zi-inbox`, `zi-info-circle`, `zi-leave`, `zi-link`, `zi-list-1`,
+`zi-more-grid`, `zi-more-grid-solid`, `zi-photo`, `zi-plus-circle`,
+`zi-reorder-solid`, `zi-retry`, `zi-search`, `zi-star`, `zi-star-solid`,
+`zi-upload`, `zi-user`, `zi-user-solid`, `zi-warning`, and `zi-warning-circle`.
+The existing `prefixIcon`/`suffixIcon` API provides consistent 18px alignment;
+icon-only controls retain accessible names and decorative icons remain
+`aria-hidden`.
+
+Chrome DevTools MCP runtime QA used the active app URL `http://localhost:2998`
+at 320x568, 390x844 and 430x932 across all current routes plus a 404 path.
+Orders snapshots confirmed the two new accessible names, Product Detail
+retained `zi_plus_circle Thêm vào giỏ`, and expired Order Detail retained its
+trailing payment retry chevron. Header, fixed BottomNavigation, safe-area
+clearance, checkout no-nav behavior, `.zaui-routes-item` ownership and modal/
+ImageViewer/SecureImageViewer scroll locks remained unchanged. Long pages had
+one active route owner; short pages had no artificial scrollbar; horizontal
+document overflow stayed at zero.
+
+The final online Chrome console contained existing React Router future-flag
+warnings and Chrome's non-icon autofill issue for the Search input (missing
+`id`/`name`). No icon import warning, React exception, broken SVG, failed lazy
+chunk or icon-related request appeared. Static checks passed:
+`npm run check:styles`, `npm run typecheck`, `npm run build` (with the documented
+HTTPS API variable), `npm run test:unit`, and `git diff --check`.

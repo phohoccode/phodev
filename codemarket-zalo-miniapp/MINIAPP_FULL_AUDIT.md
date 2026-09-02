@@ -2554,3 +2554,282 @@ the latest navigation. App/API requests returned 200/204/304 responses; no
 application exception or failed app request was observed. Chrome reports zero
 bottom safe-area inset, so native Zalo/iOS safe-area behavior remains a device
 QA gate.
+
+## Mini App Color System Final Audit (2026-09-02)
+
+This section supersedes earlier color notes for the current source. The audit
+was performed before editing `tailwind.config.js`, `globals.css`, and the two
+affected components. The shared scroll/layout contract was kept unchanged.
+
+### Overall Assessment
+
+GOOD WITH FIXES. The existing palette is coherent and intentionally small.
+Only verified WCAG AA failures and one hard-coded placeholder color were
+changed; status semantics and layout geometry were preserved.
+
+### Current Palette
+
+| Semantic role | Current color | Defined at | Used by | Assessment |
+|---|---|---|---|---|
+| Brand / primary | `#1264d8` | Tailwind + ZaUI vars | CTA, active nav, selected chips, links | Consistent; keep |
+| Brand strong | `#0b4cad` | Tailwind + ZaUI vars | prices, secondary actions, focus | Strong AA; keep |
+| Canvas | `#f6f8fb` | Tailwind + globals | app background | Distinguishes white cards; keep |
+| Surface | `#ffffff` | Tailwind | cards, inputs, nav | Coherent; keep |
+| Border / divider | `#e4e9f0` | Tailwind + ZaUI header | cards, lists, header | Subtle but visible; keep |
+| Text primary | `#152238` | Tailwind + globals | headings/body | 15.94:1 on white; keep |
+| Text secondary | `#53647c` | Tailwind | descriptions/metadata | 6.03:1 on white; keep |
+| Text muted | `#586a82` | Tailwind + ZaUI input vars | labels, dates, placeholder, image fallback | Updated from `#718198` for AA |
+| Success | `#177a43` | Tailwind | paid/refunded/success badges | Updated from `#18864b` for soft-bg AA |
+| Warning | `#965b00` | Tailwind | pending/expired/warning badges | Updated from `#a86200` for soft-bg AA |
+| Danger | `#c63d3d` | Tailwind | errors/cancel/destructive | 4.59:1 on danger-soft; keep |
+| Info background | `#edf5ff` | Tailwind | informational surfaces | Reuses blue family; keep |
+| Success/warning/danger backgrounds | `#eaf8f0` / `#fff5df` / `#fff0f0` | Tailwind | status surfaces | Distinct, low-saturation; keep |
+
+App-owned arbitrary colors were inventoried. The home hero gradient, warning
+icon tint, QR black/white, dev-only environment pill, and neutral image
+gradient are legitimate art-direction or test/runtime values. The image
+fallback text `#93a2b5` was a duplicate muted role and now uses `text-muted`.
+Profile's local blue gradient was replaced by the existing brand tokens.
+
+### Contrast
+
+Runtime computed colors were measured with Chrome DevTools MCP. Representative
+ratios before and after the fix:
+
+| Pair | Before | After | Result |
+|---|---:|---:|---|
+| muted / white | 3.97:1 | 5.53:1 | PASS |
+| inactive BottomNav / white | 4.32:1 | 6.05:1 | PASS |
+| ZaUI placeholder / white input | 1.89:1 | 5.53:1 | PASS |
+| warning / warning-soft | 4.39:1 | 5.11:1 | PASS |
+| success / success-soft | 4.22:1 | 4.92:1 | PASS |
+| image placeholder / gradient | 2.33:1 | 4.95:1 (4.56:1 at darker end) | PASS |
+| brand / white | 5.47:1 | 5.47:1 | PASS |
+| brand-strong / white | 7.92:1 | 7.92:1 | PASS |
+
+Placeholder and input helper text now reuse the darker muted color while
+remaining visually secondary. Focus/error borders and control boundaries were
+already supplied by ZaUI/project tokens and were not rewritten.
+
+### Status Colors
+
+The shared mapping remains unchanged: paid/refunded/resolved → success;
+pending/processing/requested/approved/in-review → warning; cancelled/failed/
+rejected → danger; open/info/refunded informational states → info/blue as
+defined by `src/utils/status.ts`. Every badge retains a text label; color is
+not the sole carrier of state.
+
+### Brand Usage
+
+Primary CTA uses filled brand blue; links and selected chips use blue text or
+light-blue surfaces; BottomNavigation active state uses brand blue; prices use
+brand-strong; inactive navigation is neutral gray. This preserves hierarchy
+without making the entire screen saturated blue.
+
+### Problems Found
+
+- HIGH — `muted #718198` failed normal-text contrast on white and warning
+surfaces. Darkened to `#586a82`.
+- HIGH — ZaUI inactive navigation `#767a7f` and input placeholder/helper
+  `#b9bdc1` failed AA. Scoped project overrides now use accessible muted
+  values.
+- HIGH — warning `#a86200` on `#fff5df` and success `#18864b` on `#eaf8f0`
+  were below 4.5:1. Existing semantic tokens were darkened minimally.
+- HIGH — product image fallback text `#93a2b5` was 2.33:1 on its neutral
+  gradient. It now reuses `text-muted`.
+- MEDIUM — Profile used a light local gradient and white/80 small text;
+  endpoint contrast fell to 4.20:1 (white) and 3.25:1 (white/80). It now
+  uses `brand-strong → brand`, an opaque white admin badge with brand-strong
+  text, and full-opacity white email text.
+
+### Changes
+
+Files changed:
+
+- `tailwind.config.js`: adjusted only `muted`, `success`, and `warning` tokens.
+- `src/css/globals.css`: added scoped ZaUI bottom-nav, placeholder, and input
+  helper color overrides.
+- `src/components/marketplace/product-image.tsx`: removed the duplicate
+  arbitrary fallback text color in favor of `text-muted`.
+- `src/pages/profile/index.tsx`: reused brand tokens and strengthened small
+  text/badge contrast.
+
+No height, min-height, overflow, route geometry, safe-area, header,
+BottomNavigation, `.zaui-routes-item`, or `.zaui-page` rules were changed by
+this color audit.
+
+### Payment Expired Screen
+
+Before: the yellow warning card and recovery CTA were semantically correct,
+but warning text was 4.39:1 and expiry metadata inherited the failing muted
+color. After: the same warm warning surface remains (not converted to red),
+warning text is 5.11:1, metadata is 5.53:1 on white (5.10:1 on the warning
+surface) and remains readable, and the blue `Thanh toán lại` CTA remains dominant. The
+secondary `Quay lại đơn mua` action remains light-blue/brand-strong.
+
+### Route QA
+
+Chrome DevTools MCP opened all current routes at `390x844`, `320x568`, and
+`430x932`: `/`, `/products`, `/products/:id`, `/sellers/:slug`, `/cart`,
+`/checkout`, `/orders`, `/orders/:id`, `/refunds`, `/refunds/:id`, `/disputes`,
+`/disputes/:id`, and `/profile`. Representative snapshots and screenshots
+confirmed readable cards, badges, prices, links, warning state, BottomNav,
+placeholder images, and responsive wrapping. No real payment was attempted.
+
+The direct app page returned only existing React Router future-flag warnings;
+its app/API requests were 200/204/304 with no runtime exception. The simulator
+wrapper also logged its expected initial iframe `404`, a fixture self-purchase
+`POST /api/cart/items` `400`, and an expired-token `/api/auth/me` `401`; these
+are existing bootstrap/fixture conditions and did not affect the rendered
+color QA state.
+
+### Layout Regression
+
+All three viewports retained one intended vertical scroll owner: the
+`.zaui-routes-item` (`overflow-y: auto`). Short Cart/Checkout had no artificial
+scroll range, long routes retained a positive owner scroll range, and document
+horizontal overflow remained `0`. Header and BottomNavigation remained fixed
+and clear of content. Product ImageViewer was opened/closed through MCP; its
+body/route lock behavior remained active while open and returned to the normal
+route state after close. No global scrollbar hiding or overflow band-aid was
+added.
+
+### Commands
+
+- `npm run check:styles` — PASS (no app-owned SCSS/Sass).
+- `npm run typecheck` — PASS.
+- `npm run build` — requires the documented HTTPS production API variable;
+  passed with `VITE_API_BASE_URL=https://api.codemarket.example` (Vite emitted
+  only the existing chunk-size advisory).
+- `npm run test:unit` — PASS (2 files, 3 tests).
+- `git diff --check` — PASS.
+
+### Remaining Real-Zalo QA
+
+Chrome exposes a zero bottom safe-area inset. Validate the same palette and
+fixed-navigation adjacency in the real Zalo Mini App simulator/device,
+especially iOS/Android safe-area variants and native font rendering.
+
+## Mini App Button/Icon Final QA (2026-09-02)
+
+### Overall Assessment
+
+GOOD WITH FIXES. The source inventory covered 50 ZaUI `Button` declarations
+and 9 native `button` declarations across pages and shared components. Before
+the fix, 21 ZaUI buttons and 6 native controls had semantic icons; after the
+fix, 24 ZaUI buttons and 6 native controls do. The three additions are narrow
+semantic improvements, not decorative icon filling.
+
+### Button/Icon Audit — Before Fix
+
+| Route / surface | Action | Current | Recommendation | Reason |
+|---|---|---|---|---|
+| `/products` category error | Thử lại | text-only | ADD leading `zi-retry` | Matches the shared retry affordance and makes recovery scannable. |
+| `/orders` | Hoàn tiền | text-only | ADD leading `zi-clock-1` | Distinguishes the adjacent post-purchase shortcut. |
+| `/orders` | Tranh chấp | text-only | ADD leading `zi-warning-circle` | Distinguishes the adjacent destructive/support shortcut. |
+| `/` | Xem tất cả | trailing `zi-chevron-right` | KEEP | Clear forward navigation. |
+| Product detail | Thêm vào giỏ | leading `zi-plus-circle` | KEEP | Direct add-to-cart semantic. |
+| Checkout | Áp dụng | leading `zi-check` | KEEP | Confirm/apply action in the coupon field; not a directional chevron. |
+| Checkout | Mở PayOS | leading `zi-link` | KEEP | Existing ZaUI chain/link is the closest available open-link semantic. |
+| Checkout / post-purchase | Sao chép, kiểm tra, tải xuống, tải file, tải ảnh, thêm file | matching ZaUI icons | KEEP | Icons materially identify utility actions. |
+| Orders / refunds / disputes | Whole-card detail navigation | trailing `zi-chevron-right` | KEEP | One navigation affordance per card; no duplicate text icons. |
+| Profile | Đơn mua, Hoàn tiền, Tranh chấp, Đăng xuất | matching ZaUI icons | KEEP | Existing list actions are coherent and now match Orders shortcuts. |
+| Primary/confirmation actions | Tiếp tục thanh toán, Thanh toán lại, Quay lại, Hủy, Xác nhận, Đồng ý, Khám phá sản phẩm | text-only | KEEP text-only | Text is explicit; added icons would increase density without adding meaning. |
+
+No confirmed icon replacement or removal was found. Back, close, gallery,
+copy, attachment and icon-only controls already use accessible ZaUI/native
+semantics.
+
+### Icons Added
+
+| Route | Action | Icon | Placement | Reason |
+|---|---|---|---|---|
+| `/products` | Thử lại (category load error) | `zi-retry` | Leading, 18px | Consistent recovery affordance with shared `ErrorState`. |
+| `/orders` | Hoàn tiền | `zi-clock-1` | Leading, 18px | Refund/history shortcut recognition. |
+| `/orders` | Tranh chấp | `zi-warning-circle` | Leading, 18px | Dispute/report shortcut recognition. |
+
+### Text-only Buttons Retained
+
+`Tiếp tục thanh toán`, `Thanh toán lại`, `Quay lại đơn mua`, `Quay lại`,
+`Hủy`, `Xác nhận`, `Đồng ý`, `Khám phá sản phẩm`, `Xem thêm/Tải thêm`,
+`Về trang chủ`, login, and category chips remain text-only. Their labels are
+unambiguous primary/confirmation/navigation copy, so icons would not improve
+understanding or scanability. Whole-card navigation keeps one trailing
+chevron rather than duplicating it inside action text.
+
+### Shared Components and ZaUI
+
+The existing `ErrorState`, `PurchaseActions`, `DisputeAttachmentCard`,
+`MobileHeader`, `BottomNavigation`, `ConfirmModal`, `ImageViewer`, and
+`SecureImageViewer` patterns were reused. No generic button abstraction was
+introduced. The installed `zmp-ui` version is `1.11.14`; every icon name used
+by the Mini App (including `zi-retry`, `zi-clock-1`, and
+`zi-warning-circle`) exists in `node_modules/zmp-ui/icon/index.d.ts`. No new
+icon package or SVG library was added.
+
+The 29 app-used names are: `zi-add-photo`, `zi-check`, `zi-chevron-right`,
+`zi-clock-1`, `zi-close`, `zi-copy`, `zi-delete`, `zi-download`, `zi-file`,
+`zi-home`, `zi-inbox`, `zi-info-circle`, `zi-leave`, `zi-link`, `zi-list-1`,
+`zi-more-grid`, `zi-more-grid-solid`, `zi-photo`, `zi-plus-circle`,
+`zi-reorder-solid`, `zi-retry`, `zi-search`, `zi-star`, `zi-star-solid`,
+`zi-upload`, `zi-user`, `zi-user-solid`, `zi-warning`, and
+`zi-warning-circle`.
+
+Normal text actions use the ZaUI `prefixIcon`/`suffixIcon` API with 18px
+semantic icons. Directional icons stay trailing; action icons stay leading.
+ZaUI's current-color behavior keeps icon/text color aligned across primary,
+secondary, danger, loading and disabled states. Icon-only actions retain
+accessible names (`aria-label`/native labels), while decorative rating and
+empty-state icons remain hidden from assistive technology.
+
+### Runtime QA
+
+Chrome DevTools MCP was used on `http://localhost:2998` (the active local
+Mini App URL) at `390x844`, then `320x568` and `430x932`. The route matrix
+covered `/`, `/products`, `/products/:id`, `/sellers/:slug`, `/cart`,
+`/checkout`, `/orders`, `/orders/:id`, `/refunds`, `/refunds/:id`,
+`/disputes`, `/disputes/:id`, `/profile`, and an unknown 404 path. Orders
+runtime snapshots expose `zi_clock_1 Hoàn tiền` and
+`zi_warning_circle Tranh chấp`; Product Detail exposes
+`zi_plus_circle Thêm vào giỏ`; expired Order Detail retains the trailing
+`zi-chevron-right` payment retry affordance.
+
+Representative screenshots were taken for Home, Orders, Product Detail,
+Checkout, Order Detail and Profile. The Product ImageViewer was opened and
+closed through MCP: body/route locking engaged while visible and normal route
+scrolling returned after close. ConfirmModal was opened/cancelled with body
+scroll lock restored. Long pages retain one active `.zaui-routes-item` owner;
+short pages have no artificial range. All matrix probes reported document
+width equal to the viewport and no horizontal overflow. Header, BottomNav,
+safe-area spacing, checkout no-nav behavior and existing scroll geometry were
+not changed by this icon patch.
+
+### Responsive Summary
+
+`320x568`, `390x844`, and `430x932` all kept icon/text pairs centered without
+wrapping, clipping or horizontal overflow. The narrow 320px Orders and Home
+screens remain scrollable through `.zaui-routes-item`; short Cart, Checkout,
+Profile and empty/error surfaces remain within the viewport.
+
+### Console and Network
+
+The final online direct-app navigation reported the pre-existing React Router
+future-flag warnings plus Chrome's existing non-icon autofill issue for the
+Search input (missing `id`/`name`). There were no React exceptions, missing
+ZaUI icon warnings, broken SVGs, failed lazy chunks, or new icon-related
+network requests. App/API requests were successful `200/204/304` responses.
+
+### Commands
+
+- `npm run check:styles` — PASS.
+- `npm run typecheck` — PASS.
+- `npm run build` — PASS with `VITE_API_BASE_URL=https://api.codemarket.example`;
+  only the existing chunk-size advisory remains.
+- `npm run test:unit` — PASS (2 files, 3 tests).
+- `git diff --check` — PASS.
+
+### Remaining QA
+
+Only real-Zalo/device-specific validation remains: native Android/iOS font
+rendering, safe-area variants and simulator interaction with the same ZaUI
+icon font. No production deployment was performed.

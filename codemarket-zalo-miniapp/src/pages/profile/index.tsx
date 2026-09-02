@@ -82,7 +82,7 @@ function ProfileContent() {
 
   return (
     <Page className="min-h-page w-full min-w-0">
-      <div className="mb-3.5 flex min-w-0 items-start gap-3 rounded-mini-lg bg-gradient-to-br from-[#155fc5] to-[#1d7be4] p-4.5 text-white shadow-[0_10px_22px_rgba(18,100,216,0.18)]">
+      <div className="mb-3.5 flex min-w-0 items-start gap-3 rounded-mini-lg bg-gradient-to-br from-brand-strong to-brand p-4.5 text-white shadow-[0_10px_22px_rgba(18,100,216,0.18)]">
         <FallbackAvatar
           className="shrink-0"
           src={user?.avatarUrl}
@@ -95,12 +95,12 @@ function ProfileContent() {
               {displayName}
             </span>
             {isAdmin ? (
-              <span className="inline-flex shrink-0 items-center rounded-full bg-white/20 px-2 py-0.5 text-xs font-semibold leading-4 text-white ring-1 ring-white/20">
+              <span className="inline-flex shrink-0 items-center rounded-full bg-white px-2 py-0.5 text-xs font-semibold leading-4 text-brand-strong ring-1 ring-white/20">
                 Quản trị viên
               </span>
             ) : null}
           </div>
-          <span className="mt-1 block break-words text-xs leading-tight text-white/80">
+          <span className="mt-1 block break-words text-xs leading-tight text-white">
             {user?.email}
           </span>
         </div>
