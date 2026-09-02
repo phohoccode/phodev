@@ -44,7 +44,7 @@ function CartContent() {
         {cart?.items.length ? (
           <Button
             size="small"
-            variant="tertiary"
+            variant="primary"
             type="danger"
             prefixIcon={
               pending === "clear" ? undefined : (

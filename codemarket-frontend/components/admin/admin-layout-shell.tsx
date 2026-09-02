@@ -62,7 +62,7 @@ const baseNavItems: DashboardNavigationEntry[] = [
   },
   {
     id: "orders-and-cases",
-    label: "Đơn hàng & tranh chấp",
+    label: "Giao dịch",
     icon: ReceiptText,
     items: [
       { href: "/admin/orders", label: "Đơn hàng", icon: ReceiptText },

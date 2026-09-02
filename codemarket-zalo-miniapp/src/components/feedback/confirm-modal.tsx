@@ -1,5 +1,7 @@
+import { useRef } from "react";
 import { Modal, Text } from "zmp-ui";
 import type { ModalProps } from "zmp-ui/modal";
+import { useOverlayScrollLock } from "@/hooks/use-overlay-scroll-lock";
 
 export interface ConfirmModalProps {
   visible: boolean;
@@ -26,6 +28,9 @@ export function ConfirmModal({
   onConfirm,
   onCancel,
 }: ConfirmModalProps) {
+  const anchorRef = useRef<HTMLDivElement>(null);
+  useOverlayScrollLock(visible, anchorRef);
+
   const handleClose = () => {
     if (!loading) onCancel();
   };
@@ -49,21 +54,23 @@ export function ConfirmModal({
   ] as Array<NonNullable<ModalProps["actions"]>[number] & { loading?: boolean }>;
 
   return (
-    <Modal
-      visible={visible}
-      title={title}
-      description={description}
-      maskClosable={!loading}
-      verticalActions
-      unmountOnClose
-      onClose={handleClose}
-      actions={actions}
-    >
-      {error ? (
-        <Text className="mt-3 block break-words text-sm leading-normal text-danger">
-          {error}
-        </Text>
-      ) : null}
-    </Modal>
+    <div ref={anchorRef}>
+      <Modal
+        visible={visible}
+        title={title}
+        description={description}
+        maskClosable={!loading}
+        verticalActions
+        unmountOnClose
+        onClose={handleClose}
+        actions={actions}
+      >
+        {error ? (
+          <Text className="mt-3 block break-words text-sm leading-normal text-danger">
+            {error}
+          </Text>
+        ) : null}
+      </Modal>
+    </div>
   );
 }

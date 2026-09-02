@@ -15,7 +15,13 @@ function AppSurface() {
   return (
     <>
       <MobileHeader />
-      <main className="safe-area-main mx-auto w-full min-w-0 sm:max-w-mini">
+      <main
+        className={`safe-area-main mx-auto w-full min-w-0 sm:max-w-mini ${
+          isFocusedCheckout
+            ? "safe-area-main-without-bottom-nav"
+            : "safe-area-main-with-bottom-nav"
+        }`}
+      >
         <AppRouter />
       </main>
       {!isFocusedCheckout ? <BottomNav /> : null}

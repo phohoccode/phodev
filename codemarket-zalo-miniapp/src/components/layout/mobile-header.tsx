@@ -25,5 +25,5 @@ export function MobileHeader() {
           : location.pathname.startsWith("/disputes/") ? "Chi tiết tranh chấp"
             : location.pathname.startsWith("/sellers/") ? "Gian hàng" : env.appName);
 
-  return <Header title={title} showBackIcon={!isHome} onBackClick={() => navigate(-1)} className="mini-app-header sticky top-0 z-10" />;
+  return <Header title={title} showBackIcon={!isHome} onBackClick={() => navigate(-1)} className="mini-app-header" />;
 }

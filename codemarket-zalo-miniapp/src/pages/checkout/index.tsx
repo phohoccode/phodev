@@ -487,7 +487,6 @@ function CheckoutContent() {
                   ) : null}
                   <Button
                     className="shrink-0"
-                    size="small"
                     prefixIcon={
                       couponPending[item.id] ? undefined : (
                         <Icon icon="zi-check" size={18} />

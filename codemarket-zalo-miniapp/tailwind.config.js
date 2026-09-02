@@ -69,7 +69,8 @@ module.exports = {
         gallery: "1.15",
       },
       minHeight: {
-        page: "calc(100dvh - 82px)",
+        // AppShell owns the viewport accounting for route pages.
+        page: "100%",
       },
       keyframes: {
         "skeleton-shimmer": {

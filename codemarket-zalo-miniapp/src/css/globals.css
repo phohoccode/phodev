@@ -12,6 +12,16 @@
   --zaui-light-header-background-color: rgba(255, 255, 255, 0.94);
   --zaui-light-header-divider: #e4e9f0;
   --zaui-light-bottom-navigation-active-color: #1264d8;
+  /* ZaUI bottom nav: max(project min-height, 48px content + safe area). */
+  --mini-bottom-nav-height: max(
+    62px,
+    calc(48px + env(safe-area-inset-bottom, 0px))
+  );
+  --mini-page-bottom-gap: 16px;
+  /* ZaUI Header is 44px plus its safe-area top inset. */
+  --mini-main-top-offset: calc(
+    64px + var(--zaui-safe-area-inset-top, env(safe-area-inset-top, 0px))
+  );
 }
 
 @layer base {
@@ -37,6 +47,8 @@
     font-size: 15px;
     font-weight: 400;
     line-height: 1.5;
+    /* AnimationRoutes owns page scrolling; prevent ZaUI's body scroller from nesting it. */
+    overflow: visible;
     -webkit-font-smoothing: antialiased;
   }
 
@@ -123,16 +135,48 @@
 
 .safe-area-main {
   min-height: calc(100dvh - 52px);
-  padding: calc(32px + env(safe-area-inset-top, 0px)) 16px
-    calc(72px + env(safe-area-inset-bottom, 0px));
+  padding: var(--mini-main-top-offset) 16px 0;
 }
 /* AnimationRoutes already owns the page scroll surface; avoid a nested Page scroller. */
 .mini-app-shell .zaui-page {
   width: 100%;
   min-width: 0;
-  min-height: calc(100dvh - 82px);
+  min-height: calc(
+    100dvh - var(--mini-main-top-offset) -
+      env(safe-area-inset-bottom, 0px) - var(--mini-page-bottom-gap)
+  );
   height: auto;
+  /* Keep first-child margins inside the page box, away from the scroll owner. */
+  display: flow-root;
   overflow: visible;
+}
+/* Account for the clearance that is owned by the route scroll surface. */
+.safe-area-main-with-bottom-nav .zaui-page {
+  min-height: calc(
+    100dvh - var(--mini-main-top-offset) -
+      var(--mini-bottom-nav-height) - var(--mini-page-bottom-gap)
+  );
+}
+.safe-area-main-without-bottom-nav .zaui-page {
+  min-height: calc(
+    100dvh - var(--mini-main-top-offset) -
+      env(safe-area-inset-bottom, 0px) - var(--mini-page-bottom-gap)
+  );
+}
+/* Keep the route scrollport inside the viewport after the main top offset. */
+.mini-app-shell .zaui-routes-item {
+  max-height: calc(100dvh - var(--mini-main-top-offset));
+}
+/* Keep fixed navigation clearance on the AnimationRoutes scroll owner. */
+.safe-area-main-with-bottom-nav .zaui-routes-item {
+  padding-bottom: calc(
+    var(--mini-bottom-nav-height) + var(--mini-page-bottom-gap)
+  );
+}
+.safe-area-main-without-bottom-nav .zaui-routes-item {
+  padding-bottom: calc(
+    env(safe-area-inset-bottom, 0px) + var(--mini-page-bottom-gap)
+  );
 }
 .scrollbar-none {
   scrollbar-width: none;

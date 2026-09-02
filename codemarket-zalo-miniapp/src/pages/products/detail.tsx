@@ -11,7 +11,7 @@ import {
   useParams,
 } from "zmp-ui";
 import { EmptyState, ErrorState, LoadingState } from "@/components/feedback";
-import { ProductImage } from "@/components/marketplace";
+import { ProductImage, ReviewSection } from "@/components/marketplace";
 import { FallbackAvatar } from "@/components/fallback-avatar";
 import { formatCurrency } from "@/utils/format";
 import { useOverlayScrollLock } from "@/hooks/use-overlay-scroll-lock";
@@ -248,31 +248,11 @@ export default function ProductDetailPage() {
         ) : null}
       </Box>
       <Box className={cardClass}>
-        <Text.Title size="normal">Đánh giá gần đây</Text.Title>
-        {product.reviews?.length ? (
-          product.reviews.slice(0, 3).map((review) => (
-            <div
-              className="border-t border-line py-3 first:mt-2.5"
-              key={review.id}
-            >
-              <Text>
-                <span aria-hidden="true">
-                  <Icon icon="zi-star-solid" size={14} />
-                </span>{" "}
-                {review.rating} ·{" "}
-                {review.user?.fullName ?? review.user?.username ?? "Người dùng"}
-              </Text>
-              {review.content ? (
-                <Text size="small">{review.content}</Text>
-              ) : null}
-            </div>
-          ))
-        ) : (
-          <EmptyState
-            title="Chưa có đánh giá"
-            message="Hãy là người đầu tiên trải nghiệm sản phẩm."
-          />
-        )}
+        <ReviewSection
+          averageRating={product.averageRating}
+          reviewCount={product.reviewCount}
+          reviews={product.reviews}
+        />
       </Box>
     </Page>
   );

@@ -108,3 +108,99 @@ Residual F-015 debt is limited to intentionally explicit JSX/presentation
 density and existing shared patterns that do not yet have a proven reusable
 boundary. Release status remains **READY FOR MANUAL DEVICE QA**, not production
 approved.
+
+## Product review presentation audit (2026-09-02)
+
+Product detail now composes `components/marketplace/review-section.tsx` for the
+review summary and newest three review items. It uses only the mapped public
+fields (`rating`, `content`, `createdAt`, `fullName`, `username`, `avatarUrl`)
+plus the product's authoritative `averageRating` and `reviewCount`. `FallbackAvatar`,
+ZaUI `Box`/`Text`/`Icon`, `EmptyState`, and the existing Tailwind tokens are
+reused; content wraps without truncation and no new dependency or SCSS was
+introduced.
+
+The page does not load reviews independently, so product `LoadingState` and
+`ErrorState` remain the only loading/error boundary. The backend review
+serializer's extra raw fields (including user/review identifiers and status)
+are intentionally projected out by the Mini App mapper and are not rendered.
+Verified purchase, seller response, updated date, rating distribution, and
+pagination/“xem thêm” remain unsupported by the current contract.
+
+## Vertical scroll ownership audit (2026-09-02)
+
+ZaUI's `.zaui-routes-item` is the deliberate page-content scroll owner through
+`max-height: 100vh` and `overflow-y: auto`. ZaUI also set `body { height: 100%;
+overflow: auto; }`, which created the second document scrollbar alongside the
+route item; `.mini-app-shell` and `.safe-area-main` supplied the viewport-sized
+content that exposed it. The app-owned global override now sets `body {
+overflow: visible; }`, leaving exactly one page scroll surface without hiding
+scrollbars or changing safe-area/header/bottom-navigation layout. `.zaui-page`
+continues to use the existing `overflow: visible` override, while overlay
+scroll-lock still temporarily locks and restores the body plus discovered route
+owner for ImageViewer/modal flows.
+
+## Bottom navigation clearance audit (2026-09-02)
+
+The fixed ZaUI BottomNavigation measures `max(62px, 48px + safe-area)` because
+the project sets a 62px minimum over ZaUI's 48px content baseline. Previously,
+`.safe-area-main`'s `72px + safe-area` bottom padding sat outside the
+`.zaui-routes-item` scroll surface, so its effective clearance was zero and the
+last page content could remain behind the fixed nav. The shared AppShell now
+marks routes with or without BottomNavigation, and globals apply the semantic
+nav-height plus 16px gap directly on `.zaui-routes-item`, the route scroll
+owner. The route scrollport is also
+constrained to the available viewport below the shared main top offset.
+Checkout gets only safe-area plus the normal page gap, while all other routes
+get the actual nav clearance. No new scroll owner, per-page padding, spacer, or
+scrollbar-hiding workaround was introduced.
+
+## Home-only BottomNavigation follow-up (2026-09-02)
+
+Current source inspection finds no Home-specific vertical overflow, height,
+padding, or scroll-owner divergence from Products. Both use
+`Page className="min-h-page w-full min-w-0"` under the same AnimationRoutes
+owner; Home's hero clipping is non-vertical and its ProductGrid/ProductCard
+remain normal flow. The shared scroll-owner clearance computes to 78px at a zero bottom
+safe-area inset. Because the connected Chrome runtime exposed no browser
+instance, the reported Home-only screenshot could not be verified with
+DevTools, and no additional Home spacer/padding was added without evidence.
+
+## Profile role badge audit (2026-09-02)
+
+`ProfileContent` uses the authenticated `user` from `useMiniAppAuth()` and its
+lower-case `user.role.name` union (`user | seller | admin`). The former static
+account `List.Item` was only a role indicator (no click/navigation) and has
+been removed. Admin users now receive a non-interactive `Quản trị viên` badge
+inside the profile identity header; normal users and sellers receive no
+placeholder or raw enum. Logout, auth/session data, navigation, and backend
+authorization remain unchanged. The header flexes and wraps at narrow widths
+without introducing horizontal overflow.
+
+## Shared scroll geometry follow-up (2026-09-02)
+
+Chrome DevTools MCP runtime QA reproduced and fixed the follow-up shared
+layout issues. Before the fix, Home at 390x844 had a fixed-header bottom of
+68px and first content at 32px (36px overlap). Empty Cart had
+`.zaui-routes-item` clientHeight 812, scrollHeight 840 and 28px artificial
+overflow from its 762px full/min-height page plus 78px owner clearance.
+Runtime probes proved that removing owner padding removed the range, removing
+the child min-height removed it while retaining clearance, main top padding
+moved content without changing owner scrollHeight, and owner top padding
+increased scrollHeight. Owner top padding was therefore not used.
+
+The final contract uses the ZaUI header occupied height for
+`--mini-main-top-offset` (`44px + var(--zaui-safe-area-inset-top, env(...))`),
+keeps `.zaui-routes-item` as the sole vertical page owner, and subtracts the
+matching BottomNavigation/no-nav clearance from `.zaui-page` min-height. The
+page is also `display: flow-root` so first-child margins cannot collapse into
+the owner (this removed the 4px empty-checkout range). No scrollbar hiding,
+global overflow lock, spacer or per-page padding was added.
+
+Chrome MCP post-fix checks passed at 320x568, 390x844 and 430x932: Home starts
+at the 68px header boundary, has one intended overflowing owner and leaves
+about 30px before the fixed nav at maximum scroll; empty Cart has equal owner
+client/scroll heights and no overflowing element; Checkout has no nav and no
+short-page scroll range. Route, BottomNav, ImageViewer, ConfirmModal and
+SecureImageViewer
+regressions were exercised. Chrome's bottom safe-area inset is zero; native
+Zalo/iOS safe-area QA remains required.

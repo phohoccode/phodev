@@ -10,7 +10,6 @@ type ProfileIcon =
   | "zi-list-1"
   | "zi-clock-1"
   | "zi-warning-circle"
-  | "zi-user"
   | "zi-leave";
 
 function ProfileAction({
@@ -45,19 +44,6 @@ function ProfileAction({
   );
 }
 
-function ProfileStaticRow({ icon, label }: { icon: ProfileIcon; label: string }) {
-  return (
-    <List.Item className="border-t border-line p-0 text-ink">
-      <div className="flex min-h-12 w-full items-center px-4 text-left">
-        <span className="flex min-w-0 flex-1 items-center gap-2.5 break-words text-sm font-medium leading-tight">
-          <Icon className="shrink-0 text-brand" icon={icon} size={18} />
-          {label}
-        </span>
-      </div>
-    </List.Item>
-  );
-}
-
 function ProfileSection({
   title,
   children,
@@ -82,7 +68,9 @@ function ProfileContent() {
   const navigate = useNavigate();
   const [logoutConfirmVisible, setLogoutConfirmVisible] = useState(false);
   const [logoutPending, setLogoutPending] = useState(false);
-  const displayName = user?.fullName || user?.username || "Tài khoản CodeMarket";
+  const displayName =
+    user?.fullName || user?.username || "Tài khoản CodeMarket";
+  const isAdmin = user?.role.name === "admin";
 
   const confirmLogout = async () => {
     if (logoutPending) return;
@@ -94,7 +82,7 @@ function ProfileContent() {
 
   return (
     <Page className="min-h-page w-full min-w-0">
-      <div className="mb-3.5 flex min-w-0 items-center gap-3 rounded-mini-lg bg-gradient-to-br from-[#155fc5] to-[#1d7be4] p-4.5 text-white shadow-[0_10px_22px_rgba(18,100,216,0.18)]">
+      <div className="mb-3.5 flex min-w-0 items-start gap-3 rounded-mini-lg bg-gradient-to-br from-[#155fc5] to-[#1d7be4] p-4.5 text-white shadow-[0_10px_22px_rgba(18,100,216,0.18)]">
         <FallbackAvatar
           className="shrink-0"
           src={user?.avatarUrl}
@@ -102,9 +90,16 @@ function ProfileContent() {
           size={56}
         />
         <div className="min-w-0 flex-1">
-          <span className="block break-words text-lg font-semibold leading-tight">
-            {displayName}
-          </span>
+          <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+            <span className="min-w-0 flex-1 basis-40 break-words text-lg font-semibold leading-tight">
+              {displayName}
+            </span>
+            {isAdmin ? (
+              <span className="inline-flex shrink-0 items-center rounded-full bg-white/20 px-2 py-0.5 text-xs font-semibold leading-4 text-white ring-1 ring-white/20">
+                Quản trị viên
+              </span>
+            ) : null}
+          </div>
           <span className="mt-1 block break-words text-xs leading-tight text-white/80">
             {user?.email}
           </span>
@@ -130,14 +125,6 @@ function ProfileContent() {
       </ProfileSection>
 
       <ProfileSection title="Tài khoản">
-        <ProfileStaticRow
-          icon="zi-user"
-          label={
-            user?.role.name === "user"
-              ? "Tài khoản CodeMarket"
-              : `Tài khoản ${user?.role.name}`
-          }
-        />
         <ProfileAction
           icon="zi-leave"
           label="Đăng xuất"

@@ -20,7 +20,10 @@ export function AppRouter() {
     <AnimationRoutes>
       <Route path={ROUTES.home} element={<HomePage />} />
       <Route path={ROUTES.products} element={<ProductsPage />} />
-      <Route path={ROUTES.productDetailPattern} element={<ProductDetailPage />} />
+      <Route
+        path={ROUTES.productDetailPattern}
+        element={<ProductDetailPage />}
+      />
       <Route path={ROUTES.sellerDetailPattern} element={<SellerDetailPage />} />
       <Route path={ROUTES.cart} element={<CartPage />} />
       <Route path={ROUTES.checkout} element={<CheckoutPage />} />
@@ -29,7 +32,10 @@ export function AppRouter() {
       <Route path={ROUTES.refunds} element={<RefundsPage />} />
       <Route path={ROUTES.refundDetailPattern} element={<RefundDetailPage />} />
       <Route path={ROUTES.disputes} element={<DisputesPage />} />
-      <Route path={ROUTES.disputeDetailPattern} element={<DisputeDetailPage />} />
+      <Route
+        path={ROUTES.disputeDetailPattern}
+        element={<DisputeDetailPage />}
+      />
       <Route path={ROUTES.profile} element={<ProfilePage />} />
       <Route path="*" element={<NotFoundPage />} />
     </AnimationRoutes>
