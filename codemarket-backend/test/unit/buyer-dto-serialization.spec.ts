@@ -26,6 +26,7 @@ describe('buyer DTO serialization boundaries', () => {
         order: { id: 'order-1', orderNumber: 'CM-1', status: 'paid', paidAt: null },
         orderItem: { id: 'item-1', productTitle: 'Product', productSlug: 'product', totalPrice: 100 },
         product: { id: 'product-1', title: 'Product', slug: 'product' },
+        seller: { id: 'seller-1', shopName: 'Shop', slug: 'shop', userId: 'seller-user-1' },
         comments: [
           {
             id: 'comment-1',
@@ -47,6 +48,12 @@ describe('buyer DTO serialization boundaries', () => {
     expect(result.comments[0]).not.toHaveProperty('authorId');
     expect(result.comments[0]).not.toHaveProperty('author');
     expect(result.comments[0].senderName).toBe('Admin');
+    expect(result.seller).toEqual({
+      id: 'seller-1',
+      shopName: 'Shop',
+      slug: 'shop',
+    });
+    expect(result.seller).not.toHaveProperty('userId');
   });
 
   it('does not expose internal order/user fields in buyer order DTOs', () => {
@@ -96,5 +103,10 @@ describe('buyer DTO serialization boundaries', () => {
     expect(result.items[0].seller).toEqual({ id: 'seller-1', shopName: 'Shop', slug: 'shop' });
     expect(result.items[0].product).toEqual({ id: 'product-1', title: 'Product', slug: 'product', price: 100 });
     expect(result.items[0]).not.toHaveProperty('couponId');
+    expect(result.items[0]).toMatchObject({
+      couponCode: 'SAVE',
+      couponType: 'fixed',
+      couponValue: 10,
+    });
   });
 });

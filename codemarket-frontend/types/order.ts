@@ -98,16 +98,6 @@ export interface Order {
   payments: Payment[];
 }
 
-export interface OrderPage {
-  items: Order[];
-  total: number;
-  page: number;
-  limit: number;
-  totalPages: number;
-  hasNext: boolean;
-  hasPrev: boolean;
-}
-
 export interface DownloadFile {
   id: string;
   originalName: string;

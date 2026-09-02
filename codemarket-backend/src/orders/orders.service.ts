@@ -367,6 +367,20 @@ export class OrdersService {
     };
   }
 
+  /**
+   * Preserve the legacy GET /orders array contract used by the existing Web
+   * application. Pagination lives at GET /orders/page for newer clients.
+   */
+  async findUserOrdersLegacy(userId: string) {
+    const orders = await this.prisma.order.findMany({
+      where: { userId, deletedAt: null },
+      include: orderInclude,
+      orderBy: { createdAt: 'desc' },
+    });
+
+    return orders.map((order) => this.serializeOrder(order));
+  }
+
   async findAllAdmin() {
     const orders = await this.prisma.order.findMany({
       where: { deletedAt: null },
@@ -477,7 +491,14 @@ export class OrdersService {
       totalPrice: Number(item.totalPrice),
       discountAmount: Number(item.discountAmount ?? 0),
       ...(buyerSafe
-        ? {}
+        ? {
+            couponCode: item.couponCode,
+            couponType: item.couponType,
+            couponValue:
+              item.couponValue === null || item.couponValue === undefined
+                ? null
+                : Number(item.couponValue),
+          }
         : {
             couponId: item.couponId,
             couponCode: item.couponCode,

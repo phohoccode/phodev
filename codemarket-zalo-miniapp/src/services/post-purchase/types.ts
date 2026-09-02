@@ -53,6 +53,6 @@ export interface Dispute {
   order?: { id: string; orderNumber: string; status: string; paidAt?: string | null };
   orderItem?: { id: string; productTitle: string; productSlug: string; totalPrice: number };
   product?: { id: string; title: string; slug: string };
+  seller?: { id: string; shopName: string; slug: string } | null;
   comments?: DisputeComment[];
 }
-

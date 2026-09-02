@@ -654,6 +654,13 @@ export class DisputesService {
                   slug: dispute.product.slug,
                 }
               : null,
+            seller: dispute.seller
+              ? {
+                  id: dispute.seller.id,
+                  shopName: dispute.seller.shopName,
+                  slug: dispute.seller.slug,
+                }
+              : null,
           }
         : dispute),
       outcome:

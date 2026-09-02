@@ -2,7 +2,6 @@ import type {
   Cart,
   DownloadFile,
   Order,
-  OrderPage,
   OrderPaymentStatus,
   PayosPaymentResponse,
   Payment,
@@ -60,7 +59,7 @@ export const orderApi = {
     });
   },
   getMine() {
-    return apiRequest<OrderPage>('/orders?page=1&limit=50').then((page) => page.items);
+    return apiRequest<Order[]>('/orders');
   },
   getOne(orderId: string) {
     return apiRequest<Order>(`/orders/${orderId}`);

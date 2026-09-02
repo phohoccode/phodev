@@ -31,6 +31,6 @@ export const checkoutApi = {
     return apiClient.get<OrderSummary>(`/orders/${encodeURIComponent(orderId)}`);
   },
   getOrders(page = 1, limit = 20): Promise<OrderPage> {
-    return apiClient.get<OrderPage>("/orders", { query: { page, limit } });
+    return apiClient.get<OrderPage>("/orders/page", { query: { page, limit } });
   },
 };

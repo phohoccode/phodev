@@ -29,7 +29,14 @@ export class OrdersController {
   @Get()
   @ApiOperation({ summary: 'Get current user order history' })
   @ApiOkResponse({ description: 'Current user orders' })
-  findMine(@CurrentUser('id') userId: string, @Query() query: OrderQueryDto) {
+  findMine(@CurrentUser('id') userId: string) {
+    return this.ordersService.findUserOrdersLegacy(userId);
+  }
+
+  @Get('page')
+  @ApiOperation({ summary: 'Get paginated current user order history' })
+  @ApiOkResponse({ description: 'Paginated current user orders' })
+  findMinePage(@CurrentUser('id') userId: string, @Query() query: OrderQueryDto) {
     return this.ordersService.findUserOrders(userId, query);
   }
 

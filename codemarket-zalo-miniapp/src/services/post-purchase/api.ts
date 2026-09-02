@@ -5,7 +5,7 @@ import type { Dispute, DownloadFile, PurchasedProduct, RefundPage, RefundSummary
 
 export const purchasesApi = {
   list(page = 1, limit = 20): Promise<OrderPage> {
-    return apiClient.get<OrderPage>("/orders", { query: { page, limit } });
+    return apiClient.get<OrderPage>("/orders/page", { query: { page, limit } });
   },
   get(id: string): Promise<OrderSummary> { return apiClient.get<OrderSummary>(`/orders/${encodeURIComponent(id)}`); },
 };

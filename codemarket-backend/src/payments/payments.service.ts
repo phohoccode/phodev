@@ -724,15 +724,15 @@ export class PaymentsService {
       );
     }
 
+    const providerStatus = String(providerPayment.status).toUpperCase();
     const providerSnapshot = {
-      status: providerPayment.status,
+      status: providerStatus,
       amountPaid: providerPayment.amountPaid,
       amountRemaining: providerPayment.amountRemaining,
       checkedAt: new Date().toISOString(),
     };
-    await this.storeProviderStatus(payment.id, providerSnapshot);
 
-    if (providerPayment.status === "PAID") {
+    if (providerStatus === "PAID") {
       if (
         Math.round(Number(providerPayment.amountPaid)) !==
         Math.round(Number(payment.amount))
@@ -744,11 +744,22 @@ export class PaymentsService {
             paymentId: payment.id,
           }),
         );
+        await this.markPayosPaymentFailed(
+          payment.id,
+          "payOS reported PAID with a mismatched paid amount; manual review required",
+          {
+            ...providerSnapshot,
+            reconciliationState: "amount_mismatch",
+          },
+          PaymentStatus.failed,
+          false,
+        );
         throw new BadRequestException(
           "Số tiền thanh toán từ payOS không khớp với đơn hàng.",
         );
       }
 
+      await this.storeProviderStatus(payment.id, providerSnapshot);
       const transactions = providerPayment.transactions ?? [];
       const transaction = transactions[transactions.length - 1];
       await this.finalizePayosPayment(payment.id, {
@@ -759,17 +770,18 @@ export class PaymentsService {
         reference: transaction?.reference ?? null,
         paymentLinkId: providerPayment.id,
       });
-    } else if (["CANCELLED", "EXPIRED", "FAILED"].includes(providerPayment.status)) {
+    } else if (["CANCELLED", "EXPIRED", "FAILED"].includes(providerStatus)) {
       await this.markPayosPaymentFailed(
         payment.id,
-        `payOS payment ${providerPayment.status.toLowerCase()}`,
+        `payOS payment ${providerStatus.toLowerCase()}`,
         providerSnapshot,
-        providerPayment.status === "CANCELLED" ||
-          providerPayment.status === "EXPIRED"
+        providerStatus === "CANCELLED" || providerStatus === "EXPIRED"
           ? PaymentStatus.cancelled
           : PaymentStatus.failed,
         !options.preserveCouponReservation,
       );
+    } else {
+      await this.storeProviderStatus(payment.id, providerSnapshot);
     }
 
     return this.getOrderPaymentStatus(userId, role, orderId);
@@ -778,7 +790,13 @@ export class PaymentsService {
   async getOrderPaymentStatus(userId: string, role: RoleName, orderId: string) {
     const order = await this.prisma.order.findUnique({
       where: { id: orderId },
-      include: { payments: { orderBy: { createdAt: "desc" } } },
+      include: {
+        items: { select: { id: true, couponId: true } },
+        payments: { orderBy: { createdAt: "desc" } },
+        couponRedemptions: {
+          select: { orderItemId: true, status: true, expiresAt: true },
+        },
+      },
     });
 
     if (!order || order.deletedAt) {
@@ -911,7 +929,12 @@ export class PaymentsService {
 
       const latePayment = currentOrder.status === OrderStatus.cancelled;
       const updatedOrder = await tx.order.updateMany({
-        where: { id: payment.orderId, status: { not: OrderStatus.paid } },
+        // A paid webhook may legitimately arrive after cancellation, but a
+        // refunded order must never be moved back to paid by a late retry.
+        where: {
+          id: payment.orderId,
+          status: { in: [OrderStatus.pending, OrderStatus.cancelled] },
+        },
         data: { status: OrderStatus.paid, paidAt: new Date() },
       });
       if (updatedOrder.count === 0) return notifications;
