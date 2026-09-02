@@ -99,7 +99,11 @@ export default function ProductsPage() {
         controller.signal,
       ).then(
         (result) => {
-          if (controller.signal.aborted || requestVersion !== queryVersionRef.current) return;
+          if (
+            controller.signal.aborted ||
+            requestVersion !== queryVersionRef.current
+          )
+            return;
           setProducts(result.items);
           setHasNext(result.hasNext);
           setLoading(false);
@@ -141,42 +145,55 @@ export default function ProductsPage() {
     loadMoreControllerRef.current?.abort();
     loadMoreControllerRef.current = controller;
     setLoadingMore(true);
-    getProducts({
-      q: search.trim() || undefined,
-      category,
-      sort,
-      page: page + 1,
-      limit: 12,
-    }, controller.signal).then(
-      (result) => {
-        if (controller.signal.aborted || requestVersion !== queryVersionRef.current) return;
-        setProducts((current) => {
-          const ids = new Set(current.map((item) => item.id));
-          return [
-            ...current,
-            ...result.items.filter((item) => !ids.has(item.id)),
-          ];
-        });
-        setPage(result.page);
-        setHasNext(result.hasNext);
-        setLoadingMore(false);
+    getProducts(
+      {
+        q: search.trim() || undefined,
+        category,
+        sort,
+        page: page + 1,
+        limit: 12,
       },
-      (reason: unknown) => {
-        if (controller.signal.aborted || requestVersion !== queryVersionRef.current) return;
-        setError(
-          getUserFacingErrorMessage(
-            reason,
-            "Không thể tải thêm sản phẩm. Vui lòng thử lại.",
-          ),
-        );
-        setLoadingMore(false);
-      },
-    ).finally(() => {
-      if (loadMoreControllerRef.current === controller) {
-        loadMoreControllerRef.current = undefined;
-        setLoadingMore(false);
-      }
-    });
+      controller.signal,
+    )
+      .then(
+        (result) => {
+          if (
+            controller.signal.aborted ||
+            requestVersion !== queryVersionRef.current
+          )
+            return;
+          setProducts((current) => {
+            const ids = new Set(current.map((item) => item.id));
+            return [
+              ...current,
+              ...result.items.filter((item) => !ids.has(item.id)),
+            ];
+          });
+          setPage(result.page);
+          setHasNext(result.hasNext);
+          setLoadingMore(false);
+        },
+        (reason: unknown) => {
+          if (
+            controller.signal.aborted ||
+            requestVersion !== queryVersionRef.current
+          )
+            return;
+          setError(
+            getUserFacingErrorMessage(
+              reason,
+              "Không thể tải thêm sản phẩm. Vui lòng thử lại.",
+            ),
+          );
+          setLoadingMore(false);
+        },
+      )
+      .finally(() => {
+        if (loadMoreControllerRef.current === controller) {
+          loadMoreControllerRef.current = undefined;
+          setLoadingMore(false);
+        }
+      });
   };
   return (
     <Page className="min-h-page w-full min-w-0">
@@ -201,8 +218,16 @@ export default function ProductsPage() {
           onSubmit={() => updateUrl({ q: search, category, sort })}
         />
         {categoriesError ? (
-          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-mini-md border border-danger/20 bg-danger-soft p-3" role="alert">
-            <Text size="small" className="min-w-0 flex-1 break-words text-danger">{categoriesError}</Text>
+          <div
+            className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-mini-md border border-danger/20 bg-danger-soft p-3"
+            role="alert"
+          >
+            <Text
+              size="small"
+              className="min-w-0 flex-1 break-words text-danger"
+            >
+              {categoriesError}
+            </Text>
             <Button
               size="small"
               variant="tertiary"
@@ -229,8 +254,13 @@ export default function ProductsPage() {
               : "Khám phá theo nhu cầu"}
           </Text>
           <div className="mt-2 flex min-w-0 flex-1 basis-40 items-center justify-end gap-2">
-            <Text size="small" className="inline-flex shrink-0 items-center gap-1">
-              <span aria-hidden="true"><Icon icon="zi-reorder-solid" size={16} /></span>
+            <Text
+              size="small"
+              className="inline-flex shrink-0 items-center gap-1"
+            >
+              <span aria-hidden="true">
+                <Icon icon="zi-reorder-solid" size={16} />
+              </span>
               Sắp xếp
             </Text>
             <Select

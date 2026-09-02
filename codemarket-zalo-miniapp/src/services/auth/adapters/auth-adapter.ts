@@ -1,4 +1,4 @@
-import type { AuthSessionResponse, MiniAppUser } from '../types';
+import type { AuthSessionResponse, MiniAppUser } from "../types";
 
 export interface AuthAdapter {
   login(): Promise<AuthSessionResponse>;

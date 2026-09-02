@@ -33,8 +33,10 @@ export const SNACKBAR_MESSAGES = {
   couponRemoveError: "Không thể bỏ mã giảm giá. Vui lòng thử lại.",
   paymentCreateError: "Không thể tạo phiên thanh toán. Vui lòng thử lại.",
   paymentOpenError: "Không thể mở trang thanh toán. Vui lòng thử lại.",
-  paymentStatusError: "Không thể kiểm tra trạng thái thanh toán. Vui lòng thử lại.",
-  paymentPending: "Chưa ghi nhận thanh toán. Vui lòng kiểm tra lại sau ít phút.",
+  paymentStatusError:
+    "Không thể kiểm tra trạng thái thanh toán. Vui lòng thử lại.",
+  paymentPending:
+    "Chưa ghi nhận thanh toán. Vui lòng kiểm tra lại sau ít phút.",
   paymentProcessing: "Thanh toán đang được xác nhận.",
   paymentCopied: "Đã sao chép thông tin chuyển khoản.",
   paymentCopyError: "Không thể sao chép thông tin. Vui lòng thử lại.",
@@ -71,7 +73,8 @@ export function useAppSnackbar() {
       const dedupeWindowMs = options.dedupeWindowMs ?? DEFAULT_DEDUPE_WINDOW_MS;
       pruneRecentMessages(now);
       const lastShownAt = recentMessages.get(dedupeKey);
-      if (lastShownAt !== undefined && now - lastShownAt < dedupeWindowMs) return;
+      if (lastShownAt !== undefined && now - lastShownAt < dedupeWindowMs)
+        return;
       recentMessages.set(dedupeKey, now);
 
       const {
@@ -91,11 +94,13 @@ export function useAppSnackbar() {
   );
 
   const showSuccess = useCallback(
-    (text: string, options?: AppSnackbarOptions) => show("success", text, options),
+    (text: string, options?: AppSnackbarOptions) =>
+      show("success", text, options),
     [show],
   );
   const showError = useCallback(
-    (text: string, options?: AppSnackbarOptions) => show("error", text, options),
+    (text: string, options?: AppSnackbarOptions) =>
+      show("error", text, options),
     [show],
   );
   const showInfo = useCallback(
@@ -103,11 +108,13 @@ export function useAppSnackbar() {
     [show],
   );
   const showWarning = useCallback(
-    (text: string, options?: AppSnackbarOptions) => show("warning", text, options),
+    (text: string, options?: AppSnackbarOptions) =>
+      show("warning", text, options),
     [show],
   );
   const showLoading = useCallback(
-    (text: string, options?: AppSnackbarOptions) => show("loading", text, options),
+    (text: string, options?: AppSnackbarOptions) =>
+      show("loading", text, options),
     [show],
   );
   const close = useCallback(() => closeSnackbarRef.current(), []);

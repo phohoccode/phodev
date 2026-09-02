@@ -4,7 +4,8 @@ export const ROUTES = {
   productDetailPattern: "/products/:id",
   productDetail: (id: string): string => `/products/${encodeURIComponent(id)}`,
   sellerDetailPattern: "/sellers/:slug",
-  sellerDetail: (slug: string): string => `/sellers/${encodeURIComponent(slug)}`,
+  sellerDetail: (slug: string): string =>
+    `/sellers/${encodeURIComponent(slug)}`,
   cart: "/cart",
   checkout: "/checkout",
   orders: "/orders",

@@ -8,7 +8,12 @@ interface FallbackAvatarProps {
   className?: string;
 }
 
-export function FallbackAvatar({ src, name, size = 48, className = "" }: FallbackAvatarProps) {
+export function FallbackAvatar({
+  src,
+  name,
+  size = 48,
+  className = "",
+}: FallbackAvatarProps) {
   const [failed, setFailed] = useState(!src);
 
   useEffect(() => {
@@ -17,7 +22,16 @@ export function FallbackAvatar({ src, name, size = 48, className = "" }: Fallbac
 
   return (
     <Avatar className={className} size={size}>
-      {failed || !src ? name.charAt(0).toUpperCase() : <img className="h-full w-full object-cover" src={src} alt={name} onError={() => setFailed(true)} />}
+      {failed || !src ? (
+        name.charAt(0).toUpperCase()
+      ) : (
+        <img
+          className="h-full w-full object-cover"
+          src={src}
+          alt={name}
+          onError={() => setFailed(true)}
+        />
+      )}
     </Avatar>
   );
 }

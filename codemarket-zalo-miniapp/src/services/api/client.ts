@@ -113,11 +113,12 @@ export class ApiClient {
           headers.set(key, value),
         );
 
-      const requestBody = body instanceof FormData
-        ? body
-        : body === undefined
-          ? undefined
-          : JSON.stringify(body);
+      const requestBody =
+        body instanceof FormData
+          ? body
+          : body === undefined
+            ? undefined
+            : JSON.stringify(body);
       if (body instanceof FormData) headers.delete("Content-Type");
       const response = await fetch(buildUrl(baseUrl, path, query), {
         ...requestInit,
@@ -171,26 +172,49 @@ export class ApiClient {
     if (response.status === 204) return undefined as T;
     const contentType = response.headers.get("content-type") ?? "";
     if (!contentType.toLowerCase().includes("application/json")) {
-      throw new ApiError(fallbackMessages.invalid_response, { kind: "invalid_response", status: response.status });
+      throw new ApiError(fallbackMessages.invalid_response, {
+        kind: "invalid_response",
+        status: response.status,
+      });
     }
-    try { return (await response.json()) as T; } catch {
-      throw new ApiError(fallbackMessages.invalid_response, { kind: "invalid_response", status: response.status });
+    try {
+      return (await response.json()) as T;
+    } catch {
+      throw new ApiError(fallbackMessages.invalid_response, {
+        kind: "invalid_response",
+        status: response.status,
+      });
     }
   }
 
-  async requestBlob(path: string, options: Omit<ApiRequestOptions, "body" | "method"> = {}): Promise<Blob> {
-    const response = await this.requestResponse(path, { ...options, method: "GET" });
+  async requestBlob(
+    path: string,
+    options: Omit<ApiRequestOptions, "body" | "method"> = {},
+  ): Promise<Blob> {
+    const response = await this.requestResponse(path, {
+      ...options,
+      method: "GET",
+    });
     if (!response.ok) {
       throw apiErrorFromPayload(response.status, await readJson(response), {
         authEndpoint: isAuthEndpoint(path),
       });
     }
-    try { return await response.blob(); } catch {
-      throw new ApiError(fallbackMessages.invalid_response, { kind: "invalid_response", status: response.status });
+    try {
+      return await response.blob();
+    } catch {
+      throw new ApiError(fallbackMessages.invalid_response, {
+        kind: "invalid_response",
+        status: response.status,
+      });
     }
   }
 
-  postForm<T>(path: string, body: FormData, options?: Omit<ApiRequestOptions, "method" | "body">): Promise<T> {
+  postForm<T>(
+    path: string,
+    body: FormData,
+    options?: Omit<ApiRequestOptions, "method" | "body">,
+  ): Promise<T> {
     return this.request<T>(path, { ...options, method: "POST", body });
   }
 

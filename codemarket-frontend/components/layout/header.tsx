@@ -48,7 +48,7 @@ const mainNav = [
 ];
 
 const exploreLinks = [
-  { href: "/top-sellers", label: "Bảng xếp hạng seller" },
+  { href: "/top-sellers", label: "Bảng xếp hạng người bán" },
   { href: "/categories/nextjs", label: "Next.js" },
   { href: "/categories/ui-templates", label: "UI Kits" },
   { href: "/become-seller", label: "Trở thành người bán" },

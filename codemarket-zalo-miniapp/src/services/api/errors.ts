@@ -90,7 +90,9 @@ function isSafeBackendMessage(value: string): boolean {
     !technicalMessageIndicators.some((indicator) =>
       normalized.includes(indicator),
     ) &&
-    !/\b(?:must|should|stack trace|failed to|undefined|null)\b/i.test(message) &&
+    !/\b(?:must|should|stack trace|failed to|undefined|null)\b/i.test(
+      message,
+    ) &&
     !/https?:\/\/|[A-Za-z]:\\/u.test(message)
   );
 }
@@ -168,12 +170,12 @@ export function apiErrorFromPayload(
   const messages = extractMessages(payload?.message);
   const message =
     options.authEndpoint && status === 401
-      ? messages[0] ?? statusFallback(status)
+      ? (messages[0] ?? statusFallback(status))
       : payload?.code === "MAINTENANCE_MODE"
-        ? messages[0] ?? statusFallback(status)
+        ? (messages[0] ?? statusFallback(status))
         : status >= 500 && status !== 429
           ? statusFallback(status)
-          : messages[0] ?? statusFallback(status);
+          : (messages[0] ?? statusFallback(status));
 
   return new ApiError(message, {
     kind: "http",
@@ -224,7 +226,7 @@ export function normalizeApiError(error: unknown): NormalizedApiError {
       status: error.status,
       code: error.code,
       message: isMaintenance
-        ? error.messages[0] ?? userFacingFallbacks.server
+        ? (error.messages[0] ?? userFacingFallbacks.server)
         : userFacingFallbacks.server,
       messages: isMaintenance ? error.messages : [],
       kind: isMaintenance
@@ -240,9 +242,10 @@ export function normalizeApiError(error: unknown): NormalizedApiError {
     return {
       status: error.status,
       code: error.code,
-      message: error.kind === "timeout"
-        ? fallbackMessages.timeout
-        : fallbackMessages.network,
+      message:
+        error.kind === "timeout"
+          ? fallbackMessages.timeout
+          : fallbackMessages.network,
       messages: [],
       kind: "network",
       safeToDisplay: false,
@@ -292,11 +295,12 @@ export function normalizeApiError(error: unknown): NormalizedApiError {
     code: error.code,
     message: messages[0] ?? statusFallback(error.status),
     messages,
-    kind: error.status === 422
-      ? "validation"
-      : providerError
-        ? "provider"
-        : statusKind(error.status),
+    kind:
+      error.status === 422
+        ? "validation"
+        : providerError
+          ? "provider"
+          : statusKind(error.status),
     safeToDisplay: messages.length > 0 && !providerError,
   };
 }
@@ -309,7 +313,7 @@ export function getUserFacingErrorMessage(
   if (normalized.status === 429) return normalized.message;
   return normalized.safeToDisplay
     ? normalized.message
-    : fallback ?? normalized.message;
+    : (fallback ?? normalized.message);
 }
 
 export function isAuthError(error: unknown): boolean {

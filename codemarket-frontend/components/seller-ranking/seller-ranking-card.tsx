@@ -24,7 +24,7 @@ export function SellerRankingCard({
     <article
       className={cn(
         "neo-card flex min-w-0 flex-col gap-4 bg-paper p-4",
-        featured && "border-acid bg-acid sm:p-6",
+        featured && "border-acid bg-acid",
       )}
       aria-label={`${rankLabel}: ${seller.shopName}`}
     >
@@ -46,7 +46,7 @@ export function SellerRankingCard({
         <ShopAvatar
           shopName={seller.shopName}
           avatarUrl={seller.avatarUrl}
-          size={compact ? "md" : item.rank === 1 ? "lg" : "md"}
+          size="md"
           className={compact ? "h-14 w-14 text-2xl" : undefined}
         />
         <div className="min-w-0 flex-1">

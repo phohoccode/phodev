@@ -24,7 +24,11 @@ export function ProductImage({
 
   if (failed) {
     return (
-      <div className={`flex flex-col items-center justify-center gap-1 overflow-hidden bg-[linear-gradient(145deg,#eef3f8,#e4eaf1)] text-xs font-medium leading-tight text-muted ${className}`} role="img" aria-label={alt}>
+      <div
+        className={`flex flex-col items-center justify-center gap-1 overflow-hidden bg-[linear-gradient(145deg,#eef3f8,#e4eaf1)] text-xs font-medium leading-tight text-muted ${className}`}
+        role="img"
+        aria-label={alt}
+      >
         <Icon icon="zi-add-photo" />
         <span>Sản phẩm</span>
       </div>

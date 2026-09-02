@@ -51,7 +51,9 @@ export function ConfirmModal({
       onClick: onConfirm,
       key: "confirm",
     },
-  ] as Array<NonNullable<ModalProps["actions"]>[number] & { loading?: boolean }>;
+  ] as Array<
+    NonNullable<ModalProps["actions"]>[number] & { loading?: boolean }
+  >;
 
   return (
     <div ref={anchorRef}>

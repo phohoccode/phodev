@@ -1,7 +1,13 @@
 import { useEffect, useState } from "react";
 import QRCode from "qrcode";
 
-export function PaymentQr({ payload, label }: { payload: string; label: string }) {
+export function PaymentQr({
+  payload,
+  label,
+}: {
+  payload: string;
+  label: string;
+}) {
   const [dataUrl, setDataUrl] = useState<string>();
   const [failed, setFailed] = useState(false);
 

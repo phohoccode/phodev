@@ -58,7 +58,7 @@ export function useOrderDetail(id: string | undefined) {
       order.payments.find((item) => item.method === "payos");
     const expired = Boolean(
       latestPayosPayment?.isExpired ||
-        latestPayosPayment?.providerStatus === "EXPIRED",
+      latestPayosPayment?.providerStatus === "EXPIRED",
     );
     return {
       expired,

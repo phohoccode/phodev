@@ -13,11 +13,36 @@ import { useMiniAppAuth } from "@/services/auth";
 type IconName = keyof typeof import("zmp-ui/icon").IconString;
 
 const tabs = [
-  { key: ROUTES.home, label: "Trang chủ", icon: "zi-home", activeIcon: "zi-home" },
-  { key: ROUTES.products, label: "Sản phẩm", icon: "zi-search", activeIcon: "zi-search" },
-  { key: ROUTES.cart, label: "Giỏ hàng", icon: "zi-more-grid", activeIcon: "zi-more-grid-solid" },
-  { key: ROUTES.orders, label: "Đơn mua", icon: "zi-list-1", activeIcon: "zi-list-1" },
-  { key: ROUTES.profile, label: "Tài khoản", icon: "zi-user", activeIcon: "zi-user-solid" },
+  {
+    key: ROUTES.home,
+    label: "Trang chủ",
+    icon: "zi-home",
+    activeIcon: "zi-home",
+  },
+  {
+    key: ROUTES.products,
+    label: "Sản phẩm",
+    icon: "zi-search",
+    activeIcon: "zi-search",
+  },
+  {
+    key: ROUTES.cart,
+    label: "Giỏ hàng",
+    icon: "zi-more-grid",
+    activeIcon: "zi-more-grid-solid",
+  },
+  {
+    key: ROUTES.orders,
+    label: "Đơn mua",
+    icon: "zi-list-1",
+    activeIcon: "zi-list-1",
+  },
+  {
+    key: ROUTES.profile,
+    label: "Tài khoản",
+    icon: "zi-user",
+    activeIcon: "zi-user-solid",
+  },
 ] as const;
 
 function CartNavIcon({ icon, count }: { icon: IconName; count: number }) {
@@ -48,7 +73,11 @@ export function BottomNav() {
   const { pathname } = useLocation();
   const { state } = useMiniAppAuth();
   const neutral = pathname.startsWith("/sellers");
-  const cart = useSyncExternalStore(subscribeCart, getCachedCart, getCachedCart);
+  const cart = useSyncExternalStore(
+    subscribeCart,
+    getCachedCart,
+    getCachedCart,
+  );
   const count = getCartCount(cart);
   useEffect(() => {
     if (state === "AUTHENTICATED" && !getCachedCart())

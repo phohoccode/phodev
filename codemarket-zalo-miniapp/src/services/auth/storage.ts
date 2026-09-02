@@ -1,8 +1,8 @@
-import { nativeStorage } from 'zmp-sdk';
-import { DEV_AUTH_ENABLED } from './adapters';
+import { nativeStorage } from "zmp-sdk";
+import { DEV_AUTH_ENABLED } from "./adapters";
 
-const ACCESS_TOKEN_KEY = 'codemarket_access_token';
-const REFRESH_TOKEN_KEY = 'codemarket_refresh_token';
+const ACCESS_TOKEN_KEY = "codemarket_access_token";
+const REFRESH_TOKEN_KEY = "codemarket_refresh_token";
 let memoryAccessToken: string | undefined;
 let memoryRefreshToken: string | undefined;
 const devBrowserStorageEnabled = DEV_AUTH_ENABLED;
@@ -32,7 +32,11 @@ function write(key: string, value: string): void {
   if (key === ACCESS_TOKEN_KEY) memoryAccessToken = value;
   if (key === REFRESH_TOKEN_KEY) memoryRefreshToken = value;
   if (devBrowserStorageEnabled) {
-    try { globalThis.sessionStorage.setItem(key, value); } catch { /* simulator storage may be unavailable */ }
+    try {
+      globalThis.sessionStorage.setItem(key, value);
+    } catch {
+      /* simulator storage may be unavailable */
+    }
   }
   try {
     nativeStorage.setItem(key, value);
@@ -45,7 +49,11 @@ function remove(key: string): void {
   if (key === ACCESS_TOKEN_KEY) memoryAccessToken = undefined;
   if (key === REFRESH_TOKEN_KEY) memoryRefreshToken = undefined;
   if (devBrowserStorageEnabled) {
-    try { globalThis.sessionStorage.removeItem(key); } catch { /* simulator storage may be unavailable */ }
+    try {
+      globalThis.sessionStorage.removeItem(key);
+    } catch {
+      /* simulator storage may be unavailable */
+    }
   }
   try {
     nativeStorage.removeItem(key);

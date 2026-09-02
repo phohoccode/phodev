@@ -71,7 +71,9 @@ function normalizeImageBlob(
     responseMimeType !== "application/octet-stream" &&
     responseMimeType !== expectedMimeType
   ) {
-    throw new Error("The attachment response MIME does not match its metadata.");
+    throw new Error(
+      "The attachment response MIME does not match its metadata.",
+    );
   }
   if (responseMimeType === expectedMimeType) return blob;
   return new Blob([blob], { type: expectedMimeType });
@@ -127,7 +129,10 @@ function preloadImage(
 }
 
 function previewErrorMessage(error: unknown): string {
-  return getUserFacingErrorMessage(error, "Không thể hiển thị ảnh. Vui lòng thử lại.");
+  return getUserFacingErrorMessage(
+    error,
+    "Không thể hiển thị ảnh. Vui lòng thử lại.",
+  );
 }
 
 export function useSecureAttachmentPreview(
@@ -230,7 +235,8 @@ export function useSecureAttachmentPreview(
                   {
                     attachmentId: attachment.id,
                     load: "error",
-                    error: error instanceof Error ? error.message : String(error),
+                    error:
+                      error instanceof Error ? error.message : String(error),
                   },
                   true,
                 );
@@ -359,7 +365,8 @@ export function useSecureAttachmentPreview(
             (image) => image.id === selectedAttachment.id,
           ),
           sourceExists: loadedImages.some(
-            (image) => image.id === selectedAttachment.id && image.src.length > 0,
+            (image) =>
+              image.id === selectedAttachment.id && image.src.length > 0,
           ),
         });
         setViewerImages(loadedImages);

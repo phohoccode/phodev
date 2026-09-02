@@ -1,5 +1,8 @@
 import { Text } from "zmp-ui";
-import type { DisputeAttachment, DisputeComment } from "@/services/post-purchase";
+import type {
+  DisputeAttachment,
+  DisputeComment,
+} from "@/services/post-purchase";
 import { DisputeAttachmentCard } from "./dispute-attachment-card";
 import type { AttachmentPreviewStatus } from "./attachment-preview";
 
@@ -34,9 +37,7 @@ export function DisputeConversation({
               >
                 <strong>
                   {comment.senderName ??
-                    (comment.senderRole === "buyer"
-                      ? "Bạn"
-                      : "Bộ phận hỗ trợ")}
+                    (comment.senderRole === "buyer" ? "Bạn" : "Bộ phận hỗ trợ")}
                 </strong>{" "}
                 ·{" "}
                 {comment.createdAt
