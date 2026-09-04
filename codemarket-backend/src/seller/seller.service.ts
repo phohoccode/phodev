@@ -11,19 +11,8 @@ import { ConfigService } from '@nestjs/config';
 import { createReadStream, existsSync, statSync } from 'fs';
 import * as path from 'path';
 import type { Readable } from 'stream';
-import {
-  DisputeStatus,
-  OrderStatus,
-  Prisma,
-  ProductStatus,
-  RoleName,
-  SellerStatus,
-} from '@prisma/client';
-import {
-  DEFAULT_MAX_PRODUCT_PRICE,
-  DEFAULT_MIN_PRODUCT_PRICE,
-  formatVnd,
-} from '../common/config/product-price.config';
+import { DisputeStatus, OrderStatus, Prisma, ProductStatus, RoleName, SellerStatus } from '@prisma/client';
+import { DEFAULT_MAX_PRODUCT_PRICE, DEFAULT_MIN_PRODUCT_PRICE, formatVnd } from '../common/config/product-price.config';
 import { compareProductVersions } from '../common/product-version.util';
 import { PrismaService } from '../prisma/prisma.service';
 import { CouponsService } from '../coupons/coupons.service';
@@ -32,6 +21,8 @@ import { StorageCleanupService } from '../storage/storage-cleanup.service';
 import type { StorageObject } from '../storage/storage.interface';
 import { CreateSellerProductDto } from './dto/create-seller-product.dto';
 import { CreateProductVersionDto } from './dto/create-product-version.dto';
+import { CreateProductSourceUploadSessionDto } from './dto/create-product-source-upload-session.dto';
+import { FinalizeProductVersionDto } from './dto/finalize-product-version.dto';
 import { UpdateSellerProductDto } from './dto/update-seller-product.dto';
 import { UpsertSellerProfileDto } from './dto/upsert-seller-profile.dto';
 import { OrderQueryDto } from '../orders/dto/order-query.dto';
@@ -42,8 +33,20 @@ type ProductAssetFiles = {
   demoImages?: any[];
 };
 
-const ADMIN_HIDDEN_PRODUCT_MESSAGE =
-  'Sản phẩm đã bị quản trị viên ẩn và không thể tự hiển thị hoặc gửi duyệt lại.';
+type UploadRequestTiming = {
+  requestId?: string;
+  requestStartedAtNs?: bigint;
+};
+
+const ADMIN_HIDDEN_PRODUCT_MESSAGE = 'Sản phẩm đã bị quản trị viên ẩn và không thể tự hiển thị hoặc gửi duyệt lại.';
+const PRODUCT_SOURCE_EXTENSIONS = ['.zip', '.rar'];
+const PRODUCT_SOURCE_MIME_TYPES = [
+  'application/zip',
+  'application/x-zip-compressed',
+  'application/vnd.rar',
+  'application/x-rar-compressed',
+  'application/octet-stream',
+];
 
 @Injectable()
 export class SellerService {
@@ -163,20 +166,14 @@ export class SellerService {
         },
       });
     } catch (error) {
-      await this.cleanupStorageObject(
-        stored,
-        'seller_profile',
-        sellerId,
-        'avatar_db_persistence_failed',
-      );
+      await this.cleanupStorageObject(stored, 'seller_profile', sellerId, 'avatar_db_persistence_failed');
       throw error;
     }
 
     if (
       previous.avatarBucket &&
       previous.avatarStorageKey &&
-      (previous.avatarBucket !== stored.bucket ||
-        previous.avatarStorageKey !== stored.key)
+      (previous.avatarBucket !== stored.bucket || previous.avatarStorageKey !== stored.key)
     ) {
       await this.cleanupStorageObject(
         {
@@ -238,13 +235,65 @@ export class SellerService {
       }),
       this.prisma.product.count({ where }),
     ]);
-    return this.paginate(products.map((product) => this.serializeProduct(product)), total, page, limit);
+    return this.paginate(
+      products.map((product) => this.serializeProduct(product)),
+      total,
+      page,
+      limit,
+    );
   }
 
-  async createProduct(userId: string, role: RoleName, dto: CreateSellerProductDto, files: ProductAssetFiles = {}) {
+  async createProductSourceUploadSession(
+    userId: string,
+    role: RoleName,
+    dto: CreateProductSourceUploadSessionDto,
+    productId?: string,
+  ) {
+    const startedAt = performance.now();
+    const seller = await this.requireSellerProfile(userId, role);
+    if (productId) {
+      const product = await this.findOwnedProduct(userId, role, productId);
+      this.assertVersionPublishAllowed(product.status);
+    }
+    const validatedAt = performance.now();
+    const session = await this.storageService.createPrivateUploadSession({
+      keyPrefix: `products/source-uploads/${seller.id}`,
+      fileName: dto.fileName,
+      fileSize: dto.fileSize,
+      mimeType: dto.mimeType || 'application/octet-stream',
+      context: productId ? `product:${productId}` : 'new-product',
+      allowedExts: PRODUCT_SOURCE_EXTENSIONS,
+      allowedMimeTypes: PRODUCT_SOURCE_MIME_TYPES,
+      maxSizeBytes: this.maxUploadBytes('MAX_SOURCE_FILE_SIZE_MB', 50),
+    });
+    const completedAt = performance.now();
+    this.logger.debug(
+      JSON.stringify({
+        event: 'product_source_upload_session_created',
+        productId: productId ?? null,
+        sizeBytes: dto.fileSize,
+        validationMs: Math.round(validatedAt - startedAt),
+        presignMs: Math.round(completedAt - validatedAt),
+        totalMs: Math.round(completedAt - startedAt),
+      }),
+    );
+    return session;
+  }
+
+  async createProduct(
+    userId: string,
+    role: RoleName,
+    dto: CreateSellerProductDto,
+    files: ProductAssetFiles = {},
+    requestTiming: UploadRequestTiming = {},
+  ) {
+    const serviceStartedAt = performance.now();
     const seller = await this.requireSellerProfile(userId, role);
     this.validateProductPrice(dto.price);
-    this.validateProductAssets(files, { requireSourceFile: true, existingImageCount: 0 });
+    this.validateProductAssets(files, {
+      requireSourceFile: !dto.sourceUploadId,
+      existingImageCount: 0,
+    });
     const initialCoupon = dto.initialCoupon
       ? this.couponsService.prepareCouponData(dto.initialCoupon, dto.price)
       : null;
@@ -262,9 +311,22 @@ export class SellerService {
     const uploadedObjects: Array<{ bucket: string; key: string }> = [];
 
     try {
-      const uploadedImages = await this.uploadProductImages(files.demoImages ?? [], `products/${slug}/images`, uploadedObjects);
-      const uploadedSource = await this.uploadProductSourceFile(files.sourceFile, `products/${slug}/files`, uploadedObjects);
+      const sourceStartedAt = performance.now();
+      const [uploadedImages, uploadedSource] = await Promise.all([
+        this.uploadProductImages(files.demoImages ?? [], `products/${slug}/images`, uploadedObjects),
+        dto.sourceUploadId
+          ? this.verifyDirectProductSource(seller.id, dto.sourceUploadId, 'new-product')
+          : this.uploadProductSourceFile(files.sourceFile, `products/${slug}/files`, uploadedObjects),
+      ]);
+      const sourceCompletedAt = performance.now();
+      if (dto.sourceUploadId) {
+        uploadedObjects.push({
+          bucket: uploadedSource.bucket,
+          key: uploadedSource.key,
+        });
+      }
 
+      const transactionStartedAt = performance.now();
       const productId = await this.prisma.$transaction(async (tx) => {
         const created = await tx.product.create({
           data: {
@@ -335,6 +397,7 @@ export class SellerService {
 
         return created.id;
       });
+      const transactionCompletedAt = performance.now();
 
       uploadedObjects.length = 0;
 
@@ -351,6 +414,19 @@ export class SellerService {
         },
       });
 
+      const completedAt = performance.now();
+      this.logProductSourceTiming({
+        event: 'product_initial_source_upload_timing',
+        requestTiming,
+        serviceStartedAt,
+        sourceStartedAt,
+        sourceCompletedAt,
+        transactionStartedAt,
+        transactionCompletedAt,
+        completedAt,
+        transport: dto.sourceUploadId ? 'direct_r2' : 'backend_proxy',
+        sizeBytes: uploadedSource.size,
+      });
       return this.serializeProduct(product);
     } catch (error) {
       await this.cleanupUploadedObjects(uploadedObjects);
@@ -365,16 +441,10 @@ export class SellerService {
 
   async getActiveSource(userId: string, _role: RoleName, productId: string) {
     const activeSource = await this.findOwnedActiveSource(userId, productId);
-    return activeSource
-      ? this.serializeProductFile(activeSource, activeSource.id)
-      : null;
+    return activeSource ? this.serializeProductFile(activeSource, activeSource.id) : null;
   }
 
-  async listProductVersions(
-    userId: string,
-    role: RoleName,
-    productId: string,
-  ) {
+  async listProductVersions(userId: string, role: RoleName, productId: string) {
     const product = await this.findOwnedProduct(userId, role, productId);
     const versions = await this.prisma.productFile.findMany({
       where: {
@@ -385,9 +455,7 @@ export class SellerService {
       orderBy: [{ publishedAt: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }],
     });
 
-    return versions.map((version) =>
-      this.serializeProductFile(version, product.currentProductFileId),
-    );
+    return versions.map((version) => this.serializeProductFile(version, product.currentProductFileId));
   }
 
   async createProductVersion(
@@ -396,81 +464,24 @@ export class SellerService {
     productId: string,
     dto: CreateProductVersionDto,
     file: any,
+    requestTiming: UploadRequestTiming = {},
   ) {
+    const serviceStartedAt = performance.now();
     const ownedProduct = await this.findOwnedProduct(userId, role, productId);
     this.assertVersionPublishAllowed(ownedProduct.status);
 
     const uploadedObjects: Array<{ bucket: string; key: string }> = [];
     try {
+      const sourceStartedAt = performance.now();
       const stored = await this.uploadProductSourceFile(
         file,
         `products/${productId}/versions/${dto.version}`,
         uploadedObjects,
       );
-      const created = await this.prisma.$transaction(async (tx) => {
-        await this.lockProductAssets(tx, productId);
-        const current = await tx.product.findFirst({
-          where: {
-            id: productId,
-            sellerId: ownedProduct.sellerId,
-            deletedAt: null,
-          },
-          select: {
-            status: true,
-            currentProductFileId: true,
-            currentProductFile: { select: { version: true } },
-          },
-        });
-        if (!current) {
-          throw new ForbiddenException(
-            'Không tìm thấy sản phẩm hoặc sản phẩm không thuộc quyền quản lý của bạn.',
-          );
-        }
-        this.assertVersionPublishAllowed(current.status);
-
-        const currentVersion = current.currentProductFile?.version;
-        if (
-          currentVersion &&
-          compareProductVersions(dto.version, currentVersion) <= 0
-        ) {
-          throw new ConflictException(
-            `Phiên bản mới phải lớn hơn phiên bản hiện tại ${currentVersion}.`,
-          );
-        }
-
-        await tx.productFile.updateMany({
-          where: { productId, isActive: true },
-          data: { isActive: false },
-        });
-        const version = await tx.productFile.create({
-          data: {
-            productId,
-            originalName: stored.originalName,
-            fileName: stored.key.split('/').pop() ?? stored.key,
-            fileExt: stored.ext,
-            mimeType: stored.mimeType,
-            size: stored.size,
-            path: stored.key,
-            storageDriver: stored.driver,
-            bucket: stored.bucket,
-            storageKey: stored.key,
-            version: dto.version,
-            changelog: dto.changelog,
-            isActive: true,
-            publishedAt: null,
-          },
-        });
-        await tx.product.update({
-          where: { id: productId },
-          data: {
-            currentProductFileId: version.id,
-            ...(current.status === ProductStatus.approved
-              ? { status: ProductStatus.pending }
-              : {}),
-          },
-        });
-        return version;
-      });
+      const sourceCompletedAt = performance.now();
+      const transactionStartedAt = performance.now();
+      const created = await this.persistProductVersion(ownedProduct.sellerId, productId, dto, stored);
+      const transactionCompletedAt = performance.now();
 
       uploadedObjects.length = 0;
       this.logger.log(
@@ -481,16 +492,63 @@ export class SellerService {
           version: created.version,
         }),
       );
+      this.logProductSourceTiming({
+        event: 'product_version_source_upload_timing',
+        requestTiming,
+        serviceStartedAt,
+        sourceStartedAt,
+        sourceCompletedAt,
+        transactionStartedAt,
+        transactionCompletedAt,
+        completedAt: performance.now(),
+        transport: 'backend_proxy',
+        sizeBytes: stored.size,
+      });
       return this.serializeProductFile(created, created.id);
     } catch (error) {
       await this.cleanupUploadedObjects(uploadedObjects);
-      if (
-        error instanceof Prisma.PrismaClientKnownRequestError &&
-        error.code === 'P2002'
-      ) {
-        throw new ConflictException(
-          `Phiên bản ${dto.version} đã tồn tại cho sản phẩm này.`,
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+        throw new ConflictException(`Phiên bản ${dto.version} đã tồn tại cho sản phẩm này.`);
+      }
+      throw error;
+    }
+  }
+
+  async finalizeProductVersion(userId: string, role: RoleName, productId: string, dto: FinalizeProductVersionDto) {
+    const startedAt = performance.now();
+    const ownedProduct = await this.findOwnedProduct(userId, role, productId);
+    const validatedAt = performance.now();
+    const stored = await this.verifyDirectProductSource(ownedProduct.sellerId, dto.uploadId, `product:${productId}`);
+    const verifiedAt = performance.now();
+    let persisted = false;
+    try {
+      const created = await this.persistProductVersion(ownedProduct.sellerId, productId, dto, stored);
+      persisted = true;
+      const completedAt = performance.now();
+      this.logger.log(
+        JSON.stringify({
+          event: 'product_source_upload_finalized',
+          productId,
+          productFileId: created.id,
+          sizeBytes: stored.size,
+          validationMs: Math.round(validatedAt - startedAt),
+          r2VerifyMs: Math.round(verifiedAt - validatedAt),
+          dbTransactionMs: Math.round(completedAt - verifiedAt),
+          totalMs: Math.round(completedAt - startedAt),
+        }),
+      );
+      return this.serializeProductFile(created, created.id);
+    } catch (error) {
+      if (!persisted) {
+        await this.cleanupStorageObject(
+          { bucket: stored.bucket, key: stored.key },
+          'product_source_upload',
+          productId,
+          'finalize_failed',
         );
+      }
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+        throw new ConflictException(`Phiên bản ${dto.version} đã tồn tại cho sản phẩm này.`);
       }
       throw error;
     }
@@ -508,31 +566,28 @@ export class SellerService {
   }> {
     const activeSource = await this.findOwnedActiveSource(userId, productId);
     if (!activeSource) {
-      throw new NotFoundException(
-        'Không tìm thấy tệp nguồn đang hoạt động của sản phẩm.',
-      );
+      throw new NotFoundException('Không tìm thấy tệp nguồn đang hoạt động của sản phẩm.');
     }
 
     return this.prepareProductFileStream(activeSource);
   }
 
-  async prepareVersionDownload(
-    userId: string,
-    _role: RoleName,
-    productId: string,
-    versionId: string,
-  ) {
+  async prepareVersionDownload(userId: string, _role: RoleName, productId: string, versionId: string) {
     const version = await this.findOwnedVersion(userId, productId, versionId);
     return this.prepareProductFileStream(version);
   }
 
-  async updateProduct(userId: string, role: RoleName, productId: string, dto: UpdateSellerProductDto, files: ProductAssetFiles = {}) {
+  async updateProduct(
+    userId: string,
+    role: RoleName,
+    productId: string,
+    dto: UpdateSellerProductDto,
+    files: ProductAssetFiles = {},
+  ) {
     const existingProduct = await this.findOwnedProduct(userId, role, productId);
 
     if (files.sourceFile) {
-      throw new BadRequestException(
-        'Tệp nguồn là bất biến theo phiên bản. Hãy tạo một phiên bản mới.',
-      );
+      throw new BadRequestException('Tệp nguồn là bất biến theo phiên bản. Hãy tạo một phiên bản mới.');
     }
 
     if (dto.price !== undefined) {
@@ -548,9 +603,7 @@ export class SellerService {
         select: { code: true },
       });
       if (incompatibleCoupon) {
-        throw new BadRequestException(
-          `Giá mới phải lớn hơn mức giảm của mã ${incompatibleCoupon.code}.`,
-        );
+        throw new BadRequestException(`Giá mới phải lớn hơn mức giảm của mã ${incompatibleCoupon.code}.`);
       }
     }
     this.validateProductAssets(files, {
@@ -567,7 +620,11 @@ export class SellerService {
 
     const uploadedObjects: Array<{ bucket: string; key: string }> = [];
     try {
-      const uploadedImages = await this.uploadProductImages(files.demoImages ?? [], `products/${productId}/images`, uploadedObjects);
+      const uploadedImages = await this.uploadProductImages(
+        files.demoImages ?? [],
+        `products/${productId}/images`,
+        uploadedObjects,
+      );
 
       await this.prisma.$transaction(async (tx) => {
         if (uploadedImages.length) {
@@ -599,10 +656,7 @@ export class SellerService {
             description: dto.description,
             price: dto.price,
             demoUrl: dto.demoUrl,
-            technologies:
-              dto.technologies === undefined
-                ? undefined
-                : this.normalizeTechnologies(dto.technologies),
+            technologies: dto.technologies === undefined ? undefined : this.normalizeTechnologies(dto.technologies),
           },
         });
       });
@@ -630,11 +684,7 @@ export class SellerService {
   }
 
   async submitProduct(userId: string, role: RoleName, productId: string) {
-    const existingProduct = await this.findOwnedProduct(
-      userId,
-      role,
-      productId,
-    );
+    const existingProduct = await this.findOwnedProduct(userId, role, productId);
     this.assertSellerTransitionAllowed(
       existingProduct.status,
       [ProductStatus.draft, ProductStatus.rejected],
@@ -653,19 +703,11 @@ export class SellerService {
   }
 
   async hideProduct(userId: string, role: RoleName, productId: string) {
-    const existingProduct = await this.findOwnedProduct(
-      userId,
-      role,
-      productId,
-    );
+    const existingProduct = await this.findOwnedProduct(userId, role, productId);
 
     const product = await this.transitionOwnedProduct(
       existingProduct,
-      [
-        ProductStatus.pending,
-        ProductStatus.approved,
-        ProductStatus.rejected,
-      ],
+      [ProductStatus.pending, ProductStatus.approved, ProductStatus.rejected],
       ProductStatus.hidden,
       'Sản phẩm không còn ở trạng thái có thể ẩn.',
     );
@@ -674,11 +716,7 @@ export class SellerService {
   }
 
   async showProduct(userId: string, role: RoleName, productId: string) {
-    const existingProduct = await this.findOwnedProduct(
-      userId,
-      role,
-      productId,
-    );
+    const existingProduct = await this.findOwnedProduct(userId, role, productId);
 
     const product = await this.transitionOwnedProduct(
       existingProduct,
@@ -705,7 +743,9 @@ export class SellerService {
     await this.findOwnedProduct(userId, role, productId);
     if (!files?.length) throw new BadRequestException('Vui lòng chọn ít nhất một ảnh demo');
 
-    const currentCount = await this.prisma.productImage.count({ where: { productId } });
+    const currentCount = await this.prisma.productImage.count({
+      where: { productId },
+    });
     const maxProductImages = this.maxProductImages();
     if (currentCount + files.length > maxProductImages) {
       throw new BadRequestException(`Tối đa ${maxProductImages} ảnh cho mỗi sản phẩm`);
@@ -713,11 +753,7 @@ export class SellerService {
 
     const uploadedObjects: Array<{ bucket: string; key: string }> = [];
     try {
-      const uploaded = await this.uploadProductImages(
-        files,
-        `products/${productId}/images`,
-        uploadedObjects,
-      );
+      const uploaded = await this.uploadProductImages(files, `products/${productId}/images`, uploadedObjects);
 
       await this.prisma.$transaction(async (tx) => {
         await this.lockProductAssets(tx, productId);
@@ -725,16 +761,13 @@ export class SellerService {
           where: { productId },
         });
         if (authoritativeCount + uploaded.length > maxProductImages) {
-          throw new BadRequestException(
-            `Tối đa ${maxProductImages} ảnh cho mỗi sản phẩm`,
-          );
+          throw new BadRequestException(`Tối đa ${maxProductImages} ảnh cho mỗi sản phẩm`);
         }
 
         await tx.productImage.createMany({
           data: uploaded.map((stored, index) => ({
             productId,
-            url:
-              stored.url ?? this.storageService.getPublicImageUrl(stored.key),
+            url: stored.url ?? this.storageService.getPublicImageUrl(stored.key),
             path: stored.key,
             storageDriver: stored.driver,
             bucket: stored.bucket,
@@ -832,7 +865,9 @@ export class SellerService {
         user: { select: { id: true, email: true, fullName: true } },
         items: {
           where: { sellerId: seller.id },
-          include: { product: { select: { id: true, title: true, slug: true } } },
+          include: {
+            product: { select: { id: true, title: true, slug: true } },
+          },
         },
       },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
@@ -853,7 +888,9 @@ export class SellerService {
           user: { select: { id: true, email: true, fullName: true } },
           items: {
             where: { sellerId: seller.id },
-            include: { product: { select: { id: true, title: true, slug: true } } },
+            include: {
+              product: { select: { id: true, title: true, slug: true } },
+            },
           },
         },
         orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
@@ -862,7 +899,12 @@ export class SellerService {
       }),
       this.prisma.order.count({ where }),
     ]);
-    return this.paginate(orders.map((order) => this.serializeSellerOrder(order)), total, page, limit);
+    return this.paginate(
+      orders.map((order) => this.serializeSellerOrder(order)),
+      total,
+      page,
+      limit,
+    );
   }
 
   private serializeSellerOrder(order: any) {
@@ -891,12 +933,18 @@ export class SellerService {
   async getOrder(userId: string, role: RoleName, orderId: string) {
     const seller = await this.requireSellerProfile(userId, role);
     const order = await this.prisma.order.findFirst({
-      where: { id: orderId, deletedAt: null, items: { some: { sellerId: seller.id } } },
+      where: {
+        id: orderId,
+        deletedAt: null,
+        items: { some: { sellerId: seller.id } },
+      },
       include: {
         user: { select: { id: true, email: true, fullName: true } },
         items: {
           where: { sellerId: seller.id },
-          include: { product: { select: { id: true, title: true, slug: true } } },
+          include: {
+            product: { select: { id: true, title: true, slug: true } },
+          },
         },
       },
     });
@@ -906,7 +954,10 @@ export class SellerService {
 
   async getRevenue(userId: string, role: RoleName) {
     const seller = await this.requireSellerProfile(userId, role);
-    const where = { sellerId: seller.id, order: { status: OrderStatus.paid, deletedAt: null } };
+    const where = {
+      sellerId: seller.id,
+      order: { status: OrderStatus.paid, deletedAt: null },
+    };
     const [summary, grouped, monthly] = await Promise.all([
       this.prisma.orderItem.aggregate({
         where,
@@ -942,7 +993,11 @@ export class SellerService {
     });
     const productById = new Map(products.map((product) => [product.id, product]));
     const snapshots = await this.prisma.orderItem.findMany({
-      where: { sellerId: seller.id, productId: { in: topGroups.map((item) => item.productId) }, order: { status: OrderStatus.paid, deletedAt: null } },
+      where: {
+        sellerId: seller.id,
+        productId: { in: topGroups.map((item) => item.productId) },
+        order: { status: OrderStatus.paid, deletedAt: null },
+      },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
       distinct: ['productId'],
       select: { productId: true, productTitle: true, productSlug: true },
@@ -952,7 +1007,10 @@ export class SellerService {
       totalRevenue: Number(summary._sum.totalPrice ?? 0),
       totalSales: Number(summary._sum.quantity ?? 0),
       orderItemCount: summary._count._all,
-      monthlyRevenue: monthly.map((item) => ({ month: item.month, revenue: Number(item.revenue) })),
+      monthlyRevenue: monthly.map((item) => ({
+        month: item.month,
+        revenue: Number(item.revenue),
+      })),
       topProducts: topGroups.map((item) => {
         const product = productById.get(item.productId);
         const snapshot = snapshotById.get(item.productId);
@@ -975,7 +1033,15 @@ export class SellerService {
       where: { deletedAt: null, product: { sellerId: seller.id } },
       include: {
         user: { select: { id: true, email: true, fullName: true } },
-        product: { select: { id: true, title: true, slug: true, averageRating: true, reviewCount: true } },
+        product: {
+          select: {
+            id: true,
+            title: true,
+            slug: true,
+            averageRating: true,
+            reviewCount: true,
+          },
+        },
       },
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
     });
@@ -999,7 +1065,15 @@ export class SellerService {
         where,
         include: {
           user: { select: { id: true, email: true, fullName: true } },
-          product: { select: { id: true, title: true, slug: true, averageRating: true, reviewCount: true } },
+          product: {
+            select: {
+              id: true,
+              title: true,
+              slug: true,
+              averageRating: true,
+              reviewCount: true,
+            },
+          },
         },
         orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         skip: (page - 1) * limit,
@@ -1009,7 +1083,10 @@ export class SellerService {
     ]);
     const items = reviews.map((review) => ({
       ...review,
-      product: { ...review.product, averageRating: Number(review.product.averageRating) },
+      product: {
+        ...review.product,
+        averageRating: Number(review.product.averageRating),
+      },
     }));
     return this.paginate(items, total, page, limit);
   }
@@ -1070,19 +1147,13 @@ export class SellerService {
     });
 
     if (!product) {
-      throw new ForbiddenException(
-        'Không tìm thấy sản phẩm hoặc sản phẩm không thuộc quyền quản lý của bạn.',
-      );
+      throw new ForbiddenException('Không tìm thấy sản phẩm hoặc sản phẩm không thuộc quyền quản lý của bạn.');
     }
 
     return product.currentProductFile ?? product.files[0] ?? null;
   }
 
-  private async findOwnedVersion(
-    userId: string,
-    productId: string,
-    versionId: string,
-  ) {
+  private async findOwnedVersion(userId: string, productId: string, versionId: string) {
     const version = await this.prisma.productFile.findFirst({
       where: {
         id: versionId,
@@ -1096,9 +1167,7 @@ export class SellerService {
       },
     });
     if (!version) {
-      throw new ForbiddenException(
-        'Không tìm thấy phiên bản hoặc phiên bản không thuộc quyền quản lý của bạn.',
-      );
+      throw new ForbiddenException('Không tìm thấy phiên bản hoặc phiên bản không thuộc quyền quản lý của bạn.');
     }
     return version;
   }
@@ -1108,9 +1177,7 @@ export class SellerService {
       throw new ConflictException(ADMIN_HIDDEN_PRODUCT_MESSAGE);
     }
     if (status === ProductStatus.pending) {
-      throw new ConflictException(
-        'Không thể tạo phiên bản mới trong khi sản phẩm đang chờ duyệt.',
-      );
+      throw new ConflictException('Không thể tạo phiên bản mới trong khi sản phẩm đang chờ duyệt.');
     }
   }
 
@@ -1128,21 +1195,16 @@ export class SellerService {
     size: number;
   }> {
     if (file.storageDriver === 'r2' && file.storageKey) {
-      const stored = await this.storageService.streamPrivateFile(
-        file.storageKey,
-      );
+      const stored = await this.storageService.streamPrivateFile(file.storageKey);
       return {
         stream: stored.stream,
         fileName: file.originalName,
-        mimeType:
-          stored.contentType || file.mimeType || 'application/octet-stream',
+        mimeType: stored.contentType || file.mimeType || 'application/octet-stream',
         size: stored.contentLength ?? file.size,
       };
     }
 
-    const filePath = path.isAbsolute(file.path)
-      ? file.path
-      : path.join(process.cwd(), file.path);
+    const filePath = path.isAbsolute(file.path) ? file.path : path.join(process.cwd(), file.path);
     if (!existsSync(filePath)) {
       throw new NotFoundException('Tệp nguồn không còn trên hệ thống.');
     }
@@ -1175,11 +1237,7 @@ export class SellerService {
     nextStatus: ProductStatus,
     invalidTransitionMessage: string,
   ) {
-    this.assertSellerTransitionAllowed(
-      existingProduct.status,
-      allowedStatuses,
-      invalidTransitionMessage,
-    );
+    this.assertSellerTransitionAllowed(existingProduct.status, allowedStatuses, invalidTransitionMessage);
 
     const transition = await this.prisma.product.updateMany({
       where: {
@@ -1233,12 +1291,7 @@ export class SellerService {
   }
 
   private serializeProduct(product: any) {
-    const {
-      files = [],
-      currentProductFile = null,
-      currentProductFileId = null,
-      ...publicProduct
-    } = product;
+    const { files = [], currentProductFile = null, currentProductFileId = null, ...publicProduct } = product;
     const currentFile =
       currentProductFile ??
       files.find((file: any) => file.id === currentProductFileId) ??
@@ -1250,9 +1303,7 @@ export class SellerService {
       averageRating: Number(product.averageRating),
       images: product.images ?? [],
       currentVersion: currentFile?.version ?? null,
-      files: currentFile
-        ? [this.serializeProductFile(currentFile, currentFile.id)]
-        : [],
+      files: currentFile ? [this.serializeProductFile(currentFile, currentFile.id)] : [],
     };
   }
 
@@ -1266,10 +1317,7 @@ export class SellerService {
       version: file.version,
       changelog: file.changelog,
       isActive: file.isActive,
-      isCurrent:
-        currentProductFileId === undefined
-          ? file.isActive
-          : file.id === currentProductFileId,
+      isCurrent: currentProductFileId === undefined ? file.isActive : file.id === currentProductFileId,
       publishedAt: file.publishedAt,
       createdAt: file.createdAt,
       updatedAt: file.updatedAt,
@@ -1324,9 +1372,7 @@ export class SellerService {
     const maxPrice = this.productPriceLimit('MAX_PRODUCT_PRICE', DEFAULT_MAX_PRODUCT_PRICE);
 
     if (!Number.isFinite(value) || value < minPrice || value > maxPrice) {
-      throw new BadRequestException(
-        `Giá sản phẩm phải từ ${formatVnd(minPrice)} đến ${formatVnd(maxPrice)}.`,
-      );
+      throw new BadRequestException(`Giá sản phẩm phải từ ${formatVnd(minPrice)} đến ${formatVnd(maxPrice)}.`);
     }
   }
 
@@ -1429,16 +1475,93 @@ export class SellerService {
     return stored;
   }
 
+  private async verifyDirectProductSource(sellerId: string, uploadId: string, context: string) {
+    return this.storageService.verifyPrivateUpload({
+      keyPrefix: `products/source-uploads/${sellerId}`,
+      uploadId,
+      context,
+      allowedExts: PRODUCT_SOURCE_EXTENSIONS,
+      allowedMimeTypes: PRODUCT_SOURCE_MIME_TYPES,
+      maxSizeBytes: this.maxUploadBytes('MAX_SOURCE_FILE_SIZE_MB', 50),
+    });
+  }
+
+  private async persistProductVersion(
+    sellerId: string,
+    productId: string,
+    dto: CreateProductVersionDto,
+    stored: StorageObject,
+  ) {
+    return this.prisma.$transaction(async (tx) => {
+      await this.lockProductAssets(tx, productId);
+      const current = await tx.product.findFirst({
+        where: {
+          id: productId,
+          sellerId,
+          deletedAt: null,
+        },
+        select: {
+          status: true,
+          currentProductFileId: true,
+          currentProductFile: { select: { version: true } },
+        },
+      });
+      if (!current) {
+        throw new ForbiddenException('Không tìm thấy sản phẩm hoặc sản phẩm không thuộc quyền quản lý của bạn.');
+      }
+
+      const replay = await tx.productFile.findFirst({
+        where: { storageKey: stored.key, deletedAt: null },
+      });
+      if (replay) {
+        if (replay.productId === productId && replay.version === dto.version) {
+          return replay;
+        }
+        throw new ConflictException('Tệp tải lên này đã được sử dụng cho một phiên bản khác.');
+      }
+
+      this.assertVersionPublishAllowed(current.status);
+      const currentVersion = current.currentProductFile?.version;
+      if (currentVersion && compareProductVersions(dto.version, currentVersion) <= 0) {
+        throw new ConflictException(`Phiên bản mới phải lớn hơn phiên bản hiện tại ${currentVersion}.`);
+      }
+
+      await tx.productFile.updateMany({
+        where: { productId, isActive: true },
+        data: { isActive: false },
+      });
+      const version = await tx.productFile.create({
+        data: {
+          productId,
+          originalName: stored.originalName,
+          fileName: stored.key.split('/').pop() ?? stored.key,
+          fileExt: stored.ext,
+          mimeType: stored.mimeType,
+          size: stored.size,
+          path: stored.key,
+          storageDriver: stored.driver,
+          bucket: stored.bucket,
+          storageKey: stored.key,
+          version: dto.version,
+          changelog: dto.changelog,
+          isActive: true,
+          publishedAt: null,
+        },
+      });
+      await tx.product.update({
+        where: { id: productId },
+        data: {
+          currentProductFileId: version.id,
+          ...(current.status === ProductStatus.approved ? { status: ProductStatus.pending } : {}),
+        },
+      });
+      return version;
+    });
+  }
+
   private async cleanupUploadedObjects(objects: Array<{ bucket: string; key: string }>) {
     await Promise.all(
-      objects.map((object) =>
-        this.cleanupStorageObject(
-          object,
-          'uploaded_object',
-          undefined,
-          'db_persistence_failed',
-        ),
-      ),
+      objects.map((object) => this.cleanupStorageObject(object, 'uploaded_object', undefined, 'db_persistence_failed')),
     );
   }
 
@@ -1478,11 +1601,43 @@ export class SellerService {
     }
   }
 
-  private async lockProductAssets(
-    tx: Prisma.TransactionClient,
-    productId: string,
-  ) {
+  private async lockProductAssets(tx: Prisma.TransactionClient, productId: string) {
     await tx.$queryRaw`SELECT id FROM products WHERE id = ${productId} FOR UPDATE`;
+  }
+
+  private logProductSourceTiming(input: {
+    event: string;
+    requestTiming: UploadRequestTiming;
+    serviceStartedAt: number;
+    sourceStartedAt: number;
+    sourceCompletedAt: number;
+    transactionStartedAt: number;
+    transactionCompletedAt: number;
+    completedAt: number;
+    transport: 'backend_proxy' | 'direct_r2';
+    sizeBytes: number;
+  }) {
+    const serviceMs = input.completedAt - input.serviceStartedAt;
+    const totalRequestMs = input.requestTiming.requestStartedAtNs
+      ? Number(process.hrtime.bigint() - input.requestTiming.requestStartedAtNs) / 1_000_000
+      : null;
+    this.logger.debug(
+      JSON.stringify({
+        event: input.event,
+        requestId: input.requestTiming.requestId ?? null,
+        transport: input.transport,
+        sizeBytes: input.sizeBytes,
+        requestReceiveToFileReadyMs:
+          totalRequestMs === null ? null : Math.max(0, Math.round(totalRequestMs - serviceMs)),
+        validationMs: Math.round(input.sourceStartedAt - input.serviceStartedAt),
+        r2UploadMs:
+          input.transport === 'backend_proxy' ? Math.round(input.sourceCompletedAt - input.sourceStartedAt) : null,
+        r2VerifyMs:
+          input.transport === 'direct_r2' ? Math.round(input.sourceCompletedAt - input.sourceStartedAt) : null,
+        dbTransactionMs: Math.round(input.transactionCompletedAt - input.transactionStartedAt),
+        totalRequestToServiceCompleteMs: totalRequestMs === null ? null : Math.round(totalRequestMs),
+      }),
+    );
   }
 
   private paginate(items: unknown[], total: number, page: number, limit: number) {

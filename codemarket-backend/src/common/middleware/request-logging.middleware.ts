@@ -4,6 +4,7 @@ import type { NextFunction, Request, Response } from 'express';
 
 type RequestWithUser = Request & {
   id?: string;
+  startedAtNs?: bigint;
   user?: {
     id?: string;
     sub?: string;
@@ -17,14 +18,18 @@ export class RequestLoggingMiddleware implements NestMiddleware {
 
   use(request: RequestWithUser, response: Response, next: NextFunction): void {
     const requestId =
-      request.header('x-request-id') || request.header('x-correlation-id') || randomUUID();
+      request.header('x-request-id') ||
+      request.header('x-correlation-id') ||
+      randomUUID();
     request.id = requestId;
     response.setHeader('x-request-id', requestId);
 
     const startedAt = process.hrtime.bigint();
+    request.startedAtNs = startedAt;
 
     response.on('finish', () => {
-      const durationMs = Number(process.hrtime.bigint() - startedAt) / 1_000_000;
+      const durationMs =
+        Number(process.hrtime.bigint() - startedAt) / 1_000_000;
       const userId = request.user?.id ?? request.user?.sub ?? 'anonymous';
       const role = request.user?.role ?? 'guest';
 

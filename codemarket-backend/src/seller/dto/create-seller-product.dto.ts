@@ -9,6 +9,7 @@ import {
   IsUrl,
   Max,
   MaxLength,
+  Matches,
   Min,
   MinLength,
   ValidateNested,
@@ -19,8 +20,22 @@ import {
   DEFAULT_MIN_PRODUCT_PRICE,
 } from '../../common/config/product-price.config';
 import { CreateProductCouponDto } from '../../coupons/dto/create-product-coupon.dto';
+import { PRODUCT_SOURCE_UPLOAD_ID_PATTERN } from './finalize-product-version.dto';
 
 export class CreateSellerProductDto {
+  @ApiPropertyOptional({
+    description: 'Opaque ID returned by the direct source upload session.',
+  })
+  @IsOptional()
+  @Transform(({ value }) =>
+    typeof value === 'string' ? value.trim().toLowerCase() : value,
+  )
+  @IsString()
+  @Matches(PRODUCT_SOURCE_UPLOAD_ID_PATTERN, {
+    message: 'Phiên tải tệp không hợp lệ.',
+  })
+  sourceUploadId?: string;
+
   @ApiProperty()
   @IsString()
   categoryId: string;

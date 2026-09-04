@@ -1,6 +1,6 @@
-﻿"use client";
+"use client";
 
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -10,6 +10,7 @@ import { ImageWithLoading } from "@/components/ui/image-with-loading";
 import { Input } from "@/components/ui/input";
 import { Toast } from "@/components/ui/toast";
 import { SellerProductFileSection } from "@/components/seller/seller-product-file-section";
+import { ProductSourceUploadProgressView } from "@/components/seller/product-source-upload-progress";
 import {
   InitialCouponSection,
   SellerCouponManager,
@@ -25,7 +26,7 @@ import {
   mediaUrl,
 } from "@/lib/constants";
 import { productsApi } from "@/lib/products";
-import { sellerApi } from "@/lib/seller";
+import { sellerApi, type ProductSourceUploadProgress } from "@/lib/seller";
 import { formatCurrency, formatStatus } from "@/lib/utils";
 import type { Category, ProductCouponPayload } from "@/types/product";
 import type { SellerProduct, SellerProductPayload } from "@/types/seller";
@@ -55,6 +56,9 @@ export function SellerProductForm({ productId }: SellerProductFormProps) {
   const [uploadingImage, setUploadingImage] = useState(false);
   const [imageUploadError, setImageUploadError] = useState("");
   const [sourceUploadError, setSourceUploadError] = useState("");
+  const [sourceUploadProgress, setSourceUploadProgress] =
+    useState<ProductSourceUploadProgress | null>(null);
+  const sourceUploadAbortRef = useRef<AbortController | null>(null);
   const [message, setMessage] = useState("");
   const [toastType, setToastType] = useState<"success" | "error">("success");
   const [imageToDelete, setImageToDelete] = useState<string | null>(null);
@@ -98,6 +102,8 @@ export function SellerProductForm({ productId }: SellerProductFormProps) {
       imagePreviews.forEach((preview) => URL.revokeObjectURL(preview.url));
     };
   }, [imagePreviews]);
+
+  useEffect(() => () => sourceUploadAbortRef.current?.abort(), []);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -161,6 +167,7 @@ export function SellerProductForm({ productId }: SellerProductFormProps) {
     setMessage("");
     setImageUploadError("");
     setSourceUploadError("");
+    setSourceUploadProgress(null);
 
     if (priceError) {
       setSaving(false);
@@ -210,18 +217,28 @@ export function SellerProductForm({ productId }: SellerProductFormProps) {
     };
 
     try {
+      const uploadController = !productId ? new AbortController() : null;
+      sourceUploadAbortRef.current = uploadController;
       const saved = productId
         ? await sellerApi.updateProduct(productId, payload, {
             sourceFile,
             imageFiles,
           })
-        : await sellerApi.createProduct(payload, { sourceFile, imageFiles });
+        : await sellerApi.createProduct(payload, {
+            sourceFile,
+            imageFiles,
+            upload: {
+              onProgress: setSourceUploadProgress,
+              signal: uploadController?.signal,
+            },
+          });
 
       setToastType("success");
       setMessage(VI.SELLER.PRODUCT_UPDATED);
       router.push("/seller/products");
       router.refresh();
     } catch (error) {
+      setSourceUploadProgress(null);
       setToastType("error");
       setMessage(
         error instanceof Error
@@ -229,6 +246,7 @@ export function SellerProductForm({ productId }: SellerProductFormProps) {
           : VI.MESSAGES.SOMETHING_WENT_WRONG,
       );
     } finally {
+      sourceUploadAbortRef.current = null;
       setSaving(false);
       window.setTimeout(() => setMessage(""), 2600);
     }
@@ -507,17 +525,36 @@ export function SellerProductForm({ productId }: SellerProductFormProps) {
             </div>
           </div>
           {!productId ? (
-            <FileUploadField
-              label="File nguồn sản phẩm"
-              accept=".zip,.rar"
-              className="!h-auto"
-              value={sourceFile}
-              onChange={handleSourceFile}
-              helperText={`Chỉ hỗ trợ .zip hoặc .rar, tối đa ${MAX_SOURCE_FILE_SIZE_MB}MB`}
-              error={sourceUploadError}
-              disabled={saving}
-              isUploading={saving}
-            />
+            <div className="grid gap-3">
+              <FileUploadField
+                label="File nguồn sản phẩm"
+                accept=".zip,.rar"
+                className="!h-auto"
+                value={sourceFile}
+                onChange={handleSourceFile}
+                helperText={`Chỉ hỗ trợ .zip hoặc .rar, tối đa ${MAX_SOURCE_FILE_SIZE_MB}MB`}
+                error={sourceUploadError}
+                disabled={saving}
+                isUploading={saving}
+              />
+              {sourceFile && sourceUploadProgress ? (
+                <div className="grid gap-3">
+                  <ProductSourceUploadProgressView
+                    fileName={sourceFile.name}
+                    progress={sourceUploadProgress}
+                  />
+                  {sourceUploadProgress.stage !== "finalizing" ? (
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      onClick={() => sourceUploadAbortRef.current?.abort()}
+                    >
+                      Hủy tải lên
+                    </Button>
+                  ) : null}
+                </div>
+              ) : null}
+            </div>
           ) : null}
         </div>
 
@@ -573,7 +610,9 @@ export function SellerProductForm({ productId }: SellerProductFormProps) {
         variant="danger"
         loading={saving}
         onConfirm={confirmDeleteImage}
-        onClose={() => { if (!saving) setImageToDelete(null); }}
+        onClose={() => {
+          if (!saving) setImageToDelete(null);
+        }}
       />
     </>
   );

@@ -8,7 +8,7 @@ import {
   Plus,
   RefreshCw,
 } from "lucide-react";
-import { useEffect, useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { ConfirmationSummary } from "@/components/ui/confirmation-summary";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -17,7 +17,8 @@ import { FileUploadField } from "@/components/ui/FileUploadField";
 import { Input } from "@/components/ui/input";
 import { Toast } from "@/components/ui/toast";
 import { MAX_SOURCE_FILE_SIZE_MB } from "@/lib/constants";
-import { sellerApi } from "@/lib/seller";
+import { sellerApi, type ProductSourceUploadProgress } from "@/lib/seller";
+import { ProductSourceUploadProgressView } from "@/components/seller/product-source-upload-progress";
 import { formatFileSize } from "@/lib/utils";
 import type { ProductStatus, SellerProductSource } from "@/types/seller";
 
@@ -50,6 +51,9 @@ export function SellerProductFileSection({
   const [sourceFile, setSourceFile] = useState<File | null>(null);
   const [formError, setFormError] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [uploadProgress, setUploadProgress] =
+    useState<ProductSourceUploadProgress | null>(null);
+  const uploadAbortRef = useRef<AbortController | null>(null);
   const [toast, setToast] = useState<{
     message: string;
     type: "success" | "error";
@@ -95,6 +99,8 @@ export function SellerProductFileSection({
     const timeout = window.setTimeout(() => setToast(null), 2800);
     return () => window.clearTimeout(timeout);
   }, [toast]);
+
+  useEffect(() => () => uploadAbortRef.current?.abort(), []);
 
   function openCreateDialog() {
     if (publishBlocked) return;
@@ -164,13 +170,23 @@ export function SellerProductFileSection({
   async function createVersion() {
     if (!sourceFile || submitting) return;
     setSubmitting(true);
+    setUploadProgress(null);
     setFormError("");
+    const uploadController = new AbortController();
+    uploadAbortRef.current = uploadController;
     try {
-      const created = await sellerApi.createProductVersion(productId, {
-        version: versionNumber,
-        changelog,
-        file: sourceFile,
-      });
+      const created = await sellerApi.createProductVersion(
+        productId,
+        {
+          version: versionNumber,
+          changelog,
+          file: sourceFile,
+        },
+        {
+          onProgress: setUploadProgress,
+          signal: uploadController.signal,
+        },
+      );
       setVersions((current) => [
         { ...created, isCurrent: true, isActive: true },
         ...current.map((version) => ({
@@ -183,11 +199,13 @@ export function SellerProductFileSection({
       setConfirmOpen(false);
       setCreateOpen(false);
       setSourceFile(null);
+      setUploadProgress(null);
       setToast({
         message: "Đã tạo phiên bản sản phẩm thành công.",
         type: "success",
       });
     } catch (error) {
+      setUploadProgress(null);
       const message =
         error instanceof Error
           ? error.message
@@ -197,6 +215,7 @@ export function SellerProductFileSection({
       setCreateOpen(true);
       setToast({ message, type: "error" });
     } finally {
+      uploadAbortRef.current = null;
       setSubmitting(false);
     }
   }
@@ -255,7 +274,10 @@ export function SellerProductFileSection({
 
         {effectiveStatus === "approved" ? (
           <p className="mt-4 flex items-start gap-2 border-2 border-black bg-acid p-3 text-sm font-bold">
-            <AlertTriangle aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
+            <AlertTriangle
+              aria-hidden="true"
+              className="mt-0.5 h-4 w-4 shrink-0"
+            />
             Phiên bản mới sẽ đưa sản phẩm về trạng thái chờ duyệt trước khi tiếp
             tục hiển thị công khai.
           </p>
@@ -268,7 +290,10 @@ export function SellerProductFileSection({
         ) : null}
         {effectiveStatus === "admin_hidden" ? (
           <p className="mt-4 flex items-start gap-2 border-2 border-black bg-punch p-3 text-sm font-bold">
-            <AlertTriangle aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
+            <AlertTriangle
+              aria-hidden="true"
+              className="mt-0.5 h-4 w-4 shrink-0"
+            />
             Sản phẩm đang bị Admin ẩn. Seller không thể publish phiên bản mới.
           </p>
         ) : null}
@@ -396,7 +421,11 @@ export function SellerProductFileSection({
             isUploading={submitting}
           />
           <div className="grid gap-3 sm:grid-cols-2">
-            <Button type="button" variant="secondary" onClick={closeCreateDialog}>
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={closeCreateDialog}
+            >
               Hủy
             </Button>
             <Button
@@ -425,16 +454,35 @@ export function SellerProductFileSection({
           }
         }}
       >
-        <ConfirmationSummary
-          items={[
-            { label: "Phiên bản", value: versionNumber || "-" },
-            { label: "Tệp nguồn", value: sourceFile?.name ?? "-" },
-            {
-              label: "Dung lượng",
-              value: sourceFile ? formatFileSize(sourceFile.size) : "-",
-            },
-          ]}
-        />
+        <div className="grid gap-4">
+          <ConfirmationSummary
+            items={[
+              { label: "Phiên bản", value: versionNumber || "-" },
+              { label: "Tệp nguồn", value: sourceFile?.name ?? "-" },
+              {
+                label: "Dung lượng",
+                value: sourceFile ? formatFileSize(sourceFile.size) : "-",
+              },
+            ]}
+          />
+          {sourceFile && uploadProgress ? (
+            <div className="grid gap-3">
+              <ProductSourceUploadProgressView
+                fileName={sourceFile.name}
+                progress={uploadProgress}
+              />
+              {uploadProgress.stage !== "finalizing" ? (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={() => uploadAbortRef.current?.abort()}
+                >
+                  Hủy tải lên
+                </Button>
+              ) : null}
+            </div>
+          ) : null}
+        </div>
       </ConfirmDialog>
 
       {toast ? <Toast message={toast.message} type={toast.type} /> : null}

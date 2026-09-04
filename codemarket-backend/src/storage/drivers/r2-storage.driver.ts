@@ -3,6 +3,7 @@ import { ConfigService } from "@nestjs/config";
 import {
   DeleteObjectCommand,
   GetObjectCommand,
+  HeadObjectCommand,
   ListObjectsV2Command,
   PutObjectCommand,
   S3Client,
@@ -12,11 +13,14 @@ import { randomUUID } from "crypto";
 import * as path from "path";
 import type { Readable } from "stream";
 import type {
+  DirectUploadOptions,
+  DirectUploadSession,
   PrivateFileStream,
   StorageDriver,
   StorageObject,
   StorageUploadFile,
   UploadOptions,
+  VerifyDirectUploadOptions,
 } from "../storage.interface";
 import {
   DISPUTE_ATTACHMENT_ALLOWED_EXTENSIONS,
@@ -60,6 +64,95 @@ export class R2StorageDriver implements StorageDriver {
       },
       false,
     );
+  }
+
+  async createPrivateUploadSession(
+    options: DirectUploadOptions,
+  ): Promise<DirectUploadSession> {
+    const ext = this.validateUploadMetadata(options);
+    const uploadId = `${randomUUID()}${ext}`;
+    const key = this.directUploadKey(options.keyPrefix, uploadId);
+    const expiresIn = this.directUploadExpiresIn();
+    const headers = {
+      "Content-Type": options.mimeType || "application/octet-stream",
+      "If-None-Match": "*",
+    };
+    const command = new PutObjectCommand({
+      Bucket: this.filesBucket(),
+      Key: key,
+      ContentType: headers["Content-Type"],
+      IfNoneMatch: headers["If-None-Match"],
+      Metadata: {
+        uploadId,
+        originalName: Buffer.from(options.fileName).toString("base64"),
+        expectedSize: String(options.fileSize),
+        uploadContext: Buffer.from(options.context).toString("base64"),
+      },
+    });
+
+    return {
+      uploadId,
+      uploadUrl: await getSignedUrl(this.getClient(), command, { expiresIn }),
+      expiresAt: new Date(Date.now() + expiresIn * 1_000).toISOString(),
+      headers,
+    };
+  }
+
+  async verifyPrivateUpload(
+    options: VerifyDirectUploadOptions,
+  ): Promise<StorageObject> {
+    if (!this.isValidUploadId(options.uploadId)) {
+      throw new BadRequestException("Phiên tải tệp không hợp lệ.");
+    }
+    const key = this.directUploadKey(options.keyPrefix, options.uploadId);
+    let result;
+    try {
+      result = await this.getClient().send(
+        new HeadObjectCommand({ Bucket: this.filesBucket(), Key: key }),
+      );
+    } catch {
+      throw new BadRequestException(
+        "Không tìm thấy tệp đã tải lên hoặc phiên tải tệp đã hết hạn.",
+      );
+    }
+
+    const metadata = result.Metadata ?? {};
+    const originalName = this.decodeUploadMetadata(metadata.originalname);
+    const context = this.decodeUploadMetadata(metadata.uploadcontext);
+    const expectedSize = Number(metadata.expectedsize);
+    const actualSize = Number(result.ContentLength);
+    const mimeType = result.ContentType || "application/octet-stream";
+    const ext = path.extname(options.uploadId).toLowerCase();
+
+    if (
+      metadata.uploadid !== options.uploadId ||
+      context !== options.context ||
+      !originalName ||
+      path.extname(originalName).toLowerCase() !== ext ||
+      !Number.isSafeInteger(expectedSize) ||
+      expectedSize <= 0 ||
+      actualSize !== expectedSize
+    ) {
+      throw new BadRequestException(
+        "Tệp đã tải lên không khớp với phiên tải tệp.",
+      );
+    }
+    this.validateUploadMetadata({
+      ...options,
+      fileName: originalName,
+      fileSize: actualSize,
+      mimeType,
+    });
+
+    return {
+      driver: "r2",
+      bucket: this.filesBucket(),
+      key,
+      originalName,
+      mimeType,
+      size: actualSize,
+      ext,
+    };
   }
 
   async deleteObject(bucket: string, key: string) {
@@ -145,7 +238,9 @@ export class R2StorageDriver implements StorageDriver {
     );
 
     if (!result.Body) {
-      throw new BadRequestException("Không thể đọc tệp nguồn. Vui lòng thử lại sau.");
+      throw new BadRequestException(
+        "Không thể đọc tệp nguồn. Vui lòng thử lại sau.",
+      );
     }
 
     return {
@@ -217,6 +312,64 @@ export class R2StorageDriver implements StorageDriver {
     };
   }
 
+  private validateUploadMetadata(options: DirectUploadOptions) {
+    const ext = path.extname(options.fileName).toLowerCase();
+    if (!options.allowedExts.includes(ext)) {
+      throw new BadRequestException(
+        `Dinh dang file khong hop le. Chi ho tro ${options.allowedExts.join(", ")}`,
+      );
+    }
+    if (
+      options.allowedMimeTypes?.length &&
+      !options.allowedMimeTypes.includes(options.mimeType)
+    ) {
+      throw new BadRequestException(
+        "Loại file không được phép tải lên. Vui lòng chọn file khác.",
+      );
+    }
+    if (
+      !Number.isSafeInteger(options.fileSize) ||
+      options.fileSize <= 0 ||
+      options.fileSize > options.maxSizeBytes
+    ) {
+      throw new BadRequestException(
+        `Kích thước file vượt quá giới hạn ${this.formatBytes(options.maxSizeBytes)}`,
+      );
+    }
+    return ext;
+  }
+
+  private directUploadKey(keyPrefix: string, uploadId: string) {
+    const safePrefix = keyPrefix.replace(/^\/+|\/+$/g, "");
+    if (!safePrefix || safePrefix.includes("..") || safePrefix.includes("\\")) {
+      throw new BadRequestException("Storage prefix không hợp lệ.");
+    }
+    return `${safePrefix}/${uploadId}`;
+  }
+
+  private isValidUploadId(value: string) {
+    return /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}\.(zip|rar)$/i.test(
+      value,
+    );
+  }
+
+  private decodeUploadMetadata(value?: string) {
+    if (!value) return "";
+    try {
+      return Buffer.from(value, "base64").toString("utf8");
+    } catch {
+      return "";
+    }
+  }
+
+  private directUploadExpiresIn() {
+    const configured = Number(
+      this.configService.get<string>("R2_UPLOAD_URL_EXPIRES_IN") ?? 600,
+    );
+    if (!Number.isFinite(configured)) return 600;
+    return Math.max(60, Math.min(900, Math.floor(configured)));
+  }
+
   private endpoint() {
     return (
       this.configService.get<string>("R2_ENDPOINT") ||
@@ -230,6 +383,7 @@ export class R2StorageDriver implements StorageDriver {
         region: "auto",
         endpoint: this.endpoint(),
         forcePathStyle: true,
+        requestChecksumCalculation: "WHEN_REQUIRED",
         credentials: {
           accessKeyId: this.required("R2_ACCESS_KEY_ID"),
           secretAccessKey: this.required("R2_SECRET_ACCESS_KEY"),

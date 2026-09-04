@@ -1,12 +1,7 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { R2StorageDriver } from './drivers/r2-storage.driver';
-import type {
-  StorageBucketKind,
-  StorageDriver,
-  StorageUploadFile,
-  UploadOptions,
-} from './storage.interface';
+import type { DirectUploadOptions, StorageBucketKind, StorageDriver, StorageUploadFile, UploadOptions, VerifyDirectUploadOptions } from './storage.interface';
 
 @Injectable()
 export class StorageService implements StorageDriver {
@@ -27,16 +22,19 @@ export class StorageService implements StorageDriver {
     return this.driver().uploadDisputeAttachment(file, disputeId);
   }
 
+  createPrivateUploadSession(options: DirectUploadOptions) {
+    return this.driver().createPrivateUploadSession(options);
+  }
+
+  verifyPrivateUpload(options: VerifyDirectUploadOptions) {
+    return this.driver().verifyPrivateUpload(options);
+  }
+
   deleteObject(bucket: string, key: string) {
     return this.driver().deleteObject(bucket, key);
   }
 
-  listObjects(
-    bucket: string,
-    continuationToken?: string,
-    maxKeys?: number,
-    prefix?: string,
-  ) {
+  listObjects(bucket: string, continuationToken?: string, maxKeys?: number, prefix?: string) {
     return this.driver().listObjects(bucket, continuationToken, maxKeys, prefix);
   }
 
@@ -79,15 +77,10 @@ export class StorageService implements StorageDriver {
   }
 
   private imagesBucket() {
-    return (
-      this.configService.get<string>('R2_IMAGES_BUCKET') ??
-      'codemarket-images'
-    );
+    return this.configService.get<string>('R2_IMAGES_BUCKET') ?? 'codemarket-images';
   }
 
   private filesBucket() {
-    return (
-      this.configService.get<string>('R2_FILES_BUCKET') ?? 'codemarket-files'
-    );
+    return this.configService.get<string>('R2_FILES_BUCKET') ?? 'codemarket-files';
   }
 }

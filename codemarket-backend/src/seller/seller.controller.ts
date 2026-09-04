@@ -7,6 +7,7 @@ import {
   Patch,
   Post,
   Query,
+  Req,
   Res,
   StreamableFile,
   UploadedFile,
@@ -34,6 +35,8 @@ import { MaintenanceScopes } from "../maintenance/maintenance-scope.decorator";
 import { AuthenticatedUser } from "../auth/interfaces/jwt-payload.interface";
 import { CreateSellerProductDto } from "./dto/create-seller-product.dto";
 import { CreateProductVersionDto } from "./dto/create-product-version.dto";
+import { CreateProductSourceUploadSessionDto } from "./dto/create-product-source-upload-session.dto";
+import { FinalizeProductVersionDto } from "./dto/finalize-product-version.dto";
 import { UpdateSellerProductDto } from "./dto/update-seller-product.dto";
 import { UpsertSellerProfileDto } from "./dto/upsert-seller-profile.dto";
 import { SellerService } from "./seller.service";
@@ -41,7 +44,7 @@ import { AllowUnapprovedSeller } from "./seller-approval.decorator";
 import { SellerApprovalGuard } from "./seller-approval.guard";
 import { OrderQueryDto } from "../orders/dto/order-query.dto";
 import { ReviewQueryDto } from "../reviews/dto/review-query.dto";
-import type { Response } from "express";
+import type { Request, Response } from "express";
 import { buildContentDisposition } from "../common/http/content-disposition.util";
 
 const MAX_PRODUCT_IMAGES = Number(process.env.MAX_PRODUCT_IMAGES ?? 11);
@@ -166,11 +169,40 @@ export class SellerController {
     @CurrentUser() user: AuthenticatedUser,
     @Body() dto: CreateSellerProductDto,
     @UploadedFiles() files?: { sourceFile?: any[]; demoImages?: any[] },
+    @Req() request?: Request & { id?: string; startedAtNs?: bigint },
   ) {
-    return this.sellerService.createProduct(user.id, user.role, dto, {
-      sourceFile: files?.sourceFile?.[0],
-      demoImages: files?.demoImages ?? [],
-    });
+    return this.sellerService.createProduct(
+      user.id,
+      user.role,
+      dto,
+      {
+        sourceFile: files?.sourceFile?.[0],
+        demoImages: files?.demoImages ?? [],
+      },
+      {
+        requestId: request?.id,
+        requestStartedAtNs: request?.startedAtNs,
+      },
+    );
+  }
+
+  @Post("product-source/upload-session")
+  @MaintenanceScopes(
+    MaintenanceScope.SELLER_OPERATIONS,
+    MaintenanceScope.UPLOADS,
+  )
+  @ApiOperation({
+    summary: "Create a direct R2 upload session for a new product source",
+  })
+  createInitialSourceUploadSession(
+    @CurrentUser() user: AuthenticatedUser,
+    @Body() dto: CreateProductSourceUploadSessionDto,
+  ) {
+    return this.sellerService.createProductSourceUploadSession(
+      user.id,
+      user.role,
+      dto,
+    );
   }
 
   @Get("products/:id")
@@ -189,6 +221,27 @@ export class SellerController {
     @Param("id") productId: string,
   ) {
     return this.sellerService.getActiveSource(user.id, user.role, productId);
+  }
+
+  @Post("products/:id/source/upload-session")
+  @MaintenanceScopes(
+    MaintenanceScope.SELLER_OPERATIONS,
+    MaintenanceScope.UPLOADS,
+  )
+  @ApiOperation({
+    summary: "Create a direct R2 upload session for a product version",
+  })
+  createVersionSourceUploadSession(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param("id") productId: string,
+    @Body() dto: CreateProductSourceUploadSessionDto,
+  ) {
+    return this.sellerService.createProductSourceUploadSession(
+      user.id,
+      user.role,
+      dto,
+      productId,
+    );
   }
 
   @Get("products/:id/source/download")
@@ -253,6 +306,7 @@ export class SellerController {
     @Param("id") productId: string,
     @Body() dto: CreateProductVersionDto,
     @UploadedFile() file: any,
+    @Req() request?: Request & { id?: string; startedAtNs?: bigint },
   ) {
     return this.sellerService.createProductVersion(
       user.id,
@@ -260,6 +314,32 @@ export class SellerController {
       productId,
       dto,
       file,
+      {
+        requestId: request?.id,
+        requestStartedAtNs: request?.startedAtNs,
+      },
+    );
+  }
+
+  @Post("products/:id/versions/finalize")
+  @MaintenanceScopes(
+    MaintenanceScope.SELLER_OPERATIONS,
+    MaintenanceScope.UPLOADS,
+  )
+  @ApiOperation({
+    summary:
+      "Verify a direct R2 upload and create an immutable product version",
+  })
+  finalizeProductVersion(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param("id") productId: string,
+    @Body() dto: FinalizeProductVersionDto,
+  ) {
+    return this.sellerService.finalizeProductVersion(
+      user.id,
+      user.role,
+      productId,
+      dto,
     );
   }
 
