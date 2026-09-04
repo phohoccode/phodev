@@ -8,6 +8,7 @@ import type {
   AdminOrder,
   AdminProduct,
   AdminProductFile,
+  AdminProductFileSummaryResult,
   AdminProductFileInventoryItem,
   AdminProductFilesResult,
   AdminReport,
@@ -17,6 +18,7 @@ import type {
   Announcement,
   AnnouncementType,
   AuditLog,
+  CursorPageResult,
   PageResult,
   R2CleanupBucket,
   R2CleanupBulkRetryResult,
@@ -152,16 +154,22 @@ export const adminApi = {
   products(params: { q?: string; page?: number } = {}) {
     return apiRequest<PageResult<AdminProduct>>(`/admin/products${qs(params)}`);
   },
+  /** @deprecated Use productFileSummary and productVersionHistory. */
   productFiles(productId: string) {
     return apiRequest<AdminProductFilesResult>(
       `/admin/products/${productId}/files`,
     );
   },
+  productFileSummary(productId: string) {
+    return apiRequest<AdminProductFileSummaryResult>(
+      `/admin/products/${productId}/files/current`,
+    );
+  },
   productVersionHistory(
     productId: string,
-    params: { page?: number; limit?: number } = {},
+    params: { cursor?: string; limit?: number } = {},
   ) {
-    return apiRequest<PageResult<AdminProductFile>>(
+    return apiRequest<CursorPageResult<AdminProductFile>>(
       `/admin/products/${productId}/versions${qs(params)}`,
     );
   },

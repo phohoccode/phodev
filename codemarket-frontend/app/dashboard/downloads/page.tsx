@@ -1,11 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Download } from "lucide-react";
 import { Button, buttonClassName } from "@/components/ui/button";
 import { Pagination } from "@/components/ui/pagination";
 import { Toast } from "@/components/ui/toast";
+import { ExpandableText } from "@/components/ui/expandable-text";
 import { downloadApi } from "@/lib/commerce";
 import { formatCurrency, formatFileSize } from "@/lib/utils";
 import type { DownloadFile, PurchasedProduct } from "@/types/order";
@@ -24,7 +25,7 @@ export default function DownloadsPage() {
   useEffect(() => {
     async function load() {
       try {
-        const result = await downloadApi.getPurchasedProductsPage({ page: 1, limit: 20 });
+        const result = await downloadApi.getPurchasedProductSummariesPage({ page: 1, limit: 20 });
         setProducts(result.items);
         setPage(result.page);
         setTotalPages(result.totalPages);
@@ -94,7 +95,7 @@ export default function DownloadsPage() {
           />
         ))}
       </div>
-      {!loading ? <Pagination page={page} totalPages={totalPages} onPageChange={async (nextPage) => { const result = await downloadApi.getPurchasedProductsPage({ page: nextPage, limit: 20 }); setProducts(result.items); setPage(result.page); setTotalPages(result.totalPages); }} /> : null}
+      {!loading ? <Pagination page={page} totalPages={totalPages} onPageChange={async (nextPage) => { const result = await downloadApi.getPurchasedProductSummariesPage({ page: nextPage, limit: 20 }); setProducts(result.items); setPage(result.page); setTotalPages(result.totalPages); }} /> : null}
       <Toast message={message} type={toastType} />
     </div>
   );
@@ -110,26 +111,28 @@ function PurchasedProductCard({
   onDownload: (fileId: string, fileName: string) => Promise<void>;
 }) {
   const [history, setHistory] = useState<DownloadFile[]>([]);
-  const [historyPage, setHistoryPage] = useState(0);
-  const [hasNext, setHasNext] = useState(
+  const [nextCursor, setNextCursor] = useState<string | null>(null);
+  const [hasMore, setHasMore] = useState(
     (item.versionHistoryTotal ?? 0) > 0,
   );
   const [loadingMore, setLoadingMore] = useState(false);
   const [historyError, setHistoryError] = useState("");
+  const historyInFlightRef = useRef(false);
   const files = appendUniqueFiles(item.files, history);
 
   async function loadMore() {
-    if (loadingMore) return;
+    if (historyInFlightRef.current) return;
+    historyInFlightRef.current = true;
     setLoadingMore(true);
     setHistoryError("");
     try {
       const result = await downloadApi.getProductFilesPage(item.product.id, {
-        page: historyPage + 1,
+        cursor: nextCursor ?? undefined,
         limit: 10,
       });
       setHistory((current) => appendUniqueFiles(current, result.items));
-      setHistoryPage(result.page);
-      setHasNext(result.hasNext);
+      setNextCursor(result.nextCursor);
+      setHasMore(result.hasMore);
     } catch (error) {
       setHistoryError(
         error instanceof Error
@@ -137,6 +140,7 @@ function PurchasedProductCard({
           : "Không thể tải thêm phiên bản.",
       );
     } finally {
+      historyInFlightRef.current = false;
       setLoadingMore(false);
     }
   }
@@ -198,7 +202,7 @@ function PurchasedProductCard({
             </Button>
           </div>
         ) : null}
-        {hasNext && !historyError ? (
+        {hasMore && !historyError ? (
           <Button
             type="button"
             variant="secondary"
@@ -248,9 +252,11 @@ function DownloadVersionCard({
           {file.fileExt.toUpperCase()} - {formatFileSize(file.size)}
         </p>
         {file.changelog ? (
-          <p className="mt-2 line-clamp-4 whitespace-pre-wrap break-words text-sm font-semibold leading-6 text-muted">
-            {file.changelog}
-          </p>
+          <ExpandableText
+            text={file.changelog}
+            maxLines={4}
+            className="mt-2 text-sm font-semibold leading-6 text-muted"
+          />
         ) : null}
       </div>
       <Button

@@ -28,6 +28,11 @@ import { UpsertSellerProfileDto } from './dto/upsert-seller-profile.dto';
 import { OrderQueryDto } from '../orders/dto/order-query.dto';
 import { ReviewQueryDto } from '../reviews/dto/review-query.dto';
 import { ProductVersionHistoryQueryDto } from '../common/dto/product-version-history-query.dto';
+import {
+  decodeProductVersionHistoryCursor,
+  productVersionHistoryCursorPage,
+  productVersionHistoryCursorWhere,
+} from '../common/pagination/product-version-history-cursor';
 
 type ProductAssetFiles = {
   sourceFile?: any;
@@ -477,8 +482,9 @@ export class SellerService {
       throw new ForbiddenException('Không tìm thấy sản phẩm hoặc sản phẩm không thuộc quyền quản lý của bạn.');
     }
 
-    const page = query.page ?? 1;
     const limit = query.limit ?? 10;
+    const cursor = decodeProductVersionHistoryCursor(query.cursor, productId);
+    const afterCursor = productVersionHistoryCursorWhere(cursor);
     const where: Prisma.ProductFileWhereInput = {
       productId,
       version: { not: null },
@@ -486,42 +492,38 @@ export class SellerService {
       ...(product.currentProductFileId
         ? { id: { not: product.currentProductFileId } }
         : {}),
+      ...(afterCursor ? { AND: [afterCursor] } : {}),
     };
-    const [items, total] = await Promise.all([
-      this.prisma.productFile.findMany({
-        where,
-        select: {
-          id: true,
-          originalName: true,
-          fileExt: true,
-          mimeType: true,
-          size: true,
-          version: true,
-          changelog: true,
-          isActive: true,
-          publishedAt: true,
-          createdAt: true,
-          updatedAt: true,
-        },
-        orderBy: [
-          { publishedAt: 'desc' },
-          { createdAt: 'desc' },
-          { id: 'desc' },
-        ],
-        skip: (page - 1) * limit,
-        take: limit,
-      }),
-      this.prisma.productFile.count({ where }),
-    ]);
+    const rows = await this.prisma.productFile.findMany({
+      where,
+      select: {
+        id: true,
+        originalName: true,
+        fileExt: true,
+        mimeType: true,
+        size: true,
+        version: true,
+        changelog: true,
+        isActive: true,
+        publishedAt: true,
+        createdAt: true,
+        updatedAt: true,
+      },
+      orderBy: [
+        { publishedAt: 'desc' },
+        { createdAt: 'desc' },
+        { id: 'desc' },
+      ],
+      take: limit + 1,
+    });
+    const page = productVersionHistoryCursorPage(productId, rows, limit);
 
-    return this.paginate(
-      items.map((version) =>
+    return {
+      ...page,
+      items: page.items.map((version) =>
         this.serializeProductFile(version, product.currentProductFileId),
       ),
-      total,
-      page,
-      limit,
-    );
+    };
   }
 
   async createProductVersion(

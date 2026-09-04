@@ -13,7 +13,7 @@ import type {
   SellerWalletAdjustment,
 } from "@/types/seller";
 import type { ProductCoupon, ProductCouponPayload } from "@/types/product";
-import type { PageResult } from "@/types/admin";
+import type { CursorPageResult, PageResult } from "@/types/admin";
 import { API_BASE_URL } from "./constants";
 import { apiRequest, authenticatedFetch, apiErrorFromResponse } from "./api";
 import { notifySellerActionCountsChanged } from "@/lib/seller-action-counts";
@@ -199,14 +199,15 @@ export const sellerApi = {
   getProductSource(id: string) {
     return apiRequest<SellerProductSource | null>(`/seller/products/${id}/source`);
   },
+  /** @deprecated Use getProductVersionsPage for bounded history loading. */
   getProductVersions(id: string) {
     return apiRequest<SellerProductSource[]>(`/seller/products/${id}/versions`);
   },
   getProductVersionsPage(
     id: string,
-    params: { page?: number; limit?: number } = {},
+    params: { cursor?: string; limit?: number } = {},
   ) {
-    return apiRequest<PageResult<SellerProductSource>>(
+    return apiRequest<CursorPageResult<SellerProductSource>>(
       `/seller/products/${id}/versions/page${qs(params)}`,
     );
   },

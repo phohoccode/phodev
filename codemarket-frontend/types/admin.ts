@@ -14,6 +14,12 @@ export interface PageResult<T> {
   hasPrev: boolean;
 }
 
+export interface CursorPageResult<T> {
+  items: T[];
+  nextCursor: string | null;
+  hasMore: boolean;
+}
+
 export interface AdminUser {
   id: string;
   email: string;
@@ -100,7 +106,13 @@ export interface AdminProductFilesResult {
     seller: { id: string; shopName: string; slug: string };
   };
   currentSource: AdminProductFile | null;
+  versions: AdminProductFile[];
 }
+
+export type AdminProductFileSummaryResult = Omit<
+  AdminProductFilesResult,
+  "versions"
+>;
 
 export interface AdminProductFileInventoryItem extends AdminProductFile {
   product: {

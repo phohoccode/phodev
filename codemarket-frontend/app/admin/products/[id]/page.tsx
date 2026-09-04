@@ -9,22 +9,27 @@ import { AdminPageHeader } from "@/components/admin/admin-page-header";
 import { StatusBadge } from "@/components/admin/status-badge";
 import { Button, buttonClassName } from "@/components/ui/button";
 import { Toast } from "@/components/ui/toast";
+import { ExpandableText } from "@/components/ui/expandable-text";
 import { adminApi } from "@/lib/admin";
 import { formatFileSize } from "@/lib/utils";
-import type { AdminProductFile, AdminProductFilesResult } from "@/types/admin";
+import type {
+  AdminProductFile,
+  AdminProductFileSummaryResult,
+} from "@/types/admin";
 
 export default function AdminProductFilesPage() {
   const { id } = useParams<{ id: string }>();
-  const [data, setData] = useState<AdminProductFilesResult | null>(null);
+  const [data, setData] = useState<AdminProductFileSummaryResult | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [history, setHistory] = useState<AdminProductFile[]>([]);
-  const [historyPage, setHistoryPage] = useState(0);
-  const [historyHasNext, setHistoryHasNext] = useState(false);
+  const [historyNextCursor, setHistoryNextCursor] = useState<string | null>(null);
+  const [historyHasMore, setHistoryHasMore] = useState(false);
   const [historyLoading, setHistoryLoading] = useState(true);
   const [historyLoadingMore, setHistoryLoadingMore] = useState(false);
   const [historyError, setHistoryError] = useState("");
   const historyRequestRef = useRef(0);
+  const historyInFlightRef = useRef(false);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [toast, setToast] = useState<{
     message: string;
@@ -35,7 +40,7 @@ export default function AdminProductFilesPage() {
     setLoading(true);
     setError("");
     try {
-      setData(await adminApi.productFiles(id));
+      setData(await adminApi.productFileSummary(id));
     } catch (loadError) {
       setError(
         loadError instanceof Error
@@ -48,12 +53,14 @@ export default function AdminProductFilesPage() {
   }, [id]);
 
   const loadHistory = useCallback(
-    async (page: number, replace: boolean) => {
+    async (cursor: string | undefined, replace: boolean) => {
+      if (!replace && historyInFlightRef.current) return;
       const requestId = ++historyRequestRef.current;
+      historyInFlightRef.current = true;
       if (replace) {
         setHistory([]);
-        setHistoryPage(0);
-        setHistoryHasNext(false);
+        setHistoryNextCursor(null);
+        setHistoryHasMore(false);
         setHistoryLoading(true);
       } else {
         setHistoryLoadingMore(true);
@@ -61,15 +68,15 @@ export default function AdminProductFilesPage() {
       setHistoryError("");
       try {
         const result = await adminApi.productVersionHistory(id, {
-          page,
+          cursor,
           limit: 10,
         });
         if (requestId !== historyRequestRef.current) return;
         setHistory((current) =>
           replace ? result.items : appendUnique(current, result.items),
         );
-        setHistoryPage(result.page);
-        setHistoryHasNext(result.hasNext);
+        setHistoryNextCursor(result.nextCursor);
+        setHistoryHasMore(result.hasMore);
       } catch (loadError) {
         if (requestId !== historyRequestRef.current) return;
         setHistoryError(
@@ -79,6 +86,7 @@ export default function AdminProductFilesPage() {
         );
       } finally {
         if (requestId === historyRequestRef.current) {
+          historyInFlightRef.current = false;
           setHistoryLoading(false);
           setHistoryLoadingMore(false);
         }
@@ -89,7 +97,7 @@ export default function AdminProductFilesPage() {
 
   useEffect(() => {
     void load();
-    void loadHistory(1, true);
+    void loadHistory(undefined, true);
   }, [load, loadHistory]);
 
   async function download(file: AdminProductFile) {
@@ -227,7 +235,7 @@ export default function AdminProductFilesPage() {
               className="mt-3"
               onClick={() =>
                 void loadHistory(
-                  history.length ? historyPage + 1 : 1,
+                  history.length ? historyNextCursor ?? undefined : undefined,
                   history.length === 0,
                 )
               }
@@ -246,13 +254,13 @@ export default function AdminProductFilesPage() {
                 onDownload={() => void download(file)}
               />
             ))}
-            {historyHasNext && !historyError ? (
+            {historyHasMore && historyNextCursor && !historyError ? (
               <Button
                 type="button"
                 variant="secondary"
                 className="justify-self-start"
                 disabled={historyLoadingMore}
-                onClick={() => void loadHistory(historyPage + 1, false)}
+                onClick={() => void loadHistory(historyNextCursor, false)}
               >
                 {historyLoadingMore ? "Đang tải..." : "Xem thêm"}
               </Button>
@@ -313,9 +321,11 @@ function ProductFileCard({
             />
           </dl>
           {file.changelog ? (
-            <p className="mt-3 whitespace-pre-wrap break-words border-t-2 border-black pt-3 text-sm font-semibold">
-              {file.changelog}
-            </p>
+            <ExpandableText
+              text={file.changelog}
+              maxLines={5}
+              className="mt-3 border-t-2 border-black pt-3 text-sm font-semibold"
+            />
           ) : null}
         </div>
         <Button

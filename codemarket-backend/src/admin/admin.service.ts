@@ -63,6 +63,11 @@ import {
   AdminProductFileState,
 } from "./dto/admin-product-file-query.dto";
 import { ProductVersionHistoryQueryDto } from "../common/dto/product-version-history-query.dto";
+import {
+  decodeProductVersionHistoryCursor,
+  productVersionHistoryCursorPage,
+  productVersionHistoryCursorWhere,
+} from "../common/pagination/product-version-history-cursor";
 
 @Injectable()
 export class AdminService {
@@ -354,6 +359,67 @@ export class AdminService {
         deletedAt: true,
         createdAt: true,
         updatedAt: true,
+        currentProductFileId: true,
+        category: { select: { id: true, name: true, slug: true } },
+        seller: { select: { id: true, shopName: true, slug: true } },
+        files: {
+          where: { version: { not: null }, deletedAt: null },
+          select: {
+            id: true,
+            productId: true,
+            originalName: true,
+            fileExt: true,
+            mimeType: true,
+            size: true,
+            version: true,
+            changelog: true,
+            isActive: true,
+            publishedAt: true,
+            createdAt: true,
+          },
+          orderBy: [
+            { publishedAt: "desc" },
+            { createdAt: "desc" },
+            { id: "desc" },
+          ],
+        },
+      },
+    });
+    if (!product) {
+      throw new NotFoundException("Không tìm thấy sản phẩm.");
+    }
+
+    const versions = product.files.map((file) =>
+      this.serializeAdminProductFile(file, product.currentProductFileId),
+    );
+    return {
+      product: {
+        id: product.id,
+        title: product.title,
+        slug: product.slug,
+        status: product.status,
+        deletedAt: product.deletedAt,
+        createdAt: product.createdAt,
+        updatedAt: product.updatedAt,
+        category: product.category,
+        seller: product.seller,
+      },
+      currentSource: versions.find((version) => version.isCurrent) ?? null,
+      versions,
+    };
+  }
+
+  async productFileSummary(productId: string) {
+    const product = await this.prisma.product.findUnique({
+      where: { id: productId },
+      select: {
+        id: true,
+        title: true,
+        slug: true,
+        status: true,
+        deletedAt: true,
+        createdAt: true,
+        updatedAt: true,
         category: { select: { id: true, name: true, slug: true } },
         seller: { select: { id: true, shopName: true, slug: true } },
         currentProductFile: {
@@ -410,8 +476,9 @@ export class AdminService {
       throw new NotFoundException("Không tìm thấy sản phẩm.");
     }
 
-    const page = query.page ?? 1;
     const limit = query.limit ?? 10;
+    const cursor = decodeProductVersionHistoryCursor(query.cursor, productId);
+    const afterCursor = productVersionHistoryCursorWhere(cursor);
     const where: Prisma.ProductFileWhereInput = {
       productId,
       version: { not: null },
@@ -419,42 +486,38 @@ export class AdminService {
       ...(product.currentProductFileId
         ? { id: { not: product.currentProductFileId } }
         : {}),
+      ...(afterCursor ? { AND: [afterCursor] } : {}),
     };
-    const [items, total] = await Promise.all([
-      this.prisma.productFile.findMany({
-        where,
-        select: {
-          id: true,
-          productId: true,
-          originalName: true,
-          fileExt: true,
-          mimeType: true,
-          size: true,
-          version: true,
-          changelog: true,
-          isActive: true,
-          publishedAt: true,
-          createdAt: true,
-        },
-        orderBy: [
-          { publishedAt: "desc" },
-          { createdAt: "desc" },
-          { id: "desc" },
-        ],
-        skip: (page - 1) * limit,
-        take: limit,
-      }),
-      this.prisma.productFile.count({ where }),
-    ]);
+    const rows = await this.prisma.productFile.findMany({
+      where,
+      select: {
+        id: true,
+        productId: true,
+        originalName: true,
+        fileExt: true,
+        mimeType: true,
+        size: true,
+        version: true,
+        changelog: true,
+        isActive: true,
+        publishedAt: true,
+        createdAt: true,
+      },
+      orderBy: [
+        { publishedAt: "desc" },
+        { createdAt: "desc" },
+        { id: "desc" },
+      ],
+      take: limit + 1,
+    });
+    const page = productVersionHistoryCursorPage(productId, rows, limit);
 
-    return this.paginate(
-      items.map((file) =>
+    return {
+      ...page,
+      items: page.items.map((file) =>
         this.serializeAdminProductFile(file, product.currentProductFileId),
       ),
-      total,
-      page,
-      limit,
-    );
+    };
   }
 
   async productFileInventory(query: AdminProductFileQueryDto) {

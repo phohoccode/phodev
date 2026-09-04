@@ -12,24 +12,26 @@ describe("ProductVersionHistoryQueryDto", () => {
 
     await expect(validate(query)).resolves.toHaveLength(0);
     expect(query).toMatchObject({
-      page: 1,
       limit: DEFAULT_VERSION_HISTORY_LIMIT,
     });
+    expect(query.cursor).toBeUndefined();
   });
 
   it("transforms numeric query strings and accepts the maximum limit", async () => {
     const query = plainToInstance(ProductVersionHistoryQueryDto, {
-      page: "2",
+      cursor: "opaque-cursor",
       limit: String(MAX_VERSION_HISTORY_LIMIT),
     });
 
     await expect(validate(query)).resolves.toHaveLength(0);
-    expect(query).toMatchObject({ page: 2, limit: MAX_VERSION_HISTORY_LIMIT });
+    expect(query).toMatchObject({
+      cursor: "opaque-cursor",
+      limit: MAX_VERSION_HISTORY_LIMIT,
+    });
   });
 
   it("rejects limits above the maximum", async () => {
     const query = plainToInstance(ProductVersionHistoryQueryDto, {
-      page: "1",
       limit: String(MAX_VERSION_HISTORY_LIMIT + 1),
     });
 

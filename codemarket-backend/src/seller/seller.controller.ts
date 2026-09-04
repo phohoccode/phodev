@@ -46,7 +46,10 @@ import { OrderQueryDto } from "../orders/dto/order-query.dto";
 import { ReviewQueryDto } from "../reviews/dto/review-query.dto";
 import type { Request, Response } from "express";
 import { buildContentDisposition } from "../common/http/content-disposition.util";
-import { ProductVersionHistoryQueryDto } from "../common/dto/product-version-history-query.dto";
+import {
+  ProductVersionHistoryCursorPageDto,
+  ProductVersionHistoryQueryDto,
+} from "../common/dto/product-version-history-query.dto";
 
 const MAX_PRODUCT_IMAGES = Number(process.env.MAX_PRODUCT_IMAGES ?? 11);
 
@@ -271,7 +274,11 @@ export class SellerController {
   }
 
   @Get("products/:id/versions")
-  @ApiOperation({ summary: "List retained versions for an owned product" })
+  @ApiOperation({
+    summary: "Legacy: list every retained version for an owned product",
+    description: "Deprecated. New clients must use the cursor-paginated /versions/page endpoint.",
+    deprecated: true,
+  })
   listProductVersions(
     @CurrentUser() user: AuthenticatedUser,
     @Param("id") productId: string,
@@ -284,7 +291,8 @@ export class SellerController {
   }
 
   @Get("products/:id/versions/page")
-  @ApiOperation({ summary: "List retained previous versions with pagination" })
+  @ApiOperation({ summary: "List retained previous versions with cursor pagination" })
+  @ApiOkResponse({ type: ProductVersionHistoryCursorPageDto })
   listProductVersionsPage(
     @CurrentUser() user: AuthenticatedUser,
     @Param("id") productId: string,

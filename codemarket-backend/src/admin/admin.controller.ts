@@ -11,7 +11,7 @@ import {
   StreamableFile,
   UseGuards,
 } from "@nestjs/common";
-import { ApiBearerAuth, ApiOperation, ApiTags } from "@nestjs/swagger";
+import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiTags } from "@nestjs/swagger";
 import { RoleName } from "@prisma/client";
 import { CurrentUser } from "../common/decorators/current-user.decorator";
 import { Roles } from "../common/decorators/roles.decorator";
@@ -37,7 +37,10 @@ import { UpdateSellerStatusDto } from "./dto/update-seller-status.dto";
 import { AdminProductFileQueryDto } from "./dto/admin-product-file-query.dto";
 import type { Response } from "express";
 import { buildContentDisposition } from "../common/http/content-disposition.util";
-import { ProductVersionHistoryQueryDto } from "../common/dto/product-version-history-query.dto";
+import {
+  ProductVersionHistoryCursorPageDto,
+  ProductVersionHistoryQueryDto,
+} from "../common/dto/product-version-history-query.dto";
 
 @ApiTags("Admin")
 @ApiBearerAuth()
@@ -107,13 +110,24 @@ export class AdminController {
   }
 
   @Get("products/:id/files")
-  @ApiOperation({ summary: "Inspect retained files for an Admin product" })
+  @ApiOperation({
+    summary: "Legacy: inspect all retained files for an Admin product",
+    description: "Preserved for compatibility. New clients should load /files/current and cursor-paginated /versions.",
+    deprecated: true,
+  })
   inspectProductFiles(@Param("id") id: string) {
     return this.adminService.productFiles(id);
   }
 
+  @Get("products/:id/files/current")
+  @ApiOperation({ summary: "Inspect current source metadata for an Admin product" })
+  inspectCurrentProductFile(@Param("id") id: string) {
+    return this.adminService.productFileSummary(id);
+  }
+
   @Get("products/:id/versions")
-  @ApiOperation({ summary: "Inspect retained previous versions with pagination" })
+  @ApiOperation({ summary: "Inspect retained previous versions with cursor pagination" })
+  @ApiOkResponse({ type: ProductVersionHistoryCursorPageDto })
   inspectProductVersionHistory(
     @Param("id") id: string,
     @Query() query: ProductVersionHistoryQueryDto,

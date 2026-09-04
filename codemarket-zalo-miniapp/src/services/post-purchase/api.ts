@@ -1,7 +1,7 @@
 import { apiClient } from "@/services/api";
 import type { ApiRequestOptions } from "@/types/api";
 import type { OrderPage, OrderSummary } from "@/services/checkout";
-import type { Dispute, DisputeCommentPage, DownloadFile, PurchasedProduct, RefundPage, RefundSummary, ReviewEligibility } from "./types";
+import type { CursorPageResult, Dispute, DisputeCommentPage, DownloadFile, PurchasedProduct, RefundPage, RefundSummary, ReviewEligibility } from "./types";
 
 export const purchasesApi = {
   list(page = 1, limit = 20): Promise<OrderPage> {
@@ -12,7 +12,14 @@ export const purchasesApi = {
 
 export const secureDownloadApi = {
   purchased(): Promise<PurchasedProduct[]> { return apiClient.get<PurchasedProduct[]>("/downloads"); },
+  /** @deprecated Use filesPage for bounded version history loading. */
   files(productId: string): Promise<DownloadFile[]> { return apiClient.get<DownloadFile[]>(`/downloads/products/${encodeURIComponent(productId)}`); },
+  filesPage(productId: string, cursor?: string, limit = 10): Promise<CursorPageResult<DownloadFile>> {
+    return apiClient.get<CursorPageResult<DownloadFile>>(
+      `/downloads/products/${encodeURIComponent(productId)}/page`,
+      { query: { cursor, limit } },
+    );
+  },
   async file(fileId: string): Promise<Blob> { return apiClient.requestBlob(`/downloads/files/${encodeURIComponent(fileId)}`); },
 };
 

@@ -55,9 +55,14 @@ export function PurchaseActions({
 }) {
   const { showSuccess, showError, showLoading } = useAppSnackbar();
   const [files, setFiles] = useState<DownloadFile[]>([]);
+  const [filesLoaded, setFilesLoaded] = useState(false);
+  const [nextFileCursor, setNextFileCursor] = useState<string | null>(null);
+  const [hasMoreFiles, setHasMoreFiles] = useState(false);
   const [fileLoading, setFileLoading] = useState(false);
   const [downloadingFile, setDownloadingFile] = useState<string>();
   const [fileError, setFileError] = useState<string>();
+  const fileRequestRef = useRef(0);
+  const fileRequestInFlightRef = useRef(false);
   const [eligibility, setEligibility] = useState<{
     canReview: boolean;
     hasReviewed: boolean;
@@ -98,18 +103,43 @@ export function PurchaseActions({
         );
     });
   }, [paid, productId]);
-  const loadFiles = () => {
+  useEffect(() => {
+    fileRequestRef.current += 1;
+    fileRequestInFlightRef.current = false;
+    setFiles([]);
+    setFilesLoaded(false);
+    setNextFileCursor(null);
+    setHasMoreFiles(false);
+    setFileError(undefined);
+  }, [productId]);
+  const loadFiles = (reset = false) => {
+    if (fileRequestInFlightRef.current) return;
+    const requestId = ++fileRequestRef.current;
+    fileRequestInFlightRef.current = true;
     setFileLoading(true);
     setFileError(undefined);
     secureDownloadApi
-      .files(productId)
-      .then(setFiles, (error: unknown) => {
+      .filesPage(productId, reset ? undefined : nextFileCursor ?? undefined)
+      .then((result) => {
+        if (requestId !== fileRequestRef.current) return;
+        setFiles((current) =>
+          reset ? result.items : appendUniqueFiles(current, result.items),
+        );
+        setFilesLoaded(true);
+        setNextFileCursor(result.nextCursor);
+        setHasMoreFiles(result.hasMore);
+      }, (error: unknown) => {
+        if (requestId !== fileRequestRef.current) return;
         if (!isAuthError(error))
           setFileError(
             getUserFacingErrorMessage(error, "Không thể tải danh sách tệp."),
           );
       })
-      .then(() => setFileLoading(false));
+      .then(() => {
+        if (requestId !== fileRequestRef.current) return;
+        fileRequestInFlightRef.current = false;
+        setFileLoading(false);
+      });
   };
   const download = async (file: DownloadFile) => {
     setDownloadingFile(file.id);
@@ -289,16 +319,18 @@ export function PurchaseActions({
         </Text>
         <div className="mt-3 flex flex-col gap-2">
           {" "}
-          <Button
-            size="large"
-            prefixIcon={
-              fileLoading ? undefined : <Icon icon="zi-file" size={18} />
-            }
-            onClick={loadFiles}
-            loading={fileLoading}
-          >
-            Xem tệp có thể tải
-          </Button>
+          {!filesLoaded ? (
+            <Button
+              size="large"
+              prefixIcon={
+                fileLoading ? undefined : <Icon icon="zi-file" size={18} />
+              }
+              onClick={() => loadFiles(true)}
+              loading={fileLoading}
+            >
+              Xem tệp có thể tải
+            </Button>
+          ) : null}
           {fileError ? <Text className={errorClass}>{fileError}</Text> : null}
           {files.map((file) => (
             <div
@@ -327,6 +359,16 @@ export function PurchaseActions({
               </Button>
             </div>
           ))}
+          {filesLoaded && hasMoreFiles ? (
+            <Button
+              size="large"
+              variant="secondary"
+              onClick={() => loadFiles(false)}
+              loading={fileLoading}
+            >
+              {fileError ? "Thử lại" : "Xem thêm phiên bản"}
+            </Button>
+          ) : null}
         </div>
       </Box>
       <Box className={cardClass}>
@@ -554,4 +596,9 @@ export function PurchaseActions({
       />
     </>
   );
+}
+
+function appendUniqueFiles(current: DownloadFile[], incoming: DownloadFile[]) {
+  const ids = new Set(current.map((file) => file.id));
+  return [...current, ...incoming.filter((file) => !ids.has(file.id))];
 }

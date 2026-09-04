@@ -51,7 +51,7 @@ describe('pagination/scalability regressions', () => {
     }));
   });
 
-  it('keeps purchased downloads unique while paging the SQL product groups', async () => {
+  it('preserves the legacy downloads/page response while paging SQL product groups', async () => {
     const prisma = {
       $queryRaw: jest
         .fn()
@@ -63,6 +63,7 @@ describe('pagination/scalability regressions', () => {
           category: null, seller: null,
           currentProductFileId: null,
           currentProductFile: null,
+          files: [],
           orderItems: [{
             id: 'item-2',
             productFile: null,
@@ -78,7 +79,57 @@ describe('pagination/scalability regressions', () => {
 
     expect(result).toMatchObject({ total: 51, page: 2, totalPages: 3, hasNext: true });
     expect(result.items).toHaveLength(1);
+    expect(result.items[0]).toMatchObject({ files: [] });
+    expect(result.items[0]).not.toHaveProperty('versionHistoryTotal');
     expect(prisma.$queryRaw).toHaveBeenCalledTimes(2);
+  });
+
+  it('returns bounded current and purchased metadata from downloads/summary/page', async () => {
+    const current = {
+      id: 'file-current',
+      version: '2.0.0',
+      changelog: 'Current',
+      originalName: 'current.zip',
+      fileName: 'stored-current.zip',
+      fileExt: '.zip',
+      mimeType: 'application/zip',
+      size: 10,
+      publishedAt: new Date('2026-09-04T00:00:00.000Z'),
+      createdAt: new Date('2026-09-04T00:00:00.000Z'),
+    };
+    const prisma = {
+      $queryRaw: jest
+        .fn()
+        .mockResolvedValueOnce([{ productId: 'product-1' }])
+        .mockResolvedValueOnce([{ total: 1 }]),
+      product: {
+        findMany: jest.fn().mockResolvedValue([{
+          id: 'product-1', title: 'Product', slug: 'product', price: 100,
+          category: null, seller: null,
+          currentProductFileId: current.id,
+          currentProductFile: current,
+          orderItems: [{
+            id: 'item-1',
+            productFile: current,
+            order: { id: 'order-1', orderNumber: 'CM-1', paidAt: new Date() },
+          }],
+          _count: { files: 25 },
+        }]),
+      },
+    } as any;
+    const service = new DownloadsService(prisma, {} as any);
+
+    const result = await service.findPurchasedProductSummariesPage(
+      'buyer-1',
+      { page: 1, limit: 20 },
+    );
+
+    expect(result.items[0]).toMatchObject({
+      files: [expect.objectContaining({ id: current.id, isCurrent: true, isPurchased: true })],
+      versionHistoryTotal: 24,
+    });
+    const select = prisma.product.findMany.mock.calls[0][0].select;
+    expect(select).not.toHaveProperty('files');
   });
 
   it('paginates public reviews with matching count and deterministic ordering', async () => {

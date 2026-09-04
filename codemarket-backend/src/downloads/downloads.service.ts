@@ -7,6 +7,11 @@ import { PrismaService } from '../prisma/prisma.service';
 import { StorageService } from '../storage/storage.service';
 import { OrderQueryDto } from '../orders/dto/order-query.dto';
 import { ProductVersionHistoryQueryDto } from '../common/dto/product-version-history-query.dto';
+import {
+  decodeProductVersionHistoryCursor,
+  productVersionHistoryCursorPage,
+  productVersionHistoryCursorWhere,
+} from '../common/pagination/product-version-history-cursor';
 
 @Injectable()
 export class DownloadsService {
@@ -124,6 +129,109 @@ export class DownloadsService {
   }
 
   async findPurchasedProductsPage(userId: string, query: OrderQueryDto) {
+    const page = query.page ?? 1;
+    const limit = query.limit ?? 20;
+    const skip = (page - 1) * limit;
+    const [rows, countRows] = await Promise.all([
+      this.prisma.$queryRaw<Array<{ productId: string }>>`
+        SELECT oi.product_id AS productId
+        FROM order_items oi
+        INNER JOIN orders o ON o.id = oi.order_id
+        WHERE o.user_id = ${userId}
+          AND o.status = 'paid'
+          AND o.deleted_at IS NULL
+          AND NOT EXISTS (
+            SELECT 1 FROM refunds r
+            WHERE r.order_item_id = oi.id AND r.status = 'COMPLETED'
+          )
+        GROUP BY oi.product_id
+        ORDER BY MAX(oi.created_at) DESC, oi.product_id DESC
+        LIMIT ${limit} OFFSET ${skip}
+      `,
+      this.prisma.$queryRaw<Array<{ total: number }>>`
+        SELECT COUNT(DISTINCT oi.product_id) AS total
+        FROM order_items oi
+        INNER JOIN orders o ON o.id = oi.order_id
+        WHERE o.user_id = ${userId}
+          AND o.status = 'paid'
+          AND o.deleted_at IS NULL
+          AND NOT EXISTS (
+            SELECT 1 FROM refunds r
+            WHERE r.order_item_id = oi.id AND r.status = 'COMPLETED'
+          )
+      `,
+    ]);
+    const ids = rows.map((row) => row.productId);
+    if (!ids.length) {
+      return this.paginate([], Number(countRows[0]?.total ?? 0), page, limit);
+    }
+    const products = await this.prisma.product.findMany({
+      where: { id: { in: ids } },
+      select: {
+        id: true,
+        title: true,
+        slug: true,
+        price: true,
+        category: { select: { id: true, name: true, slug: true } },
+        seller: { select: { id: true, shopName: true, slug: true } },
+        currentProductFileId: true,
+        currentProductFile: {
+          select: { id: true, version: true, changelog: true, originalName: true, fileExt: true, mimeType: true, size: true, publishedAt: true, createdAt: true },
+        },
+        files: {
+          where: {
+            version: { not: null },
+            publishedAt: { not: null },
+            deletedAt: null,
+          },
+          select: { id: true, originalName: true, fileName: true, fileExt: true, mimeType: true, size: true, version: true, changelog: true, publishedAt: true, createdAt: true },
+          orderBy: [{ publishedAt: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }],
+          take: 100,
+        },
+        orderItems: {
+          where: {
+            order: { userId, status: OrderStatus.paid, deletedAt: null },
+            refunds: { none: { status: 'COMPLETED' } },
+          },
+          select: {
+            id: true,
+            productFile: {
+              select: { id: true, version: true, changelog: true, originalName: true, fileExt: true, mimeType: true, size: true, publishedAt: true, createdAt: true },
+            },
+            order: { select: { id: true, orderNumber: true, paidAt: true } },
+          },
+          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+          take: 1,
+        },
+      },
+    });
+    const byId = new Map(products.map((product) => [product.id, product]));
+    const items = ids.flatMap((id) => {
+      const product = byId.get(id);
+      const orderItem = product?.orderItems[0];
+      if (!product || !orderItem) return [];
+      const currentVersion = product.currentProductFile?.publishedAt
+        ? product.currentProductFile
+        : (product.files[0] ?? null);
+      return [{
+        orderItemId: orderItem.id,
+        order: orderItem.order,
+        product: { id: product.id, title: product.title, slug: product.slug, price: Number(product.price), category: product.category, seller: product.seller },
+        purchasedVersion: orderItem.productFile ?? currentVersion,
+        currentVersion,
+        files: product.files.map((file) => ({
+          ...file,
+          isCurrent: file.id === currentVersion?.id,
+          isPurchased:
+            file.id ===
+            (orderItem.productFile?.id ?? currentVersion?.id),
+        })),
+      }];
+    });
+    return this.paginate(items, Number(countRows[0]?.total ?? 0), page, limit);
+  }
+
+  async findPurchasedProductSummariesPage(userId: string, query: OrderQueryDto) {
     const page = query.page ?? 1;
     const limit = query.limit ?? 20;
     const skip = (page - 1) * limit;
@@ -312,57 +420,50 @@ export class DownloadsService {
     });
     if (!product) throw new NotFoundException('Không tìm thấy sản phẩm.');
 
-    const page = query.page ?? 1;
     const limit = query.limit ?? 10;
-    const excludedIds = [
-      product.currentProductFile?.publishedAt
-        ? product.currentProductFileId
-        : null,
-      orderItem.productFileId,
-    ].filter((id): id is string => Boolean(id));
+    const cursor = decodeProductVersionHistoryCursor(query.cursor, productId);
+    const afterCursor = productVersionHistoryCursorWhere(cursor);
+    const currentProductFileId = product.currentProductFile?.publishedAt
+      ? product.currentProductFileId
+      : null;
     const where: Prisma.ProductFileWhereInput = {
       productId,
       version: { not: null },
       publishedAt: { not: null },
       deletedAt: null,
-      ...(excludedIds.length ? { id: { notIn: excludedIds } } : {}),
+      ...(afterCursor ? { AND: [afterCursor] } : {}),
     };
-    const [items, total] = await Promise.all([
-      this.prisma.productFile.findMany({
-        where,
-        select: {
-          id: true,
-          originalName: true,
-          fileName: true,
-          fileExt: true,
-          mimeType: true,
-          size: true,
-          version: true,
-          changelog: true,
-          publishedAt: true,
-          createdAt: true,
-        },
-        orderBy: [
-          { publishedAt: 'desc' },
-          { createdAt: 'desc' },
-          { id: 'desc' },
-        ],
-        skip: (page - 1) * limit,
-        take: limit,
-      }),
-      this.prisma.productFile.count({ where }),
-    ]);
+    const rows = await this.prisma.productFile.findMany({
+      where,
+      select: {
+        id: true,
+        originalName: true,
+        fileName: true,
+        fileExt: true,
+        mimeType: true,
+        size: true,
+        version: true,
+        changelog: true,
+        publishedAt: true,
+        createdAt: true,
+      },
+      orderBy: [
+        { publishedAt: 'desc' },
+        { createdAt: 'desc' },
+        { id: 'desc' },
+      ],
+      take: limit + 1,
+    });
+    const page = productVersionHistoryCursorPage(productId, rows, limit);
 
-    return this.paginate(
-      items.map((file) => ({
+    return {
+      ...page,
+      items: page.items.map((file) => ({
         ...file,
-        isCurrent: false,
-        isPurchased: false,
+        isCurrent: file.id === currentProductFileId,
+        isPurchased: file.id === orderItem.productFileId,
       })),
-      total,
-      page,
-      limit,
-    );
+    };
   }
 
   async prepareDownload(

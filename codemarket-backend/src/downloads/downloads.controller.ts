@@ -8,7 +8,7 @@ import { DownloadsService } from './downloads.service';
 import { MaintenanceScope } from '@prisma/client';
 import { MaintenanceScopes } from '../maintenance/maintenance-scope.decorator';
 import { OrderQueryDto } from '../orders/dto/order-query.dto';
-import { ProductVersionHistoryQueryDto } from '../common/dto/product-version-history-query.dto';
+import { ProductVersionHistoryCursorPageDto, ProductVersionHistoryQueryDto } from '../common/dto/product-version-history-query.dto';
 
 @ApiTags('Downloads')
 @ApiBearerAuth()
@@ -25,7 +25,11 @@ export class DownloadsController {
   }
 
   @Get('page')
-  @ApiOperation({ summary: 'List purchased products with pagination' })
+  @ApiOperation({
+    summary: 'Legacy: list purchased products with embedded retained versions',
+    description: 'Preserved for compatibility. New web clients should use /downloads/summary/page.',
+    deprecated: true,
+  })
   findPurchasedProductsPage(
     @CurrentUser('id') userId: string,
     @Query() query: OrderQueryDto,
@@ -33,14 +37,28 @@ export class DownloadsController {
     return this.downloadsService.findPurchasedProductsPage(userId, query);
   }
 
+  @Get('summary/page')
+  @ApiOperation({ summary: 'List purchased product summaries with pagination' })
+  findPurchasedProductSummariesPage(
+    @CurrentUser('id') userId: string,
+    @Query() query: OrderQueryDto,
+  ) {
+    return this.downloadsService.findPurchasedProductSummariesPage(userId, query);
+  }
+
   @Get('products/:productId')
-  @ApiOperation({ summary: 'List downloadable files for a purchased product' })
+  @ApiOperation({
+    summary: 'Legacy: list every downloadable file for a purchased product',
+    description: 'Deprecated. New clients must use the cursor-paginated /products/:productId/page endpoint.',
+    deprecated: true,
+  })
   findProductFiles(@CurrentUser('id') userId: string, @Param('productId') productId: string) {
     return this.downloadsService.findProductFiles(userId, productId);
   }
 
   @Get('products/:productId/page')
-  @ApiOperation({ summary: 'List previous downloadable versions with pagination' })
+  @ApiOperation({ summary: 'List downloadable versions with cursor pagination' })
+  @ApiOkResponse({ type: ProductVersionHistoryCursorPageDto })
   findProductFilesPage(
     @CurrentUser('id') userId: string,
     @Param('productId') productId: string,

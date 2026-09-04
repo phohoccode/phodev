@@ -33,17 +33,18 @@ describe("Admin product file HTTP access", () => {
       version: "1.0.0",
       isCurrent: true,
     },
+    versions: [],
   };
   const adminService = {
     productFiles: jest.fn().mockResolvedValue(productFilesResult),
+    productFileSummary: jest.fn().mockResolvedValue({
+      product: productFilesResult.product,
+      currentSource: productFilesResult.currentSource,
+    }),
     productVersionHistory: jest.fn().mockResolvedValue({
       items: [],
-      total: 0,
-      page: 1,
-      limit: 10,
-      totalPages: 1,
-      hasNext: false,
-      hasPrev: false,
+      nextCursor: null,
+      hasMore: false,
     }),
     productFileInventory: jest.fn().mockResolvedValue({
       items: [],
@@ -125,12 +126,8 @@ describe("Admin product file HTTP access", () => {
     adminService.productFiles.mockResolvedValue(productFilesResult);
     adminService.productVersionHistory.mockResolvedValue({
       items: [],
-      total: 0,
-      page: 1,
-      limit: 10,
-      totalPages: 1,
-      hasNext: false,
-      hasPrev: false,
+      nextCursor: null,
+      hasMore: false,
     });
     adminService.prepareProductFileDownload.mockResolvedValue({
       stream: Readable.from(Buffer.from("archive")),
@@ -156,9 +153,37 @@ describe("Admin product file HTTP access", () => {
     expect(response.status).toBe(200);
     const body = await response.json();
     expect(body.currentSource).toMatchObject({ id: "file-1" });
+    expect(body).toHaveProperty("versions");
     expect(body).not.toHaveProperty("storageKey");
     expect(JSON.stringify(body)).not.toContain("storageKey");
     expect(JSON.stringify(body)).not.toContain("bucket");
+  });
+
+  it("serves current metadata separately from cursor history", async () => {
+    const currentResponse = await fetch(
+      `${baseUrl}/api/admin/products/product-1/files/current`,
+      { headers: { Authorization: `Bearer ${token("admin-1")}` } },
+    );
+    expect(currentResponse.status).toBe(200);
+    await expect(currentResponse.json()).resolves.toEqual({
+      product: productFilesResult.product,
+      currentSource: productFilesResult.currentSource,
+    });
+
+    const historyResponse = await fetch(
+      `${baseUrl}/api/admin/products/product-1/versions?cursor=opaque&limit=10`,
+      { headers: { Authorization: `Bearer ${token("admin-1")}` } },
+    );
+    expect(historyResponse.status).toBe(200);
+    await expect(historyResponse.json()).resolves.toEqual({
+      items: [],
+      nextCursor: null,
+      hasMore: false,
+    });
+    expect(adminService.productVersionHistory).toHaveBeenCalledWith(
+      "product-1",
+      expect.objectContaining({ cursor: "opaque", limit: 10 }),
+    );
   });
 
   it("denies a non-admin before calling the product file service", async () => {
@@ -178,7 +203,7 @@ describe("Admin product file HTTP access", () => {
     expect(response.status).toBe(200);
     expect(adminService.productVersionHistory).toHaveBeenCalledWith(
       "product-1",
-      expect.objectContaining({ page: 1, limit: 10 }),
+      expect.objectContaining({ limit: 10 }),
     );
 
     const invalid = await fetch(

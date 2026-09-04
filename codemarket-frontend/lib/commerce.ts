@@ -7,7 +7,7 @@ import type {
   Payment,
   PurchasedProduct,
 } from '@/types/order';
-import type { PageResult } from '@/types/admin';
+import type { CursorPageResult, PageResult } from '@/types/admin';
 import type {
   Refund,
   RefundDestinationInput,
@@ -138,6 +138,7 @@ export const downloadApi = {
   getPurchasedProducts() {
     return apiRequest<PurchasedProduct[]>('/downloads');
   },
+  /** @deprecated Use getPurchasedProductSummariesPage for bounded product cards. */
   getPurchasedProductsPage(params: { page?: number; limit?: number } = {}) {
     const search = new URLSearchParams();
     if (params.page) search.set('page', String(params.page));
@@ -145,18 +146,26 @@ export const downloadApi = {
     const query = search.toString();
     return apiRequest<PageResult<PurchasedProduct>>(`/downloads/page${query ? `?${query}` : ''}`);
   },
+  getPurchasedProductSummariesPage(params: { page?: number; limit?: number } = {}) {
+    const search = new URLSearchParams();
+    if (params.page) search.set('page', String(params.page));
+    if (params.limit) search.set('limit', String(params.limit));
+    const query = search.toString();
+    return apiRequest<PageResult<PurchasedProduct>>(`/downloads/summary/page${query ? `?${query}` : ''}`);
+  },
+  /** @deprecated Use getProductFilesPage for bounded history loading. */
   getProductFiles(productId: string) {
     return apiRequest<DownloadFile[]>(`/downloads/products/${productId}`);
   },
   getProductFilesPage(
     productId: string,
-    params: { page?: number; limit?: number } = {},
+    params: { cursor?: string; limit?: number } = {},
   ) {
     const search = new URLSearchParams();
-    if (params.page) search.set('page', String(params.page));
+    if (params.cursor) search.set('cursor', params.cursor);
     if (params.limit) search.set('limit', String(params.limit));
     const query = search.toString();
-    return apiRequest<PageResult<DownloadFile>>(
+    return apiRequest<CursorPageResult<DownloadFile>>(
       `/downloads/products/${productId}/page${query ? `?${query}` : ''}`,
     );
   },

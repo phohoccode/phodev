@@ -9,6 +9,12 @@ export interface DownloadFile {
   createdAt?: string;
 }
 
+export interface CursorPageResult<T> {
+  items: T[];
+  nextCursor: string | null;
+  hasMore: boolean;
+}
+
 export interface PurchasedProduct {
   orderItemId: string;
   order: { id: string; orderNumber: string; paidAt?: string | null };

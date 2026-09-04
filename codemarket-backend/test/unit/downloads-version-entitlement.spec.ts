@@ -1,4 +1,4 @@
-import { ForbiddenException } from "@nestjs/common";
+import { ForbiddenException, NotFoundException } from "@nestjs/common";
 import { OrderStatus } from "@prisma/client";
 import { Readable } from "node:stream";
 import { DownloadsService } from "../../src/downloads/downloads.service";
@@ -126,7 +126,7 @@ describe("buyer product version downloads", () => {
     });
   });
 
-  it("paginates entitled history and excludes current and purchased versions", async () => {
+  it("paginates every entitled version and marks current and purchased files", async () => {
     const { prisma, service, storage } = createHarness();
     prisma.orderItem.findFirst.mockResolvedValue({
       id: "order-item-1",
@@ -139,26 +139,37 @@ describe("buyer product version downloads", () => {
         publishedAt: new Date("2026-09-04T00:00:00.000Z"),
       },
     });
-    prisma.productFile.findMany.mockResolvedValue([historicalFile]);
-    prisma.productFile.count.mockResolvedValue(11);
+    prisma.productFile.findMany.mockResolvedValue([
+      {
+        ...historicalFile,
+        id: "file-current",
+        version: "2.0.0",
+        publishedAt: new Date("2026-09-04T00:00:00.000Z"),
+        createdAt: new Date("2026-09-04T00:00:00.000Z"),
+      },
+      {
+        ...historicalFile,
+        id: "file-v0",
+        version: "0.9.0",
+        publishedAt: new Date("2026-08-01T00:00:00.000Z"),
+        createdAt: new Date("2026-08-01T00:00:00.000Z"),
+      },
+    ]);
 
     const result = await service.findProductFilesPage(
       "buyer-1",
       "product-1",
-      { page: 2, limit: 10 },
+      { limit: 1 },
     );
 
     expect(result).toMatchObject({
-      total: 11,
-      page: 2,
-      limit: 10,
-      totalPages: 2,
-      hasNext: false,
-      hasPrev: true,
+      hasMore: true,
+      nextCursor: expect.any(String),
     });
+    expect(result.items).toHaveLength(1);
     expect(result.items[0]).toMatchObject({
-      id: "file-v1",
-      isCurrent: false,
+      id: "file-current",
+      isCurrent: true,
       isPurchased: false,
     });
     expect(prisma.productFile.findMany).toHaveBeenCalledWith(
@@ -168,17 +179,16 @@ describe("buyer product version downloads", () => {
           version: { not: null },
           publishedAt: { not: null },
           deletedAt: null,
-          id: { notIn: ["file-current", "file-purchased"] },
         },
         orderBy: [
           { publishedAt: "desc" },
           { createdAt: "desc" },
           { id: "desc" },
         ],
-        skip: 10,
-        take: 10,
+        take: 2,
       }),
     );
+    expect(prisma.productFile.count).not.toHaveBeenCalled();
     const select = prisma.productFile.findMany.mock.calls[0][0].select;
     expect(select).not.toHaveProperty("storageKey");
     expect(select).not.toHaveProperty("bucket");
@@ -195,6 +205,24 @@ describe("buyer product version downloads", () => {
     ).rejects.toBeInstanceOf(ForbiddenException);
     expect(prisma.product.findUnique).not.toHaveBeenCalled();
     expect(prisma.productFile.findMany).not.toHaveBeenCalled();
+  });
+
+  it("fails a missing R2 object without recording a successful download", async () => {
+    const { prisma, service, storage } = createHarness();
+    prisma.productFile.findFirst.mockResolvedValue(historicalFile);
+    prisma.orderItem.findFirst.mockResolvedValue({
+      id: "order-item-1",
+      productFileId: "file-v1",
+    });
+    storage.streamPrivateFile.mockRejectedValue(
+      new NotFoundException("Tệp sản phẩm không còn trên hệ thống."),
+    );
+
+    await expect(
+      service.prepareDownload("buyer-1", "file-v1", {}),
+    ).rejects.toThrow("Tệp sản phẩm không còn trên hệ thống.");
+    expect(prisma.download.create).not.toHaveBeenCalled();
+    expect(prisma.$transaction).not.toHaveBeenCalled();
   });
 
   it("denies every version when no non-refunded paid purchase remains", async () => {

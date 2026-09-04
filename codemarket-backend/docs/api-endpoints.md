@@ -85,7 +85,10 @@ Base path: `/api`
 | Method | Endpoint | Auth |
 | --- | --- | --- |
 | GET | `/downloads` | User |
-| GET | `/downloads/products/:productId` | Buyer |
+| GET | `/downloads/page` | Buyer (legacy response with embedded versions; deprecated for new clients) |
+| GET | `/downloads/summary/page` | Buyer |
+| GET | `/downloads/products/:productId` | Buyer (legacy unbounded array; deprecated for new clients) |
+| GET | `/downloads/products/:productId/page?cursor=&limit=10` | Buyer |
 | GET | `/downloads/files/:productFileId` | Buyer |
 
 ## Reviews
@@ -107,7 +110,8 @@ Base path: `/api`
 | GET | `/seller/products/:id` | Owner Seller |
 | GET | `/seller/products/:id/source` | Owner Seller |
 | GET | `/seller/products/:id/source/download` | Owner Seller |
-| GET | `/seller/products/:id/versions` | Owner Seller |
+| GET | `/seller/products/:id/versions` | Owner Seller (legacy unbounded array; deprecated for new clients) |
+| GET | `/seller/products/:id/versions/page?cursor=&limit=10` | Owner Seller |
 | POST | `/seller/products/:id/versions` | Owner Seller |
 | GET | `/seller/products/:id/versions/:versionId/download` | Owner Seller |
 | POST | `/seller/products/:id/files` | Owner Seller (deprecated; returns 400) |
@@ -122,6 +126,9 @@ Base path: `/api`
 | PATCH | `/admin/users/:id/status` | Admin |
 | PATCH | `/admin/users/:id/role` | Admin |
 | GET | `/admin/products` | Admin |
+| GET | `/admin/products/:id/files` | Admin (legacy embedded versions; deprecated for new clients) |
+| GET | `/admin/products/:id/files/current` | Admin |
+| GET | `/admin/products/:id/versions?cursor=&limit=10` | Admin |
 | PATCH | `/admin/products/:id/approve` | Admin |
 | PATCH | `/admin/products/:id/reject` | Admin |
 | PATCH | `/admin/products/:id/hide` | Admin |

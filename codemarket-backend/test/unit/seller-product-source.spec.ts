@@ -29,10 +29,14 @@ describe('seller product source management', () => {
 
   function harness(files = [sourceRecord]) {
     const prisma = {
+      sellerProfile: {
+        findUnique: jest.fn().mockResolvedValue({ id: 'seller-1' }),
+      },
       product: {
         findFirst: jest.fn().mockResolvedValue({ files }),
       },
       productFile: {
+        findFirst: jest.fn(),
         findMany: jest.fn(),
         count: jest.fn(),
       },
@@ -131,30 +135,32 @@ describe('seller product source management', () => {
     prisma.productFile.findMany.mockResolvedValue([
       {
         ...sourceRecord,
-        id: 'file-history',
+        id: 'file-history-2',
         version: '1.0.0',
         isActive: false,
       },
+      {
+        ...sourceRecord,
+        id: 'file-history-1',
+        version: '0.9.0',
+        isActive: false,
+      },
     ]);
-    prisma.productFile.count.mockResolvedValue(11);
 
     const result = await service.listProductVersionsPage(
       'seller-user-1',
       RoleName.seller,
       'product-1',
-      { page: 2, limit: 10 },
+      { limit: 1 },
     );
 
     expect(result).toMatchObject({
-      total: 11,
-      page: 2,
-      limit: 10,
-      totalPages: 2,
-      hasNext: false,
-      hasPrev: true,
+      hasMore: true,
+      nextCursor: expect.any(String),
     });
+    expect(result.items).toHaveLength(1);
     expect(result.items[0]).toMatchObject({
-      id: 'file-history',
+      id: 'file-history-2',
       isCurrent: false,
     });
     expect(prisma.product.findFirst).toHaveBeenCalledWith({
@@ -178,15 +184,49 @@ describe('seller product source management', () => {
           { createdAt: 'desc' },
           { id: 'desc' },
         ],
-        skip: 10,
-        take: 10,
+        take: 2,
       }),
     );
+    expect(prisma.productFile.count).not.toHaveBeenCalled();
     const select = prisma.productFile.findMany.mock.calls[0][0].select;
     expect(select).not.toHaveProperty('storageKey');
     expect(select).not.toHaveProperty('bucket');
     expect(select).not.toHaveProperty('path');
     expect(storage.streamPrivateFile).not.toHaveBeenCalled();
+  });
+
+  it('preserves the legacy unbounded array response for existing clients', async () => {
+    const { prisma, service } = harness();
+    prisma.product.findFirst.mockResolvedValue({
+      currentProductFileId: 'file-current',
+      files: [],
+    });
+    prisma.productFile.findMany.mockResolvedValue([
+      {
+        ...sourceRecord,
+        id: 'file-current',
+        version: '2.0.0',
+      },
+      {
+        ...sourceRecord,
+        id: 'file-history',
+        version: '1.0.0',
+        isActive: false,
+      },
+    ]);
+
+    const result = await service.listProductVersions(
+      'seller-user-1',
+      RoleName.seller,
+      'product-1',
+    );
+
+    expect(Array.isArray(result)).toBe(true);
+    expect(result).toHaveLength(2);
+    expect(result[0]).toMatchObject({ id: 'file-current', isCurrent: true });
+    expect(prisma.productFile.findMany).toHaveBeenCalledWith(
+      expect.not.objectContaining({ take: expect.anything() }),
+    );
   });
 
   it('rejects paginated history when the product is not owned', async () => {
@@ -202,6 +242,21 @@ describe('seller product source management', () => {
       ),
     ).rejects.toBeInstanceOf(ForbiddenException);
     expect(prisma.productFile.findMany).not.toHaveBeenCalled();
+  });
+
+  it('denies a historical download when the version is not owned', async () => {
+    const { prisma, service, storage } = harness();
+    prisma.productFile.findFirst.mockResolvedValue(null);
+
+    await expect(
+      service.prepareVersionDownload(
+        'other-seller-user',
+        RoleName.seller,
+        'product-1',
+        'file-history',
+      ),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    expect(storage.streamPrivateFile).not.toHaveBeenCalled();
   });
 
   it('rejects unsupported and oversized archives before contacting R2', async () => {

@@ -1,17 +1,18 @@
-import { ApiPropertyOptional } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { IsInt, IsOptional, Max, Min } from 'class-validator';
+import { IsInt, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
 
 export const DEFAULT_VERSION_HISTORY_LIMIT = 10;
 export const MAX_VERSION_HISTORY_LIMIT = 50;
 
 export class ProductVersionHistoryQueryDto {
-  @ApiPropertyOptional({ default: 1 })
+  @ApiPropertyOptional({
+    description: 'Opaque cursor returned by the previous page',
+  })
   @IsOptional()
-  @Type(() => Number)
-  @IsInt()
-  @Min(1)
-  page?: number = 1;
+  @IsString()
+  @MaxLength(2048)
+  cursor?: string;
 
   @ApiPropertyOptional({
     default: DEFAULT_VERSION_HISTORY_LIMIT,
@@ -23,4 +24,15 @@ export class ProductVersionHistoryQueryDto {
   @Min(1)
   @Max(MAX_VERSION_HISTORY_LIMIT)
   limit?: number = DEFAULT_VERSION_HISTORY_LIMIT;
+}
+
+export class ProductVersionHistoryCursorPageDto {
+  @ApiProperty({ type: 'array', items: { type: 'object' } })
+  items!: unknown[];
+
+  @ApiProperty({ type: String, nullable: true })
+  nextCursor!: string | null;
+
+  @ApiProperty()
+  hasMore!: boolean;
 }
