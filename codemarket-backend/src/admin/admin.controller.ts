@@ -7,6 +7,8 @@ import {
   Patch,
   Post,
   Query,
+  Res,
+  StreamableFile,
   UseGuards,
 } from "@nestjs/common";
 import { ApiBearerAuth, ApiOperation, ApiTags } from "@nestjs/swagger";
@@ -32,6 +34,9 @@ import { UpdateChatReportStatusDto } from "./dto/update-chat-report-status.dto";
 import { UpdateUserRoleDto } from "./dto/update-user-role.dto";
 import { UpdateUserStatusDto } from "./dto/update-user-status.dto";
 import { UpdateSellerStatusDto } from "./dto/update-seller-status.dto";
+import { AdminProductFileQueryDto } from "./dto/admin-product-file-query.dto";
+import type { Response } from "express";
+import { buildContentDisposition } from "../common/http/content-disposition.util";
 
 @ApiTags("Admin")
 @ApiBearerAuth()
@@ -93,6 +98,40 @@ export class AdminController {
   @Get("products") products(@Query() query: AdminQueryDto) {
     return this.adminService.products(query);
   }
+
+  @Get("files")
+  @ApiOperation({ summary: "Business inventory of retained product files" })
+  productFiles(@Query() query: AdminProductFileQueryDto) {
+    return this.adminService.productFileInventory(query);
+  }
+
+  @Get("products/:id/files")
+  @ApiOperation({ summary: "Inspect retained files for an Admin product" })
+  inspectProductFiles(@Param("id") id: string) {
+    return this.adminService.productFiles(id);
+  }
+
+  @Get("products/:id/files/:fileId/download")
+  @ApiOperation({ summary: "Download a retained product file for moderation" })
+  async downloadProductFile(
+    @Param("id") productId: string,
+    @Param("fileId") fileId: string,
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    const file = await this.adminService.prepareProductFileDownload(
+      productId,
+      fileId,
+    );
+    response.set({
+      "Content-Type": file.mimeType,
+      "Content-Length": file.size.toString(),
+      "Content-Disposition": buildContentDisposition(file.fileName),
+      "Cache-Control": "private, no-store",
+      "X-Content-Type-Options": "nosniff",
+    });
+    return new StreamableFile(file.stream);
+  }
+
   @Patch("products/:id/approve") approveProduct(
     @CurrentUser("id") actorId: string,
     @Param("id") id: string,

@@ -1,4 +1,7 @@
 import { randomUUID } from "node:crypto";
+import { createReadStream, existsSync, statSync } from "node:fs";
+import * as path from "node:path";
+import type { Readable } from "node:stream";
 import {
   BadRequestException,
   ConflictException,
@@ -46,6 +49,7 @@ import { UpdateUserStatusDto } from "./dto/update-user-status.dto";
 import { UpdateSellerStatusDto } from "./dto/update-seller-status.dto";
 import { UserNotificationService } from "../notifications/user-notification.service";
 import { SellerRankingService } from "../sellers/seller-ranking.service";
+import { StorageService } from "../storage/storage.service";
 import type { RealtimeNotification } from "../notifications/user-notification-realtime.service";
 import {
   ACTIONABLE_CHAT_REPORT_STATUSES,
@@ -54,6 +58,10 @@ import {
   ACTIONABLE_REFUND_STATUSES,
   ACTIONABLE_SELLER_STATUSES,
 } from "./admin-action-counts.constants";
+import {
+  AdminProductFileQueryDto,
+  AdminProductFileState,
+} from "./dto/admin-product-file-query.dto";
 
 @Injectable()
 export class AdminService {
@@ -67,6 +75,8 @@ export class AdminService {
     private readonly userNotificationService?: UserNotificationService,
     @Optional()
     private readonly sellerRankingService?: SellerRankingService,
+    @Optional()
+    private readonly storageService?: StorageService,
   ) {}
 
   async users(query: AdminQueryDto) {
@@ -317,24 +327,6 @@ export class AdminService {
               publishedAt: true,
             },
           },
-          files: {
-            where: { version: { not: null }, deletedAt: null },
-            select: {
-              id: true,
-              version: true,
-              changelog: true,
-              originalName: true,
-              fileExt: true,
-              size: true,
-              publishedAt: true,
-            },
-            orderBy: [
-              { publishedAt: "desc" },
-              { createdAt: "desc" },
-              { id: "desc" },
-            ],
-            take: 50,
-          },
         },
         orderBy: [{ createdAt: "desc" }, { id: "desc" }],
         skip,
@@ -348,6 +340,250 @@ export class AdminService {
       page,
       limit,
     );
+  }
+
+  async productFiles(productId: string) {
+    const product = await this.prisma.product.findUnique({
+      where: { id: productId },
+      select: {
+        id: true,
+        title: true,
+        slug: true,
+        status: true,
+        deletedAt: true,
+        createdAt: true,
+        updatedAt: true,
+        currentProductFileId: true,
+        category: { select: { id: true, name: true, slug: true } },
+        seller: { select: { id: true, shopName: true, slug: true } },
+        files: {
+          where: { version: { not: null }, deletedAt: null },
+          select: {
+            id: true,
+            productId: true,
+            originalName: true,
+            fileExt: true,
+            mimeType: true,
+            size: true,
+            version: true,
+            changelog: true,
+            isActive: true,
+            publishedAt: true,
+            createdAt: true,
+          },
+          orderBy: [
+            { publishedAt: "desc" },
+            { createdAt: "desc" },
+            { id: "desc" },
+          ],
+        },
+      },
+    });
+    if (!product) {
+      throw new NotFoundException("Không tìm thấy sản phẩm.");
+    }
+
+    const versions = product.files.map((file) =>
+      this.serializeAdminProductFile(file, product.currentProductFileId),
+    );
+    return {
+      product: {
+        id: product.id,
+        title: product.title,
+        slug: product.slug,
+        status: product.status,
+        deletedAt: product.deletedAt,
+        createdAt: product.createdAt,
+        updatedAt: product.updatedAt,
+        category: product.category,
+        seller: product.seller,
+      },
+      currentSource: versions.find((version) => version.isCurrent) ?? null,
+      versions,
+    };
+  }
+
+  async productFileInventory(query: AdminProductFileQueryDto) {
+    const { page, limit, skip } = this.page(query);
+    if (
+      query.minSize !== undefined &&
+      query.maxSize !== undefined &&
+      query.minSize > query.maxSize
+    ) {
+      throw new BadRequestException(
+        "Dung lượng tối thiểu không được lớn hơn dung lượng tối đa.",
+      );
+    }
+    if (
+      query.fromDate &&
+      query.toDate &&
+      new Date(query.fromDate) > new Date(query.toDate)
+    ) {
+      throw new BadRequestException(
+        "Ngày bắt đầu không được sau ngày kết thúc.",
+      );
+    }
+
+    const where: Prisma.ProductFileWhereInput = {
+      version: { not: null },
+      deletedAt: null,
+      ...(query.q
+        ? {
+            OR: [
+              { originalName: { contains: query.q } },
+              { product: { title: { contains: query.q } } },
+            ],
+          }
+        : {}),
+      AND: [
+        ...(query.seller
+          ? [
+              {
+                product: {
+                  seller: {
+                    OR: [
+                      { id: query.seller },
+                      { shopName: { contains: query.seller } },
+                      { slug: { contains: query.seller } },
+                    ],
+                  },
+                },
+              },
+            ]
+          : []),
+        ...(query.productStatus
+          ? [{ product: { status: query.productStatus } }]
+          : []),
+      ],
+      ...(query.fileType ? { fileExt: `.${query.fileType}` } : {}),
+      ...(query.state === AdminProductFileState.CURRENT
+        ? { currentForProduct: { isNot: null } }
+        : query.state === AdminProductFileState.HISTORICAL
+          ? { currentForProduct: { is: null } }
+          : {}),
+      ...(query.fromDate || query.toDate
+        ? {
+            createdAt: {
+              ...(query.fromDate ? { gte: new Date(query.fromDate) } : {}),
+              ...(query.toDate ? { lte: this.endOfDay(query.toDate) } : {}),
+            },
+          }
+        : {}),
+      ...(query.minSize !== undefined || query.maxSize !== undefined
+        ? {
+            size: {
+              ...(query.minSize !== undefined ? { gte: query.minSize } : {}),
+              ...(query.maxSize !== undefined ? { lte: query.maxSize } : {}),
+            },
+          }
+        : {}),
+    };
+    const [items, total] = await Promise.all([
+      this.prisma.productFile.findMany({
+        where,
+        select: {
+          id: true,
+          productId: true,
+          originalName: true,
+          fileExt: true,
+          mimeType: true,
+          size: true,
+          version: true,
+          changelog: true,
+          isActive: true,
+          publishedAt: true,
+          createdAt: true,
+          currentForProduct: { select: { id: true } },
+          product: {
+            select: {
+              id: true,
+              title: true,
+              slug: true,
+              status: true,
+              deletedAt: true,
+              seller: { select: { id: true, shopName: true, slug: true } },
+            },
+          },
+        },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        skip,
+        take: limit,
+      }),
+      this.prisma.productFile.count({ where }),
+    ]);
+
+    return this.paginate(
+      items.map(({ currentForProduct, ...file }) => ({
+        ...this.serializeAdminProductFile(
+          file,
+          currentForProduct ? file.id : null,
+        ),
+        product: file.product,
+      })),
+      total,
+      page,
+      limit,
+    );
+  }
+
+  async prepareProductFileDownload(
+    productId: string,
+    productFileId: string,
+  ): Promise<{
+    stream: Readable;
+    fileName: string;
+    mimeType: string;
+    size: number;
+  }> {
+    const file = await this.prisma.productFile.findFirst({
+      where: {
+        id: productFileId,
+        productId,
+        version: { not: null },
+        deletedAt: null,
+      },
+      select: {
+        originalName: true,
+        mimeType: true,
+        size: true,
+        path: true,
+        storageDriver: true,
+        storageKey: true,
+      },
+    });
+    if (!file) {
+      throw new NotFoundException("Không tìm thấy phiên bản tệp sản phẩm.");
+    }
+
+    if (file.storageDriver === "r2" && file.storageKey) {
+      if (!this.storageService) {
+        throw new NotFoundException("Kho lưu trữ tệp chưa sẵn sàng.");
+      }
+      const stored = await this.storageService.streamPrivateFile(
+        file.storageKey,
+      );
+      return {
+        stream: stored.stream,
+        fileName: file.originalName,
+        mimeType:
+          stored.contentType || file.mimeType || "application/octet-stream",
+        size: stored.contentLength ?? file.size,
+      };
+    }
+
+    const filePath = path.isAbsolute(file.path)
+      ? file.path
+      : path.join(process.cwd(), file.path);
+    if (!existsSync(filePath)) {
+      throw new NotFoundException("Tệp sản phẩm không còn trên hệ thống.");
+    }
+    const stat = statSync(filePath);
+    return {
+      stream: createReadStream(filePath),
+      fileName: file.originalName,
+      mimeType: file.mimeType || "application/octet-stream",
+      size: stat.size,
+    };
   }
 
   async approveProduct(actorId: string, id: string) {
@@ -2228,6 +2464,40 @@ export class AdminService {
       totalPages,
       hasNext: page < totalPages,
       hasPrev: page > 1,
+    };
+  }
+
+  private serializeAdminProductFile(
+    file: {
+      id: string;
+      productId: string;
+      originalName: string;
+      fileExt: string;
+      mimeType: string;
+      size: number;
+      version: string | null;
+      changelog: string | null;
+      isActive: boolean;
+      publishedAt: Date | null;
+      createdAt: Date;
+    },
+    currentProductFileId: string | null,
+  ) {
+    const isCurrent = file.id === currentProductFileId;
+    return {
+      id: file.id,
+      productId: file.productId,
+      originalName: file.originalName,
+      fileExt: file.fileExt,
+      mimeType: file.mimeType,
+      size: file.size,
+      version: file.version,
+      changelog: file.changelog,
+      isActive: file.isActive,
+      isCurrent,
+      state: isCurrent ? "current" : "historical",
+      publishedAt: file.publishedAt,
+      createdAt: file.createdAt,
     };
   }
 

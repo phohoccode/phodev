@@ -376,6 +376,7 @@ export class DownloadsService {
         },
       },
       select: { id: true, productFileId: true },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
     });
 
     if (!orderItem) {

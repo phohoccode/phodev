@@ -7,6 +7,8 @@ import type {
   AdminChatReportStatus,
   AdminOrder,
   AdminProduct,
+  AdminProductFileInventoryItem,
+  AdminProductFilesResult,
   AdminReport,
   AdminReview,
   AdminSeller,
@@ -35,7 +37,8 @@ import type {
 import type { SellerStatus } from "@/types/seller";
 import type { Refund, RefundPage, RefundStatus } from "@/types/refund";
 import type { OrderPaymentStatus } from "@/types/order";
-import { apiRequest } from "./api";
+import { apiErrorFromResponse, apiRequest, authenticatedFetch } from "./api";
+import { API_BASE_URL } from "./constants";
 
 function qs(params: Record<string, string | number | undefined>) {
   const search = new URLSearchParams();
@@ -147,6 +150,54 @@ export const adminApi = {
   },
   products(params: { q?: string; page?: number } = {}) {
     return apiRequest<PageResult<AdminProduct>>(`/admin/products${qs(params)}`);
+  },
+  productFiles(productId: string) {
+    return apiRequest<AdminProductFilesResult>(
+      `/admin/products/${productId}/files`,
+    );
+  },
+  productFileInventory(
+    params: {
+      q?: string;
+      seller?: string;
+      state?: "current" | "historical" | "";
+      fileType?: "zip" | "rar" | "";
+      productStatus?: AdminProduct["status"] | "";
+      fromDate?: string;
+      toDate?: string;
+      minSize?: number;
+      maxSize?: number;
+      page?: number;
+      limit?: number;
+    } = {},
+  ) {
+    return apiRequest<PageResult<AdminProductFileInventoryItem>>(
+      `/admin/files${qs(params)}`,
+    );
+  },
+  async downloadProductFile(
+    productId: string,
+    fileId: string,
+    fileName: string,
+  ) {
+    const response = await authenticatedFetch(
+      `${API_BASE_URL}/admin/products/${productId}/files/${fileId}/download`,
+    );
+    if (!response.ok) {
+      throw await apiErrorFromResponse(
+        response,
+        "Không thể tải tệp sản phẩm xuống. Vui lòng thử lại.",
+      );
+    }
+    const blob = await response.blob();
+    const url = window.URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = fileName;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.URL.revokeObjectURL(url);
   },
   async approveProduct(id: string) {
     const result = await apiRequest<AdminProduct>(`/admin/products/${id}/approve`, {

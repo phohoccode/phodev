@@ -71,6 +71,49 @@ export interface AdminProduct extends Product {
   }>;
 }
 
+export interface AdminProductFile {
+  id: string;
+  productId: string;
+  originalName: string;
+  fileExt: string;
+  mimeType: string;
+  size: number;
+  version: string | null;
+  changelog?: string | null;
+  isActive: boolean;
+  isCurrent: boolean;
+  state: "current" | "historical";
+  publishedAt?: string | null;
+  createdAt: string;
+}
+
+export interface AdminProductFilesResult {
+  product: {
+    id: string;
+    title: string;
+    slug: string;
+    status: AdminProduct["status"];
+    deletedAt?: string | null;
+    createdAt: string;
+    updatedAt: string;
+    category: { id: string; name: string; slug: string };
+    seller: { id: string; shopName: string; slug: string };
+  };
+  currentSource: AdminProductFile | null;
+  versions: AdminProductFile[];
+}
+
+export interface AdminProductFileInventoryItem extends AdminProductFile {
+  product: {
+    id: string;
+    title: string;
+    slug: string;
+    status: AdminProduct["status"];
+    deletedAt?: string | null;
+    seller: { id: string; shopName: string; slug: string };
+  };
+}
+
 export interface AdminReview {
   id: string;
   rating: number;

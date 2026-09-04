@@ -1,6 +1,6 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
-import { HardDrive, Settings } from "lucide-react";
+import { FileArchive, HardDrive, Settings } from "lucide-react";
 import { buttonClassName } from "@/components/ui/button";
 import { AdminPageHeader } from "@/components/admin/admin-page-header";
 
@@ -33,6 +33,14 @@ export default function AdminSystemPage() {
           href="/admin/system/r2-cleanup"
           icon={<HardDrive aria-hidden="true" className="h-5 w-5" />}
           label="Mở vận hành R2"
+        />
+        <OperationCard
+          eyebrow="Kiểm tra tệp sản phẩm"
+          title="Quản lý tệp"
+          description="Tìm kiếm source theo sản phẩm, người bán và phiên bản từ business inventory trong cơ sở dữ liệu."
+          href="/admin/system/files"
+          icon={<FileArchive aria-hidden="true" className="h-5 w-5" />}
+          label="Mở quản lý tệp"
         />
       </section>
     </div>

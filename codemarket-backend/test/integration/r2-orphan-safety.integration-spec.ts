@@ -233,6 +233,51 @@ describe('R2 orphan scanner safety and pagination', () => {
     expect(prisma.message.findMany).toHaveBeenCalledTimes(3);
   });
 
+  it('treats every retained versioned product source as a live private reference', async () => {
+    const key = 'products/product-1/source-1.0.0.zip';
+    const prisma = {
+      productFile: {
+        findMany: jest.fn().mockResolvedValue([
+          {
+            bucket: 'files',
+            storageKey: key,
+            storageDriver: 'r2',
+            path: key,
+          },
+        ]),
+      },
+    };
+    const config = { get: jest.fn().mockReturnValue(undefined) };
+    const storage = {
+      resolveBucket: jest.fn((kind: string) =>
+        kind === 'PRIVATE_FILES' ? 'files' : 'images',
+      ),
+    };
+    const referenceService = new R2ObjectReferenceService(
+      prisma as any,
+      config as unknown as ConfigService,
+      storage as unknown as StorageService,
+    );
+
+    const matches = await referenceService.checkReferences([
+      { logicalBucket: 'PRIVATE_FILES', key },
+    ]);
+
+    expect(prisma.productFile.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          deletedAt: null,
+          AND: expect.arrayContaining([
+            {
+              OR: [{ version: { not: null } }, { isActive: true }],
+            },
+          ]),
+        }),
+      }),
+    );
+    expect(matches).toContain(`PRIVATE_FILES\u0000${key}`);
+  });
+
   it('never makes an unknown namespace eligible for deletion', async () => {
     const { service, cleanup } = harness([
       [{ key: 'legacy-unknown/object.png', size: 1, lastModified: old }],

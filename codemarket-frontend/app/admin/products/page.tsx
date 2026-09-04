@@ -1,16 +1,17 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { AdminLoadingState } from "@/components/admin/admin-loading-state";
 import { AdminPageHeader } from "@/components/admin/admin-page-header";
 import { AdminPagination, pageMeta } from "@/components/admin/admin-pagination";
 import { StatusBadge } from "@/components/admin/status-badge";
-import { Button } from "@/components/ui/button";
+import { Button, buttonClassName } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
 import { Toast } from "@/components/ui/toast";
 import { adminApi } from "@/lib/admin";
-import { formatCurrency, formatFileSize } from "@/lib/utils";
+import { formatCurrency } from "@/lib/utils";
 import type { AdminProduct } from "@/types/admin";
 import { VI } from "@/lib/i18n/vi";
 
@@ -119,7 +120,7 @@ export default function AdminProductsPage() {
             <col className="w-[120px]" />
             <col className="w-[130px]" />
             <col className="w-[210px]" />
-            <col className="w-[240px]" />
+            <col className="w-[300px]" />
           </colgroup>
           <thead>
             <tr className="border-b-2 border-black">
@@ -161,12 +162,13 @@ export default function AdminProductsPage() {
                     </p>
                   </td>
                   <td className="min-w-0 p-3 font-semibold">
-                    <span
+                    <Link
+                      href={`/admin/sellers/${p.seller.id}`}
                       className="block truncate"
                       title={p.seller?.shopName ?? "-"}
                     >
                       {p.seller?.shopName ?? "-"}
-                    </span>
+                    </Link>
                   </td>
                   <td
                     className="p-3 font-black tabular-nums"
@@ -182,40 +184,21 @@ export default function AdminProductsPage() {
                   </td>
                   <td className="min-w-0 p-3 align-top">
                     {p.currentVersion?.version ? (
-                      <details>
-                        <summary className="cursor-pointer break-words font-black">
-                          v{p.currentVersion.version} ({p.versions?.length ?? 0})
-                        </summary>
-                        <div className="mt-2 grid max-h-56 gap-2 overflow-y-auto pr-1 text-xs">
-                          {(p.versions ?? []).map((version) => (
-                            <div
-                              key={version.id}
-                              className="border-2 border-black bg-paper p-2"
-                            >
-                              <p className="break-words font-black">
-                                v{version.version ?? "Legacy"}
-                              </p>
-                              <p
-                                className="break-all font-semibold text-muted"
-                                title={version.originalName}
-                              >
-                                {version.originalName} · {formatFileSize(version.size)}
-                              </p>
-                              {version.changelog ? (
-                                <p className="mt-1 whitespace-pre-wrap break-words font-semibold text-muted">
-                                  {version.changelog}
-                                </p>
-                              ) : null}
-                            </div>
-                          ))}
-                        </div>
-                      </details>
+                      <p className="break-words font-black">
+                        v{p.currentVersion.version}
+                      </p>
                     ) : (
                       <span className="font-bold text-muted">Chưa có</span>
                     )}
                   </td>
                   <td className="p-3">
                     <div className="flex gap-2 flex-wrap">
+                      <Link
+                        href={`/admin/products/${p.id}`}
+                        className={buttonClassName("secondary", "h-10")}
+                      >
+                        Tệp sản phẩm
+                      </Link>
                       {p.status === "pending" && (
                         <>
                           <Button

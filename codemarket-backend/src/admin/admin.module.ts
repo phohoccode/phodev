@@ -6,6 +6,7 @@ import { AdminController } from './admin.controller';
 import { AdminService } from './admin.service';
 import { NotificationsModule } from '../notifications/notifications.module';
 import { SellersModule } from '../sellers/sellers.module';
+import { StorageModule } from '../storage/storage.module';
 
 @Module({
   imports: [
@@ -14,6 +15,7 @@ import { SellersModule } from '../sellers/sellers.module';
     MailModule,
     NotificationsModule,
     SellersModule,
+    StorageModule,
   ],
   controllers: [AdminController],
   providers: [AdminService],
