@@ -25,10 +25,7 @@ import type {
 } from "@/types/order";
 import QRCode from "react-qr-code";
 import { StatusBadge } from "@/components/admin/status-badge";
-import {
-  TELEGRAM_SUPPORT_URL,
-  TELEGRAM_SUPPORT_USERNAME,
-} from "@/lib/constants";
+import { ContactAdminDialog } from "@/components/support/contact-admin-dialog";
 
 const labelStatusMap: Record<string, string> = {
   pending: "Chờ thanh toán",
@@ -59,6 +56,7 @@ function CheckoutContent() {
   const [payment, setPayment] = useState<PayosPaymentResponse | null>(null);
   const [status, setStatus] = useState<OrderPaymentStatus | null>(null);
   const [message, setMessage] = useState("");
+  const [contactOpen, setContactOpen] = useState(false);
   const [toastType, setToastType] = useState<"success" | "error" | "warning">(
     "success",
   );
@@ -415,15 +413,14 @@ function CheckoutContent() {
             </p>
             <p className="mt-2 font-semibold text-muted">
               Nếu bạn đã thanh toán thành công nhưng trạng thái vẫn chưa cập
-              nhật, vui lòng đợi trong giây lát hoặc liên hệ qua Telegram
-              <Link
-                href={TELEGRAM_SUPPORT_URL}
-                className="inline-block mx-0.5 hover:underline text-[#ff7a70] font-semibold"
-                target="_blank"
-                rel="noreferrer"
+              nhật, vui lòng đợi trong giây lát hoặc{" "}
+              <button
+                type="button"
+                className="font-semibold text-[#ff7a70] underline decoration-2 underline-offset-2"
+                onClick={() => setContactOpen(true)}
               >
-                {TELEGRAM_SUPPORT_USERNAME}
-              </Link>
+                liên hệ Admin
+              </button>{" "}
               để được hỗ trợ nhanh chóng.
             </p>
             {currentPayment?.qrCode ? (
@@ -493,6 +490,7 @@ function CheckoutContent() {
       ) : null}
 
       <Toast message={message} type={toastType} />
+      <ContactAdminDialog open={contactOpen} onOpenChange={setContactOpen} />
     </div>
   );
 }

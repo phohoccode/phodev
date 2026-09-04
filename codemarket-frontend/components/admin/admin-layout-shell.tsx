@@ -149,7 +149,7 @@ function AdminLayoutContent({ children }: { children: ReactNode }) {
       }
     : {};
   const navItems = baseNavItems.map((entry) => {
-    if (!("items" in entry)) return withBadge(entry);
+    if (!("items" in entry)) return "href" in entry ? withBadge(entry) : entry;
 
     const count = groupCountById[entry.id];
     return {

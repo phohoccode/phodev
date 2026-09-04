@@ -1,10 +1,28 @@
 import { VI } from "./i18n/vi";
 
 export const APP_NAME = process.env.NEXT_PUBLIC_APP_NAME ?? "CodeMarket";
-export const TELEGRAM_SUPPORT_URL =
-  process.env.NEXT_PUBLIC_TELEGRAM_SUPPORT_URL ?? "https://t.me/phodev_support";
-export const TELEGRAM_SUPPORT_USERNAME =
-  process.env.NEXT_PUBLIC_TELEGRAM_SUPPORT_USERNAME ?? "@Kênh hỗ trợ | PHODEV";
+const TELEGRAM_USERNAME_PATTERN = /^[A-Za-z][A-Za-z0-9_]{4,31}$/;
+
+export interface TelegramSupportConfig {
+  username: string;
+  displayUsername: string;
+  url: string;
+}
+
+export function getTelegramSupportConfig(
+  value = process.env.NEXT_PUBLIC_TELEGRAM_SUPPORT_USERNAME,
+): TelegramSupportConfig | null {
+  const username = value?.trim().replace(/^@/, "");
+  if (!username || !TELEGRAM_USERNAME_PATTERN.test(username)) return null;
+
+  return {
+    username,
+    displayUsername: `@${username}`,
+    url: `https://t.me/${username}`,
+  };
+}
+
+export const TELEGRAM_SUPPORT = getTelegramSupportConfig();
 export const SITE_NAME =
   process.env.NEXT_PUBLIC_SITE_NAME ?? process.env.NEXT_PUBLIC_APP_NAME ?? "PHODEV.STORE";
 export const SITE_DESCRIPTION =

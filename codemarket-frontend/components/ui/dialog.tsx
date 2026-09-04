@@ -2,7 +2,7 @@
 
 import { X } from "lucide-react";
 import { createPortal } from "react-dom";
-import { useEffect, useRef } from "react";
+import { useEffect, useId, useRef } from "react";
 import { Button } from "./button";
 import { VI } from "@/lib/i18n/vi";
 import { cn } from "@/lib/utils";
@@ -29,6 +29,7 @@ interface DialogProps {
   hideHeader?: boolean;
   hideFooter?: boolean;
   bodyClassName?: string;
+  descriptionId?: string;
   zIndex?: number;
 }
 
@@ -44,8 +45,10 @@ export function Dialog({
   hideHeader = false,
   hideFooter = false,
   bodyClassName,
+  descriptionId,
   zIndex,
 }: DialogProps) {
+  const titleId = useId();
   const dialogRef = useRef<HTMLDivElement>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
   const onCloseRef = useRef(onClose);
@@ -127,7 +130,8 @@ export function Dialog({
           ref={dialogRef}
           role="dialog"
           aria-modal="true"
-          aria-label={title}
+          aria-labelledby={titleId}
+          aria-describedby={descriptionId}
           tabIndex={-1}
           onMouseDown={(event) => event.stopPropagation()}
           className={cn(
@@ -148,7 +152,10 @@ export function Dialog({
         >
           {!hideHeader ? (
             <div className="flex shrink-0 items-center justify-between gap-4 border-b-2 border-black pb-3">
-              <h2 className="text-lg font-black uppercase text-black sm:text-xl">
+              <h2
+                id={titleId}
+                className="text-lg font-black uppercase text-black sm:text-xl"
+              >
                 {title}
               </h2>
 

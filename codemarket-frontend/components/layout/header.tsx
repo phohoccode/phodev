@@ -3,6 +3,7 @@
 import Link from "next/link";
 import {
   Bell,
+  CircleHelp,
   ChevronDown,
   Code2,
   Compass,
@@ -41,6 +42,7 @@ import { cn } from "@/lib/utils";
 import type { Cart } from "@/types/order";
 import { NotificationBell } from "@/components/notifications/notification-bell";
 import { useNotifications } from "@/components/notifications/notification-provider";
+import { ContactAdminDialog } from "@/components/support/contact-admin-dialog";
 
 const mainNav = [
   { href: "/", label: "Trang chủ" },
@@ -68,6 +70,7 @@ export function Header() {
   const [loggingOut, setLoggingOut] = useState(false);
   const [exploreOpen, setExploreOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
+  const [contactOpen, setContactOpen] = useState(false);
   const [cartCount, setCartCount] = useState(0);
   const [chatUnreadCount, setChatUnreadCount] = useState(0);
   const exploreRef = useRef<HTMLDivElement>(null);
@@ -178,237 +181,239 @@ export function Header() {
     "Tài khoản";
 
   return (
-    <header className="sticky top-0 z-40 border-b-2 border-black bg-paper">
-      <div className="mx-auto flex h-16 max-w-[90rem] min-w-0 items-center gap-3 px-4 sm:px-6 lg:px-8">
-        <Link
-          href="/"
-          className="flex min-w-fit items-center gap-2 text-base font-black uppercase text-black sm:text-lg"
-        >
-          <span className="grid h-10 w-10 place-items-center border-2 border-black bg-acid shadow-brutal-sm">
-            <Code2 className="h-5 w-5" />
-          </span>
-          <span className="hidden xs:inline sm:inline">{APP_NAME}</span>
-        </Link>
-
-        <nav className="hidden items-center gap-2 lg:flex">
-          {mainNav.map((item) => (
-            <HeaderLink key={item.href} href={item.href}>
-              {item.label}
-            </HeaderLink>
-          ))}
-
-          <div ref={exploreRef} className="relative">
-            <button
-              type="button"
-              className="inline-flex h-10 items-center gap-1 border-2 border-transparent px-3 text-sm font-black uppercase transition hover:border-black hover:bg-paper hover:shadow-brutal-sm"
-              onClick={() => setExploreOpen((current) => !current)}
-              aria-expanded={exploreOpen}
-            >
-              Khám phá
-              <ChevronDown className="h-4 w-4" />
-            </button>
-            {exploreOpen ? (
-              <DropdownPanel align="left">
-                {exploreLinks.map((item) => (
-                  <DropdownLink
-                    key={item.href}
-                    href={item.href}
-                    onClick={() => setExploreOpen(false)}
-                  >
-                    <Compass className="h-4 w-4" />
-                    {item.label}
-                  </DropdownLink>
-                ))}
-              </DropdownPanel>
-            ) : null}
-          </div>
-        </nav>
-
-        <div className="ml-auto flex min-w-0 items-center gap-2.5">
-          <IconLink href="/products" label="Tìm kiếm">
-            <Search className="h-5 w-5" />
-          </IconLink>
-          {user ? (
-            <div className="sm:block hidden">
-              <IconLink
-                href="/messages"
-                label="Tin nhắn"
-                badgeCount={chatUnreadCount}
-              >
-                <MessageCircle className="h-5 w-5" />
-              </IconLink>
-            </div>
-          ) : null}
-          {user ? <NotificationBell className="hidden md:block" /> : null}
-          <IconLink
-            href="/cart"
-            label="Giỏ hàng"
-            tone="yellow"
-            badgeCount={cartCount}
+    <>
+      <header className="sticky top-0 z-40 border-b-2 border-black bg-paper">
+        <div className="mx-auto flex h-16 max-w-[90rem] min-w-0 items-center gap-3 px-4 sm:px-6 lg:px-8">
+          <Link
+            href="/"
+            className="flex min-w-fit items-center gap-2 text-base font-black uppercase text-black sm:text-lg"
           >
-            <ShoppingCart className="h-5 w-5" />
-          </IconLink>
+            <span className="grid h-10 w-10 place-items-center border-2 border-black bg-acid shadow-brutal-sm">
+              <Code2 className="h-5 w-5" />
+            </span>
+            <span className="hidden xs:inline sm:inline">{APP_NAME}</span>
+          </Link>
 
-          {!loading && !user ? (
-            <div className="flex items-center gap-2">
-              <Link
-                href="/login"
-                className={buttonClassName("secondary", "h-10 px-3")}
-              >
-                <UserRound className="h-4 w-4" />
-                <span className="hidden sm:inline">Đăng nhập</span>
-              </Link>
-              <Link
-                href="/register"
-                className={buttonClassName(
-                  "pink",
-                  "hidden h-10 lg:inline-flex",
-                )}
-              >
-                Đăng ký
-              </Link>
-            </div>
-          ) : null}
+          <nav className="hidden items-center gap-2 lg:flex">
+            {mainNav.map((item) => (
+              <HeaderLink key={item.href} href={item.href}>
+                {item.label}
+              </HeaderLink>
+            ))}
 
-          {!loading && user ? (
-            <div ref={accountRef} className="relative min-w-0">
+            <div ref={exploreRef} className="relative">
               <button
                 type="button"
-                className={cn(
-                  "flex h-11 max-w-[150px] min-w-0 items-center justify-center gap-2 border-2 border-black bg-surface px-4 text-center text-sm font-bold uppercase leading-none text-black shadow-[3px_3px_0_#000] transition hover:-translate-x-0.5 hover:-translate-y-0.5 hover:bg-paper hover:shadow-brutal focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-acid focus-visible:ring-offset-2 focus-visible:ring-offset-canvas active:translate-x-0.5 active:translate-y-0.5 active:shadow-brutal-sm sm:max-w-[220px]",
-                )}
-                onClick={() => setAccountOpen((current) => !current)}
-                aria-expanded={accountOpen}
+                className="inline-flex h-10 items-center gap-1 border-2 border-transparent px-3 text-sm font-black uppercase transition hover:border-black hover:bg-paper hover:shadow-brutal-sm"
+                onClick={() => setExploreOpen((current) => !current)}
+                aria-expanded={exploreOpen}
               >
-                <UserRound className="h-4 w-4 shrink-0" />
-                <span className="min-w-0 truncate leading-none">
-                  {displayName}
-                </span>
-                <ChevronDown className="h-4 w-4 shrink-0" />
+                Khám phá
+                <ChevronDown className="h-4 w-4" />
               </button>
-
-              {accountOpen ? (
-                <DropdownPanel align="right">
-                  <DropdownLink
-                    href="/dashboard"
-                    onClick={() => setAccountOpen(false)}
-                  >
-                    <LayoutDashboard className="h-4 w-4" />
-                    Tài khoản
-                  </DropdownLink>
-                  <DropdownLink
-                    href="/dashboard/purchases"
-                    onClick={() => setAccountOpen(false)}
-                  >
-                    <ReceiptText className="h-4 w-4" />
-                    Đơn mua
-                  </DropdownLink>
-                  <DropdownLink
-                    href="/dashboard/settings/notifications"
-                    onClick={() => setAccountOpen(false)}
-                  >
-                    <Settings className="h-4 w-4" />
-                    Cài đặt thông báo
-                  </DropdownLink>
-                  <DropdownLink
-                    href="/notifications"
-                    onClick={() => setAccountOpen(false)}
-                    className="md:hidden"
-                    badgeCount={unreadCount}
-                  >
-                    <Bell className="h-4 w-4" />
-                    Thông báo
-                  </DropdownLink>
-                  <DropdownLink
-                    href="/dashboard/downloads"
-                    onClick={() => setAccountOpen(false)}
-                  >
-                    <Download className="h-4 w-4" />
-                    Tải xuống
-                  </DropdownLink>
-                  <DropdownLink
-                    href="/messages"
-                    onClick={() => setAccountOpen(false)}
-                  >
-                    <MessageCircle className="h-4 w-4" />
-                    Tin nhắn
-                  </DropdownLink>
-                  <DropdownLink
-                    href="/dashboard/reports"
-                    onClick={() => setAccountOpen(false)}
-                  >
-                    <Flag className="h-4 w-4" />
-                    Báo cáo của tôi
-                  </DropdownLink>
-                  <DropdownLink
-                    href="/dashboard/disputes"
-                    onClick={() => setAccountOpen(false)}
-                  >
-                    <ShieldAlert className="h-4 w-4" />
-                    Tranh chấp của tôi
-                  </DropdownLink>
-                  <DropdownLink
-                    href={user.hasSellerProfile ? "/seller" : "/become-seller"}
-                    onClick={() => setAccountOpen(false)}
-                  >
-                    <Store className="h-4 w-4" />
-                    {user.hasSellerProfile
-                      ? "Trang người bán"
-                      : "Trở thành người bán"}
-                  </DropdownLink>
-                  {user.role.name === "admin" ? (
+              {exploreOpen ? (
+                <DropdownPanel align="left">
+                  {exploreLinks.map((item) => (
                     <DropdownLink
-                      href="/admin"
-                      onClick={() => setAccountOpen(false)}
+                      key={item.href}
+                      href={item.href}
+                      onClick={() => setExploreOpen(false)}
                     >
-                      <Shield className="h-4 w-4" />
-                      Quản trị
+                      <Compass className="h-4 w-4" />
+                      {item.label}
                     </DropdownLink>
-                  ) : null}
-                  <button
-                    type="button"
-                    className="flex w-full min-w-0 items-center gap-2 border-2 border-black bg-surface px-3 py-2 text-left text-sm font-black uppercase leading-tight shadow-brutal-sm transition hover:-translate-x-0.5 hover:-translate-y-0.5 hover:bg-punch disabled:cursor-not-allowed disabled:opacity-60"
-                    onClick={handleLogout}
-                    disabled={loggingOut}
-                  >
-                    <LogOut className="h-4 w-4" />
-                    {loggingOut ? "Đang đăng xuất..." : "Đăng xuất"}
-                  </button>
+                  ))}
                 </DropdownPanel>
               ) : null}
             </div>
-          ) : null}
-        </div>
-      </div>
+          </nav>
 
-      {!hideHeaderOnPaths.includes(pathname) && (
-        <div className="border-t-2 border-black bg-white px-4 py-2 lg:hidden">
-          <div className="mx-auto flex max-w-[90rem] items-center gap-2 overflow-x-auto">
-            {mainNav.map((item) => (
-              <Link
-                key={item.href}
-                href={item.href}
-                className="min-w-fit border-2 border-black bg-paper px-3 py-1.5 text-xs font-black uppercase shadow-brutal-sm"
-              >
-                {item.label}
-              </Link>
-            ))}
-            <Link
-              href="/categories/nextjs"
-              className="min-w-fit border-2 border-black bg-paper px-3 py-1.5 text-xs font-black uppercase shadow-brutal-sm"
+          <div className="ml-auto flex min-w-0 items-center gap-2.5">
+            <IconLink href="/products" label="Tìm kiếm">
+              <Search className="h-5 w-5" />
+            </IconLink>
+            {user ? (
+              <div className="sm:block hidden">
+                <IconLink
+                  href="/messages"
+                  label="Tin nhắn"
+                  badgeCount={chatUnreadCount}
+                >
+                  <MessageCircle className="h-5 w-5" />
+                </IconLink>
+              </div>
+            ) : null}
+            {user ? <NotificationBell className="hidden md:block" /> : null}
+            <IconLink
+              href="/cart"
+              label="Giỏ hàng"
+              tone="yellow"
+              badgeCount={cartCount}
             >
-              Next.js
-            </Link>
-            <Link
-              href="/categories/ui-templates"
-              className="min-w-fit border-2 border-black bg-acid px-3 py-1.5 text-xs font-black uppercase shadow-brutal-sm"
-            >
-              UI Kits
-            </Link>
+              <ShoppingCart className="h-5 w-5" />
+            </IconLink>
+
+            {!loading && !user ? (
+              <div className="flex items-center gap-2">
+                <Link
+                  href="/login"
+                  className={buttonClassName("secondary", "h-10 px-3")}
+                >
+                  <UserRound className="h-4 w-4" />
+                  <span className="hidden sm:inline">Đăng nhập</span>
+                </Link>
+                <Link
+                  href="/register"
+                  className={buttonClassName(
+                    "pink",
+                    "hidden h-10 lg:inline-flex",
+                  )}
+                >
+                  Đăng ký
+                </Link>
+              </div>
+            ) : null}
+
+            {!loading && user ? (
+              <div ref={accountRef} className="relative min-w-0">
+                <button
+                  type="button"
+                  className={cn(
+                    "flex h-11 max-w-[150px] min-w-0 items-center justify-center gap-2 border-2 border-black bg-surface px-4 text-center text-sm font-bold uppercase leading-none text-black shadow-[3px_3px_0_#000] transition hover:-translate-x-0.5 hover:-translate-y-0.5 hover:bg-paper hover:shadow-brutal focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-acid focus-visible:ring-offset-2 focus-visible:ring-offset-canvas active:translate-x-0.5 active:translate-y-0.5 active:shadow-brutal-sm sm:max-w-[220px]",
+                  )}
+                  onClick={() => setAccountOpen((current) => !current)}
+                  aria-expanded={accountOpen}
+                >
+                  <UserRound className="h-4 w-4 shrink-0" />
+                  <span className="min-w-0 truncate leading-none">
+                    {displayName}
+                  </span>
+                  <ChevronDown className="h-4 w-4 shrink-0" />
+                </button>
+
+                {accountOpen ? (
+                  <DropdownPanel align="right">
+                    <DropdownLink
+                      href="/dashboard"
+                      onClick={() => setAccountOpen(false)}
+                    >
+                      <LayoutDashboard className="h-4 w-4" />
+                      Tài khoản
+                    </DropdownLink>
+                    <DropdownLink
+                      href="/dashboard/purchases"
+                      onClick={() => setAccountOpen(false)}
+                    >
+                      <ReceiptText className="h-4 w-4" />
+                      Đơn mua
+                    </DropdownLink>
+                    <DropdownLink
+                      href="/dashboard/settings/notifications"
+                      onClick={() => setAccountOpen(false)}
+                    >
+                      <Settings className="h-4 w-4" />
+                      Cài đặt thông báo
+                    </DropdownLink>
+                    <DropdownLink
+                      href="/notifications"
+                      onClick={() => setAccountOpen(false)}
+                      className="md:hidden"
+                      badgeCount={unreadCount}
+                    >
+                      <Bell className="h-4 w-4" />
+                      Thông báo
+                    </DropdownLink>
+                    <DropdownLink
+                      href="/dashboard/downloads"
+                      onClick={() => setAccountOpen(false)}
+                    >
+                      <Download className="h-4 w-4" />
+                      Tải xuống
+                    </DropdownLink>
+                    <DropdownLink
+                      href="/messages"
+                      onClick={() => setAccountOpen(false)}
+                    >
+                      <MessageCircle className="h-4 w-4" />
+                      Tin nhắn
+                    </DropdownLink>
+                    <button
+                      type="button"
+                      className="flex w-full min-w-0 items-center gap-2 border-2 border-black bg-paper px-3 py-2 text-left text-sm font-black uppercase leading-tight shadow-brutal-sm transition hover:-translate-x-0.5 hover:-translate-y-0.5 hover:bg-surface"
+                      onClick={() => {
+                        setAccountOpen(false);
+                        setContactOpen(true);
+                      }}
+                    >
+                      <CircleHelp aria-hidden="true" className="h-4 w-4" />
+                      Liên hệ Admin
+                    </button>
+                    <DropdownLink
+                      href={
+                        user.hasSellerProfile ? "/seller" : "/become-seller"
+                      }
+                      onClick={() => setAccountOpen(false)}
+                    >
+                      <Store className="h-4 w-4" />
+                      {user.hasSellerProfile
+                        ? "Trang người bán"
+                        : "Trở thành người bán"}
+                    </DropdownLink>
+                    {user.role.name === "admin" ? (
+                      <DropdownLink
+                        href="/admin"
+                        onClick={() => setAccountOpen(false)}
+                      >
+                        <Shield className="h-4 w-4" />
+                        Quản trị
+                      </DropdownLink>
+                    ) : null}
+                    <button
+                      type="button"
+                      className="flex w-full min-w-0 items-center gap-2 border-2 border-black bg-surface px-3 py-2 text-left text-sm font-black uppercase leading-tight shadow-brutal-sm transition hover:-translate-x-0.5 hover:-translate-y-0.5 hover:bg-punch disabled:cursor-not-allowed disabled:opacity-60"
+                      onClick={handleLogout}
+                      disabled={loggingOut}
+                    >
+                      <LogOut className="h-4 w-4" />
+                      {loggingOut ? "Đang đăng xuất..." : "Đăng xuất"}
+                    </button>
+                  </DropdownPanel>
+                ) : null}
+              </div>
+            ) : null}
           </div>
         </div>
-      )}
-    </header>
+
+        {!hideHeaderOnPaths.includes(pathname) && (
+          <div className="border-t-2 border-black bg-white px-4 py-2 lg:hidden">
+            <div className="mx-auto flex max-w-[90rem] items-center gap-2 overflow-x-auto">
+              {mainNav.map((item) => (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  className="min-w-fit border-2 border-black bg-paper px-3 py-1.5 text-xs font-black uppercase shadow-brutal-sm"
+                >
+                  {item.label}
+                </Link>
+              ))}
+              <Link
+                href="/categories/nextjs"
+                className="min-w-fit border-2 border-black bg-paper px-3 py-1.5 text-xs font-black uppercase shadow-brutal-sm"
+              >
+                Next.js
+              </Link>
+              <Link
+                href="/categories/ui-templates"
+                className="min-w-fit border-2 border-black bg-acid px-3 py-1.5 text-xs font-black uppercase shadow-brutal-sm"
+              >
+                UI Kits
+              </Link>
+            </div>
+          </div>
+        )}
+      </header>
+      <ContactAdminDialog open={contactOpen} onOpenChange={setContactOpen} />
+    </>
   );
 }
 

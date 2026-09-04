@@ -22,9 +22,17 @@ export interface DashboardNavigationGroup {
   badgeLabel?: string;
 }
 
+export interface DashboardNavigationAction {
+  id: string;
+  label: string;
+  icon: LucideIcon;
+  onClick: () => void;
+}
+
 export type DashboardNavigationEntry =
   | DashboardNavigationItem
-  | DashboardNavigationGroup;
+  | DashboardNavigationGroup
+  | DashboardNavigationAction;
 
 interface DashboardLayoutShellProps {
   children: ReactNode;
@@ -61,6 +69,12 @@ function isNavigationGroup(
   return "items" in entry;
 }
 
+function isNavigationAction(
+  entry: DashboardNavigationEntry,
+): entry is DashboardNavigationAction {
+  return "onClick" in entry;
+}
+
 export function DashboardLayoutShell({
   children,
   drawerId,
@@ -77,7 +91,7 @@ export function DashboardLayoutShell({
   const pathname = usePathname();
   const firstEntry = navItems[0];
   const rootHref =
-    firstEntry && !isNavigationGroup(firstEntry) ? firstEntry.href : "";
+    firstEntry && "href" in firstEntry ? firstEntry.href : "";
   const [open, setOpen] = useState(false);
   const [isDesktop, setIsDesktop] = useState(false);
   const [openGroups, setOpenGroups] = useState<Set<string>>(() => {
@@ -328,6 +342,25 @@ export function DashboardLayoutShell({
                     </div>
                   ) : null}
                 </div>
+              );
+            }
+
+            if (isNavigationAction(entry)) {
+              const ActionIcon = entry.icon;
+              return (
+                <button
+                  key={entry.id}
+                  type="button"
+                  onClick={() => {
+                    setOpen(false);
+                    entry.onClick();
+                  }}
+                  tabIndex={drawerInteractive ? undefined : -1}
+                  className="flex w-full items-center gap-2 border-2 border-black bg-paper px-3 py-2 text-left text-sm font-black uppercase shadow-brutal-sm transition hover:-translate-x-0.5 hover:-translate-y-0.5 hover:bg-surface focus:outline-none focus:ring-4 focus:ring-acid"
+                >
+                  <ActionIcon aria-hidden="true" className="h-4 w-4 shrink-0" />
+                  <span className="min-w-0 truncate">{entry.label}</span>
+                </button>
               );
             }
 

@@ -5,6 +5,7 @@
   import {
     BarChart3,
     Boxes,
+    CircleHelp,
     CreditCard,
     Home,
     Landmark,
@@ -30,6 +31,7 @@
     useSellerActionCounts,
   } from "./seller-action-counts-context";
   import { formatActionBadgeCount } from "@/lib/admin-action-counts";
+  import { ContactAdminDialog } from "@/components/support/contact-admin-dialog";
 
   const navItems: DashboardNavigationEntry[] = [
     { href: "/seller", label: VI.SELLER.OVERVIEW, icon: Home },
@@ -51,7 +53,13 @@
     { href: "/seller/profile", label: VI.NAV.PROFILE, icon: UserRound },
   ];
 
-  function SellerApprovedLayout({ children }: { children: ReactNode }) {
+  function SellerApprovedLayout({
+    children,
+    onOpenContact,
+  }: {
+    children: ReactNode;
+    onOpenContact: () => void;
+  }) {
     const { counts } = useSellerActionCounts();
     const badgeByHref: Partial<Record<string, number>> = counts
       ? {
@@ -69,13 +77,19 @@
           }
         : item;
     };
-    const approvedNavItems = navItems.map((entry) => {
-      if (!("items" in entry)) return withBadge(entry);
+    const approvedNavItems: DashboardNavigationEntry[] = navItems.map((entry) => {
+      if (!("items" in entry)) return "href" in entry ? withBadge(entry) : entry;
 
       return {
         ...entry,
         items: entry.items.map(withBadge),
       };
+    });
+    approvedNavItems.push({
+      id: "contact-admin",
+      label: "Liên hệ Admin",
+      icon: CircleHelp,
+      onClick: onOpenContact,
     });
 
     return (
@@ -101,6 +115,7 @@
     const [profile, setProfile] = useState<SellerProfile | null>(null);
     const [loading, setLoading] = useState(true);
     const [error, setError] = useState("");
+    const [contactOpen, setContactOpen] = useState(false);
 
     const loadProfile = useCallback(async () => {
       setLoading(true);
@@ -125,17 +140,31 @@
 
     const approved = profile?.status === "approved";
     const profilePage = pathname === "/seller/profile";
-    const visibleNavItems = approved
+    const visibleNavItems: DashboardNavigationEntry[] = approved
       ? navItems
-      : navItems.filter(
+      : [
+          ...navItems.filter(
           (entry): entry is DashboardNavigationItem =>
             "href" in entry && entry.href === "/seller/profile",
-        );
+          ),
+          {
+            id: "contact-admin",
+            label: "Liên hệ Admin",
+            icon: CircleHelp,
+            onClick: () => setContactOpen(true),
+          },
+        ];
 
     if (approved) {
       return (
         <SellerActionCountsProvider>
-          <SellerApprovedLayout>{children}</SellerApprovedLayout>
+          <SellerApprovedLayout onOpenContact={() => setContactOpen(true)}>
+            {children}
+          </SellerApprovedLayout>
+          <ContactAdminDialog
+            open={contactOpen}
+            onOpenChange={setContactOpen}
+          />
         </SellerActionCountsProvider>
       );
     }
@@ -183,6 +212,7 @@
             {profilePage ? children : null}
           </>
         )}
+        <ContactAdminDialog open={contactOpen} onOpenChange={setContactOpen} />
       </DashboardLayoutShell>
     );
   }
