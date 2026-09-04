@@ -8,6 +8,9 @@ import {
   Optional,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { createReadStream, existsSync, statSync } from 'fs';
+import * as path from 'path';
+import type { Readable } from 'stream';
 import {
   DisputeStatus,
   OrderStatus,
@@ -345,6 +348,59 @@ export class SellerService {
   async getProduct(userId: string, role: RoleName, productId: string) {
     const product = await this.findOwnedProduct(userId, role, productId);
     return this.serializeProduct(product);
+  }
+
+  async getActiveSource(userId: string, _role: RoleName, productId: string) {
+    const activeSource = await this.findOwnedActiveSource(userId, productId);
+    return activeSource ? this.serializeProductFile(activeSource) : null;
+  }
+
+  async prepareSourceDownload(
+    userId: string,
+    _role: RoleName,
+    productId: string,
+  ): Promise<{
+    stream: Readable;
+    fileName: string;
+    mimeType: string;
+    size: number;
+  }> {
+    const activeSource = await this.findOwnedActiveSource(userId, productId);
+    if (!activeSource) {
+      throw new NotFoundException(
+        'Không tìm thấy tệp nguồn đang hoạt động của sản phẩm.',
+      );
+    }
+
+    if (activeSource.storageDriver === 'r2' && activeSource.storageKey) {
+      const stored = await this.storageService.streamPrivateFile(
+        activeSource.storageKey,
+      );
+      return {
+        stream: stored.stream,
+        fileName: activeSource.originalName,
+        mimeType:
+          stored.contentType ||
+          activeSource.mimeType ||
+          'application/octet-stream',
+        size: stored.contentLength ?? activeSource.size,
+      };
+    }
+
+    const filePath = path.isAbsolute(activeSource.path)
+      ? activeSource.path
+      : path.join(process.cwd(), activeSource.path);
+    if (!existsSync(filePath)) {
+      throw new NotFoundException('Tệp nguồn không còn trên hệ thống.');
+    }
+
+    const stat = statSync(filePath);
+    return {
+      stream: createReadStream(filePath),
+      fileName: activeSource.originalName,
+      mimeType: activeSource.mimeType || 'application/octet-stream',
+      size: stat.size,
+    };
   }
 
   async updateProduct(userId: string, role: RoleName, productId: string, dto: UpdateSellerProductDto, files: ProductAssetFiles = {}) {
@@ -732,7 +788,7 @@ export class SellerService {
       productId,
       'standalone_product_source_replaced',
     );
-    return created;
+    return this.serializeProductFile(created);
   }
 
   async listOrders(userId: string, role: RoleName) {
@@ -966,6 +1022,31 @@ export class SellerService {
     return product;
   }
 
+  private async findOwnedActiveSource(userId: string, productId: string) {
+    const product = await this.prisma.product.findFirst({
+      where: {
+        id: productId,
+        deletedAt: null,
+        seller: { userId },
+      },
+      select: {
+        files: {
+          where: { isActive: true, deletedAt: null },
+          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+          take: 1,
+        },
+      },
+    });
+
+    if (!product) {
+      throw new ForbiddenException(
+        'Không tìm thấy sản phẩm hoặc sản phẩm không thuộc quyền quản lý của bạn.',
+      );
+    }
+
+    return product.files[0] ?? null;
+  }
+
   private assertSellerTransitionAllowed(
     currentStatus: ProductStatus,
     allowedStatuses: ProductStatus[],
@@ -1043,12 +1124,26 @@ export class SellerService {
   }
 
   private serializeProduct(product: any) {
+    const { files = [], ...publicProduct } = product;
     return {
-      ...product,
+      ...publicProduct,
       price: Number(product.price),
       averageRating: Number(product.averageRating),
       images: product.images ?? [],
-      files: product.files ?? [],
+      files: files.map((file: any) => this.serializeProductFile(file)),
+    };
+  }
+
+  private serializeProductFile(file: any) {
+    return {
+      id: file.id,
+      originalName: file.originalName,
+      fileExt: file.fileExt,
+      mimeType: file.mimeType,
+      size: file.size,
+      isActive: file.isActive,
+      createdAt: file.createdAt,
+      updatedAt: file.updatedAt,
     };
   }
 

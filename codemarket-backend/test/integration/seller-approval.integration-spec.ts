@@ -4,6 +4,7 @@ import { JwtModule, JwtService } from "@nestjs/jwt";
 import { PassportModule } from "@nestjs/passport";
 import { Test } from "@nestjs/testing";
 import { RoleName, SellerStatus } from "@prisma/client";
+import { Readable } from "node:stream";
 import { AdminController } from "../../src/admin/admin.controller";
 import { AdminService } from "../../src/admin/admin.service";
 import { MailService } from "../../src/auth/mail.service";
@@ -44,6 +45,22 @@ describe("Seller approval workflow (MySQL integration)", () => {
     createProduct: jest.fn().mockResolvedValue({ id: "created-product" }),
     getProduct: jest.fn(),
     updateProduct: jest.fn(),
+    getActiveSource: jest.fn().mockResolvedValue({
+      id: "source-file",
+      originalName: "seller-source.zip",
+      fileExt: ".zip",
+      mimeType: "application/zip",
+      size: 4,
+      isActive: true,
+      createdAt: new Date("2026-09-02T07:30:00.000Z"),
+      updatedAt: new Date("2026-09-02T07:30:00.000Z"),
+    }),
+    prepareSourceDownload: jest.fn().mockResolvedValue({
+      stream: Readable.from(Buffer.from("test")),
+      fileName: 'unsafe\r\nname "source".zip',
+      mimeType: "application/zip",
+      size: 4,
+    }),
     submitProduct: jest.fn(),
     hideProduct: jest.fn(),
     showProduct: jest.fn(),
@@ -271,6 +288,63 @@ describe("Seller approval workflow (MySQL integration)", () => {
     expect((await request("/seller/orders", sellerUserId)).status).toBe(200);
     expect((await request("/seller/revenue", sellerUserId)).status).toBe(200);
     expect((await request("/seller/wallet", sellerUserId)).status).toBe(200);
+  });
+
+  it("guards source metadata and download routes with seller approval", async () => {
+    expect(
+      (await request("/seller/products/product-a/source", sellerUserId)).status,
+    ).toBe(403);
+    expect(
+      (
+        await request(
+          "/seller/products/product-a/source/download",
+          sellerUserId,
+        )
+      ).status,
+    ).toBe(403);
+    expect(sellerService.getActiveSource).not.toHaveBeenCalled();
+    expect(sellerService.prepareSourceDownload).not.toHaveBeenCalled();
+
+    expect((await updateStatus(SellerStatus.approved)).status).toBe(200);
+
+    const metadata = await request(
+      "/seller/products/product-a/source",
+      sellerUserId,
+    );
+    expect(metadata.status).toBe(200);
+    const metadataBody = await metadata.json();
+    expect(metadataBody).toMatchObject({
+      originalName: "seller-source.zip",
+      isActive: true,
+    });
+    expect(metadataBody).not.toHaveProperty("storageKey");
+    expect(metadataBody).not.toHaveProperty("bucket");
+    expect(metadataBody).not.toHaveProperty("path");
+    expect(sellerService.getActiveSource).toHaveBeenCalledWith(
+      sellerUserId,
+      RoleName.seller,
+      "product-a",
+    );
+
+    const download = await request(
+      "/seller/products/product-a/source/download",
+      sellerUserId,
+    );
+    expect(download.status).toBe(200);
+    expect(download.headers.get("content-type")).toBe("application/zip");
+    expect(download.headers.get("content-length")).toBe("4");
+    expect(download.headers.get("cache-control")).toBe("private, no-store");
+    expect(download.headers.get("x-content-type-options")).toBe("nosniff");
+    const disposition = download.headers.get("content-disposition") ?? "";
+    expect(disposition).toContain("attachment;");
+    expect(disposition).not.toContain("\r");
+    expect(disposition).not.toContain("\n");
+    await expect(download.text()).resolves.toBe("test");
+    expect(sellerService.prepareSourceDownload).toHaveBeenCalledWith(
+      sellerUserId,
+      RoleName.seller,
+      "product-a",
+    );
   });
 
   it("blocks rejected and suspended sellers immediately, then restores access", async () => {

@@ -7,6 +7,8 @@ import {
   Patch,
   Post,
   Query,
+  Res,
+  StreamableFile,
   UploadedFile,
   UploadedFiles,
   UseGuards,
@@ -38,6 +40,8 @@ import { AllowUnapprovedSeller } from "./seller-approval.decorator";
 import { SellerApprovalGuard } from "./seller-approval.guard";
 import { OrderQueryDto } from "../orders/dto/order-query.dto";
 import { ReviewQueryDto } from "../reviews/dto/review-query.dto";
+import type { Response } from "express";
+import { buildContentDisposition } from "../common/http/content-disposition.util";
 
 const MAX_PRODUCT_IMAGES = Number(process.env.MAX_PRODUCT_IMAGES ?? 11);
 
@@ -175,6 +179,40 @@ export class SellerController {
     @Param("id") productId: string,
   ) {
     return this.sellerService.getProduct(user.id, user.role, productId);
+  }
+
+  @Get("products/:id/source")
+  @ApiOperation({ summary: "Get active source metadata for an owned product" })
+  getProductSource(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param("id") productId: string,
+  ) {
+    return this.sellerService.getActiveSource(user.id, user.role, productId);
+  }
+
+  @Get("products/:id/source/download")
+  @MaintenanceScopes(MaintenanceScope.DOWNLOADS)
+  @ApiOperation({ summary: "Download active source for an owned product" })
+  async downloadProductSource(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param("id") productId: string,
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    const file = await this.sellerService.prepareSourceDownload(
+      user.id,
+      user.role,
+      productId,
+    );
+
+    response.set({
+      "Content-Type": file.mimeType,
+      "Content-Length": file.size.toString(),
+      "Content-Disposition": buildContentDisposition(file.fileName),
+      "Cache-Control": "private, no-store",
+      "X-Content-Type-Options": "nosniff",
+    });
+
+    return new StreamableFile(file.stream);
   }
 
   @Patch("products/:id")

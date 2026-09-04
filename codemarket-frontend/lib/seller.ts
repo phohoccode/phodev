@@ -2,6 +2,7 @@ import type {
   SellerOrder,
   SellerPayoutMethod,
   SellerProduct,
+  SellerProductSource,
   SellerProductPayload,
   SellerProfile,
   SellerPayoutLimits,
@@ -123,6 +124,11 @@ export const sellerApi = {
   getProduct(id: string) {
     return apiRequest<SellerProduct>(`/seller/products/${id}`);
   },
+  getProductSource(id: string) {
+    return apiRequest<SellerProductSource | null>(
+      `/seller/products/${id}/source`,
+    );
+  },
   createProduct(payload: SellerProductPayload, assets?: { sourceFile?: File | null; imageFiles?: File[] }) {
     return submitProductForm<SellerProduct>("/seller/products", "POST", payload, assets);
   },
@@ -211,8 +217,29 @@ export const sellerApi = {
   uploadProfileAvatar(file: File) {
     return upload("/seller/profile/avatar", file) as Promise<SellerProfile>;
   },
-  uploadSourceFile(productId: string, file: File) {
-    return upload(`/seller/products/${productId}/files`, file);
+  replaceProductSource(productId: string, file: File) {
+    return upload(`/seller/products/${productId}/files`, file) as Promise<SellerProductSource>;
+  },
+  async downloadProductSource(productId: string, fileName: string) {
+    const response = await authenticatedFetch(
+      `${API_BASE_URL}/seller/products/${productId}/source/download`,
+    );
+    if (!response.ok) {
+      throw await responseError(
+        response,
+        "Không thể tải tệp nguồn xuống. Vui lòng thử lại.",
+      );
+    }
+
+    const blob = await response.blob();
+    const url = window.URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = fileName;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.URL.revokeObjectURL(url);
   },
   getOrders() {
     return apiRequest<SellerOrder[]>("/seller/orders");

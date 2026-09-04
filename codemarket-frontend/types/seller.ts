@@ -33,14 +33,18 @@ export interface SellerProduct extends Product {
     sortOrder: number;
     isThumbnail: boolean;
   }>;
-  files: Array<{
-    id: string;
-    originalName: string;
-    fileName: string;
-    fileExt: string;
-    size: number;
-    isActive: boolean;
-  }>;
+  files: SellerProductSource[];
+}
+
+export interface SellerProductSource {
+  id: string;
+  originalName: string;
+  fileExt: string;
+  mimeType: string;
+  size: number;
+  isActive: boolean;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface SellerOrder {

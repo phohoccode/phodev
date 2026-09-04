@@ -12,6 +12,21 @@ export function formatCurrency(value: number) {
   }).format(value);
 }
 
+export function formatFileSize(bytes: number) {
+  if (!Number.isFinite(bytes) || bytes < 0) return "-";
+  if (bytes === 0) return "0 B";
+
+  const units = ["B", "KB", "MB", "GB"];
+  const unitIndex = Math.min(
+    Math.floor(Math.log(bytes) / Math.log(1024)),
+    units.length - 1,
+  );
+  const value = bytes / 1024 ** unitIndex;
+  return `${new Intl.NumberFormat("vi-VN", {
+    maximumFractionDigits: value >= 10 || unitIndex === 0 ? 0 : 1,
+  }).format(value)} ${units[unitIndex]}`;
+}
+
 function formatCompactUnit(value: number) {
   return new Intl.NumberFormat("vi-VN", {
     maximumFractionDigits: value >= 10 ? 0 : 2,

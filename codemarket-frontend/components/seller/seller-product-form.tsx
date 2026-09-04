@@ -1,15 +1,15 @@
 ﻿"use client";
 
-import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
+import { FormEvent, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { ConfirmationSummary } from "@/components/ui/confirmation-summary";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { FileUploadField } from "@/components/ui/FileUploadField";
 import { ImageWithLoading } from "@/components/ui/image-with-loading";
 import { Input } from "@/components/ui/input";
 import { Toast } from "@/components/ui/toast";
+import { SellerProductFileSection } from "@/components/seller/seller-product-file-section";
 import {
   InitialCouponSection,
   SellerCouponManager,
@@ -53,14 +53,11 @@ export function SellerProductForm({ productId }: SellerProductFormProps) {
   const [categoriesLoading, setCategoriesLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [uploadingImage, setUploadingImage] = useState(false);
-  const [uploadingSource, setUploadingSource] = useState(false);
   const [imageUploadError, setImageUploadError] = useState("");
   const [sourceUploadError, setSourceUploadError] = useState("");
   const [message, setMessage] = useState("");
   const [toastType, setToastType] = useState<"success" | "error">("success");
   const [imageToDelete, setImageToDelete] = useState<string | null>(null);
-  const [confirmSourceReplace, setConfirmSourceReplace] = useState(false);
-  const sourceConfirmBypassRef = useRef(false);
   const imagePreviews = useMemo(
     () =>
       imageFiles.map((file) => ({
@@ -211,13 +208,6 @@ export function SellerProductForm({ productId }: SellerProductFormProps) {
         .filter(Boolean),
       initialCoupon: !productId ? (initialCoupon ?? undefined) : undefined,
     };
-
-    const hasExistingSource = Boolean(product?.files.some((file) => file.isActive) || product?.files.length);
-    if (productId && sourceFile && hasExistingSource && !sourceConfirmBypassRef.current) {
-      setSaving(false);
-      setConfirmSourceReplace(true);
-      return;
-    }
 
     try {
       const saved = productId
@@ -428,7 +418,11 @@ export function SellerProductForm({ productId }: SellerProductFormProps) {
           />
         ) : null}
 
-        <div className="mt-4 grid items-start gap-4 md:grid-cols-2">
+        <div
+          className={`mt-4 grid items-start gap-4 ${
+            productId ? "" : "md:grid-cols-2"
+          }`}
+        >
           <div className="grid gap-2">
             <span className="neo-label">Hình demo sản phẩm</span>
             <div className="min-h-40 border-2 border-black bg-paper p-3 shadow-brutal-sm">
@@ -512,22 +506,19 @@ export function SellerProductForm({ productId }: SellerProductFormProps) {
               ) : null}
             </div>
           </div>
-          <FileUploadField
-            label="File nguồn sản phẩm"
-            accept=".zip,.rar"
-            className="!h-auto"
-            value={
-              sourceFile ??
-              product?.files.find((item) => item.isActive)?.originalName ??
-              product?.files[0]?.originalName ??
-              null
-            }
-            onChange={handleSourceFile}
-            helperText={`Chỉ hỗ trợ .zip hoặc .rar, tối đa ${MAX_SOURCE_FILE_SIZE_MB}MB`}
-            error={sourceUploadError}
-            disabled={saving}
-            isUploading={uploadingSource}
-          />
+          {!productId ? (
+            <FileUploadField
+              label="File nguồn sản phẩm"
+              accept=".zip,.rar"
+              className="!h-auto"
+              value={sourceFile}
+              onChange={handleSourceFile}
+              helperText={`Chỉ hỗ trợ .zip hoặc .rar, tối đa ${MAX_SOURCE_FILE_SIZE_MB}MB`}
+              error={sourceUploadError}
+              disabled={saving}
+              isUploading={saving}
+            />
+          ) : null}
         </div>
 
         {product ? (
@@ -562,6 +553,12 @@ export function SellerProductForm({ productId }: SellerProductFormProps) {
         </Button>
       </form>
       {productId && product ? (
+        <SellerProductFileSection
+          productId={productId}
+          productStatus={product.status}
+        />
+      ) : null}
+      {productId && product ? (
         <SellerCouponManager
           productId={productId}
           productPrice={product.price}
@@ -578,21 +575,6 @@ export function SellerProductForm({ productId }: SellerProductFormProps) {
         onConfirm={confirmDeleteImage}
         onClose={() => { if (!saving) setImageToDelete(null); }}
       />
-      <ConfirmDialog
-        open={confirmSourceReplace}
-        title="Thay tệp sản phẩm?"
-        description="Tệp mới sẽ thay thế tệp sản phẩm hiện tại; tệp cũ sẽ không còn được sử dụng sau khi lưu."
-        confirmText="Thay tệp và lưu"
-        loading={saving}
-        onConfirm={async () => {
-          sourceConfirmBypassRef.current = true;
-          try { await handleSubmit({ preventDefault() {} } as FormEvent<HTMLFormElement>); setConfirmSourceReplace(false); }
-          finally { sourceConfirmBypassRef.current = false; }
-        }}
-        onClose={() => { if (!saving) setConfirmSourceReplace(false); }}
-      >
-        <ConfirmationSummary items={[{ label: "Tệp mới", value: sourceFile?.name ?? "-" }, { label: "Trạng thái", value: "Thay thế tệp hiện tại" }]} />
-      </ConfirmDialog>
     </>
   );
 }

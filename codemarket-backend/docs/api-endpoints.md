@@ -104,6 +104,10 @@ Base path: `/api`
 | GET | `/seller/profile` | Seller |
 | PATCH | `/seller/profile` | Seller |
 | GET | `/seller/products` | Seller |
+| GET | `/seller/products/:id` | Owner Seller |
+| GET | `/seller/products/:id/source` | Owner Seller |
+| GET | `/seller/products/:id/source/download` | Owner Seller |
+| POST | `/seller/products/:id/files` | Owner Seller |
 | GET | `/seller/orders` | Seller |
 | GET | `/seller/revenue` | Seller |
 
