@@ -29,6 +29,7 @@ import type { RealtimeNotification } from "../notifications/user-notification-re
 
 export const ORDER_NOT_PAYABLE_CODE = "ORDER_NOT_PAYABLE";
 const PAYMENT_PREVIEW_LIMIT = 20;
+const PAYOS_TRANSACTION_WARN_MS = 1_000;
 
 type PayosPaymentConfirmation = {
   orderCode: string | number;
@@ -92,7 +93,11 @@ export class PaymentsService {
       await tx.$queryRaw`SELECT id FROM orders WHERE id = ${order.id} FOR UPDATE`;
       const currentOrder = await tx.order.findUniqueOrThrow({
         where: { id: order.id },
-        include: { items: true },
+        include: {
+          items: {
+            include: { seller: { select: { userId: true } } },
+          },
+        },
       });
       if (
         currentOrder.status !== OrderStatus.pending &&
@@ -142,6 +147,7 @@ export class PaymentsService {
           await this.couponsService.reconcilePaidOrderRedemptions(
             tx,
             currentOrder.id,
+            currentOrder.items,
           );
         } else {
           await this.couponsService.consumeOrderRedemptions(
@@ -160,6 +166,7 @@ export class PaymentsService {
             source: "mock_payment",
             transactionId: payment.transactionId,
           },
+          currentOrder.items,
         );
         if (latePayment) {
           await this.refundsService.attachLatePaymentSellerTransactions(
@@ -175,6 +182,16 @@ export class PaymentsService {
           ...((await this.userNotificationService?.notifyOrderPaid(
             currentOrder.id,
             tx,
+            {
+              id: currentOrder.id,
+              userId: currentOrder.userId,
+              orderNumber: currentOrder.orderNumber,
+              items: currentOrder.items.map((item) => ({
+                id: item.id,
+                productTitle: item.productTitle,
+                seller: { userId: item.seller.userId },
+              })),
+            },
           )) ?? []),
         );
       } else {
@@ -648,7 +665,15 @@ export class PaymentsService {
         orderCode,
         method: PaymentMethod.payos,
       },
-      include: { order: { include: { items: true } } },
+      include: {
+        order: {
+          include: {
+            items: {
+              include: { seller: { select: { userId: true } } },
+            },
+          },
+        },
+      },
     });
 
     if (!payment) {
@@ -952,7 +977,15 @@ export class PaymentsService {
   ) {
     const payment = await this.prisma.payment.findUnique({
       where: { id: paymentId },
-      include: { order: { include: { items: true } } },
+      include: {
+        order: {
+          include: {
+            items: {
+              include: { seller: { select: { userId: true } } },
+            },
+          },
+        },
+      },
     });
     if (!payment || payment.method !== PaymentMethod.payos) return;
     if (Math.round(Number(payment.amount)) !== Math.round(Number(data.amount))) {
@@ -977,77 +1010,141 @@ export class PaymentsService {
       ReturnType<CouponsService["reconcilePaidOrderRedemptions"]>
     > = [];
 
-    const realtimeNotifications = await this.prisma.$transaction(async (tx) => {
-      const notifications: RealtimeNotification[] = [];
-      await tx.$queryRaw`SELECT id FROM orders WHERE id = ${payment.orderId} FOR UPDATE`;
-      const currentOrder = await tx.order.findUniqueOrThrow({
-        where: { id: payment.orderId },
-        select: { status: true },
-      });
-      await tx.payment.update({
-        where: { id: payment.id },
-        data: {
-          status: PaymentStatus.success,
-          transactionId: data.reference ?? null,
-          providerTransactionId: data.paymentLinkId ?? payment.providerTransactionId,
-          paidAt: new Date(),
-          rawWebhook: webhookSnapshot,
-        },
-      });
+    const transactionStartedAt = Date.now();
+    const transactionPhases: Record<string, number> = {};
+    let realtimeNotifications: RealtimeNotification[];
+    try {
+      realtimeNotifications = await this.prisma.$transaction(async (tx) => {
+        const notifications: RealtimeNotification[] = [];
+        let phaseStartedAt = Date.now();
+        await tx.$queryRaw`SELECT id FROM orders WHERE id = ${payment.orderId} FOR UPDATE`;
+        const currentOrder = await tx.order.findUniqueOrThrow({
+          where: { id: payment.orderId },
+          select: { status: true },
+        });
+        transactionPhases.PAYMENT_TX_LOCK = Date.now() - phaseStartedAt;
+        phaseStartedAt = Date.now();
+        await tx.payment.update({
+          where: { id: payment.id },
+          data: {
+            status: PaymentStatus.success,
+            transactionId: data.reference ?? null,
+            providerTransactionId:
+              data.paymentLinkId ?? payment.providerTransactionId,
+            paidAt: new Date(),
+            rawWebhook: webhookSnapshot,
+          },
+        });
 
-      const latePayment = currentOrder.status === OrderStatus.cancelled;
-      const updatedOrder = await tx.order.updateMany({
-        // A paid webhook may legitimately arrive after cancellation, but a
-        // refunded order must never be moved back to paid by a late retry.
-        where: {
-          id: payment.orderId,
-          status: { in: [OrderStatus.pending, OrderStatus.cancelled] },
-        },
-        data: { status: OrderStatus.paid, paidAt: new Date() },
-      });
-      if (updatedOrder.count === 0) return notifications;
+        const latePayment = currentOrder.status === OrderStatus.cancelled;
+        const updatedOrder = await tx.order.updateMany({
+          // A paid webhook may legitimately arrive after cancellation, but a
+          // refunded order must never be moved back to paid by a late retry.
+          where: {
+            id: payment.orderId,
+            status: { in: [OrderStatus.pending, OrderStatus.cancelled] },
+          },
+          data: { status: OrderStatus.paid, paidAt: new Date() },
+        });
+        transactionPhases.PAYMENT_TX_FINALIZE = Date.now() - phaseStartedAt;
+        if (updatedOrder.count === 0) return notifications;
 
-      if (latePayment) {
-        await this.refundsService.createLatePaymentRefunds(
+        phaseStartedAt = Date.now();
+        if (latePayment) {
+          await this.refundsService.createLatePaymentRefunds(
+            tx,
+            payment.order,
+            payment.id,
+          );
+        }
+        couponReconciliationIssues =
+          await this.couponsService.reconcilePaidOrderRedemptions(
+            tx,
+            payment.orderId,
+            payment.order.items,
+          );
+        transactionPhases.PAYMENT_TX_COUPON = Date.now() - phaseStartedAt;
+        phaseStartedAt = Date.now();
+        await this.incrementProductSales(tx, payment.order.items);
+        await this.walletService.recordPayosSale(
           tx,
-          payment.order,
           payment.id,
-        );
-      }
-      couponReconciliationIssues =
-        await this.couponsService.reconcilePaidOrderRedemptions(
-          tx,
           payment.orderId,
+          {
+            source: "payos_webhook",
+            orderCode: String(data.orderCode),
+            reference: data.reference,
+            paymentLinkId: data.paymentLinkId,
+          },
+          payment.order.items,
         );
-      await this.incrementProductSales(tx, payment.order.items);
-      await this.walletService.recordPayosSale(
-        tx,
-        payment.id,
-        payment.orderId,
-        {
-          source: "payos_webhook",
-          orderCode: String(data.orderCode),
-          reference: data.reference,
-          paymentLinkId: data.paymentLinkId,
-        },
-      );
-      if (latePayment) {
-        await this.refundsService.attachLatePaymentSellerTransactions(
-          tx,
-          payment.orderId,
+        if (latePayment) {
+          await this.refundsService.attachLatePaymentSellerTransactions(
+            tx,
+            payment.orderId,
+          );
+        }
+        transactionPhases.PAYMENT_TX_LEDGER = Date.now() - phaseStartedAt;
+        phaseStartedAt = Date.now();
+        await tx.cartItem.deleteMany({
+          where: { cart: { userId: payment.order.userId } },
+        });
+        notifications.push(
+          ...((await this.userNotificationService?.notifyOrderPaid(
+            payment.orderId,
+            tx,
+            {
+              id: payment.order.id,
+              userId: payment.order.userId,
+              orderNumber: payment.order.orderNumber,
+              items: payment.order.items.map((item) => ({
+                id: item.id,
+                productTitle: item.productTitle,
+                seller: { userId: item.seller.userId },
+              })),
+            },
+          )) ?? []),
         );
-      }
-      await tx.cartItem.deleteMany({
-        where: { cart: { userId: payment.order.userId } },
+        transactionPhases.PAYMENT_TX_NOTIFICATION_INTENT =
+          Date.now() - phaseStartedAt;
+        return notifications;
       });
-      notifications.push(
-        ...((await this.userNotificationService?.notifyOrderPaid(
-          payment.orderId,
-          tx,
-        )) ?? []),
+    } catch (error) {
+      const elapsedMs = Date.now() - transactionStartedAt;
+      if (elapsedMs >= PAYOS_TRANSACTION_WARN_MS) {
+        this.logger.warn(
+          JSON.stringify({
+            event: "payment.payos.finalization_transaction_failed",
+            paymentId: payment.id,
+            orderId: payment.orderId,
+            orderItemCount: payment.order.items.length,
+            uniqueSellerCount: new Set(
+              payment.order.items.map((item) => item.sellerId),
+            ).size,
+            elapsedMs,
+            phases: transactionPhases,
+            error: error instanceof Error ? error.message : "unknown error",
+          }),
+        );
+      }
+      throw error;
+    }
+    const transactionElapsedMs = Date.now() - transactionStartedAt;
+    if (transactionElapsedMs >= PAYOS_TRANSACTION_WARN_MS) {
+      this.logger.warn(
+        JSON.stringify({
+          event: "payment.payos.finalization_transaction_slow",
+          paymentId: payment.id,
+          orderId: payment.orderId,
+          orderItemCount: payment.order.items.length,
+          uniqueSellerCount: new Set(
+            payment.order.items.map((item) => item.sellerId),
+          ).size,
+          elapsedMs: transactionElapsedMs,
+          phases: transactionPhases,
+        }),
       );
-      return notifications;
-    });
+    }
     this.userNotificationService?.emitRealtime(realtimeNotifications);
 
     for (const issue of couponReconciliationIssues) {

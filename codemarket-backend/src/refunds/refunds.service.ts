@@ -21,6 +21,7 @@ import {
   SellerTransactionType,
   UserNotificationType,
 } from "@prisma/client";
+import { randomUUID } from "node:crypto";
 import { PrismaService } from "../prisma/prisma.service";
 import { findBankByCode } from "../wallet/banks";
 import { WalletService } from "../wallet/wallet.service";
@@ -436,10 +437,11 @@ export class RefundsService {
             failureReason: null,
           },
         });
-        restored = await this.walletService.restoreSaleTransactionAfterDisputeResolution(
-          tx,
-          { id: activeDispute.id, orderItemId: activeDispute.orderItemId },
-        );
+        restored =
+          await this.walletService.restoreSaleTransactionAfterDisputeResolution(
+            tx,
+            { id: activeDispute.id, orderItemId: activeDispute.orderItemId },
+          );
         if (restored) {
           await tx.refund.update({
             where: { id },
@@ -450,7 +452,8 @@ export class RefundsService {
           where: { id: activeDispute.id },
           data: {
             status: DisputeStatus.rejected,
-            resolution: "Người bán thắng tranh chấp; yêu cầu hoàn tiền bị từ chối và tiền giữ đã được khôi phục.",
+            resolution:
+              "Người bán thắng tranh chấp; yêu cầu hoàn tiền bị từ chối và tiền giữ đã được khôi phục.",
             resolvedById: actorId,
             resolvedAt: new Date(),
           },
@@ -653,75 +656,153 @@ export class RefundsService {
   }
 
   async createLatePaymentRefunds(tx: any, order: any, paymentId: string) {
-    const createdIds: string[] = [];
-    for (const item of order.items) {
-      const existing = await tx.refund.findUnique({
-        where: { orderItemId: item.id },
-        select: { id: true },
-      });
-      if (existing) {
-        createdIds.push(existing.id);
-        continue;
-      }
-      const refund = await tx.refund.create({
-        data: {
-          idempotencyKey: `refund:item:${item.id}`,
-          orderId: order.id,
-          orderItemId: item.id,
-          paymentId,
-          buyerId: order.userId,
-          sellerId: item.sellerId,
-          amount: item.totalPrice,
-          reason: "Thanh toán được xác nhận sau khi đơn hàng đã bị hủy.",
-          status: RefundStatus.APPROVED,
-          source: RefundSource.LATE_PAYMENT,
-          walletStatus: RefundWalletStatus.HELD,
-          sellerStatusBeforeHold: SellerTransactionStatus.pending,
-          provider: "manual",
-          providerStatus: "manual_refund_required",
-          refundMethod: RefundMethod.MANUAL_BANK_TRANSFER,
-          reviewedAt: new Date(),
-          metadata: { latePayment: true },
-        },
-      });
-      await tx.auditLog.create({
-        data: {
+    const items = Array.isArray(order.items) ? order.items : [];
+    if (!items.length) return [];
+
+    const orderItemIds = items.map((item: { id: string }) => item.id);
+    const existing = await tx.refund.findMany({
+      where: { orderItemId: { in: orderItemIds } },
+      select: { id: true, orderItemId: true },
+    });
+    const existingByItem = new Map(
+      existing.map((refund: { id: string; orderItemId: string }) => [
+        refund.orderItemId,
+        refund.id,
+      ]),
+    );
+    const pendingItems = items.filter(
+      (item: { id: string }) => !existingByItem.has(item.id),
+    );
+    const reviewedAt = new Date();
+    const candidates = pendingItems.map((item: any) => ({
+      id: randomUUID(),
+      idempotencyKey: `refund:item:${item.id}`,
+      orderId: order.id,
+      orderItemId: item.id,
+      paymentId,
+      buyerId: order.userId,
+      sellerId: item.sellerId,
+      amount: item.totalPrice,
+      reason: "Thanh toán được xác nhận sau khi đơn hàng đã bị hủy.",
+      status: RefundStatus.APPROVED,
+      source: RefundSource.LATE_PAYMENT,
+      walletStatus: RefundWalletStatus.HELD,
+      sellerStatusBeforeHold: SellerTransactionStatus.pending,
+      provider: "manual",
+      providerStatus: "manual_refund_required",
+      refundMethod: RefundMethod.MANUAL_BANK_TRANSFER,
+      reviewedAt,
+      metadata: { latePayment: true },
+    }));
+    if (candidates.length) {
+      await tx.refund.createMany({ data: candidates, skipDuplicates: true });
+    }
+
+    const refunds = await tx.refund.findMany({
+      where: { orderItemId: { in: orderItemIds } },
+    });
+    const newlyCreatedIds = new Set(candidates.map((refund) => refund.id));
+    const createdRefunds = refunds.filter((refund: { id: string }) =>
+      newlyCreatedIds.has(refund.id),
+    );
+    if (createdRefunds.length) {
+      await tx.auditLog.createMany({
+        data: createdRefunds.map((refund: any) => ({
           action: "refund.late_payment_required",
           entityType: "refund",
           entityId: refund.id,
           metadata: this.auditMetadata(refund),
-        },
+        })),
       });
-      createdIds.push(refund.id);
     }
-    return createdIds;
+    return items
+      .map(
+        (item: { id: string }) =>
+          refunds.find(
+            (refund: { orderItemId: string }) => refund.orderItemId === item.id,
+          )?.id ?? existingByItem.get(item.id),
+      )
+      .filter((id): id is string => Boolean(id));
   }
 
   async attachLatePaymentSellerTransactions(tx: any, orderId: string) {
     const refunds = await tx.refund.findMany({
-      where: { orderId, source: RefundSource.LATE_PAYMENT },
+      where: {
+        orderId,
+        source: RefundSource.LATE_PAYMENT,
+        sourceTransactionId: null,
+      },
+      select: { id: true, orderItemId: true, sellerId: true },
+      orderBy: { id: "asc" },
     });
-    for (const refund of refunds) {
-      if (refund.sourceTransactionId) continue;
-      const transaction = await tx.sellerTransaction.findUnique({
-        where: {
-          orderItemId_sellerId_type: {
-            orderItemId: refund.orderItemId,
-            sellerId: refund.sellerId,
-            type: SellerTransactionType.sale,
-          },
-        },
-      });
-      if (!transaction) continue;
-      await tx.refund.update({
-        where: { id: refund.id },
-        data: {
-          sourceTransactionId: transaction.id,
-          sellerAmount: transaction.netAmount,
-          platformFee: transaction.platformFee,
-        },
-      });
-    }
+    if (!refunds.length) return;
+
+    const transactions = await tx.sellerTransaction.findMany({
+      where: {
+        orderId,
+        orderItemId: { in: refunds.map((refund: any) => refund.orderItemId) },
+        type: SellerTransactionType.sale,
+      },
+      select: {
+        id: true,
+        orderItemId: true,
+        sellerId: true,
+        netAmount: true,
+        platformFee: true,
+      },
+    });
+    const transactionByItemAndSeller = new Map(
+      transactions.map((transaction: any) => [
+        `${transaction.orderItemId}\u0000${transaction.sellerId}`,
+        transaction,
+      ]),
+    );
+    const links = refunds
+      .map((refund: any) => ({
+        refund,
+        transaction: transactionByItemAndSeller.get(
+          `${refund.orderItemId}\u0000${refund.sellerId}`,
+        ),
+      }))
+      .filter((link: any) => Boolean(link.transaction));
+    if (!links.length) return;
+
+    await tx.$executeRaw(Prisma.sql`
+      UPDATE refunds
+      SET source_transaction_id = CASE id
+            ${Prisma.join(
+              links.map(
+                ({ refund, transaction }: any) =>
+                  Prisma.sql`WHEN ${refund.id} THEN ${transaction.id}`,
+              ),
+              " ",
+            )}
+            ELSE source_transaction_id
+          END,
+          seller_amount = CASE id
+            ${Prisma.join(
+              links.map(
+                ({ refund, transaction }: any) =>
+                  Prisma.sql`WHEN ${refund.id} THEN ${transaction.netAmount}`,
+              ),
+              " ",
+            )}
+            ELSE seller_amount
+          END,
+          platform_fee = CASE id
+            ${Prisma.join(
+              links.map(
+                ({ refund, transaction }: any) =>
+                  Prisma.sql`WHEN ${refund.id} THEN ${transaction.platformFee}`,
+              ),
+              " ",
+            )}
+            ELSE platform_fee
+          END,
+          updated_at = NOW(3)
+      WHERE id IN (${Prisma.join(links.map(({ refund }: any) => refund.id))})
+        AND source_transaction_id IS NULL
+    `);
   }
 
   private async list(where: Record<string, unknown>, query: RefundQueryDto) {

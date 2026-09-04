@@ -55,8 +55,8 @@ describe("Automatic seller transaction release (MySQL integration)", () => {
     await prisma.refund.deleteMany();
     await prisma.disputeComment.deleteMany();
     await prisma.dispute.deleteMany();
-    await prisma.payoutRequest.deleteMany();
     await prisma.sellerTransaction.deleteMany();
+    await prisma.payoutRequest.deleteMany();
     await prisma.payment.deleteMany();
     await prisma.orderItem.deleteMany();
     await prisma.order.deleteMany();

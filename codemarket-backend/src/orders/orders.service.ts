@@ -35,11 +35,19 @@ const orderInclude = {
             where: { isActive: true, deletedAt: null },
             orderBy: [{ createdAt: 'desc' as const }, { id: 'desc' as const }],
             take: 20,
-            select: { id: true, originalName: true, fileExt: true, size: true, version: true },
+            select: {
+              id: true,
+              originalName: true,
+              fileExt: true,
+              size: true,
+              version: true,
+            },
           },
         },
       },
-      seller: { select: { id: true, shopName: true, slug: true, userId: true } },
+      seller: {
+        select: { id: true, shopName: true, slug: true, userId: true },
+      },
       refunds: {
         orderBy: { requestedAt: 'desc' as const },
         take: 1,
@@ -124,7 +132,13 @@ export class OrdersService {
       where: { userId },
       select: { id: true },
     });
-    let result: { orderId: string; reused: boolean };
+    let result: {
+      orderId: string;
+      reused: boolean;
+      realtimeNotifications?: Awaited<
+        ReturnType<CouponsService['reconcileCheckoutReservationCapacity']>
+      >;
+    };
 
     try {
       result = await this.prisma.$transaction(
@@ -145,151 +159,172 @@ export class OrdersService {
                 'Lần thanh toán này không còn khả dụng.',
               );
             }
-            return { orderId: concurrentOrder.id, reused: true };
+            return {
+              orderId: concurrentOrder.id,
+              reused: true,
+              realtimeNotifications: [],
+            };
           }
 
-        const cart = await tx.cart.findUnique({
-          where: { userId },
-          include: {
-            items: {
-              include: {
-                product: {
-                  select: {
-                    id: true,
-                    title: true,
-                    slug: true,
-                    price: true,
-                    sellerId: true,
-                    status: true,
-                    deletedAt: true,
+          const cart = await tx.cart.findUnique({
+            where: { userId },
+            include: {
+              items: {
+                include: {
+                  product: {
+                    select: {
+                      id: true,
+                      title: true,
+                      slug: true,
+                      price: true,
+                      sellerId: true,
+                      status: true,
+                      deletedAt: true,
+                    },
                   },
                 },
+                orderBy: { createdAt: 'asc' },
               },
-              orderBy: { createdAt: 'asc' },
             },
-          },
-        });
-
-        if (!cart || cart.items.length === 0) {
-          throw new BadRequestException('Giỏ hàng đang trống.');
-        }
-        const invalidItem = cart.items.find(
-          (item) =>
-            item.product.deletedAt ||
-            item.product.status !== ProductStatus.approved,
-        );
-        if (invalidItem) {
-          throw new BadRequestException('Giỏ hàng có sản phẩm không còn khả dụng.');
-        }
-
-        if (
-          buyerSeller &&
-          cart.items.some((item) => item.product.sellerId === buyerSeller.id)
-        ) {
-          throw new BadRequestException(
-            'Bạn không thể mua sản phẩm của chính mình.',
-          );
-        }
-
-        const prepared: Array<{
-          item: (typeof cart.items)[number];
-          originalPrice: number;
-          discountAmount: number;
-          finalPrice: number;
-          coupon: Awaited<
-            ReturnType<CouponsService['validateForProduct']>
-          >['coupon'] | null;
-        }> = [];
-
-        for (const item of cart.items) {
-          const originalPrice = Math.round(Number(item.product.price));
-          if (!item.couponId) {
-            prepared.push({
-              item,
-              originalPrice,
-              discountAmount: 0,
-              finalPrice: originalPrice,
-              coupon: null,
-            });
-            continue;
-          }
-          const validated = await this.couponsService.validateForProduct(
-            tx,
-            {
-              productId: item.productId,
-              productPrice: originalPrice,
-              userId,
-              couponId: item.couponId,
-            },
-            { skipReservationCleanup: true },
-          );
-          prepared.push({ item, originalPrice, ...validated });
-        }
-
-        const subtotal = prepared.reduce(
-          (sum, entry) => sum + entry.originalPrice,
-          0,
-        );
-        const discountTotal = prepared.reduce(
-          (sum, entry) => sum + entry.discountAmount,
-          0,
-        );
-        const total = subtotal - discountTotal;
-        if (total <= 0) {
-          throw new BadRequestException('Tổng thanh toán phải lớn hơn 0đ.');
-        }
-
-        const order = await tx.order.create({
-          data: {
-            userId,
-            checkoutKey,
-            orderNumber: this.generateOrderNumber(),
-            status: OrderStatus.pending,
-            subtotal,
-            discountTotal,
-            total,
-            items: {
-              create: prepared.map((entry) => ({
-                productId: entry.item.product.id,
-                sellerId: entry.item.product.sellerId,
-                productTitle: entry.item.product.title,
-                productSlug: entry.item.product.slug,
-                unitPrice: entry.originalPrice,
-                quantity: 1,
-                discountAmount: entry.discountAmount,
-                totalPrice: entry.finalPrice,
-                couponId: entry.coupon?.id,
-                couponCode: entry.coupon?.code,
-                couponType: entry.coupon?.type,
-                couponValue: entry.coupon?.value,
-              })),
-            },
-          },
-          include: { items: true },
-        });
-
-        const expiresAt = new Date(
-          Date.now() + this.couponReservationMinutes() * 60 * 1000,
-        );
-        for (const entry of prepared) {
-          if (!entry.coupon) continue;
-          const orderItem = order.items.find(
-            (item) => item.productId === entry.item.productId,
-          );
-          if (!orderItem) {
-            throw new BadRequestException('Không thể tạo chi tiết đơn hàng.');
-          }
-          await this.couponsService.reserveValidatedCoupon(tx, {
-            couponId: entry.coupon.id,
-            userId,
-            orderId: order.id,
-            orderItemId: orderItem.id,
-            discountAmount: entry.discountAmount,
-            expiresAt,
-            perUserLimit: entry.coupon.perUserLimit,
           });
-        }
-          return { orderId: order.id, reused: false };
+
+          if (!cart || cart.items.length === 0) {
+            throw new BadRequestException('Giỏ hàng đang trống.');
+          }
+          const invalidItem = cart.items.find(
+            (item) =>
+              item.product.deletedAt ||
+              item.product.status !== ProductStatus.approved,
+          );
+          if (invalidItem) {
+            throw new BadRequestException(
+              'Giỏ hàng có sản phẩm không còn khả dụng.',
+            );
+          }
+
+          if (
+            buyerSeller &&
+            cart.items.some((item) => item.product.sellerId === buyerSeller.id)
+          ) {
+            throw new BadRequestException(
+              'Bạn không thể mua sản phẩm của chính mình.',
+            );
+          }
+
+          const realtimeNotifications =
+            await this.couponsService.reconcileCheckoutReservationCapacity(
+              tx,
+              cart.items
+                .map((item) => item.couponId)
+                .filter((couponId): couponId is string => Boolean(couponId)),
+              userId,
+            );
+
+          const prepared: Array<{
+            item: (typeof cart.items)[number];
+            originalPrice: number;
+            discountAmount: number;
+            finalPrice: number;
+            coupon:
+              | Awaited<
+                  ReturnType<CouponsService['validateForProduct']>
+                >['coupon']
+              | null;
+          }> = [];
+
+          for (const item of cart.items) {
+            const originalPrice = Math.round(Number(item.product.price));
+            if (!item.couponId) {
+              prepared.push({
+                item,
+                originalPrice,
+                discountAmount: 0,
+                finalPrice: originalPrice,
+                coupon: null,
+              });
+              continue;
+            }
+            const validated = await this.couponsService.validateForProduct(
+              tx,
+              {
+                productId: item.productId,
+                productPrice: originalPrice,
+                userId,
+                couponId: item.couponId,
+              },
+              { skipReservationCleanup: true },
+            );
+            prepared.push({ item, originalPrice, ...validated });
+          }
+
+          const subtotal = prepared.reduce(
+            (sum, entry) => sum + entry.originalPrice,
+            0,
+          );
+          const discountTotal = prepared.reduce(
+            (sum, entry) => sum + entry.discountAmount,
+            0,
+          );
+          const total = subtotal - discountTotal;
+          if (total <= 0) {
+            throw new BadRequestException('Tổng thanh toán phải lớn hơn 0đ.');
+          }
+
+          const order = await tx.order.create({
+            data: {
+              userId,
+              checkoutKey,
+              orderNumber: this.generateOrderNumber(),
+              status: OrderStatus.pending,
+              subtotal,
+              discountTotal,
+              total,
+              items: {
+                create: prepared.map((entry) => ({
+                  productId: entry.item.product.id,
+                  sellerId: entry.item.product.sellerId,
+                  productTitle: entry.item.product.title,
+                  productSlug: entry.item.product.slug,
+                  unitPrice: entry.originalPrice,
+                  quantity: 1,
+                  discountAmount: entry.discountAmount,
+                  totalPrice: entry.finalPrice,
+                  couponId: entry.coupon?.id,
+                  couponCode: entry.coupon?.code,
+                  couponType: entry.coupon?.type,
+                  couponValue: entry.coupon?.value,
+                })),
+              },
+            },
+            include: { items: true },
+          });
+
+          const expiresAt = new Date(
+            Date.now() + this.couponReservationMinutes() * 60 * 1000,
+          );
+          for (const entry of prepared) {
+            if (!entry.coupon) continue;
+            const orderItem = order.items.find(
+              (item) => item.productId === entry.item.productId,
+            );
+            if (!orderItem) {
+              throw new BadRequestException('Không thể tạo chi tiết đơn hàng.');
+            }
+            await this.couponsService.reserveValidatedCoupon(tx, {
+              couponId: entry.coupon.id,
+              userId,
+              orderId: order.id,
+              orderItemId: orderItem.id,
+              discountAmount: entry.discountAmount,
+              expiresAt,
+              perUserLimit: entry.coupon.perUserLimit,
+            });
+          }
+          return {
+            orderId: order.id,
+            reused: false,
+            realtimeNotifications,
+          };
         },
         {
           isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted,
@@ -317,10 +352,7 @@ export class OrdersService {
       }
       if (!this.isUniqueConstraintError(error)) throw error;
 
-      const concurrentOrder = await this.findByCheckoutKey(
-        userId,
-        checkoutKey,
-      );
+      const concurrentOrder = await this.findByCheckoutKey(userId, checkoutKey);
       if (!concurrentOrder) throw error;
 
       return this.resolveIdempotentOrder(
@@ -336,6 +368,9 @@ export class OrdersService {
       userId,
       checkoutKey,
       result.orderId,
+    );
+    this.couponsService.emitRealtimeNotifications(
+      result.realtimeNotifications ?? [],
     );
     return this.findOne(userId, RoleName.user, result.orderId);
   }
@@ -359,7 +394,10 @@ export class OrdersService {
       this.prisma.order.count({ where }),
     ]);
     const items = orders.map((order) =>
-      this.serializeOrder(order, { includePaymentDetails: false, audience: 'buyer' }),
+      this.serializeOrder(order, {
+        includePaymentDetails: false,
+        audience: 'buyer',
+      }),
     );
     const totalPages = Math.max(1, Math.ceil(total / limit));
     return {
@@ -429,13 +467,24 @@ export class OrdersService {
                 category: { select: { id: true, name: true, slug: true } },
                 files: {
                   where: { isActive: true, deletedAt: null },
-                  orderBy: [{ createdAt: 'desc' as const }, { id: 'desc' as const }],
+                  orderBy: [
+                    { createdAt: 'desc' as const },
+                    { id: 'desc' as const },
+                  ],
                   take: 20,
-                  select: { id: true, originalName: true, fileExt: true, size: true, version: true },
+                  select: {
+                    id: true,
+                    originalName: true,
+                    fileExt: true,
+                    size: true,
+                    version: true,
+                  },
                 },
               },
             },
-            seller: { select: { id: true, shopName: true, slug: true, userId: true } },
+            seller: {
+              select: { id: true, shopName: true, slug: true, userId: true },
+            },
           },
         },
       },
@@ -567,13 +616,14 @@ export class OrdersService {
       createdAt: order.createdAt,
       paymentAction,
       paymentExpiresAt:
-        paymentAction === 'RESUME' ? activePayment?.expiredAt ?? null : null,
+        paymentAction === 'RESUME' ? (activePayment?.expiredAt ?? null) : null,
       items,
-      payments: options.includePaymentDetails === false
-        ? []
-        : order.payments?.map((payment: any) =>
-            this.serializeOrderPayment(payment),
-          ) ?? [],
+      payments:
+        options.includePaymentDetails === false
+          ? []
+          : (order.payments?.map((payment: any) =>
+              this.serializeOrderPayment(payment),
+            ) ?? []),
     };
     if (buyerSafe) return buyerPayload;
     return {
@@ -594,9 +644,7 @@ export class OrdersService {
         ? (payment.providerData as Record<string, unknown>)
         : {};
     const storedProviderStatus =
-      typeof providerData.status === 'string'
-        ? providerData.status
-        : undefined;
+      typeof providerData.status === 'string' ? providerData.status : undefined;
     const paymentExpired = this.isPaymentExpired(payment);
     return {
       id: payment.id,
@@ -655,8 +703,7 @@ export class OrdersService {
 
   private isActivePayment(payment: any) {
     return (
-      !this.isPaymentExpired(payment) &&
-      !this.isTerminalProviderStatus(payment)
+      !this.isPaymentExpired(payment) && !this.isTerminalProviderStatus(payment)
     );
   }
 

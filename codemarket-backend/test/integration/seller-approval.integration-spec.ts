@@ -148,9 +148,9 @@ describe("Seller approval workflow (MySQL integration)", () => {
     await prisma.conversation.deleteMany();
     await prisma.disputeComment.deleteMany();
     await prisma.dispute.deleteMany();
+    await prisma.sellerTransaction.deleteMany();
     await prisma.payoutRequest.deleteMany();
     await prisma.sellerPayoutMethod.deleteMany();
-    await prisma.sellerTransaction.deleteMany();
     await prisma.payment.deleteMany();
     await prisma.couponRedemption.deleteMany();
     await prisma.couponUserUsage.deleteMany();

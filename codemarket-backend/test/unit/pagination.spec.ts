@@ -11,6 +11,7 @@ import { validate } from 'class-validator';
 import { plainToInstance } from 'class-transformer';
 import { AdminService } from '../../src/admin/admin.service';
 import { WalletService } from '../../src/wallet/wallet.service';
+import { RefundsService } from '../../src/refunds/refunds.service';
 import { ChatService } from '../../src/chat/chat.service';
 import { PaymentMethod, PaymentStatus, RoleName } from '@prisma/client';
 
@@ -245,6 +246,83 @@ describe('pagination/scalability regressions', () => {
     expect(payouts).toMatchObject({ total: 21, page: 2, totalPages: 2 });
     expect(prisma.sellerTransaction.findMany).toHaveBeenCalledWith(expect.objectContaining({ skip: 20, take: 20 }));
     expect(prisma.payoutRequest.findMany).toHaveBeenCalledWith(expect.objectContaining({ skip: 20, take: 20 }));
+  });
+
+  it('aggregates sale wallet deltas by seller while preserving one ledger row per item', async () => {
+    const tx = {
+      sellerWallet: {
+        createMany: jest.fn(),
+        findMany: jest.fn().mockResolvedValue([
+          { id: 'wallet-1', sellerId: 'seller-1' },
+          { id: 'wallet-2', sellerId: 'seller-2' },
+        ]),
+        update: jest.fn(),
+      },
+      dispute: { findMany: jest.fn().mockResolvedValue([]) },
+      refund: { findMany: jest.fn().mockResolvedValue([]) },
+      sellerTransaction: {
+        createMany: jest.fn(),
+        findMany: jest.fn().mockImplementation(({ where }: any) =>
+          where.id.in.map((id: string) => ({ id })),
+        ),
+      },
+      auditLog: { createMany: jest.fn() },
+    } as any;
+    const service = new WalletService({} as any, {} as any, {} as any, {} as any);
+    const items = [
+      { id: 'item-1', sellerId: 'seller-1', productId: 'product-1', totalPrice: 100 },
+      { id: 'item-2', sellerId: 'seller-1', productId: 'product-2', totalPrice: 200 },
+      { id: 'item-3', sellerId: 'seller-2', productId: 'product-3', totalPrice: 300 },
+    ];
+
+    await service.recordPayosSale(tx, 'payment-1', 'order-1', undefined, items);
+
+    expect(tx.sellerTransaction.createMany).toHaveBeenCalledTimes(1);
+    expect(tx.sellerTransaction.createMany.mock.calls[0][0].data).toHaveLength(3);
+    expect(tx.sellerWallet.update).toHaveBeenCalledTimes(2);
+  });
+
+  it('batches late-payment refund creation and audit intents per order', async () => {
+    let candidates: any[] = [];
+    const tx = {
+      refund: {
+        findMany: jest
+          .fn()
+          .mockResolvedValueOnce([{ id: 'refund-existing', orderItemId: 'item-1' }])
+          .mockImplementationOnce(async () => [
+            { id: 'refund-existing', orderItemId: 'item-1' },
+            ...candidates.map((item) => ({
+              ...item,
+              amount: item.amount,
+              sellerAmount: 0,
+              platformFee: 0,
+            })),
+          ]),
+        createMany: jest.fn().mockImplementation(async ({ data }: any) => {
+          candidates = data;
+          return { count: data.length };
+        }),
+      },
+      auditLog: { createMany: jest.fn() },
+    } as any;
+    const service = new RefundsService({} as any, {} as any, undefined);
+    const order = {
+      id: 'order-1',
+      userId: 'buyer-1',
+      items: [
+        { id: 'item-1', sellerId: 'seller-1', totalPrice: 100 },
+        { id: 'item-2', sellerId: 'seller-1', totalPrice: 200 },
+        { id: 'item-3', sellerId: 'seller-2', totalPrice: 300 },
+      ],
+    };
+
+    const result = await service.createLatePaymentRefunds(tx, order, 'payment-1');
+
+    expect(tx.refund.findMany).toHaveBeenCalledTimes(2);
+    expect(tx.refund.createMany).toHaveBeenCalledTimes(1);
+    expect(tx.refund.createMany.mock.calls[0][0].data).toHaveLength(2);
+    expect(tx.auditLog.createMany).toHaveBeenCalledTimes(1);
+    expect(result).toEqual(['refund-existing', candidates[0].id, candidates[1].id]);
   });
 
   it('bounds dispute detail comments and exposes a paginated continuation', async () => {

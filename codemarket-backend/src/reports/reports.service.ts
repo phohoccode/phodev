@@ -63,33 +63,27 @@ export class ReportsService {
       });
 
       if (!incident) {
-        const legacyActiveReports = await tx.productReport.findMany({
-          where: {
-            productId,
-            incidentId: null,
-            status: { in: this.activeReportStatuses() },
-          },
-          orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-          select: { id: true, reason: true, createdAt: true },
-        });
+        const activeStats = await this.activeIncidentStats(tx, productId);
         incident = await tx.productReportIncident.create({
           data: {
             productId,
             activeKey: productId,
-            firstReportId: legacyActiveReports[0]?.id,
-            activeReportCount: legacyActiveReports.length + 1,
+            firstReportId: activeStats.first?.id,
+            activeReportCount: activeStats.count + 1,
             highRiskDetected:
               highRisk ||
-              legacyActiveReports.some((item) =>
-                HIGH_RISK_PRODUCT_REPORT_REASONS.has(item.reason),
-              ),
-            firstReportedAt: legacyActiveReports[0]?.createdAt ?? now,
+              activeStats.highRiskCount > 0,
+            firstReportedAt: activeStats.first?.createdAt ?? now,
             lastReportedAt: now,
           },
         });
-        if (legacyActiveReports.length) {
+        if (activeStats.count) {
           await tx.productReport.updateMany({
-            where: { id: { in: legacyActiveReports.map((item) => item.id) } },
+            where: {
+              productId,
+              status: { in: this.activeReportStatuses() },
+              OR: [{ incidentId: null }, { incidentId: { not: incident.id } }],
+            },
             data: { incidentId: incident.id },
           });
         }
@@ -439,19 +433,12 @@ export class ReportsService {
     productId: string,
     preferredIncidentId: string | null,
   ) {
-    const activeReports = await tx.productReport.findMany({
-      where: {
-        productId,
-        status: { in: this.activeReportStatuses() },
-      },
-      orderBy: [{ createdAt: "asc" }, { id: "asc" }],
-      select: { id: true, incidentId: true, reason: true, createdAt: true },
-    });
+    const activeStats = await this.activeIncidentStats(tx, productId);
     const activeIncident = await tx.productReportIncident.findUnique({
       where: { activeKey: productId },
     });
 
-    if (!activeReports.length) {
+    if (!activeStats.count) {
       if (activeIncident) {
         await tx.productReportIncident.update({
           where: { id: activeIncident.id },
@@ -479,42 +466,64 @@ export class ReportsService {
     }
 
     if (!incident) {
-      const first = activeReports[0];
       incident = await tx.productReportIncident.create({
         data: {
           productId,
           activeKey: productId,
-          firstReportId: first.id,
-          activeReportCount: activeReports.length,
-          highRiskDetected: activeReports.some((item) =>
-            HIGH_RISK_PRODUCT_REPORT_REASONS.has(item.reason),
-          ),
-          firstReportedAt: first.createdAt,
-          lastReportedAt: activeReports[activeReports.length - 1].createdAt,
+          firstReportId: activeStats.first!.id,
+          activeReportCount: activeStats.count,
+          highRiskDetected: activeStats.highRiskCount > 0,
+          firstReportedAt: activeStats.first!.createdAt,
+          lastReportedAt: activeStats.last!.createdAt,
         },
       });
     }
 
-    const reportIdsToAttach = activeReports
-      .filter((item) => item.incidentId !== incident!.id)
-      .map((item) => item.id);
-    if (reportIdsToAttach.length) {
-      await tx.productReport.updateMany({
-        where: { id: { in: reportIdsToAttach } },
-        data: { incidentId: incident.id },
-      });
-    }
+    await tx.productReport.updateMany({
+      where: {
+        productId,
+        status: { in: this.activeReportStatuses() },
+        OR: [{ incidentId: null }, { incidentId: { not: incident.id } }],
+      },
+      data: { incidentId: incident.id },
+    });
 
     await tx.productReportIncident.update({
       where: { id: incident.id },
       data: {
-        activeReportCount: activeReports.length,
-        highRiskDetected: activeReports.some((item) =>
-          HIGH_RISK_PRODUCT_REPORT_REASONS.has(item.reason),
-        ),
-        lastReportedAt: activeReports[activeReports.length - 1].createdAt,
+        activeReportCount: activeStats.count,
+        highRiskDetected: activeStats.highRiskCount > 0,
+        lastReportedAt: activeStats.last!.createdAt,
         closedAt: null,
       },
     });
+  }
+
+  private async activeIncidentStats(
+    tx: Prisma.TransactionClient,
+    productId: string,
+  ) {
+    const status = { in: this.activeReportStatuses() };
+    const [count, first, last, highRiskCount] = await Promise.all([
+      tx.productReport.count({ where: { productId, status } }),
+      tx.productReport.findFirst({
+        where: { productId, status },
+        orderBy: [{ createdAt: "asc" }, { id: "asc" }],
+        select: { id: true, createdAt: true },
+      }),
+      tx.productReport.findFirst({
+        where: { productId, status },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        select: { id: true, createdAt: true },
+      }),
+      tx.productReport.count({
+        where: {
+          productId,
+          status,
+          reason: { in: Array.from(HIGH_RISK_PRODUCT_REPORT_REASONS) },
+        },
+      }),
+    ]);
+    return { count, first, last, highRiskCount };
   }
 }

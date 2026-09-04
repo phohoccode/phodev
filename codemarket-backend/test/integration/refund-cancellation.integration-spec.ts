@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import {
   BadRequestException,
   ConflictException,
@@ -27,6 +28,8 @@ import {
 import { RolesGuard } from "../../src/common/guards/roles.guard";
 import { CouponsService } from "../../src/coupons/coupons.service";
 import { DownloadsService } from "../../src/downloads/downloads.service";
+import { UserEmailDeliveryService } from "../../src/notifications/user-email-delivery.service";
+import { UserNotificationService } from "../../src/notifications/user-notification.service";
 import { PaymentsService } from "../../src/payments/payments.service";
 import { OrdersService } from "../../src/orders/orders.service";
 import { PrismaService } from "../../src/prisma/prisma.service";
@@ -46,13 +49,27 @@ describe("Refund and order cancellation lifecycle (MySQL integration)", () => {
     sendSellerSaleSuccessEmail: jest.fn().mockResolvedValue(undefined),
   };
   const notificationService = {};
-  const couponsService = new CouponsService(prisma);
+  const userEmailDeliveryService = new UserEmailDeliveryService(
+    prisma,
+    {} as any,
+  );
+  const userNotificationService = new UserNotificationService(
+    prisma,
+    undefined,
+    userEmailDeliveryService,
+  );
+  const couponsService = new CouponsService(prisma, userNotificationService);
   const walletService = new WalletService(
     prisma,
     mailService as any,
     notificationService as any,
+    userNotificationService,
   );
-  const refundsService = new RefundsService(prisma, walletService);
+  const refundsService = new RefundsService(
+    prisma,
+    walletService,
+    userNotificationService,
+  );
   const sellerApprovalService = new SellerApprovalService(prisma);
   const ordersService = new OrdersService(
     prisma,
@@ -66,6 +83,7 @@ describe("Refund and order cancellation lifecycle (MySQL integration)", () => {
     mailService as any,
     couponsService,
     refundsService,
+    userNotificationService,
   );
   const downloadsService = new DownloadsService(prisma, {} as any);
   const reviewsService = new ReviewsService(prisma);
@@ -85,14 +103,17 @@ describe("Refund and order cancellation lifecycle (MySQL integration)", () => {
   });
 
   async function resetDatabase() {
+    await prisma.userEmailDelivery.deleteMany();
+    await prisma.userNotification.deleteMany();
+    await prisma.userNotificationPreference.deleteMany();
     await prisma.download.deleteMany();
     await prisma.review.deleteMany();
     await prisma.auditLog.deleteMany();
     await prisma.refund.deleteMany();
     await prisma.disputeComment.deleteMany();
     await prisma.dispute.deleteMany();
-    await prisma.payoutRequest.deleteMany();
     await prisma.sellerTransaction.deleteMany();
+    await prisma.payoutRequest.deleteMany();
     await prisma.payment.deleteMany();
     await prisma.couponRedemption.deleteMany();
     await prisma.couponUserUsage.deleteMany();
@@ -255,6 +276,93 @@ describe("Refund and order cancellation lifecycle (MySQL integration)", () => {
       },
     });
     return { ...base, payment, wallet, transaction, netAmount };
+  }
+
+  async function createLatePaymentFixture(itemCount: number) {
+    const buyer = await createUser(RoleName.user);
+    const category = await prisma.category.create({
+      data: {
+        name: `Late Payment Category ${++sequence}`,
+        slug: `late-payment-category-${sequence}`,
+      },
+    });
+    const sellerCount = Math.min(3, itemCount);
+    const sellers: Array<{ id: string }> = [];
+    for (let index = 0; index < sellerCount; index += 1) {
+      const sellerUser = await createUser(RoleName.seller);
+      sellers.push(
+        await prisma.sellerProfile.create({
+          data: {
+            userId: sellerUser.id,
+            shopName: `Late Payment Shop ${sequence}-${index}`,
+            slug: `late-payment-shop-${sequence}-${index}`,
+            status: SellerStatus.approved,
+          },
+        }),
+      );
+    }
+    const products = Array.from({ length: itemCount }, (_, index) => {
+      const seller = sellers[index % sellers.length];
+      const price = 50_000 + index * 1_000;
+      return {
+        id: randomUUID(),
+        sellerId: seller.id,
+        categoryId: category.id,
+        title: `Late Payment Product ${sequence}-${index}`,
+        slug: `late-payment-product-${sequence}-${index}`,
+        description: "Late payment batch fixture",
+        price,
+        status: ProductStatus.approved,
+        approvedAt: new Date(),
+        publishedAt: new Date(),
+      };
+    });
+    await prisma.product.createMany({ data: products });
+    const total = products.reduce((sum, product) => sum + product.price, 0);
+    const order = await prisma.order.create({
+      data: {
+        userId: buyer.id,
+        orderNumber: `LATE-BATCH-${++sequence}`,
+        status: OrderStatus.pending,
+        subtotal: total,
+        total,
+      },
+    });
+    const orderItems = products.map((product) => ({
+      id: randomUUID(),
+      orderId: order.id,
+      productId: product.id,
+      sellerId: product.sellerId,
+      productTitle: product.title,
+      productSlug: product.slug,
+      unitPrice: product.price,
+      quantity: 1,
+      totalPrice: product.price,
+    }));
+    await prisma.orderItem.createMany({ data: orderItems });
+    const orderCode = String(8_600_000_000_000 + sequence + itemCount);
+    const payment = await prisma.payment.create({
+      data: {
+        orderId: order.id,
+        userId: buyer.id,
+        amount: total,
+        method: PaymentMethod.payos,
+        provider: "payos",
+        status: PaymentStatus.pending,
+        orderCode,
+        providerTransactionId: `late-batch-link-${sequence}-${itemCount}`,
+      },
+    });
+    return {
+      buyer,
+      sellers,
+      products,
+      order,
+      orderItems,
+      payment,
+      orderCode,
+      total,
+    };
   }
 
   async function requestRefund(
@@ -481,6 +589,205 @@ describe("Refund and order cancellation lifecycle (MySQL integration)", () => {
     });
   });
 
+  it.each([1, 10, 25, 50])(
+    "settles a cancelled %i-item late payment with exact, idempotent refund and wallet effects",
+    async (itemCount) => {
+      const previousRate = process.env.PLATFORM_COMMISSION_RATE;
+      process.env.PLATFORM_COMMISSION_RATE = "10";
+      try {
+        const fixture = await createLatePaymentFixture(itemCount);
+        await paymentsService.cancelOrder(fixture.buyer.id, fixture.order.id);
+        const webhook = {
+          data: { present: true },
+          verifiedData: {
+            orderCode: Number(fixture.orderCode),
+            amount: fixture.total,
+            code: "00",
+            desc: "success",
+            reference: `late-batch-ref-${sequence}-${itemCount}`,
+            paymentLinkId: `late-batch-link-${sequence}-${itemCount}`,
+          },
+        };
+
+        await paymentsService.handlePayosWebhook(webhook);
+        await paymentsService.handlePayosWebhook(webhook);
+
+        const [refunds, transactions, wallets, audits] = await Promise.all([
+          prisma.refund.findMany({
+            where: { orderId: fixture.order.id },
+            orderBy: { orderItemId: "asc" },
+          }),
+          prisma.sellerTransaction.findMany({
+            where: {
+              orderId: fixture.order.id,
+              type: SellerTransactionType.sale,
+            },
+            orderBy: { orderItemId: "asc" },
+          }),
+          prisma.sellerWallet.findMany({
+            where: {
+              sellerId: { in: fixture.sellers.map((seller) => seller.id) },
+            },
+          }),
+          prisma.auditLog.count({
+            where: {
+              action: "refund.late_payment_required",
+              entityType: "refund",
+            },
+          }),
+        ]);
+        expect(refunds).toHaveLength(itemCount);
+        expect(transactions).toHaveLength(itemCount);
+        expect(audits).toBe(itemCount);
+
+        const transactionByItem = new Map(
+          transactions.map((transaction) => [
+            transaction.orderItemId,
+            transaction,
+          ]),
+        );
+        for (const refund of refunds) {
+          const transaction = transactionByItem.get(refund.orderItemId);
+          expect(transaction).toBeDefined();
+          expect(refund.source).toBe(RefundSource.LATE_PAYMENT);
+          expect(refund.sourceTransactionId).toBe(transaction!.id);
+          expect(Number(refund.sellerAmount)).toBe(
+            Number(transaction!.netAmount),
+          );
+          expect(Number(refund.platformFee)).toBe(
+            Number(transaction!.platformFee),
+          );
+          expect(transaction!.status).toBe(SellerTransactionStatus.held);
+        }
+
+        for (const seller of fixture.sellers) {
+          const sellerItems = fixture.products.filter(
+            (product) => product.sellerId === seller.id,
+          );
+          const expectedGross = sellerItems.reduce(
+            (sum, product) => sum + product.price,
+            0,
+          );
+          const expectedNet = sellerItems.reduce(
+            (sum, product) =>
+              sum + product.price - Math.round(product.price * 0.1),
+            0,
+          );
+          const wallet = wallets.find((entry) => entry.sellerId === seller.id);
+          expect(wallet).toBeDefined();
+          expect(Number(wallet!.totalRevenue)).toBe(expectedNet);
+          expect(Number(wallet!.heldBalance)).toBe(expectedNet);
+          expect(Number(wallet!.pendingBalance)).toBe(0);
+          const sellerLedger = transactions.filter(
+            (transaction) => transaction.sellerId === seller.id,
+          );
+          expect(
+            sellerLedger.reduce(
+              (sum, transaction) => sum + Number(transaction.grossAmount),
+              0,
+            ),
+          ).toBe(expectedGross);
+          expect(
+            sellerLedger.reduce(
+              (sum, transaction) => sum + Number(transaction.netAmount),
+              0,
+            ),
+          ).toBe(expectedNet);
+        }
+      } finally {
+        if (previousRate === undefined) {
+          delete process.env.PLATFORM_COMMISSION_RATE;
+        } else {
+          process.env.PLATFORM_COMMISSION_RATE = previousRate;
+        }
+      }
+    },
+    30_000,
+  );
+
+  it("rolls back every late-payment financial mutation and succeeds once on retry", async () => {
+    const fixture = await createLatePaymentFixture(3);
+    await paymentsService.cancelOrder(fixture.buyer.id, fixture.order.id);
+    const [notificationBaseline, emailBaseline] = await Promise.all([
+      prisma.userNotification.count(),
+      prisma.userEmailDelivery.count(),
+    ]);
+    const webhook = {
+      data: { present: true },
+      verifiedData: {
+        orderCode: Number(fixture.orderCode),
+        amount: fixture.total,
+        code: "00",
+        desc: "success",
+        reference: `late-rollback-ref-${sequence}`,
+        paymentLinkId: `late-batch-link-${sequence}-3`,
+      },
+    };
+    const originalNotify = userNotificationService.notifyOrderPaid.bind(
+      userNotificationService,
+    );
+    const notifySpy = jest
+      .spyOn(userNotificationService, "notifyOrderPaid")
+      .mockImplementationOnce(
+        async (...args: Parameters<typeof originalNotify>) => {
+          await originalNotify(...args);
+          throw new Error("controlled post-notification failure");
+        },
+      );
+
+    await expect(paymentsService.handlePayosWebhook(webhook)).rejects.toThrow(
+      "controlled post-notification failure",
+    );
+    const [
+      failedOrder,
+      failedPayment,
+      refundCount,
+      ledgerCount,
+      wallets,
+      notificationCount,
+      emailCount,
+    ] = await Promise.all([
+      prisma.order.findUniqueOrThrow({ where: { id: fixture.order.id } }),
+      prisma.payment.findUniqueOrThrow({ where: { id: fixture.payment.id } }),
+      prisma.refund.count({ where: { orderId: fixture.order.id } }),
+      prisma.sellerTransaction.count({
+        where: { orderId: fixture.order.id },
+      }),
+      prisma.sellerWallet.findMany({
+        where: {
+          sellerId: { in: fixture.sellers.map((seller) => seller.id) },
+        },
+      }),
+      prisma.userNotification.count(),
+      prisma.userEmailDelivery.count(),
+    ]);
+    expect(failedOrder.status).toBe(OrderStatus.cancelled);
+    expect(failedPayment.status).toBe(PaymentStatus.cancelled);
+    expect(refundCount).toBe(0);
+    expect(ledgerCount).toBe(0);
+    expect(wallets).toHaveLength(0);
+    expect(notificationCount).toBe(notificationBaseline);
+    expect(emailCount).toBe(emailBaseline);
+
+    notifySpy.mockRestore();
+    await paymentsService.handlePayosWebhook(webhook);
+    expect(
+      await prisma.refund.count({ where: { orderId: fixture.order.id } }),
+    ).toBe(3);
+    expect(
+      await prisma.sellerTransaction.count({
+        where: { orderId: fixture.order.id },
+      }),
+    ).toBe(3);
+    expect(
+      await prisma.order.findUniqueOrThrow({ where: { id: fixture.order.id } }),
+    ).toMatchObject({ status: OrderStatus.paid });
+    expect(await prisma.userNotification.count()).toBe(
+      notificationBaseline + 4,
+    );
+    expect(await prisma.userEmailDelivery.count()).toBe(emailBaseline + 4);
+  });
+
   it("serializes cancellation against payment completion without losing a paid webhook", async () => {
     const fixture = await createBaseOrder(OrderStatus.pending);
     const orderCode = String(8_600_000_000_000 + sequence);
@@ -579,9 +886,7 @@ describe("Refund and order cancellation lifecycle (MySQL integration)", () => {
 
       expect(completed.status).toBe(RefundStatus.COMPLETED);
       expect(retry.id).toBe(completed.id);
-      expect(retry.manualRefundReference).toBe(
-        completed.manualRefundReference,
-      );
+      expect(retry.manualRefundReference).toBe(completed.manualRefundReference);
       await expectWallet(fixture.wallet.id, {
         total: 0,
         pending: 0,
@@ -646,7 +951,9 @@ describe("Refund and order cancellation lifecycle (MySQL integration)", () => {
   it("commits before slow rich-response hydration exceeds the old transaction timeout", async () => {
     const fixture = await createPaidFixture(SellerTransactionStatus.pending);
     const refundLogger = (
-      refundsService as unknown as { logger: { log: (message: string) => void } }
+      refundsService as unknown as {
+        logger: { log: (message: string) => void };
+      }
     ).logger;
     const timingSpy = jest
       .spyOn(refundLogger, "log")

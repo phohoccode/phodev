@@ -1072,6 +1072,7 @@ model SellerTransaction {
   orderItemId       String?                 @map("order_item_id")
   productId         String?                 @map("product_id")
   paymentId         String?                 @map("payment_id")
+  payoutRequestId   String?                 @unique @map("payout_request_id")
   grossAmount       Decimal                 @map("gross_amount") @db.Decimal(12, 2)
   platformFee       Decimal                 @default(0) @map("platform_fee") @db.Decimal(12, 2)
   platformFeeRate   Decimal                 @default(0) @map("platform_fee_rate") @db.Decimal(5, 2)
@@ -1083,14 +1084,15 @@ model SellerTransaction {
   releasedByAdminId String?                 @map("released_by_admin_id")
   metadata          Json?
 
-  seller       SellerProfile @relation(fields: [sellerId], references: [id])
-  wallet       SellerWallet  @relation(fields: [walletId], references: [id])
-  order        Order?        @relation(fields: [orderId], references: [id])
-  orderItem    OrderItem?    @relation(fields: [orderItemId], references: [id])
-  product      Product?      @relation(fields: [productId], references: [id])
-  payment      Payment?      @relation(fields: [paymentId], references: [id])
-  sourceRefund Refund?       @relation("RefundSourceTransaction")
-  ledgerRefund Refund?       @relation("RefundLedgerTransaction")
+  seller        SellerProfile  @relation(fields: [sellerId], references: [id])
+  wallet        SellerWallet   @relation(fields: [walletId], references: [id])
+  order         Order?         @relation(fields: [orderId], references: [id])
+  orderItem     OrderItem?     @relation(fields: [orderItemId], references: [id])
+  product       Product?       @relation(fields: [productId], references: [id])
+  payment       Payment?       @relation(fields: [paymentId], references: [id])
+  payoutRequest PayoutRequest? @relation("PayoutLedgerTransaction", fields: [payoutRequestId], references: [id], onDelete: Restrict)
+  sourceRefund  Refund?        @relation("RefundSourceTransaction")
+  ledgerRefund  Refund?        @relation("RefundLedgerTransaction")
 
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
@@ -1184,9 +1186,10 @@ model PayoutRequest {
   providerStatus    String?             @map("provider_status")
   providerResponse  Json?               @map("provider_response")
 
-  seller      SellerProfile @relation(fields: [sellerId], references: [id])
-  wallet      SellerWallet  @relation(fields: [walletId], references: [id])
-  processedBy User?         @relation(fields: [processedById], references: [id])
+  seller            SellerProfile      @relation(fields: [sellerId], references: [id])
+  wallet            SellerWallet       @relation(fields: [walletId], references: [id])
+  processedBy       User?              @relation(fields: [processedById], references: [id])
+  ledgerTransaction SellerTransaction? @relation("PayoutLedgerTransaction")
 
   updatedAt DateTime @updatedAt @map("updated_at")
 

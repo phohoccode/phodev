@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import {
   BadRequestException,
   Injectable,
@@ -197,25 +198,36 @@ export class UserNotificationService {
   async notifyOrderPaid(
     orderId: string,
     client: UserNotificationTransactionClient | PrismaService = this.prisma,
+    orderSnapshot?: {
+      id: string;
+      userId: string;
+      orderNumber: string;
+      items: Array<{
+        id: string;
+        productTitle: string;
+        seller: { userId: string };
+      }>;
+    },
   ) {
-    const order = await client.order.findUnique({
-      where: { id: orderId },
-      select: {
-        id: true,
-        userId: true,
-        orderNumber: true,
-        items: {
-          select: {
-            id: true,
-            productTitle: true,
-            seller: { select: { userId: true } },
+    const order =
+      orderSnapshot ??
+      (await client.order.findUnique({
+        where: { id: orderId },
+        select: {
+          id: true,
+          userId: true,
+          orderNumber: true,
+          items: {
+            select: {
+              id: true,
+              productTitle: true,
+              seller: { select: { userId: true } },
+            },
           },
         },
-      },
-    });
+      }));
     if (!order) return [];
-    const events: RealtimeNotification[] = [];
-    const buyerNotification = await this.notify(
+    const inputs: UserNotificationInput[] = [
       {
         userId: order.userId,
         type: UserNotificationType.ORDER_PAID,
@@ -226,27 +238,82 @@ export class UserNotificationService {
         entityId: order.id,
         dedupeKey: `buyer:order-paid:${order.id}:${order.userId}`,
       },
-      client,
-    );
-    if (buyerNotification.created) events.push(buyerNotification.notification);
+    ];
     for (const item of order.items) {
-      const sellerNotification = await this.notify(
-        {
-          userId: item.seller.userId,
-          type: UserNotificationType.NEW_SALE,
-          title: "Có đơn hàng mới",
-          message: `Sản phẩm “${item.productTitle}” vừa có đơn hàng mới #${order.orderNumber}.`,
-          href: "/seller/orders",
-          entityType: "ORDER",
-          entityId: order.id,
-          dedupeKey: `seller:new-sale:${item.id}:${item.seller.userId}`,
-        },
+      inputs.push({
+        userId: item.seller.userId,
+        type: UserNotificationType.NEW_SALE,
+        title: "Có đơn hàng mới",
+        message: `Sản phẩm “${item.productTitle}” vừa có đơn hàng mới #${order.orderNumber}.`,
+        href: "/seller/orders",
+        entityType: "ORDER",
+        entityId: order.id,
+        dedupeKey: `seller:new-sale:${item.id}:${item.seller.userId}`,
+      });
+    }
+    return this.notifyMany(inputs, client);
+  }
+
+  private async notifyMany(
+    inputs: UserNotificationInput[],
+    client: UserNotificationTransactionClient | PrismaService,
+  ): Promise<RealtimeNotification[]> {
+    for (const input of inputs) this.validateInput(input);
+    const dedupeKeys = inputs
+      .map((input) => input.dedupeKey)
+      .filter((key): key is string => Boolean(key));
+    const existing = dedupeKeys.length
+      ? await client.userNotification.findMany({
+          where: { dedupeKey: { in: dedupeKeys } },
+          select: { dedupeKey: true },
+        })
+      : [];
+    const existingKeys = new Set(
+      existing.map((notification) => notification.dedupeKey),
+    );
+    const pending = inputs.filter(
+      (input) => !input.dedupeKey || !existingKeys.has(input.dedupeKey),
+    );
+    const candidates = pending.map((input) => ({ id: randomUUID(), input }));
+    if (pending.length) {
+      await client.userNotification.createMany({
+        data: candidates.map(({ id, input }) => ({
+          id,
+          userId: input.userId,
+          type: input.type,
+          title: input.title.trim(),
+          message: input.message.trim(),
+          href: input.href ?? null,
+          entityType: input.entityType ?? null,
+          entityId: input.entityId ?? null,
+          priority: input.priority ?? UserNotificationPriority.NORMAL,
+          dedupeKey: input.dedupeKey ?? null,
+          metadata: input.metadata,
+        })),
+        skipDuplicates: true,
+      });
+    }
+    if (!pending.length) return [];
+    const created = await client.userNotification.findMany({
+      where: { id: { in: candidates.map((candidate) => candidate.id) } },
+    });
+    const insertedIds = new Set(created.map((notification) => notification.id));
+    const insertedInputs = candidates
+      .filter((candidate) => insertedIds.has(candidate.id))
+      .map((candidate) => candidate.input);
+    if (insertedInputs.length) {
+      await this.emailDelivery?.enqueueFromNotifications(
+        insertedInputs,
         client,
       );
-      if (sellerNotification.created)
-        events.push(sellerNotification.notification);
     }
-    return events;
+    const notifications = created.map((notification) =>
+      this.toPublic(notification),
+    );
+    if (!("userNotification" in client)) {
+      this.realtime?.emitCreatedMany(notifications);
+    }
+    return notifications;
   }
 
   async notifyOrderCancelled(
@@ -272,6 +339,23 @@ export class UserNotificationService {
       client,
     );
     return result.created ? [result.notification] : [];
+  }
+
+  async notifyOrdersCancelled(
+    orders: Array<{ id: string; userId: string; orderNumber: string }>,
+    client: UserNotificationTransactionClient | PrismaService = this.prisma,
+  ) {
+    const inputs = orders.map<UserNotificationInput>((order) => ({
+      userId: order.userId,
+      type: UserNotificationType.ORDER_CANCELLED,
+      title: "Đơn hàng đã hủy",
+      message: `Đơn hàng #${order.orderNumber} đã được hủy.`,
+      href: "/dashboard/purchases",
+      entityType: "ORDER",
+      entityId: order.id,
+      dedupeKey: `buyer:order-cancelled:${order.id}:${order.userId}`,
+    }));
+    return this.notifyMany(inputs, client);
   }
 
   async notifyRefundTransition(
@@ -534,9 +618,7 @@ export class UserNotificationService {
     if (!input.userId?.trim())
       throw new BadRequestException("Thiếu thông tin người nhận.");
     if (!input.title?.trim() || input.title.trim().length > 255) {
-      throw new BadRequestException(
-        "Tiêu đề phải có từ 1 đến 255 ký tự.",
-      );
+      throw new BadRequestException("Tiêu đề phải có từ 1 đến 255 ký tự.");
     }
     if (!input.message?.trim())
       throw new BadRequestException("Nội dung thông báo không được để trống.");
@@ -547,9 +629,7 @@ export class UserNotificationService {
       input.dedupeKey != null &&
       (input.dedupeKey.length === 0 || input.dedupeKey.length > 191)
     ) {
-      throw new BadRequestException(
-        "Mã nhận diện thông báo không hợp lệ.",
-      );
+      throw new BadRequestException("Mã nhận diện thông báo không hợp lệ.");
     }
     if (input.entityType != null && input.entityType.length > 100) {
       throw new BadRequestException("Loại đối tượng không hợp lệ.");

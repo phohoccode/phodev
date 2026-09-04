@@ -46,6 +46,7 @@ export interface CouponPaidReconciliationIssue {
 interface ExpireReservationOptions {
   couponId?: string;
   orderId?: string;
+  redemptionIds?: string[];
   batchSize?: number;
 }
 
@@ -418,7 +419,9 @@ export class CouponsService {
     }
     if (!coupon) throw new NotFoundException("Mã giảm giá không tồn tại.");
 
-    const availabilityError = this.availabilityError(coupon);
+    const availabilityError = this.availabilityError(coupon, {
+      ignoreCapacity: options.skipReservationCleanup,
+    });
     if (availabilityError) throw new BadRequestException(availabilityError);
 
     const usage = await client.couponUserUsage.findUnique({
@@ -426,7 +429,11 @@ export class CouponsService {
         couponId_userId: { couponId: coupon.id, userId: params.userId },
       },
     });
-    if (usage && usage.usedCount + usage.reservedCount >= coupon.perUserLimit) {
+    if (
+      !options.skipReservationCleanup &&
+      usage &&
+      usage.usedCount + usage.reservedCount >= coupon.perUserLimit
+    ) {
       throw new BadRequestException(
         "Bạn đã sử dụng mã giảm giá này đủ số lần cho phép.",
       );
@@ -454,9 +461,10 @@ export class CouponsService {
       perUserLimit: number;
     },
   ) {
-    await this.expireReservationsInTransaction(tx, {
-      couponId: params.couponId,
-    });
+    // Checkout runs global cleanup before the order transaction and a bounded,
+    // relevant-coupon reconciliation inside it. Re-running the multi-batch
+    // worker here would keep the financial transaction open for old history;
+    // these guarded increments remain the final capacity authority.
 
     const globalReserved = await tx.$executeRaw`
       UPDATE coupons
@@ -501,6 +509,65 @@ export class CouponsService {
         expiresAt: params.expiresAt,
       },
     });
+  }
+
+  async reconcileCheckoutReservationCapacity(
+    tx: Prisma.TransactionClient,
+    couponIds: string[],
+    userId: string,
+  ) {
+    const relevantCouponIds = Array.from(new Set(couponIds)).sort();
+    if (!relevantCouponIds.length) return [];
+
+    const oldestExpiredPerCoupon = relevantCouponIds.flatMap((couponId) => [
+      Prisma.sql`
+        SELECT cr.id
+        FROM coupon_redemptions cr
+        INNER JOIN orders o ON o.id = cr.order_id
+        WHERE cr.coupon_id = ${couponId}
+          AND cr.status = ${CouponRedemptionStatus.reserved}
+          AND cr.expires_at <= NOW(3)
+          AND o.status IN (${Prisma.join([
+            OrderStatus.pending,
+            OrderStatus.cancelled,
+          ])})
+        ORDER BY cr.expires_at ASC, cr.id ASC
+        LIMIT 1
+      `,
+      Prisma.sql`
+        SELECT cr.id
+        FROM coupon_redemptions cr
+        INNER JOIN orders o ON o.id = cr.order_id
+        WHERE cr.coupon_id = ${couponId}
+          AND cr.user_id = ${userId}
+          AND cr.status = ${CouponRedemptionStatus.reserved}
+          AND cr.expires_at <= NOW(3)
+          AND o.status IN (${Prisma.join([
+            OrderStatus.pending,
+            OrderStatus.cancelled,
+          ])})
+        ORDER BY cr.expires_at ASC, cr.id ASC
+        LIMIT 1
+      `,
+    ]);
+    const candidates = await tx.$queryRaw<Array<{ id: string }>>(Prisma.sql`
+      SELECT DISTINCT candidates.id
+      FROM (
+        (${Prisma.join(oldestExpiredPerCoupon, ") UNION ALL (")})
+      ) candidates
+      ORDER BY candidates.id ASC
+    `);
+    if (!candidates.length) return [];
+
+    const result = await this.expireReservationBatch(tx, {
+      redemptionIds: candidates.map((candidate) => candidate.id),
+      batchSize: candidates.length,
+    });
+    return result.realtimeNotifications ?? [];
+  }
+
+  emitRealtimeNotifications(notifications: RealtimeNotification[]) {
+    this.userNotificationService?.emitRealtime(notifications);
   }
 
   async assertOrderReservations(tx: Prisma.TransactionClient, orderId: string) {
@@ -601,11 +668,14 @@ export class CouponsService {
   async reconcilePaidOrderRedemptions(
     tx: Prisma.TransactionClient,
     orderId: string,
+    orderItems?: ReadonlyArray<{ id: string; couponId: string | null }>,
   ) {
-    const couponItems = await tx.orderItem.findMany({
-      where: { orderId, couponId: { not: null } },
-      select: { id: true, couponId: true },
-    });
+    const couponItems = orderItems
+      ? orderItems.filter((item) => item.couponId)
+      : await tx.orderItem.findMany({
+          where: { orderId, couponId: { not: null } },
+          select: { id: true, couponId: true },
+        });
     if (!couponItems.length) return [];
 
     const redemptions = await this.lockOrderRedemptions(tx, orderId);
@@ -734,15 +804,18 @@ export class CouponsService {
     }
   }
 
-  availabilityError(coupon: {
-    deletedAt?: Date | null;
-    isActive: boolean;
-    startsAt: Date | null;
-    endsAt: Date | null;
-    usageLimit: number | null;
-    usedCount: number;
-    reservedCount: number;
-  }) {
+  availabilityError(
+    coupon: {
+      deletedAt?: Date | null;
+      isActive: boolean;
+      startsAt: Date | null;
+      endsAt: Date | null;
+      usageLimit: number | null;
+      usedCount: number;
+      reservedCount: number;
+    },
+    options: { ignoreCapacity?: boolean } = {},
+  ) {
     const now = new Date();
     if (coupon.deletedAt) return "Mã giảm giá không còn khả dụng.";
     if (!coupon.isActive) return "Mã giảm giá hiện đang tạm dừng.";
@@ -753,6 +826,7 @@ export class CouponsService {
       return "Mã giảm giá đã hết hạn.";
     }
     if (
+      !options.ignoreCapacity &&
       coupon.usageLimit !== null &&
       coupon.usedCount + coupon.reservedCount >= coupon.usageLimit
     ) {
@@ -841,6 +915,9 @@ export class CouponsService {
     const batchSize = Math.max(1, Math.min(options.batchSize ?? 100, 500));
     const expired = await tx.couponRedemption.findMany({
       where: {
+        ...(options.redemptionIds?.length
+          ? { id: { in: options.redemptionIds } }
+          : {}),
         status: CouponRedemptionStatus.reserved,
         expiresAt: { lte: new Date() },
         order: {
@@ -972,7 +1049,7 @@ export class CouponsService {
           id: { in: exhaustedOrderIds },
           status: OrderStatus.pending,
         },
-        select: { id: true },
+        select: { id: true, userId: true, orderNumber: true },
       });
       await tx.order.updateMany({
         where: {
@@ -981,14 +1058,12 @@ export class CouponsService {
         },
         data: { status: OrderStatus.cancelled },
       });
-      for (const order of pendingOrders) {
-        realtimeNotifications.push(
-          ...((await this.userNotificationService?.notifyOrderCancelled(
-            order.id,
-            tx,
-          )) ?? []),
-        );
-      }
+      realtimeNotifications.push(
+        ...((await this.userNotificationService?.notifyOrdersCancelled(
+          pendingOrders,
+          tx,
+        )) ?? []),
+      );
     }
 
     return {

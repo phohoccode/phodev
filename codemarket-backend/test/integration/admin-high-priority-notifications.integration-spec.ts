@@ -1,10 +1,14 @@
+import { ConflictException } from "@nestjs/common";
 import {
   AdminNotificationDeliveryStatus,
   ConversationReportStatus,
   DisputeReason,
   OrderStatus,
+  PayoutRequestStatus,
   ProductStatus,
   RoleName,
+  SellerTransactionStatus,
+  SellerTransactionType,
   SellerStatus,
 } from "@prisma/client";
 import { ChatService } from "../../src/chat/chat.service";
@@ -91,9 +95,9 @@ describe("Admin high-priority notification wiring (MySQL integration)", () => {
     await prisma.conversation.deleteMany();
     await prisma.disputeComment.deleteMany();
     await prisma.dispute.deleteMany();
+    await prisma.sellerTransaction.deleteMany();
     await prisma.payoutRequest.deleteMany();
     await prisma.sellerPayoutMethod.deleteMany();
-    await prisma.sellerTransaction.deleteMany();
     await prisma.payment.deleteMany();
     await prisma.couponRedemption.deleteMany();
     await prisma.couponUserUsage.deleteMany();
@@ -377,6 +381,271 @@ describe("Admin high-priority notification wiring (MySQL integration)", () => {
     expect(mailService.sendNotificationEmail).not.toHaveBeenCalled();
     await worker.processOnce();
     expect(mailService.sendNotificationEmail).toHaveBeenCalledTimes(1);
+  });
+
+  it("serializes different payout keys so concurrent requests cannot exceed the daily limit", async () => {
+    const fixture = await createFixture();
+    const previousLimit = process.env.SELLER_DAILY_PAYOUT_LIMIT;
+    process.env.SELLER_DAILY_PAYOUT_LIMIT = "100000";
+    try {
+      const results = await Promise.allSettled([
+        walletService.createPayoutRequest(fixture.sellerUser.id, {
+          amount: 100_000,
+          idempotencyKey: "daily-limit-race-first-0001",
+        }),
+        walletService.createPayoutRequest(fixture.sellerUser.id, {
+          amount: 100_000,
+          idempotencyKey: "daily-limit-race-second-0002",
+        }),
+      ]);
+
+      expect(
+        results.filter((result) => result.status === "fulfilled"),
+      ).toHaveLength(1);
+      expect(
+        results.filter((result) => result.status === "rejected"),
+      ).toHaveLength(1);
+      const committed = await prisma.payoutRequest.findMany({
+        where: { sellerId: fixture.seller.id },
+      });
+      expect(committed).toHaveLength(1);
+      expect(
+        committed.reduce((sum, payout) => sum + Number(payout.amount), 0),
+      ).toBe(100_000);
+    } finally {
+      if (previousLimit === undefined) {
+        delete process.env.SELLER_DAILY_PAYOUT_LIMIT;
+      } else {
+        process.env.SELLER_DAILY_PAYOUT_LIMIT = previousLimit;
+      }
+    }
+  });
+
+  it("keeps a paid payout terminal and applies its wallet ledger exactly once", async () => {
+    const fixture = await createFixture();
+    const admin = await createUser(RoleName.admin);
+    const payout = await walletService.createPayoutRequest(
+      fixture.sellerUser.id,
+      { amount: 100_000, idempotencyKey: "paid-terminal-state-0001" },
+    );
+    await walletService.approvePayout(admin.id, payout.id);
+
+    const paidResults = await Promise.all([
+      walletService.markPayoutPaid(admin.id, payout.id, {
+        payoutReference: "BANK-PAID-0001",
+      }),
+      walletService.markPayoutPaid(admin.id, payout.id, {
+        payoutReference: "BANK-PAID-0001",
+      }),
+    ]);
+    expect(paidResults.every((result) => result.status === "paid")).toBe(true);
+
+    await expect(
+      walletService.approvePayout(admin.id, payout.id),
+    ).rejects.toThrow();
+    await expect(
+      walletService.rejectPayout(admin.id, payout.id, {
+        adminNote: "stale reject",
+      }),
+    ).rejects.toThrow();
+
+    const [stored, wallet, ledgers] = await Promise.all([
+      prisma.payoutRequest.findUniqueOrThrow({ where: { id: payout.id } }),
+      prisma.sellerWallet.findUniqueOrThrow({
+        where: { id: fixture.wallet.id },
+      }),
+      prisma.sellerTransaction.findMany({
+        where: { payoutRequestId: payout.id },
+      }),
+    ]);
+    expect(stored.status).toBe(PayoutRequestStatus.paid);
+    expect(Number(wallet.availableBalance)).toBe(400_000);
+    expect(Number(wallet.withdrawnBalance)).toBe(100_000);
+    expect(ledgers).toHaveLength(1);
+    expect(ledgers[0]).toMatchObject({
+      type: SellerTransactionType.payout,
+      status: SellerTransactionStatus.paid,
+    });
+    expect(Number(ledgers[0].netAmount)).toBe(100_000);
+    await expect(
+      prisma.sellerTransaction.create({
+        data: {
+          payoutRequestId: payout.id,
+          sellerId: fixture.seller.id,
+          walletId: fixture.wallet.id,
+          grossAmount: 100_000,
+          platformFee: 0,
+          platformFeeRate: 0,
+          netAmount: 100_000,
+          type: SellerTransactionType.payout,
+          status: SellerTransactionStatus.paid,
+        },
+      }),
+    ).rejects.toMatchObject({ code: "P2002" });
+  });
+
+  it("allows only one concurrent pending payout transition", async () => {
+    const fixture = await createFixture();
+    const firstAdmin = await createUser(RoleName.admin);
+    const secondAdmin = await createUser(RoleName.admin);
+    const payout = await walletService.createPayoutRequest(
+      fixture.sellerUser.id,
+      { amount: 50_000, idempotencyKey: "approve-reject-race-0001" },
+    );
+
+    const results = await Promise.allSettled([
+      walletService.approvePayout(firstAdmin.id, payout.id),
+      walletService.rejectPayout(secondAdmin.id, payout.id, {
+        adminNote: "concurrent rejection",
+      }),
+    ]);
+    expect(
+      results.filter((result) => result.status === "fulfilled"),
+    ).toHaveLength(1);
+    expect(
+      results.filter((result) => result.status === "rejected"),
+    ).toHaveLength(1);
+    const stored = await prisma.payoutRequest.findUniqueOrThrow({
+      where: { id: payout.id },
+    });
+    expect([
+      PayoutRequestStatus.approved,
+      PayoutRequestStatus.rejected,
+    ]).toContain(stored.status);
+  });
+
+  it("does not regress or double debit when reject races mark-paid", async () => {
+    const fixture = await createFixture();
+    const firstAdmin = await createUser(RoleName.admin);
+    const secondAdmin = await createUser(RoleName.admin);
+    const payout = await walletService.createPayoutRequest(
+      fixture.sellerUser.id,
+      { amount: 100_000, idempotencyKey: "reject-paid-race-0001" },
+    );
+    await walletService.approvePayout(firstAdmin.id, payout.id);
+
+    await Promise.allSettled([
+      walletService.rejectPayout(secondAdmin.id, payout.id, {
+        adminNote: "concurrent with payment",
+      }),
+      walletService.markPayoutPaid(firstAdmin.id, payout.id, {
+        payoutReference: "RACE-PAID-0001",
+      }),
+    ]);
+
+    const [stored, wallet, ledgerCount] = await Promise.all([
+      prisma.payoutRequest.findUniqueOrThrow({ where: { id: payout.id } }),
+      prisma.sellerWallet.findUniqueOrThrow({
+        where: { id: fixture.wallet.id },
+      }),
+      prisma.sellerTransaction.count({
+        where: { payoutRequestId: payout.id },
+      }),
+    ]);
+    expect([PayoutRequestStatus.rejected, PayoutRequestStatus.paid]).toContain(
+      stored.status,
+    );
+    if (stored.status === PayoutRequestStatus.paid) {
+      expect(Number(wallet.availableBalance)).toBe(400_000);
+      expect(Number(wallet.withdrawnBalance)).toBe(100_000);
+      expect(ledgerCount).toBe(1);
+    } else {
+      expect(Number(wallet.availableBalance)).toBe(500_000);
+      expect(Number(wallet.withdrawnBalance)).toBe(0);
+      expect(ledgerCount).toBe(0);
+    }
+  });
+
+  it("keeps concurrent approve and mark-paid within valid state transitions", async () => {
+    const fixture = await createFixture();
+    const admin = await createUser(RoleName.admin);
+    const payout = await walletService.createPayoutRequest(
+      fixture.sellerUser.id,
+      { amount: 50_000, idempotencyKey: "approve-paid-race-0001" },
+    );
+
+    await Promise.allSettled([
+      walletService.approvePayout(admin.id, payout.id),
+      walletService.markPayoutPaid(admin.id, payout.id, {
+        payoutReference: "APPROVE-PAID-RACE-0001",
+      }),
+    ]);
+
+    const [stored, wallet, ledgerCount] = await Promise.all([
+      prisma.payoutRequest.findUniqueOrThrow({ where: { id: payout.id } }),
+      prisma.sellerWallet.findUniqueOrThrow({
+        where: { id: fixture.wallet.id },
+      }),
+      prisma.sellerTransaction.count({
+        where: { payoutRequestId: payout.id },
+      }),
+    ]);
+    expect([PayoutRequestStatus.approved, PayoutRequestStatus.paid]).toContain(
+      stored.status,
+    );
+    expect(ledgerCount).toBe(
+      stored.status === PayoutRequestStatus.paid ? 1 : 0,
+    );
+    expect(Number(wallet.availableBalance)).toBe(
+      stored.status === PayoutRequestStatus.paid ? 450_000 : 500_000,
+    );
+  });
+
+  it("supports the valid pending to rejected transition without a ledger effect", async () => {
+    const fixture = await createFixture();
+    const admin = await createUser(RoleName.admin);
+    const payout = await walletService.createPayoutRequest(
+      fixture.sellerUser.id,
+      { amount: 50_000, idempotencyKey: "pending-rejected-0001" },
+    );
+
+    const rejected = await walletService.rejectPayout(admin.id, payout.id, {
+      adminNote: "invalid bank details",
+    });
+    expect(rejected.status).toBe(PayoutRequestStatus.rejected);
+    expect(
+      await prisma.sellerTransaction.count({
+        where: { payoutRequestId: payout.id },
+      }),
+    ).toBe(0);
+  });
+
+  it("rolls back payout paid status and wallet debit when ledger insertion fails", async () => {
+    const fixture = await createFixture();
+    const admin = await createUser(RoleName.admin);
+    const payout = await walletService.createPayoutRequest(
+      fixture.sellerUser.id,
+      { amount: 50_000, idempotencyKey: "payout-ledger-rollback-0001" },
+    );
+    await walletService.approvePayout(admin.id, payout.id);
+    await prisma.sellerTransaction.create({
+      data: {
+        payoutRequestId: payout.id,
+        sellerId: fixture.seller.id,
+        walletId: fixture.wallet.id,
+        grossAmount: 50_000,
+        platformFee: 0,
+        platformFeeRate: 0,
+        netAmount: 50_000,
+        type: SellerTransactionType.payout,
+        status: SellerTransactionStatus.paid,
+      },
+    });
+
+    await expect(
+      walletService.markPayoutPaid(admin.id, payout.id, {
+        payoutReference: "ROLLBACK-0001",
+      }),
+    ).rejects.toBeInstanceOf(ConflictException);
+    const [stored, wallet] = await Promise.all([
+      prisma.payoutRequest.findUniqueOrThrow({ where: { id: payout.id } }),
+      prisma.sellerWallet.findUniqueOrThrow({
+        where: { id: fixture.wallet.id },
+      }),
+    ]);
+    expect(stored.status).toBe(PayoutRequestStatus.approved);
+    expect(Number(wallet.availableBalance)).toBe(500_000);
+    expect(Number(wallet.withdrawnBalance)).toBe(0);
   });
 
   it("rejects an underfunded payout without a notification", async () => {

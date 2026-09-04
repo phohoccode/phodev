@@ -20,7 +20,9 @@ function createPaymentsService() {
       findUniqueOrThrow: jest.fn(),
       updateMany: jest.fn(),
     },
+    cartItem: { deleteMany: jest.fn() },
     $queryRaw: jest.fn(),
+    $executeRaw: jest.fn(),
   };
   const prisma = {
     order: { findUnique: jest.fn() },
@@ -42,17 +44,19 @@ function createPaymentsService() {
   };
   const couponsService = {
     releaseOrderRedemptions: jest.fn(),
+    reconcilePaidOrderRedemptions: jest.fn().mockResolvedValue([]),
   };
+  const walletService = { recordPayosSale: jest.fn().mockResolvedValue(undefined) };
   const service = new PaymentsService(
     prisma as never,
     payosService as never,
-    {} as never,
+    walletService as never,
     {} as never,
     couponsService as never,
     {} as never,
     undefined,
   );
-  return { service, prisma, payosService, couponsService, tx };
+  return { service, prisma, payosService, couponsService, walletService, tx };
 }
 
 function pendingPayment() {
@@ -301,5 +305,57 @@ describe('PayOS reconciliation safety', () => {
         },
       }),
     );
+  });
+
+  it('passes the already-loaded order items into PayOS finalization ledger work', async () => {
+    const { service, prisma, tx, walletService } = createPaymentsService();
+    const orderItems = [
+      {
+        id: 'item-1',
+        sellerId: 'seller-1',
+        productId: 'product-1',
+        quantity: 1,
+        totalPrice: 100,
+        productTitle: 'Product',
+        seller: { userId: 'seller-user-1' },
+      },
+    ];
+    prisma.payment.findUnique.mockResolvedValue({
+      id: 'payment-1',
+      orderId: 'order-1',
+      method: PaymentMethod.payos,
+      amount: 100,
+      orderCode: 123,
+      providerTransactionId: 'link-1',
+      order: {
+        id: 'order-1',
+        userId: 'buyer-1',
+        orderNumber: 'CM-1',
+        status: OrderStatus.pending,
+        items: orderItems,
+      },
+    });
+    tx.order.findUniqueOrThrow.mockResolvedValue({ status: OrderStatus.pending });
+    tx.payment.update.mockResolvedValue({});
+    tx.order.updateMany.mockResolvedValue({ count: 1 });
+
+    await expect(
+      (service as any).finalizePayosPayment('payment-1', {
+        orderCode: 123,
+        amount: 100,
+        code: '00',
+        reference: 'reference-1',
+        paymentLinkId: 'link-1',
+      }),
+    ).resolves.toBeUndefined();
+
+    expect(walletService.recordPayosSale).toHaveBeenCalledWith(
+      tx,
+      'payment-1',
+      'order-1',
+      expect.objectContaining({ source: 'payos_webhook' }),
+      orderItems,
+    );
+    expect(tx.payment.findUnique).not.toHaveBeenCalled();
   });
 });

@@ -630,7 +630,9 @@ export class AdminService {
         const currentOrder = await tx.order.findUnique({
           where: { id },
           include: {
-            items: true,
+            items: {
+              include: { seller: { select: { userId: true } } },
+            },
             payments: {
               orderBy: [{ createdAt: "desc" }, { id: "desc" }],
               take: 20,
@@ -709,6 +711,16 @@ export class AdminService {
           (await this.userNotificationService?.notifyOrderPaid(
             currentOrder.id,
             tx,
+            {
+              id: currentOrder.id,
+              userId: currentOrder.userId,
+              orderNumber: currentOrder.orderNumber,
+              items: currentOrder.items.map((item) => ({
+                id: item.id,
+                productTitle: item.productTitle,
+                seller: { userId: item.seller.userId },
+              })),
+            },
           )) ?? [];
 
         await tx.auditLog.create({
@@ -824,17 +836,24 @@ export class AdminService {
   }
 
   async reports() {
-    const [users, sellers, products, orders, paidSummary, monthlyRevenue, topProducts] =
-      await Promise.all([
-        this.prisma.user.count({ where: { deletedAt: null } }),
-        this.prisma.sellerProfile.count({ where: { deletedAt: null } }),
-        this.prisma.product.count({ where: { deletedAt: null } }),
-        this.prisma.order.count({ where: { deletedAt: null } }),
-        this.prisma.order.aggregate({
-          where: { status: OrderStatus.paid, deletedAt: null },
-          _sum: { total: true },
-        }),
-        this.prisma.$queryRaw<Array<{ month: string; revenue: string }>>`
+    const [
+      users,
+      sellers,
+      products,
+      orders,
+      paidSummary,
+      monthlyRevenue,
+      topProducts,
+    ] = await Promise.all([
+      this.prisma.user.count({ where: { deletedAt: null } }),
+      this.prisma.sellerProfile.count({ where: { deletedAt: null } }),
+      this.prisma.product.count({ where: { deletedAt: null } }),
+      this.prisma.order.count({ where: { deletedAt: null } }),
+      this.prisma.order.aggregate({
+        where: { status: OrderStatus.paid, deletedAt: null },
+        _sum: { total: true },
+      }),
+      this.prisma.$queryRaw<Array<{ month: string; revenue: string }>>`
           SELECT DATE_FORMAT(COALESCE(paid_at, created_at), '%Y-%m') AS month,
                  COALESCE(SUM(total), 0) AS revenue
           FROM orders
@@ -842,13 +861,13 @@ export class AdminService {
           GROUP BY DATE_FORMAT(COALESCE(paid_at, created_at), '%Y-%m')
           ORDER BY month ASC
         `,
-        this.prisma.product.findMany({
-          where: { deletedAt: null },
-          select: { id: true, title: true, slug: true, salesCount: true },
-          orderBy: [{ salesCount: "desc" }, { id: "desc" }],
-          take: 5,
-        }),
-      ]);
+      this.prisma.product.findMany({
+        where: { deletedAt: null },
+        select: { id: true, title: true, slug: true, salesCount: true },
+        orderBy: [{ salesCount: "desc" }, { id: "desc" }],
+        take: 5,
+      }),
+    ]);
     return {
       users,
       sellers,
@@ -856,7 +875,10 @@ export class AdminService {
       orders,
       totalRevenue: Number(paidSummary._sum.total ?? 0),
       topProducts,
-      monthlyRevenue: monthlyRevenue.map((item) => ({ month: item.month, revenue: Number(item.revenue) })),
+      monthlyRevenue: monthlyRevenue.map((item) => ({
+        month: item.month,
+        revenue: Number(item.revenue),
+      })),
     };
   }
 
@@ -1433,7 +1455,10 @@ export class AdminService {
                   },
                 },
               },
-              orderBy: [{ createdAt: "desc" as const }, { id: "desc" as const }],
+              orderBy: [
+                { createdAt: "desc" as const },
+                { id: "desc" as const },
+              ],
               take: 100,
             },
           }
@@ -1843,7 +1868,7 @@ export class AdminService {
   ) {
     const sellerIds = Array.from(
       new Set(params.items.map((item) => item.sellerId)),
-    );
+    ).sort();
     await tx.sellerWallet.createMany({
       data: sellerIds.map((sellerId) => ({ sellerId })),
       skipDuplicates: true,
@@ -1938,7 +1963,9 @@ export class AdminService {
       params.existingSaleKeys.add(`${item.orderItemId}:${item.sellerId}`);
     }
 
-    for (const [walletId, movement] of walletMovements) {
+    for (const [walletId, movement] of Array.from(walletMovements).sort(
+      ([left], [right]) => left.localeCompare(right),
+    )) {
       await tx.sellerWallet.update({
         where: { id: walletId },
         data: {

@@ -279,11 +279,7 @@ describe("Coupon checkout and payment lifecycle (MySQL integration)", () => {
     });
 
     await expect(
-      paymentsService.reconcilePayosPayment(
-        buyer.id,
-        RoleName.user,
-        order.id,
-      ),
+      paymentsService.reconcilePayosPayment(buyer.id, RoleName.user, order.id),
     ).rejects.toThrow("không khớp");
     expect(
       await prisma.order.findUniqueOrThrow({ where: { id: order.id } }),
@@ -672,16 +668,18 @@ describe("Coupon checkout and payment lifecycle (MySQL integration)", () => {
     const { product } = await createCatalog();
     const { buyer } = await prepareBuyer(product.id);
     const order = await createOrder(buyer.id, "slow-payos-outside-tx-0001");
-    payosService.createPaymentLink.mockImplementationOnce(async (input: any) => {
-      await new Promise((resolve) => setTimeout(resolve, 6_000));
-      return {
-        orderCode: input.orderCode,
-        checkoutUrl: `https://pay.test/${input.orderCode}`,
-        qrCode: `qr-${input.orderCode}`,
-        expiredAt: Math.floor(Date.now() / 1000) + 900,
-        paymentLinkId: `link-${input.orderCode}`,
-      };
-    });
+    payosService.createPaymentLink.mockImplementationOnce(
+      async (input: any) => {
+        await new Promise((resolve) => setTimeout(resolve, 6_000));
+        return {
+          orderCode: input.orderCode,
+          checkoutUrl: `https://pay.test/${input.orderCode}`,
+          qrCode: `qr-${input.orderCode}`,
+          expiredAt: Math.floor(Date.now() / 1000) + 900,
+          paymentLinkId: `link-${input.orderCode}`,
+        };
+      },
+    );
 
     const startedAt = Date.now();
     const result = await paymentsService.createPayosPayment(buyer.id, {
@@ -1381,6 +1379,55 @@ describe("Coupon checkout and payment lifecycle (MySQL integration)", () => {
     await expectCouponCounters(coupon.id, { reserved: 1, used: 0 });
   });
 
+  it("should reconcile a reservation that expires after global cleanup but before checkout validation", async () => {
+    const { product } = await createCatalog();
+    const coupon = await createCoupon(product.id, {
+      usageLimit: 1,
+      perUserLimit: 1,
+    });
+    const first = await prepareBuyer(product.id, coupon.code);
+    const second = await prepareBuyer(product.id, coupon.code);
+    const firstOrder = await createOrder(
+      first.buyer.id,
+      "stale-window-first-order-0001",
+    );
+    const originalCleanup =
+      couponsService.expireReservations.bind(couponsService);
+    const cleanupSpy = jest
+      .spyOn(couponsService, "expireReservations")
+      .mockImplementationOnce(async () => {
+        const expiredCount = await originalCleanup();
+        await prisma.couponRedemption.updateMany({
+          where: { orderId: firstOrder.id },
+          data: { expiresAt: new Date(Date.now() - 1_000) },
+        });
+        return expiredCount;
+      });
+
+    try {
+      const secondOrder = await createOrder(
+        second.buyer.id,
+        "stale-window-second-order-0002",
+      );
+      const [firstRedemption, secondRedemption, storedFirstOrder] =
+        await Promise.all([
+          prisma.couponRedemption.findFirstOrThrow({
+            where: { orderId: firstOrder.id },
+          }),
+          prisma.couponRedemption.findFirstOrThrow({
+            where: { orderId: secondOrder.id },
+          }),
+          prisma.order.findUniqueOrThrow({ where: { id: firstOrder.id } }),
+        ]);
+      expect(firstRedemption.status).toBe(CouponRedemptionStatus.expired);
+      expect(secondRedemption.status).toBe(CouponRedemptionStatus.reserved);
+      expect(storedFirstOrder.status).toBe(OrderStatus.cancelled);
+      await expectCouponCounters(coupon.id, { reserved: 1, used: 0 });
+    } finally {
+      cleanupSpy.mockRestore();
+    }
+  });
+
   it("should expire a reservation batch with set-based counter updates", async () => {
     const { product } = await createCatalog();
     const coupon = await createCoupon(product.id, { usageLimit: 25 });
@@ -1629,7 +1676,10 @@ describe("Coupon checkout and payment lifecycle (MySQL integration)", () => {
     ).toBe(products.length);
     expect(
       await prisma.product.count({
-        where: { id: { in: products.map((product) => product.id) }, salesCount: 1 },
+        where: {
+          id: { in: products.map((product) => product.id) },
+          salesCount: 1,
+        },
       }),
     ).toBe(products.length);
     const wallet = await prisma.sellerWallet.findUniqueOrThrow({
