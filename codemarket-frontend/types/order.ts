@@ -139,4 +139,5 @@ export interface PurchasedProduct {
   purchasedVersion?: DownloadVersionSummary | null;
   currentVersion?: DownloadVersionSummary | null;
   files: DownloadFile[];
+  versionHistoryTotal?: number;
 }

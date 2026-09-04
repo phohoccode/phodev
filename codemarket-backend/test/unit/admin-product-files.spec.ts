@@ -70,7 +70,7 @@ describe("Admin product file management", () => {
     expect(guard.canActivate(context as never)).toBe(false);
   });
 
-  it("returns current and historical metadata without private storage fields", async () => {
+  it("returns current metadata without loading history or private storage fields", async () => {
     const { prisma, service } = createHarness();
     prisma.product.findUnique.mockResolvedValue({
       id: "product-1",
@@ -80,19 +80,9 @@ describe("Admin product file management", () => {
       deletedAt: null,
       createdAt: new Date(),
       updatedAt: new Date(),
-      currentProductFileId: source.id,
       category: { id: "category-1", name: "Source", slug: "source" },
       seller: { id: "seller-1", shopName: "PhoDev", slug: "phodev" },
-      files: [
-        source,
-        {
-          ...source,
-          id: "file-0",
-          originalName: "source-v0.zip",
-          version: "0.9.0",
-          isActive: false,
-        },
-      ],
+      currentProductFile: source,
     });
 
     const result = await service.productFiles("product-1");
@@ -102,11 +92,8 @@ describe("Admin product file management", () => {
       version: "1.0.0",
       isCurrent: true,
     });
-    expect(result.versions[1]).toMatchObject({
-      id: "file-0",
-      isCurrent: false,
-      state: "historical",
-    });
+    expect(result).not.toHaveProperty("versions");
+    expect(prisma.productFile.findMany).not.toHaveBeenCalled();
     expect(JSON.stringify(result)).not.toContain("storageKey");
     expect(JSON.stringify(result)).not.toContain("private-files");
     expect(JSON.stringify(result)).not.toContain(source.path);
@@ -127,15 +114,70 @@ describe("Admin product file management", () => {
       deletedAt: null,
       createdAt: new Date(),
       updatedAt: new Date(),
-      currentProductFileId: null,
       category: { id: "category-1", name: "Source", slug: "source" },
       seller: { id: "seller-1", shopName: "PhoDev", slug: "phodev" },
-      files: [],
+      currentProductFile: null,
     });
     await expect(service.productFiles("product-1")).resolves.toMatchObject({
       currentSource: null,
-      versions: [],
     });
+  });
+
+  it("paginates history deterministically and excludes the explicit current version", async () => {
+    const { prisma, service, storage } = createHarness();
+    prisma.product.findUnique.mockResolvedValue({
+      currentProductFileId: "file-current",
+    });
+    prisma.productFile.findMany.mockResolvedValue([
+      {
+        ...source,
+        id: "file-history",
+        version: "0.9.0",
+        isActive: false,
+      },
+    ]);
+    prisma.productFile.count.mockResolvedValue(11);
+
+    const result = await service.productVersionHistory("product-1", {
+      page: 2,
+      limit: 10,
+    });
+
+    expect(result).toMatchObject({
+      total: 11,
+      page: 2,
+      limit: 10,
+      totalPages: 2,
+      hasNext: false,
+      hasPrev: true,
+    });
+    expect(result.items[0]).toMatchObject({
+      id: "file-history",
+      isCurrent: false,
+      state: "historical",
+    });
+    expect(prisma.productFile.findMany).toHaveBeenCalledWith({
+      where: {
+        productId: "product-1",
+        version: { not: null },
+        deletedAt: null,
+        id: { not: "file-current" },
+      },
+      select: expect.not.objectContaining({
+        storageKey: expect.anything(),
+        bucket: expect.anything(),
+        path: expect.anything(),
+      }),
+      orderBy: [
+        { publishedAt: "desc" },
+        { createdAt: "desc" },
+        { id: "desc" },
+      ],
+      skip: 10,
+      take: 10,
+    });
+    expect(storage.streamPrivateFile).not.toHaveBeenCalled();
+    expect(JSON.stringify(result)).not.toContain("storageKey");
   });
 
   it("derives the private key from the DB and streams an Admin download", async () => {

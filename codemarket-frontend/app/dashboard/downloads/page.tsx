@@ -8,7 +8,7 @@ import { Pagination } from "@/components/ui/pagination";
 import { Toast } from "@/components/ui/toast";
 import { downloadApi } from "@/lib/commerce";
 import { formatCurrency, formatFileSize } from "@/lib/utils";
-import type { PurchasedProduct } from "@/types/order";
+import type { DownloadFile, PurchasedProduct } from "@/types/order";
 
 export default function DownloadsPage() {
   const [products, setProducts] = useState<PurchasedProduct[]>([]);
@@ -86,101 +86,191 @@ export default function DownloadsPage() {
 
       <div className="grid gap-4">
         {products.map((item) => (
-          <article key={item.product.id} className="neo-card bg-white p-5">
-            <div className="flex flex-col justify-between gap-4 border-b-2 border-black pb-4 sm:flex-row sm:items-center">
-              <div>
-                <Link
-                  href={`/products/${item.product.slug}`}
-                  className="text-lg font-black uppercase text-black sm:text-xl"
-                >
-                  {item.product.title}
-                </Link>
-                <p className="mt-1 text-sm font-semibold text-muted">
-                  {item.order.orderNumber} -{" "}
-                  {formatCurrency(item.product.price)}
-                </p>
-              </div>
-              <span className="w-fit border-2 border-black bg-grass px-3 py-1 text-sm font-black uppercase shadow-brutal-sm">
-                Đã thanh toán
-              </span>
-            </div>
-
-            <div className="mt-4 grid gap-3">
-              <div className="grid gap-2 border-2 border-black bg-white p-3 text-sm font-bold sm:grid-cols-2">
-                <p>
-                  Phiên bản khi mua:{" "}
-                  <strong>
-                    {item.purchasedVersion?.version ?? "Legacy"}
-                  </strong>
-                </p>
-                <p>
-                  Phiên bản hiện tại:{" "}
-                  <strong>{item.currentVersion?.version ?? "-"}</strong>
-                </p>
-              </div>
-              {item.files.length === 0 ? (
-                <p className="border-2 border-black bg-punch p-3 text-sm font-black text-black shadow-brutal-sm">
-                  Người bán chưa tải lên file.
-                </p>
-              ) : null}
-              {item.files.map((file) => (
-                <div
-                  key={file.id}
-                  className="flex flex-col justify-between gap-3 border-2 border-black bg-paper p-3 shadow-brutal-sm sm:flex-row sm:items-center"
-                >
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <p className="font-black text-black">
-                        Phiên bản {file.version ?? "Legacy"}
-                      </p>
-                      {file.isCurrent ? (
-                        <span className="border-2 border-black bg-grass px-2 py-0.5 text-xs font-black uppercase">
-                          Mới nhất
-                        </span>
-                      ) : null}
-                      {file.isPurchased ? (
-                        <span className="border-2 border-black bg-acid px-2 py-0.5 text-xs font-black uppercase">
-                          Đã mua
-                        </span>
-                      ) : null}
-                    </div>
-                    <p
-                      className="mt-1 break-all font-bold text-black"
-                      title={file.originalName}
-                    >
-                      {file.originalName}
-                    </p>
-                    <p className="text-sm font-semibold text-muted">
-                      {file.fileExt.toUpperCase()} -{" "}
-                      {formatFileSize(file.size)}
-                    </p>
-                    {file.changelog ? (
-                      <p className="mt-2 whitespace-pre-wrap break-words text-sm font-semibold leading-6 text-muted">
-                        {file.changelog}
-                      </p>
-                    ) : null}
-                  </div>
-                  <Button
-                    type="button"
-                    variant={file.isCurrent ? "yellow" : "secondary"}
-                    disabled={downloadingFileId === file.id}
-                    onClick={() => handleDownload(file.id, file.originalName)}
-                  >
-                    <Download className="h-4 w-4" />
-                    {downloadingFileId === file.id
-                      ? "Đang tải..."
-                      : file.isCurrent
-                        ? "Tải bản mới nhất"
-                        : `Tải ${file.version ?? "phiên bản"}`}
-                  </Button>
-                </div>
-              ))}
-            </div>
-          </article>
+          <PurchasedProductCard
+            key={item.product.id}
+            item={item}
+            downloadingFileId={downloadingFileId}
+            onDownload={handleDownload}
+          />
         ))}
       </div>
       {!loading ? <Pagination page={page} totalPages={totalPages} onPageChange={async (nextPage) => { const result = await downloadApi.getPurchasedProductsPage({ page: nextPage, limit: 20 }); setProducts(result.items); setPage(result.page); setTotalPages(result.totalPages); }} /> : null}
       <Toast message={message} type={toastType} />
     </div>
   );
+}
+
+function PurchasedProductCard({
+  item,
+  downloadingFileId,
+  onDownload,
+}: {
+  item: PurchasedProduct;
+  downloadingFileId: string | null;
+  onDownload: (fileId: string, fileName: string) => Promise<void>;
+}) {
+  const [history, setHistory] = useState<DownloadFile[]>([]);
+  const [historyPage, setHistoryPage] = useState(0);
+  const [hasNext, setHasNext] = useState(
+    (item.versionHistoryTotal ?? 0) > 0,
+  );
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [historyError, setHistoryError] = useState("");
+  const files = appendUniqueFiles(item.files, history);
+
+  async function loadMore() {
+    if (loadingMore) return;
+    setLoadingMore(true);
+    setHistoryError("");
+    try {
+      const result = await downloadApi.getProductFilesPage(item.product.id, {
+        page: historyPage + 1,
+        limit: 10,
+      });
+      setHistory((current) => appendUniqueFiles(current, result.items));
+      setHistoryPage(result.page);
+      setHasNext(result.hasNext);
+    } catch (error) {
+      setHistoryError(
+        error instanceof Error
+          ? error.message
+          : "Không thể tải thêm phiên bản.",
+      );
+    } finally {
+      setLoadingMore(false);
+    }
+  }
+
+  return (
+    <article className="neo-card bg-white p-5">
+      <div className="flex flex-col justify-between gap-4 border-b-2 border-black pb-4 sm:flex-row sm:items-center">
+        <div>
+          <Link
+            href={`/products/${item.product.slug}`}
+            className="text-lg font-black uppercase text-black sm:text-xl"
+          >
+            {item.product.title}
+          </Link>
+          <p className="mt-1 text-sm font-semibold text-muted">
+            {item.order.orderNumber} - {formatCurrency(item.product.price)}
+          </p>
+        </div>
+        <span className="w-fit border-2 border-black bg-grass px-3 py-1 text-sm font-black uppercase shadow-brutal-sm">
+          Đã thanh toán
+        </span>
+      </div>
+
+      <div className="mt-4 grid gap-3">
+        <div className="grid gap-2 border-2 border-black bg-white p-3 text-sm font-bold sm:grid-cols-2">
+          <p>
+            Phiên bản khi mua:{" "}
+            <strong>{item.purchasedVersion?.version ?? "Legacy"}</strong>
+          </p>
+          <p>
+            Phiên bản hiện tại:{" "}
+            <strong>{item.currentVersion?.version ?? "-"}</strong>
+          </p>
+        </div>
+        {files.length === 0 ? (
+          <p className="border-2 border-black bg-punch p-3 text-sm font-black text-black shadow-brutal-sm">
+            Người bán chưa tải lên file.
+          </p>
+        ) : null}
+        {files.map((file) => (
+          <DownloadVersionCard
+            key={file.id}
+            file={file}
+            downloading={downloadingFileId === file.id}
+            onDownload={() => void onDownload(file.id, file.originalName)}
+          />
+        ))}
+        {historyError ? (
+          <div className="border-2 border-black bg-punch p-3">
+            <p className="text-sm font-bold">{historyError}</p>
+            <Button
+              type="button"
+              variant="secondary"
+              className="mt-3"
+              disabled={loadingMore}
+              onClick={() => void loadMore()}
+            >
+              Thử lại
+            </Button>
+          </div>
+        ) : null}
+        {hasNext && !historyError ? (
+          <Button
+            type="button"
+            variant="secondary"
+            className="justify-self-start"
+            disabled={loadingMore}
+            onClick={() => void loadMore()}
+          >
+            {loadingMore ? "Đang tải..." : "Xem thêm phiên bản"}
+          </Button>
+        ) : null}
+      </div>
+    </article>
+  );
+}
+
+function DownloadVersionCard({
+  file,
+  downloading,
+  onDownload,
+}: {
+  file: DownloadFile;
+  downloading: boolean;
+  onDownload: () => void;
+}) {
+  return (
+    <div className="flex flex-col justify-between gap-3 border-2 border-black bg-paper p-3 shadow-brutal-sm sm:flex-row sm:items-center">
+      <div className="min-w-0">
+        <div className="flex flex-wrap items-center gap-2">
+          <p className="font-black text-black">
+            Phiên bản {file.version ?? "Legacy"}
+          </p>
+          {file.isCurrent ? (
+            <span className="border-2 border-black bg-grass px-2 py-0.5 text-xs font-black uppercase">
+              Mới nhất
+            </span>
+          ) : null}
+          {file.isPurchased ? (
+            <span className="border-2 border-black bg-acid px-2 py-0.5 text-xs font-black uppercase">
+              Đã mua
+            </span>
+          ) : null}
+        </div>
+        <p className="mt-1 break-all font-bold text-black" title={file.originalName}>
+          {file.originalName}
+        </p>
+        <p className="text-sm font-semibold text-muted">
+          {file.fileExt.toUpperCase()} - {formatFileSize(file.size)}
+        </p>
+        {file.changelog ? (
+          <p className="mt-2 line-clamp-4 whitespace-pre-wrap break-words text-sm font-semibold leading-6 text-muted">
+            {file.changelog}
+          </p>
+        ) : null}
+      </div>
+      <Button
+        type="button"
+        variant={file.isCurrent ? "yellow" : "secondary"}
+        disabled={downloading}
+        onClick={onDownload}
+      >
+        <Download aria-hidden="true" className="h-4 w-4" />
+        {downloading
+          ? "Đang tải..."
+          : file.isCurrent
+            ? "Tải bản mới nhất"
+            : `Tải ${file.version ?? "phiên bản"}`}
+      </Button>
+    </div>
+  );
+}
+
+function appendUniqueFiles(current: DownloadFile[], incoming: DownloadFile[]) {
+  const ids = new Set(current.map((file) => file.id));
+  return [...current, ...incoming.filter((file) => !ids.has(file.id))];
 }

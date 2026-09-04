@@ -100,7 +100,6 @@ export interface AdminProductFilesResult {
     seller: { id: string; shopName: string; slug: string };
   };
   currentSource: AdminProductFile | null;
-  versions: AdminProductFile[];
 }
 
 export interface AdminProductFileInventoryItem extends AdminProductFile {

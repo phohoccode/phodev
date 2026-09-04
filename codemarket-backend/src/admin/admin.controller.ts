@@ -37,6 +37,7 @@ import { UpdateSellerStatusDto } from "./dto/update-seller-status.dto";
 import { AdminProductFileQueryDto } from "./dto/admin-product-file-query.dto";
 import type { Response } from "express";
 import { buildContentDisposition } from "../common/http/content-disposition.util";
+import { ProductVersionHistoryQueryDto } from "../common/dto/product-version-history-query.dto";
 
 @ApiTags("Admin")
 @ApiBearerAuth()
@@ -109,6 +110,15 @@ export class AdminController {
   @ApiOperation({ summary: "Inspect retained files for an Admin product" })
   inspectProductFiles(@Param("id") id: string) {
     return this.adminService.productFiles(id);
+  }
+
+  @Get("products/:id/versions")
+  @ApiOperation({ summary: "Inspect retained previous versions with pagination" })
+  inspectProductVersionHistory(
+    @Param("id") id: string,
+    @Query() query: ProductVersionHistoryQueryDto,
+  ) {
+    return this.adminService.productVersionHistory(id, query);
   }
 
   @Get("products/:id/files/:fileId/download")

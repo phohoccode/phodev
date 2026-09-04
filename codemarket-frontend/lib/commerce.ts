@@ -148,6 +148,18 @@ export const downloadApi = {
   getProductFiles(productId: string) {
     return apiRequest<DownloadFile[]>(`/downloads/products/${productId}`);
   },
+  getProductFilesPage(
+    productId: string,
+    params: { page?: number; limit?: number } = {},
+  ) {
+    const search = new URLSearchParams();
+    if (params.page) search.set('page', String(params.page));
+    if (params.limit) search.set('limit', String(params.limit));
+    const query = search.toString();
+    return apiRequest<PageResult<DownloadFile>>(
+      `/downloads/products/${productId}/page${query ? `?${query}` : ''}`,
+    );
+  },
   async downloadFile(fileId: string, fileName: string) {
     const response = await authenticatedFetch(`${API_BASE_URL}/downloads/files/${fileId}`);
 

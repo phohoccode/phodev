@@ -8,6 +8,7 @@ import { DownloadsService } from './downloads.service';
 import { MaintenanceScope } from '@prisma/client';
 import { MaintenanceScopes } from '../maintenance/maintenance-scope.decorator';
 import { OrderQueryDto } from '../orders/dto/order-query.dto';
+import { ProductVersionHistoryQueryDto } from '../common/dto/product-version-history-query.dto';
 
 @ApiTags('Downloads')
 @ApiBearerAuth()
@@ -36,6 +37,16 @@ export class DownloadsController {
   @ApiOperation({ summary: 'List downloadable files for a purchased product' })
   findProductFiles(@CurrentUser('id') userId: string, @Param('productId') productId: string) {
     return this.downloadsService.findProductFiles(userId, productId);
+  }
+
+  @Get('products/:productId/page')
+  @ApiOperation({ summary: 'List previous downloadable versions with pagination' })
+  findProductFilesPage(
+    @CurrentUser('id') userId: string,
+    @Param('productId') productId: string,
+    @Query() query: ProductVersionHistoryQueryDto,
+  ) {
+    return this.downloadsService.findProductFilesPage(userId, productId, query);
   }
 
   @Get('files/:productFileId')

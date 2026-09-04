@@ -202,6 +202,14 @@ export const sellerApi = {
   getProductVersions(id: string) {
     return apiRequest<SellerProductSource[]>(`/seller/products/${id}/versions`);
   },
+  getProductVersionsPage(
+    id: string,
+    params: { page?: number; limit?: number } = {},
+  ) {
+    return apiRequest<PageResult<SellerProductSource>>(
+      `/seller/products/${id}/versions/page${qs(params)}`,
+    );
+  },
   async createProduct(
     payload: SellerProductPayload,
     assets: {

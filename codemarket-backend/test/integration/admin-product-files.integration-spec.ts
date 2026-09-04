@@ -33,10 +33,18 @@ describe("Admin product file HTTP access", () => {
       version: "1.0.0",
       isCurrent: true,
     },
-    versions: [],
   };
   const adminService = {
     productFiles: jest.fn().mockResolvedValue(productFilesResult),
+    productVersionHistory: jest.fn().mockResolvedValue({
+      items: [],
+      total: 0,
+      page: 1,
+      limit: 10,
+      totalPages: 1,
+      hasNext: false,
+      hasPrev: false,
+    }),
     productFileInventory: jest.fn().mockResolvedValue({
       items: [],
       total: 0,
@@ -115,6 +123,15 @@ describe("Admin product file HTTP access", () => {
   beforeEach(() => {
     jest.clearAllMocks();
     adminService.productFiles.mockResolvedValue(productFilesResult);
+    adminService.productVersionHistory.mockResolvedValue({
+      items: [],
+      total: 0,
+      page: 1,
+      limit: 10,
+      totalPages: 1,
+      hasNext: false,
+      hasPrev: false,
+    });
     adminService.prepareProductFileDownload.mockResolvedValue({
       stream: Readable.from(Buffer.from("archive")),
       fileName: "source.zip",
@@ -151,6 +168,24 @@ describe("Admin product file HTTP access", () => {
     );
     expect(response.status).toBe(403);
     expect(adminService.productFiles).not.toHaveBeenCalled();
+  });
+
+  it("applies pagination defaults and rejects a limit above the maximum", async () => {
+    const response = await fetch(
+      `${baseUrl}/api/admin/products/product-1/versions`,
+      { headers: { Authorization: `Bearer ${token("admin-1")}` } },
+    );
+    expect(response.status).toBe(200);
+    expect(adminService.productVersionHistory).toHaveBeenCalledWith(
+      "product-1",
+      expect.objectContaining({ page: 1, limit: 10 }),
+    );
+
+    const invalid = await fetch(
+      `${baseUrl}/api/admin/products/product-1/versions?limit=51`,
+      { headers: { Authorization: `Bearer ${token("admin-1")}` } },
+    );
+    expect(invalid.status).toBe(400);
   });
 
   it("returns controlled missing-product and missing-source responses", async () => {

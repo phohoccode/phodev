@@ -60,8 +60,15 @@ describe('pagination/scalability regressions', () => {
       product: {
         findMany: jest.fn().mockResolvedValue([{
           id: 'product-2', title: 'Product', slug: 'product', price: 100,
-          category: null, seller: null, files: [],
-          orderItems: [{ id: 'item-2', order: { id: 'order-2', orderNumber: 'CM-2', paidAt: new Date() } }],
+          category: null, seller: null,
+          currentProductFileId: null,
+          currentProductFile: null,
+          orderItems: [{
+            id: 'item-2',
+            productFile: null,
+            order: { id: 'order-2', orderNumber: 'CM-2', paidAt: new Date() },
+          }],
+          _count: { files: 0 },
         }]),
       },
     } as any;

@@ -7,6 +7,7 @@ import type {
   AdminChatReportStatus,
   AdminOrder,
   AdminProduct,
+  AdminProductFile,
   AdminProductFileInventoryItem,
   AdminProductFilesResult,
   AdminReport,
@@ -154,6 +155,14 @@ export const adminApi = {
   productFiles(productId: string) {
     return apiRequest<AdminProductFilesResult>(
       `/admin/products/${productId}/files`,
+    );
+  },
+  productVersionHistory(
+    productId: string,
+    params: { page?: number; limit?: number } = {},
+  ) {
+    return apiRequest<PageResult<AdminProductFile>>(
+      `/admin/products/${productId}/versions${qs(params)}`,
     );
   },
   productFileInventory(

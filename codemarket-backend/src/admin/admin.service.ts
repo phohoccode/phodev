@@ -62,6 +62,7 @@ import {
   AdminProductFileQueryDto,
   AdminProductFileState,
 } from "./dto/admin-product-file-query.dto";
+import { ProductVersionHistoryQueryDto } from "../common/dto/product-version-history-query.dto";
 
 @Injectable()
 export class AdminService {
@@ -353,11 +354,9 @@ export class AdminService {
         deletedAt: true,
         createdAt: true,
         updatedAt: true,
-        currentProductFileId: true,
         category: { select: { id: true, name: true, slug: true } },
         seller: { select: { id: true, shopName: true, slug: true } },
-        files: {
-          where: { version: { not: null }, deletedAt: null },
+        currentProductFile: {
           select: {
             id: true,
             productId: true,
@@ -371,11 +370,6 @@ export class AdminService {
             publishedAt: true,
             createdAt: true,
           },
-          orderBy: [
-            { publishedAt: "desc" },
-            { createdAt: "desc" },
-            { id: "desc" },
-          ],
         },
       },
     });
@@ -383,9 +377,6 @@ export class AdminService {
       throw new NotFoundException("Không tìm thấy sản phẩm.");
     }
 
-    const versions = product.files.map((file) =>
-      this.serializeAdminProductFile(file, product.currentProductFileId),
-    );
     return {
       product: {
         id: product.id,
@@ -398,9 +389,72 @@ export class AdminService {
         category: product.category,
         seller: product.seller,
       },
-      currentSource: versions.find((version) => version.isCurrent) ?? null,
-      versions,
+      currentSource: product.currentProductFile
+        ? this.serializeAdminProductFile(
+            product.currentProductFile,
+            product.currentProductFile.id,
+          )
+        : null,
     };
+  }
+
+  async productVersionHistory(
+    productId: string,
+    query: ProductVersionHistoryQueryDto,
+  ) {
+    const product = await this.prisma.product.findUnique({
+      where: { id: productId },
+      select: { currentProductFileId: true },
+    });
+    if (!product) {
+      throw new NotFoundException("Không tìm thấy sản phẩm.");
+    }
+
+    const page = query.page ?? 1;
+    const limit = query.limit ?? 10;
+    const where: Prisma.ProductFileWhereInput = {
+      productId,
+      version: { not: null },
+      deletedAt: null,
+      ...(product.currentProductFileId
+        ? { id: { not: product.currentProductFileId } }
+        : {}),
+    };
+    const [items, total] = await Promise.all([
+      this.prisma.productFile.findMany({
+        where,
+        select: {
+          id: true,
+          productId: true,
+          originalName: true,
+          fileExt: true,
+          mimeType: true,
+          size: true,
+          version: true,
+          changelog: true,
+          isActive: true,
+          publishedAt: true,
+          createdAt: true,
+        },
+        orderBy: [
+          { publishedAt: "desc" },
+          { createdAt: "desc" },
+          { id: "desc" },
+        ],
+        skip: (page - 1) * limit,
+        take: limit,
+      }),
+      this.prisma.productFile.count({ where }),
+    ]);
+
+    return this.paginate(
+      items.map((file) =>
+        this.serializeAdminProductFile(file, product.currentProductFileId),
+      ),
+      total,
+      page,
+      limit,
+    );
   }
 
   async productFileInventory(query: AdminProductFileQueryDto) {

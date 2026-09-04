@@ -8,7 +8,7 @@ import {
   Plus,
   RefreshCw,
 } from "lucide-react";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { ConfirmationSummary } from "@/components/ui/confirmation-summary";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -39,10 +39,18 @@ export function SellerProductFileSection({
   productStatus: ProductStatus;
 }) {
   const descriptionId = useId();
-  const [versions, setVersions] = useState<SellerProductSource[]>([]);
+  const [currentVersion, setCurrentVersion] =
+    useState<SellerProductSource | null>(null);
+  const [history, setHistory] = useState<SellerProductSource[]>([]);
+  const [historyPage, setHistoryPage] = useState(0);
+  const [historyHasNext, setHistoryHasNext] = useState(false);
   const [effectiveStatus, setEffectiveStatus] = useState(productStatus);
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState("");
+  const [currentLoading, setCurrentLoading] = useState(true);
+  const [currentError, setCurrentError] = useState("");
+  const [historyLoading, setHistoryLoading] = useState(true);
+  const [historyLoadingMore, setHistoryLoadingMore] = useState(false);
+  const [historyError, setHistoryError] = useState("");
+  const historyRequestRef = useRef(0);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
@@ -59,40 +67,73 @@ export function SellerProductFileSection({
     type: "success" | "error";
   } | null>(null);
 
-  const currentVersion = useMemo(
-    () => versions.find((version) => version.isCurrent) ?? null,
-    [versions],
-  );
-  const history = useMemo(
-    () => versions.filter((version) => !version.isCurrent),
-    [versions],
-  );
   const publishBlocked =
     effectiveStatus === "pending" || effectiveStatus === "admin_hidden";
 
-  async function loadVersions() {
-    setLoading(true);
-    setLoadError("");
+  const loadCurrentVersion = useCallback(async () => {
+    setCurrentLoading(true);
+    setCurrentError("");
     try {
-      setVersions(await sellerApi.getProductVersions(productId));
+      setCurrentVersion(await sellerApi.getProductSource(productId));
     } catch (error) {
-      setLoadError(
+      setCurrentError(
         error instanceof Error
           ? error.message
-          : "Không thể tải lịch sử phiên bản.",
+          : "Không thể tải phiên bản hiện tại.",
       );
     } finally {
-      setLoading(false);
+      setCurrentLoading(false);
     }
-  }
+  }, [productId]);
+
+  const loadHistory = useCallback(
+    async (page: number, replace: boolean) => {
+      const requestId = ++historyRequestRef.current;
+      if (replace) {
+        setHistory([]);
+        setHistoryPage(0);
+        setHistoryHasNext(false);
+        setHistoryLoading(true);
+      } else {
+        setHistoryLoadingMore(true);
+      }
+      setHistoryError("");
+      try {
+        const result = await sellerApi.getProductVersionsPage(productId, {
+          page,
+          limit: 10,
+        });
+        if (requestId !== historyRequestRef.current) return;
+        setHistory((current) =>
+          replace ? result.items : appendUnique(current, result.items),
+        );
+        setHistoryPage(result.page);
+        setHistoryHasNext(result.hasNext);
+      } catch (error) {
+        if (requestId !== historyRequestRef.current) return;
+        setHistoryError(
+          error instanceof Error
+            ? error.message
+            : "Không thể tải lịch sử phiên bản.",
+        );
+      } finally {
+        if (requestId === historyRequestRef.current) {
+          setHistoryLoading(false);
+          setHistoryLoadingMore(false);
+        }
+      }
+    },
+    [productId],
+  );
 
   useEffect(() => {
     setEffectiveStatus(productStatus);
   }, [productStatus]);
 
   useEffect(() => {
-    void loadVersions();
-  }, [productId]);
+    void loadCurrentVersion();
+    void loadHistory(1, true);
+  }, [loadCurrentVersion, loadHistory]);
 
   useEffect(() => {
     if (!toast) return;
@@ -176,7 +217,7 @@ export function SellerProductFileSection({
     const uploadController = new AbortController();
     uploadAbortRef.current = uploadController;
     try {
-      const created = await sellerApi.createProductVersion(
+      await sellerApi.createProductVersion(
         productId,
         {
           version: versionNumber,
@@ -191,15 +232,8 @@ export function SellerProductFileSection({
           signal: uploadController.signal,
         },
       );
-      setVersions((current) => [
-        { ...created, isCurrent: true, isActive: true },
-        ...current.map((version) => ({
-          ...version,
-          isCurrent: false,
-          isActive: false,
-        })),
-      ]);
       if (effectiveStatus === "approved") setEffectiveStatus("pending");
+      await Promise.all([loadCurrentVersion(), loadHistory(1, true)]);
       setConfirmOpen(false);
       setCreateOpen(false);
       setSourceFile(null);
@@ -271,7 +305,7 @@ export function SellerProductFileSection({
           <Button
             type="button"
             variant="yellow"
-            disabled={loading || publishBlocked}
+            disabled={currentLoading || publishBlocked}
             onClick={openCreateDialog}
           >
             <Plus aria-hidden="true" className="h-4 w-4" />
@@ -305,19 +339,19 @@ export function SellerProductFileSection({
           </p>
         ) : null}
 
-        {loading ? (
+        {currentLoading ? (
           <p className="py-6 font-black" role="status">
-            Đang tải lịch sử phiên bản...
+            Đang tải phiên bản hiện tại...
           </p>
         ) : null}
-        {!loading && loadError ? (
+        {!currentLoading && currentError ? (
           <div className="mt-5 border-2 border-black bg-punch p-4">
-            <p className="font-black">{loadError}</p>
+            <p className="font-black">{currentError}</p>
             <Button
               type="button"
               variant="secondary"
               className="mt-3"
-              onClick={() => void loadVersions()}
+              onClick={() => void loadCurrentVersion()}
             >
               <RefreshCw aria-hidden="true" className="h-4 w-4" />
               Thử lại
@@ -325,7 +359,7 @@ export function SellerProductFileSection({
           </div>
         ) : null}
 
-        {!loading && !loadError && currentVersion ? (
+        {!currentLoading && !currentError && currentVersion ? (
           <div className="mt-5">
             <p className="neo-label mb-3">Phiên bản hiện tại</p>
             <VersionCard
@@ -337,7 +371,7 @@ export function SellerProductFileSection({
           </div>
         ) : null}
 
-        {!loading && !loadError && !currentVersion ? (
+        {!currentLoading && !currentError && !currentVersion ? (
           <div className="mt-5 border-2 border-black bg-punch p-4">
             <p className="font-black">
               Không tìm thấy phiên bản nguồn hiện tại.
@@ -345,12 +379,36 @@ export function SellerProductFileSection({
           </div>
         ) : null}
 
-        {!loading && !loadError && history.length > 0 ? (
-          <div className="mt-6">
+        <div className="mt-6">
             <p className="neo-label flex items-center gap-2">
               <History aria-hidden="true" className="h-4 w-4" />
               Lịch sử phiên bản
             </p>
+            {historyLoading ? (
+              <p className="mt-3 border-2 border-black bg-paper p-4 font-bold" role="status">
+                Đang tải lịch sử phiên bản...
+              </p>
+            ) : null}
+            {!historyLoading && historyError ? (
+              <div className="mt-3 border-2 border-black bg-punch p-4">
+                <p className="font-black">{historyError}</p>
+                <Button
+                  type="button"
+                  variant="secondary"
+                  className="mt-3"
+                  onClick={() =>
+                    void loadHistory(
+                      history.length ? historyPage + 1 : 1,
+                      history.length === 0,
+                    )
+                  }
+                >
+                  <RefreshCw aria-hidden="true" className="h-4 w-4" />
+                  Thử lại
+                </Button>
+              </div>
+            ) : null}
+            {!historyLoading && history.length > 0 ? (
             <div className="mt-3 grid gap-4">
               {history.map((version) => (
                 <VersionCard
@@ -360,9 +418,25 @@ export function SellerProductFileSection({
                   onDownload={() => void downloadVersion(version)}
                 />
               ))}
+              {historyHasNext && !historyError ? (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  className="justify-self-start"
+                  disabled={historyLoadingMore}
+                  onClick={() => void loadHistory(historyPage + 1, false)}
+                >
+                  {historyLoadingMore ? "Đang tải..." : "Xem thêm"}
+                </Button>
+              ) : null}
             </div>
+            ) : null}
+            {!historyLoading && !historyError && history.length === 0 ? (
+              <p className="mt-3 border-2 border-black bg-paper p-4 font-bold">
+                Chưa có phiên bản trước đó.
+              </p>
+            ) : null}
           </div>
-        ) : null}
       </section>
 
       <Dialog
@@ -570,4 +644,15 @@ function incrementDecimalString(value: string) {
 function formatPublishedAt(value: string) {
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? "-" : date.toLocaleString("vi-VN");
+}
+
+function appendUnique(
+  current: SellerProductSource[],
+  incoming: SellerProductSource[],
+) {
+  const ids = new Set(current.map((version) => version.id));
+  return [
+    ...current,
+    ...incoming.filter((version) => !ids.has(version.id)),
+  ];
 }

@@ -27,6 +27,7 @@ import { UpdateSellerProductDto } from './dto/update-seller-product.dto';
 import { UpsertSellerProfileDto } from './dto/upsert-seller-profile.dto';
 import { OrderQueryDto } from '../orders/dto/order-query.dto';
 import { ReviewQueryDto } from '../reviews/dto/review-query.dto';
+import { ProductVersionHistoryQueryDto } from '../common/dto/product-version-history-query.dto';
 
 type ProductAssetFiles = {
   sourceFile?: any;
@@ -456,6 +457,71 @@ export class SellerService {
     });
 
     return versions.map((version) => this.serializeProductFile(version, product.currentProductFileId));
+  }
+
+  async listProductVersionsPage(
+    userId: string,
+    _role: RoleName,
+    productId: string,
+    query: ProductVersionHistoryQueryDto,
+  ) {
+    const product = await this.prisma.product.findFirst({
+      where: {
+        id: productId,
+        deletedAt: null,
+        seller: { userId },
+      },
+      select: { currentProductFileId: true },
+    });
+    if (!product) {
+      throw new ForbiddenException('Không tìm thấy sản phẩm hoặc sản phẩm không thuộc quyền quản lý của bạn.');
+    }
+
+    const page = query.page ?? 1;
+    const limit = query.limit ?? 10;
+    const where: Prisma.ProductFileWhereInput = {
+      productId,
+      version: { not: null },
+      deletedAt: null,
+      ...(product.currentProductFileId
+        ? { id: { not: product.currentProductFileId } }
+        : {}),
+    };
+    const [items, total] = await Promise.all([
+      this.prisma.productFile.findMany({
+        where,
+        select: {
+          id: true,
+          originalName: true,
+          fileExt: true,
+          mimeType: true,
+          size: true,
+          version: true,
+          changelog: true,
+          isActive: true,
+          publishedAt: true,
+          createdAt: true,
+          updatedAt: true,
+        },
+        orderBy: [
+          { publishedAt: 'desc' },
+          { createdAt: 'desc' },
+          { id: 'desc' },
+        ],
+        skip: (page - 1) * limit,
+        take: limit,
+      }),
+      this.prisma.productFile.count({ where }),
+    ]);
+
+    return this.paginate(
+      items.map((version) =>
+        this.serializeProductFile(version, product.currentProductFileId),
+      ),
+      total,
+      page,
+      limit,
+    );
   }
 
   async createProductVersion(

@@ -46,6 +46,7 @@ import { OrderQueryDto } from "../orders/dto/order-query.dto";
 import { ReviewQueryDto } from "../reviews/dto/review-query.dto";
 import type { Request, Response } from "express";
 import { buildContentDisposition } from "../common/http/content-disposition.util";
+import { ProductVersionHistoryQueryDto } from "../common/dto/product-version-history-query.dto";
 
 const MAX_PRODUCT_IMAGES = Number(process.env.MAX_PRODUCT_IMAGES ?? 11);
 
@@ -279,6 +280,21 @@ export class SellerController {
       user.id,
       user.role,
       productId,
+    );
+  }
+
+  @Get("products/:id/versions/page")
+  @ApiOperation({ summary: "List retained previous versions with pagination" })
+  listProductVersionsPage(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param("id") productId: string,
+    @Query() query: ProductVersionHistoryQueryDto,
+  ) {
+    return this.sellerService.listProductVersionsPage(
+      user.id,
+      user.role,
+      productId,
+      query,
     );
   }
 

@@ -1,11 +1,12 @@
 import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import { OrderStatus } from '@prisma/client';
+import { OrderStatus, Prisma } from '@prisma/client';
 import { createReadStream, existsSync, statSync } from 'fs';
 import type { Readable } from 'stream';
 import * as path from 'path';
 import { PrismaService } from '../prisma/prisma.service';
 import { StorageService } from '../storage/storage.service';
 import { OrderQueryDto } from '../orders/dto/order-query.dto';
+import { ProductVersionHistoryQueryDto } from '../common/dto/product-version-history-query.dto';
 
 @Injectable()
 export class DownloadsService {
@@ -173,17 +174,7 @@ export class DownloadsService {
         seller: { select: { id: true, shopName: true, slug: true } },
         currentProductFileId: true,
         currentProductFile: {
-          select: { id: true, version: true, changelog: true, originalName: true, fileExt: true, mimeType: true, size: true, publishedAt: true, createdAt: true },
-        },
-        files: {
-          where: {
-            version: { not: null },
-            publishedAt: { not: null },
-            deletedAt: null,
-          },
-          select: { id: true, originalName: true, fileName: true, fileExt: true, mimeType: true, size: true, version: true, changelog: true, publishedAt: true, createdAt: true },
-          orderBy: [{ publishedAt: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }],
-          take: 100,
+          select: { id: true, version: true, changelog: true, originalName: true, fileName: true, fileExt: true, mimeType: true, size: true, publishedAt: true, createdAt: true },
         },
         orderItems: {
           where: {
@@ -193,12 +184,23 @@ export class DownloadsService {
           select: {
             id: true,
             productFile: {
-              select: { id: true, version: true, changelog: true, originalName: true, fileExt: true, mimeType: true, size: true, publishedAt: true, createdAt: true },
+              select: { id: true, version: true, changelog: true, originalName: true, fileName: true, fileExt: true, mimeType: true, size: true, publishedAt: true, createdAt: true },
             },
             order: { select: { id: true, orderNumber: true, paidAt: true } },
           },
           orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
           take: 1,
+        },
+        _count: {
+          select: {
+            files: {
+              where: {
+                version: { not: null },
+                publishedAt: { not: null },
+                deletedAt: null,
+              },
+            },
+          },
         },
       },
     });
@@ -209,20 +211,34 @@ export class DownloadsService {
       if (!product || !orderItem) return [];
       const currentVersion = product.currentProductFile?.publishedAt
         ? product.currentProductFile
-        : (product.files[0] ?? null);
+        : null;
+      const purchasedVersion = orderItem.productFile ?? currentVersion;
+      const immediateVersions = [currentVersion, purchasedVersion].filter(
+        (file): file is NonNullable<typeof file> => Boolean(file),
+      );
+      const files = Array.from(
+        new Map(immediateVersions.map((file) => [file.id, file])).values(),
+      ).map((file) => ({
+        ...file,
+        isCurrent: file.id === currentVersion?.id,
+        isPurchased: file.id === purchasedVersion?.id,
+      }));
+      const countedImmediateVersionIds = new Set(
+        immediateVersions
+          .filter((file) => file.version && file.publishedAt)
+          .map((file) => file.id),
+      );
       return [{
         orderItemId: orderItem.id,
         order: orderItem.order,
         product: { id: product.id, title: product.title, slug: product.slug, price: Number(product.price), category: product.category, seller: product.seller },
-        purchasedVersion: orderItem.productFile ?? currentVersion,
+        purchasedVersion,
         currentVersion,
-        files: product.files.map((file) => ({
-          ...file,
-          isCurrent: file.id === currentVersion?.id,
-          isPurchased:
-            file.id ===
-            (orderItem.productFile?.id ?? currentVersion?.id),
-        })),
+        files,
+        versionHistoryTotal: Math.max(
+          0,
+          product._count.files - countedImmediateVersionIds.size,
+        ),
       }];
     });
     return this.paginate(items, Number(countRows[0]?.total ?? 0), page, limit);
@@ -279,6 +295,74 @@ export class DownloadsService {
       isCurrent: file.id === currentProductFileId,
       isPurchased: file.id === orderItem.productFileId,
     }));
+  }
+
+  async findProductFilesPage(
+    userId: string,
+    productId: string,
+    query: ProductVersionHistoryQueryDto,
+  ) {
+    const orderItem = await this.assertCanDownloadProduct(userId, productId);
+    const product = await this.prisma.product.findUnique({
+      where: { id: productId },
+      select: {
+        currentProductFileId: true,
+        currentProductFile: { select: { id: true, publishedAt: true } },
+      },
+    });
+    if (!product) throw new NotFoundException('Không tìm thấy sản phẩm.');
+
+    const page = query.page ?? 1;
+    const limit = query.limit ?? 10;
+    const excludedIds = [
+      product.currentProductFile?.publishedAt
+        ? product.currentProductFileId
+        : null,
+      orderItem.productFileId,
+    ].filter((id): id is string => Boolean(id));
+    const where: Prisma.ProductFileWhereInput = {
+      productId,
+      version: { not: null },
+      publishedAt: { not: null },
+      deletedAt: null,
+      ...(excludedIds.length ? { id: { notIn: excludedIds } } : {}),
+    };
+    const [items, total] = await Promise.all([
+      this.prisma.productFile.findMany({
+        where,
+        select: {
+          id: true,
+          originalName: true,
+          fileName: true,
+          fileExt: true,
+          mimeType: true,
+          size: true,
+          version: true,
+          changelog: true,
+          publishedAt: true,
+          createdAt: true,
+        },
+        orderBy: [
+          { publishedAt: 'desc' },
+          { createdAt: 'desc' },
+          { id: 'desc' },
+        ],
+        skip: (page - 1) * limit,
+        take: limit,
+      }),
+      this.prisma.productFile.count({ where }),
+    ]);
+
+    return this.paginate(
+      items.map((file) => ({
+        ...file,
+        isCurrent: false,
+        isPurchased: false,
+      })),
+      total,
+      page,
+      limit,
+    );
   }
 
   async prepareDownload(

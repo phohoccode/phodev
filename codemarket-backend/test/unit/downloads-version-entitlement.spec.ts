@@ -29,7 +29,11 @@ function createHarness() {
       findUnique: jest.fn(),
       update: jest.fn().mockResolvedValue({}),
     },
-    productFile: { findFirst: jest.fn() },
+    productFile: {
+      findFirst: jest.fn(),
+      findMany: jest.fn(),
+      count: jest.fn(),
+    },
     download: { create: jest.fn().mockResolvedValue({}) },
     $transaction: jest.fn().mockResolvedValue([]),
   };
@@ -120,6 +124,77 @@ describe("buyer product version downloads", () => {
         productFileId: "file-v1",
       }),
     });
+  });
+
+  it("paginates entitled history and excludes current and purchased versions", async () => {
+    const { prisma, service, storage } = createHarness();
+    prisma.orderItem.findFirst.mockResolvedValue({
+      id: "order-item-1",
+      productFileId: "file-purchased",
+    });
+    prisma.product.findUnique.mockResolvedValue({
+      currentProductFileId: "file-current",
+      currentProductFile: {
+        id: "file-current",
+        publishedAt: new Date("2026-09-04T00:00:00.000Z"),
+      },
+    });
+    prisma.productFile.findMany.mockResolvedValue([historicalFile]);
+    prisma.productFile.count.mockResolvedValue(11);
+
+    const result = await service.findProductFilesPage(
+      "buyer-1",
+      "product-1",
+      { page: 2, limit: 10 },
+    );
+
+    expect(result).toMatchObject({
+      total: 11,
+      page: 2,
+      limit: 10,
+      totalPages: 2,
+      hasNext: false,
+      hasPrev: true,
+    });
+    expect(result.items[0]).toMatchObject({
+      id: "file-v1",
+      isCurrent: false,
+      isPurchased: false,
+    });
+    expect(prisma.productFile.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: {
+          productId: "product-1",
+          version: { not: null },
+          publishedAt: { not: null },
+          deletedAt: null,
+          id: { notIn: ["file-current", "file-purchased"] },
+        },
+        orderBy: [
+          { publishedAt: "desc" },
+          { createdAt: "desc" },
+          { id: "desc" },
+        ],
+        skip: 10,
+        take: 10,
+      }),
+    );
+    const select = prisma.productFile.findMany.mock.calls[0][0].select;
+    expect(select).not.toHaveProperty("storageKey");
+    expect(select).not.toHaveProperty("bucket");
+    expect(select).not.toHaveProperty("path");
+    expect(storage.streamPrivateFile).not.toHaveBeenCalled();
+  });
+
+  it("does not query history when the buyer has no entitlement", async () => {
+    const { prisma, service } = createHarness();
+    prisma.orderItem.findFirst.mockResolvedValue(null);
+
+    await expect(
+      service.findProductFilesPage("buyer-1", "product-1", {}),
+    ).rejects.toBeInstanceOf(ForbiddenException);
+    expect(prisma.product.findUnique).not.toHaveBeenCalled();
+    expect(prisma.productFile.findMany).not.toHaveBeenCalled();
   });
 
   it("denies every version when no non-refunded paid purchase remains", async () => {

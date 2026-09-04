@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { ArrowLeft, Download, ExternalLink, FileArchive } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { AdminLoadingState } from "@/components/admin/admin-loading-state";
 import { AdminPageHeader } from "@/components/admin/admin-page-header";
 import { StatusBadge } from "@/components/admin/status-badge";
@@ -18,6 +18,13 @@ export default function AdminProductFilesPage() {
   const [data, setData] = useState<AdminProductFilesResult | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [history, setHistory] = useState<AdminProductFile[]>([]);
+  const [historyPage, setHistoryPage] = useState(0);
+  const [historyHasNext, setHistoryHasNext] = useState(false);
+  const [historyLoading, setHistoryLoading] = useState(true);
+  const [historyLoadingMore, setHistoryLoadingMore] = useState(false);
+  const [historyError, setHistoryError] = useState("");
+  const historyRequestRef = useRef(0);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [toast, setToast] = useState<{
     message: string;
@@ -40,9 +47,50 @@ export default function AdminProductFilesPage() {
     }
   }, [id]);
 
+  const loadHistory = useCallback(
+    async (page: number, replace: boolean) => {
+      const requestId = ++historyRequestRef.current;
+      if (replace) {
+        setHistory([]);
+        setHistoryPage(0);
+        setHistoryHasNext(false);
+        setHistoryLoading(true);
+      } else {
+        setHistoryLoadingMore(true);
+      }
+      setHistoryError("");
+      try {
+        const result = await adminApi.productVersionHistory(id, {
+          page,
+          limit: 10,
+        });
+        if (requestId !== historyRequestRef.current) return;
+        setHistory((current) =>
+          replace ? result.items : appendUnique(current, result.items),
+        );
+        setHistoryPage(result.page);
+        setHistoryHasNext(result.hasNext);
+      } catch (loadError) {
+        if (requestId !== historyRequestRef.current) return;
+        setHistoryError(
+          loadError instanceof Error
+            ? loadError.message
+            : "Không thể tải lịch sử phiên bản.",
+        );
+      } finally {
+        if (requestId === historyRequestRef.current) {
+          setHistoryLoading(false);
+          setHistoryLoadingMore(false);
+        }
+      }
+    },
+    [id],
+  );
+
   useEffect(() => {
     void load();
-  }, [load]);
+    void loadHistory(1, true);
+  }, [load, loadHistory]);
 
   async function download(file: AdminProductFile) {
     if (downloadingId) return;
@@ -82,8 +130,6 @@ export default function AdminProductFilesPage() {
       </section>
     );
   }
-
-  const history = data.versions.filter((file) => !file.isCurrent);
 
   return (
     <div className="space-y-6">
@@ -167,7 +213,30 @@ export default function AdminProductFilesPage() {
           Các phiên bản đã publish là audit trail bất biến; Admin chỉ có thể tải
           xuống để kiểm tra.
         </p>
-        {history.length ? (
+        {historyLoading ? (
+          <p className="mt-4 border-2 border-black bg-paper p-4 font-bold" role="status">
+            Đang tải lịch sử phiên bản...
+          </p>
+        ) : null}
+        {!historyLoading && historyError ? (
+          <div className="mt-4 border-2 border-black bg-punch p-4">
+            <p className="font-bold">{historyError}</p>
+            <Button
+              type="button"
+              variant="secondary"
+              className="mt-3"
+              onClick={() =>
+                void loadHistory(
+                  history.length ? historyPage + 1 : 1,
+                  history.length === 0,
+                )
+              }
+            >
+              Thử lại
+            </Button>
+          </div>
+        ) : null}
+        {!historyLoading && history.length ? (
           <div className="mt-4 grid gap-4">
             {history.map((file) => (
               <ProductFileCard
@@ -177,12 +246,24 @@ export default function AdminProductFilesPage() {
                 onDownload={() => void download(file)}
               />
             ))}
+            {historyHasNext && !historyError ? (
+              <Button
+                type="button"
+                variant="secondary"
+                className="justify-self-start"
+                disabled={historyLoadingMore}
+                onClick={() => void loadHistory(historyPage + 1, false)}
+              >
+                {historyLoadingMore ? "Đang tải..." : "Xem thêm"}
+              </Button>
+            ) : null}
           </div>
-        ) : (
+        ) : null}
+        {!historyLoading && !historyError && history.length === 0 ? (
           <p className="mt-4 border-2 border-black bg-paper p-4 font-bold">
             Chưa có phiên bản lịch sử được giữ lại.
           </p>
-        )}
+        ) : null}
       </section>
 
       {toast ? <Toast message={toast.message} type={toast.type} /> : null}
@@ -276,4 +357,12 @@ function FileMetadata({
 function formatDateTime(value: string) {
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? "-" : date.toLocaleString("vi-VN");
+}
+
+function appendUnique(
+  current: AdminProductFile[],
+  incoming: AdminProductFile[],
+) {
+  const ids = new Set(current.map((file) => file.id));
+  return [...current, ...incoming.filter((file) => !ids.has(file.id))];
 }
