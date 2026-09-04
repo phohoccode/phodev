@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable } from "@nestjs/common";
+import { BadRequestException, Injectable, Logger } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import {
   DeleteObjectCommand,
@@ -34,9 +34,15 @@ import {
   assertDisputeStorageKey,
   buildDisputeStorageKeyPrefix,
 } from "../storage-key.util";
+import {
+  normalizeProductSourceExtension,
+  parseProductSourceExpectedSize,
+  PRODUCT_SOURCE_UPLOAD_METADATA,
+} from "../product-source-upload-contract";
 
 @Injectable()
 export class R2StorageDriver implements StorageDriver {
+  private readonly logger = new Logger(R2StorageDriver.name);
   private client?: S3Client;
 
   constructor(private readonly configService: ConfigService) {}
@@ -73,9 +79,20 @@ export class R2StorageDriver implements StorageDriver {
     const uploadId = `${randomUUID()}${ext}`;
     const key = this.directUploadKey(options.keyPrefix, uploadId);
     const expiresIn = this.directUploadExpiresIn();
+    const metadataHeaders = {
+      [`x-amz-meta-${PRODUCT_SOURCE_UPLOAD_METADATA.uploadId}`]: uploadId,
+      [`x-amz-meta-${PRODUCT_SOURCE_UPLOAD_METADATA.originalName}`]:
+        Buffer.from(options.fileName).toString("base64"),
+      [`x-amz-meta-${PRODUCT_SOURCE_UPLOAD_METADATA.expectedSize}`]: String(
+        options.fileSize,
+      ),
+      [`x-amz-meta-${PRODUCT_SOURCE_UPLOAD_METADATA.uploadContext}`]:
+        Buffer.from(options.context).toString("base64"),
+    };
     const headers = {
       "Content-Type": options.mimeType || "application/octet-stream",
       "If-None-Match": "*",
+      ...metadataHeaders,
     };
     const command = new PutObjectCommand({
       Bucket: this.filesBucket(),
@@ -83,16 +100,28 @@ export class R2StorageDriver implements StorageDriver {
       ContentType: headers["Content-Type"],
       IfNoneMatch: headers["If-None-Match"],
       Metadata: {
-        uploadId,
-        originalName: Buffer.from(options.fileName).toString("base64"),
-        expectedSize: String(options.fileSize),
-        uploadContext: Buffer.from(options.context).toString("base64"),
+        [PRODUCT_SOURCE_UPLOAD_METADATA.uploadId]: uploadId,
+        [PRODUCT_SOURCE_UPLOAD_METADATA.originalName]:
+          metadataHeaders[
+            `x-amz-meta-${PRODUCT_SOURCE_UPLOAD_METADATA.originalName}`
+          ],
+        [PRODUCT_SOURCE_UPLOAD_METADATA.expectedSize]:
+          metadataHeaders[
+            `x-amz-meta-${PRODUCT_SOURCE_UPLOAD_METADATA.expectedSize}`
+          ],
+        [PRODUCT_SOURCE_UPLOAD_METADATA.uploadContext]:
+          metadataHeaders[
+            `x-amz-meta-${PRODUCT_SOURCE_UPLOAD_METADATA.uploadContext}`
+          ],
       },
     });
 
     return {
       uploadId,
-      uploadUrl: await getSignedUrl(this.getClient(), command, { expiresIn }),
+      uploadUrl: await getSignedUrl(this.getClient(), command, {
+        expiresIn,
+        unhoistableHeaders: new Set(Object.keys(metadataHeaders)),
+      }),
       expiresAt: new Date(Date.now() + expiresIn * 1_000).toISOString(),
       headers,
     };
@@ -117,22 +146,69 @@ export class R2StorageDriver implements StorageDriver {
     }
 
     const metadata = result.Metadata ?? {};
-    const originalName = this.decodeUploadMetadata(metadata.originalname);
-    const context = this.decodeUploadMetadata(metadata.uploadcontext);
-    const expectedSize = Number(metadata.expectedsize);
+    const originalName = this.decodeUploadMetadata(
+      metadata[PRODUCT_SOURCE_UPLOAD_METADATA.originalName],
+    );
+    const context = this.decodeUploadMetadata(
+      metadata[PRODUCT_SOURCE_UPLOAD_METADATA.uploadContext],
+    );
+    const expectedSize = parseProductSourceExpectedSize(
+      metadata[PRODUCT_SOURCE_UPLOAD_METADATA.expectedSize],
+    );
     const actualSize = Number(result.ContentLength);
     const mimeType = result.ContentType || "application/octet-stream";
-    const ext = path.extname(options.uploadId).toLowerCase();
+    const expectedExtension = normalizeProductSourceExtension(
+      path.extname(options.uploadId),
+    );
+    const actualExtension = normalizeProductSourceExtension(
+      path.extname(originalName),
+    );
+    const mismatches: string[] = [];
 
     if (
-      metadata.uploadid !== options.uploadId ||
-      context !== options.context ||
-      !originalName ||
-      path.extname(originalName).toLowerCase() !== ext ||
-      !Number.isSafeInteger(expectedSize) ||
-      expectedSize <= 0 ||
-      actualSize !== expectedSize
+      metadata[PRODUCT_SOURCE_UPLOAD_METADATA.uploadId] !== options.uploadId
     ) {
+      mismatches.push("uploadId");
+    }
+    if (context !== options.context) mismatches.push("context");
+    if (!originalName) mismatches.push("originalName");
+    if (actualExtension !== expectedExtension) mismatches.push("extension");
+    if (!Number.isSafeInteger(expectedSize)) {
+      mismatches.push("expectedSize.invalid");
+    } else if (expectedSize <= 0) {
+      mismatches.push("expectedSize.nonPositive");
+    }
+    if (!Number.isSafeInteger(actualSize) || actualSize < 0) {
+      mismatches.push("actualSize.invalid");
+    }
+    if (actualSize !== expectedSize) mismatches.push("size");
+
+    if (mismatches.length > 0) {
+      this.logger.warn({
+        event: "product_source_finalize_mismatch",
+        mismatches,
+        uploadIdEqual:
+          metadata[PRODUCT_SOURCE_UPLOAD_METADATA.uploadId] ===
+          options.uploadId,
+        contextEqual: context === options.context,
+        originalNamePresent: Boolean(originalName),
+        expectedSizeType:
+          typeof metadata[PRODUCT_SOURCE_UPLOAD_METADATA.expectedSize],
+        expectedSizeSafeInteger: Number.isSafeInteger(expectedSize),
+        extension: {
+          expected: expectedExtension,
+          actual: actualExtension,
+        },
+        size: {
+          expected: Number.isFinite(expectedSize) ? expectedSize : null,
+          actual: Number.isFinite(actualSize) ? actualSize : null,
+          difference:
+            Number.isFinite(expectedSize) && Number.isFinite(actualSize)
+              ? actualSize - expectedSize
+              : null,
+        },
+        metadataKeys: Object.keys(metadata).sort(),
+      });
       throw new BadRequestException(
         "Tệp đã tải lên không khớp với phiên tải tệp.",
       );
@@ -151,7 +227,7 @@ export class R2StorageDriver implements StorageDriver {
       originalName,
       mimeType,
       size: actualSize,
-      ext,
+      ext: expectedExtension,
     };
   }
 
@@ -313,7 +389,7 @@ export class R2StorageDriver implements StorageDriver {
   }
 
   private validateUploadMetadata(options: DirectUploadOptions) {
-    const ext = path.extname(options.fileName).toLowerCase();
+    const ext = normalizeProductSourceExtension(path.extname(options.fileName));
     if (!options.allowedExts.includes(ext)) {
       throw new BadRequestException(
         `Dinh dang file khong hop le. Chi ho tro ${options.allowedExts.join(", ")}`,

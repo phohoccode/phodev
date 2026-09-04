@@ -29,7 +29,14 @@ applied automatically by the application.
       "https://www.phodev.xyz"
     ],
     "AllowedMethods": ["PUT"],
-    "AllowedHeaders": ["Content-Type", "If-None-Match"],
+    "AllowedHeaders": [
+      "Content-Type",
+      "If-None-Match",
+      "x-amz-meta-uploadid",
+      "x-amz-meta-originalname",
+      "x-amz-meta-expectedsize",
+      "x-amz-meta-uploadcontext"
+    ],
     "MaxAgeSeconds": 3600
   }
 ]
@@ -38,6 +45,8 @@ applied automatically by the application.
 Do not use `AllowedOrigins: ["*"]`. Add or replace origins to match
 `ALLOWED_ORIGINS`/the deployed frontend domains. The bucket remains private;
 CORS only permits a browser to use an already-authorized presigned URL.
+The four `x-amz-meta-*` headers are signed by the API and must be sent by the
+browser so R2 persists the finalize-verification metadata on the object.
 
 ## Expected network shape
 

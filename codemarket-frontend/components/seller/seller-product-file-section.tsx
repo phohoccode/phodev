@@ -172,6 +172,7 @@ export function SellerProductFileSection({
     setSubmitting(true);
     setUploadProgress(null);
     setFormError("");
+    let reachedFinalizing = false;
     const uploadController = new AbortController();
     uploadAbortRef.current = uploadController;
     try {
@@ -183,7 +184,10 @@ export function SellerProductFileSection({
           file: sourceFile,
         },
         {
-          onProgress: setUploadProgress,
+          onProgress: (progress) => {
+            reachedFinalizing ||= progress.stage === "finalizing";
+            setUploadProgress(progress);
+          },
           signal: uploadController.signal,
         },
       );
@@ -206,10 +210,13 @@ export function SellerProductFileSection({
       });
     } catch (error) {
       setUploadProgress(null);
-      const message =
+      const cause =
         error instanceof Error
           ? error.message
           : "Không thể tạo phiên bản sản phẩm.";
+      const message = reachedFinalizing
+        ? `Tệp đã tải lên nhưng không thể hoàn tất phiên bản. ${cause}`
+        : cause;
       setFormError(message);
       setConfirmOpen(false);
       setCreateOpen(true);
