@@ -31,6 +31,9 @@ const orderInclude = {
           slug: true,
           price: true,
           category: { select: { id: true, name: true, slug: true } },
+          currentProductFile: {
+            select: { id: true, version: true, publishedAt: true },
+          },
           files: {
             where: { isActive: true, deletedAt: null },
             orderBy: [{ createdAt: 'desc' as const }, { id: 'desc' as const }],
@@ -43,6 +46,13 @@ const orderInclude = {
               version: true,
             },
           },
+        },
+      },
+      productFile: {
+        select: {
+          id: true,
+          version: true,
+          publishedAt: true,
         },
       },
       seller: {
@@ -180,6 +190,7 @@ export class OrdersService {
                       sellerId: true,
                       status: true,
                       deletedAt: true,
+                      currentProductFileId: true,
                     },
                   },
                 },
@@ -199,6 +210,55 @@ export class OrdersService {
           if (invalidItem) {
             throw new BadRequestException(
               'Giỏ hàng có sản phẩm không còn khả dụng.',
+            );
+          }
+
+          const productIds = cart.items
+            .map((item) => item.productId)
+            .sort();
+          await tx.$queryRaw(
+            Prisma.sql`SELECT id FROM products WHERE id IN (${Prisma.join(
+              productIds,
+            )}) ORDER BY id FOR UPDATE`,
+          );
+          const versionRows = await tx.product.findMany({
+            where: { id: { in: productIds } },
+            select: {
+              id: true,
+              status: true,
+              deletedAt: true,
+              currentProductFileId: true,
+              currentProductFile: {
+                select: {
+                  id: true,
+                  productId: true,
+                  version: true,
+                  publishedAt: true,
+                  deletedAt: true,
+                },
+              },
+            },
+          });
+          const versionByProduct = new Map(
+            versionRows.map((product) => [product.id, product]),
+          );
+          const invalidVersion = cart.items.find((item) => {
+            const product = versionByProduct.get(item.productId);
+            return (
+              !product ||
+              product.deletedAt ||
+              product.status !== ProductStatus.approved ||
+              !product.currentProductFileId ||
+              !product.currentProductFile ||
+              product.currentProductFile.deletedAt ||
+              !product.currentProductFile.version ||
+              !product.currentProductFile.publishedAt ||
+              product.currentProductFile.productId !== product.id
+            );
+          });
+          if (invalidVersion) {
+            throw new BadRequestException(
+              'Giỏ hàng có sản phẩm chưa có phiên bản nguồn khả dụng.',
             );
           }
 
@@ -282,6 +342,8 @@ export class OrdersService {
               items: {
                 create: prepared.map((entry) => ({
                   productId: entry.item.product.id,
+                  productFileId: versionByProduct.get(entry.item.product.id)!
+                    .currentProductFileId,
                   sellerId: entry.item.product.sellerId,
                   productTitle: entry.item.product.title,
                   productSlug: entry.item.product.slug,
@@ -465,6 +527,9 @@ export class OrdersService {
                 slug: true,
                 price: true,
                 category: { select: { id: true, name: true, slug: true } },
+                currentProductFile: {
+                  select: { id: true, version: true, publishedAt: true },
+                },
                 files: {
                   where: { isActive: true, deletedAt: null },
                   orderBy: [
@@ -481,6 +546,9 @@ export class OrdersService {
                   },
                 },
               },
+            },
+            productFile: {
+              select: { id: true, version: true, publishedAt: true },
             },
             seller: {
               select: { id: true, shopName: true, slug: true, userId: true },
@@ -547,6 +615,20 @@ export class OrdersService {
       quantity: item.quantity,
       totalPrice: Number(item.totalPrice),
       discountAmount: Number(item.discountAmount ?? 0),
+      purchasedVersion: item.productFile
+        ? {
+            id: item.productFile.id,
+            version: item.productFile.version,
+            publishedAt: item.productFile.publishedAt,
+          }
+        : null,
+      currentVersion: item.product?.currentProductFile
+        ? {
+            id: item.product.currentProductFile.id,
+            version: item.product.currentProductFile.version,
+            publishedAt: item.product.currentProductFile.publishedAt,
+          }
+        : null,
       ...(buyerSafe
         ? {
             couponCode: item.couponCode,

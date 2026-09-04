@@ -4,24 +4,24 @@ import {
   AlertTriangle,
   Download,
   FileArchive,
+  History,
+  Plus,
   RefreshCw,
-  Replace,
 } from "lucide-react";
-import { useEffect, useId, useState } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { ConfirmationSummary } from "@/components/ui/confirmation-summary";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Dialog } from "@/components/ui/dialog";
 import { FileUploadField } from "@/components/ui/FileUploadField";
+import { Input } from "@/components/ui/input";
 import { Toast } from "@/components/ui/toast";
 import { MAX_SOURCE_FILE_SIZE_MB } from "@/lib/constants";
 import { sellerApi } from "@/lib/seller";
 import { formatFileSize } from "@/lib/utils";
-import type {
-  ProductStatus,
-  SellerProductSource,
-} from "@/types/seller";
+import type { ProductStatus, SellerProductSource } from "@/types/seller";
 
+const VERSION_PATTERN = /^\d+\.\d+\.\d+$/;
 const SOURCE_MIME_TYPES = new Set([
   "application/zip",
   "application/x-zip-compressed",
@@ -37,157 +37,255 @@ export function SellerProductFileSection({
   productId: string;
   productStatus: ProductStatus;
 }) {
-  const replaceDescriptionId = useId();
-  const [source, setSource] = useState<SellerProductSource | null>(null);
-  const [sourceLoading, setSourceLoading] = useState(true);
-  const [sourceError, setSourceError] = useState("");
-  const [sourceDownloadLoading, setSourceDownloadLoading] = useState(false);
-  const [replaceOpen, setReplaceOpen] = useState(false);
-  const [replaceFile, setReplaceFile] = useState<File | null>(null);
-  const [replaceError, setReplaceError] = useState("");
-  const [replaceConfirmOpen, setReplaceConfirmOpen] = useState(false);
-  const [replaceSubmitting, setReplaceSubmitting] = useState(false);
+  const descriptionId = useId();
+  const [versions, setVersions] = useState<SellerProductSource[]>([]);
+  const [effectiveStatus, setEffectiveStatus] = useState(productStatus);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
+  const [downloadingId, setDownloadingId] = useState<string | null>(null);
+  const [createOpen, setCreateOpen] = useState(false);
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [versionNumber, setVersionNumber] = useState("");
+  const [changelog, setChangelog] = useState("");
+  const [sourceFile, setSourceFile] = useState<File | null>(null);
+  const [formError, setFormError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
   const [toast, setToast] = useState<{
     message: string;
     type: "success" | "error";
   } | null>(null);
 
-  async function loadSource() {
-    setSourceLoading(true);
-    setSourceError("");
+  const currentVersion = useMemo(
+    () => versions.find((version) => version.isCurrent) ?? null,
+    [versions],
+  );
+  const history = useMemo(
+    () => versions.filter((version) => !version.isCurrent),
+    [versions],
+  );
+  const publishBlocked =
+    effectiveStatus === "pending" || effectiveStatus === "admin_hidden";
+
+  async function loadVersions() {
+    setLoading(true);
+    setLoadError("");
     try {
-      setSource(await sellerApi.getProductSource(productId));
+      setVersions(await sellerApi.getProductVersions(productId));
     } catch (error) {
-      setSourceError(
+      setLoadError(
         error instanceof Error
           ? error.message
-          : "Không thể tải thông tin tệp nguồn.",
+          : "Không thể tải lịch sử phiên bản.",
       );
     } finally {
-      setSourceLoading(false);
+      setLoading(false);
     }
   }
 
   useEffect(() => {
-    void loadSource();
+    setEffectiveStatus(productStatus);
+  }, [productStatus]);
+
+  useEffect(() => {
+    void loadVersions();
   }, [productId]);
 
   useEffect(() => {
     if (!toast) return;
-    const timeout = window.setTimeout(() => setToast(null), 2600);
+    const timeout = window.setTimeout(() => setToast(null), 2800);
     return () => window.clearTimeout(timeout);
   }, [toast]);
 
-  function selectReplacement(file: File | null) {
-    setReplaceError("");
-    setReplaceFile(null);
-    if (!file) return;
+  function openCreateDialog() {
+    if (publishBlocked) return;
+    setVersionNumber(suggestNextVersion(currentVersion?.version));
+    setChangelog("");
+    setSourceFile(null);
+    setFormError("");
+    setCreateOpen(true);
+  }
 
-    const lowerName = file.name.toLowerCase();
-    if (!lowerName.endsWith(".zip") && !lowerName.endsWith(".rar")) {
-      setReplaceError("Chỉ hỗ trợ tệp .zip hoặc .rar.");
+  function closeCreateDialog() {
+    if (submitting) return;
+    setCreateOpen(false);
+    setVersionNumber("");
+    setChangelog("");
+    setSourceFile(null);
+    setFormError("");
+  }
+
+  function selectSource(file: File | null) {
+    setFormError("");
+    setSourceFile(null);
+    if (!file) return;
+    const name = file.name.toLowerCase();
+    if (!name.endsWith(".zip") && !name.endsWith(".rar")) {
+      setFormError("Chỉ hỗ trợ tệp .zip hoặc .rar.");
       return;
     }
     if (file.type && !SOURCE_MIME_TYPES.has(file.type)) {
-      setReplaceError("Loại tệp không hợp lệ. Vui lòng chọn tệp ZIP hoặc RAR.");
+      setFormError("Loại tệp không hợp lệ. Vui lòng chọn tệp ZIP hoặc RAR.");
       return;
     }
     if (file.size > MAX_SOURCE_FILE_SIZE_MB * 1024 * 1024) {
-      setReplaceError(
+      setFormError(
         `Tệp vượt quá dung lượng cho phép ${MAX_SOURCE_FILE_SIZE_MB} MB.`,
       );
       return;
     }
-
-    setReplaceFile(file);
+    setSourceFile(file);
   }
 
-  function closeReplaceDialog() {
-    if (replaceSubmitting) return;
-    setReplaceOpen(false);
-    setReplaceFile(null);
-    setReplaceError("");
-  }
-
-  async function downloadSource() {
-    if (!source || sourceDownloadLoading) return;
-    setSourceDownloadLoading(true);
-    try {
-      await sellerApi.downloadProductSource(productId, source.originalName);
-      setToast({ message: "Đang tải tệp nguồn...", type: "success" });
-    } catch (error) {
-      setToast({
-        message:
-          error instanceof Error ? error.message : "Không thể tải tệp nguồn.",
-        type: "error",
-      });
-    } finally {
-      setSourceDownloadLoading(false);
+  function proceedToConfirm() {
+    const normalizedVersion = versionNumber.trim();
+    const normalizedChangelog = changelog.trim();
+    if (!VERSION_PATTERN.test(normalizedVersion)) {
+      setFormError("Phiên bản phải có dạng major.minor.patch, ví dụ 1.2.0.");
+      return;
     }
+    if (!normalizedChangelog) {
+      setFormError("Vui lòng nhập nội dung cập nhật.");
+      return;
+    }
+    if (normalizedChangelog.length > 5000) {
+      setFormError("Nội dung cập nhật không được vượt quá 5000 ký tự.");
+      return;
+    }
+    if (!sourceFile) {
+      setFormError("Vui lòng chọn tệp nguồn cho phiên bản mới.");
+      return;
+    }
+    setVersionNumber(normalizedVersion);
+    setChangelog(normalizedChangelog);
+    setCreateOpen(false);
+    setConfirmOpen(true);
   }
 
-  async function replaceSource() {
-    if (!replaceFile || replaceSubmitting) return;
-    setReplaceSubmitting(true);
-    setReplaceError("");
+  async function createVersion() {
+    if (!sourceFile || submitting) return;
+    setSubmitting(true);
+    setFormError("");
     try {
-      const updated = await sellerApi.replaceProductSource(
-        productId,
-        replaceFile,
-      );
-      setSource(updated);
-      setReplaceConfirmOpen(false);
-      setReplaceOpen(false);
-      setReplaceFile(null);
+      const created = await sellerApi.createProductVersion(productId, {
+        version: versionNumber,
+        changelog,
+        file: sourceFile,
+      });
+      setVersions((current) => [
+        { ...created, isCurrent: true, isActive: true },
+        ...current.map((version) => ({
+          ...version,
+          isCurrent: false,
+          isActive: false,
+        })),
+      ]);
+      if (effectiveStatus === "approved") setEffectiveStatus("pending");
+      setConfirmOpen(false);
+      setCreateOpen(false);
+      setSourceFile(null);
       setToast({
-        message: "Đã thay thế tệp nguồn thành công.",
+        message: "Đã tạo phiên bản sản phẩm thành công.",
         type: "success",
       });
     } catch (error) {
       const message =
         error instanceof Error
           ? error.message
-          : "Không thể thay thế tệp nguồn.";
-      setReplaceError(message);
-      setReplaceConfirmOpen(false);
-      setReplaceOpen(true);
+          : "Không thể tạo phiên bản sản phẩm.";
+      setFormError(message);
+      setConfirmOpen(false);
+      setCreateOpen(true);
       setToast({ message, type: "error" });
     } finally {
-      setReplaceSubmitting(false);
+      setSubmitting(false);
+    }
+  }
+
+  async function downloadVersion(version: SellerProductSource) {
+    if (downloadingId) return;
+    setDownloadingId(version.id);
+    try {
+      await sellerApi.downloadProductVersion(
+        productId,
+        version.id,
+        version.originalName,
+      );
+      setToast({ message: "Đang tải phiên bản...", type: "success" });
+    } catch (error) {
+      setToast({
+        message:
+          error instanceof Error ? error.message : "Không thể tải phiên bản.",
+        type: "error",
+      });
+    } finally {
+      setDownloadingId(null);
     }
   }
 
   return (
     <>
-      <section className="neo-card mt-6 bg-white p-5" aria-labelledby="seller-source-title">
-        <div className="flex items-start gap-3 border-b-2 border-black pb-4">
-          <span className="grid h-11 w-11 shrink-0 place-items-center border-2 border-black bg-acid shadow-brutal-sm">
-            <FileArchive aria-hidden="true" className="h-5 w-5" />
-          </span>
-          <div className="min-w-0">
-            <p className="text-xs font-black uppercase text-muted">
-              Tệp sản phẩm
-            </p>
-            <h2 id="seller-source-title" className="neo-card-title mt-1">
-              Tệp nguồn hiện tại
-            </h2>
+      <section
+        className="neo-card mt-6 bg-white p-5"
+        aria-labelledby="seller-versions-title"
+      >
+        <div className="flex flex-col justify-between gap-4 border-b-2 border-black pb-4 sm:flex-row sm:items-start">
+          <div className="flex min-w-0 items-start gap-3">
+            <span className="grid h-11 w-11 shrink-0 place-items-center border-2 border-black bg-acid shadow-brutal-sm">
+              <FileArchive aria-hidden="true" className="h-5 w-5" />
+            </span>
+            <div className="min-w-0">
+              <p className="text-xs font-black uppercase text-muted">
+                Tệp sản phẩm
+              </p>
+              <h2 id="seller-versions-title" className="neo-card-title mt-1">
+                Phiên bản sản phẩm
+              </h2>
+            </div>
           </div>
+          <Button
+            type="button"
+            variant="yellow"
+            disabled={loading || publishBlocked}
+            onClick={openCreateDialog}
+          >
+            <Plus aria-hidden="true" className="h-4 w-4" />
+            Tạo phiên bản mới
+          </Button>
         </div>
 
-        {sourceLoading ? (
-          <p className="py-6 font-black" role="status">
-            Đang tải thông tin tệp nguồn...
+        {effectiveStatus === "approved" ? (
+          <p className="mt-4 flex items-start gap-2 border-2 border-black bg-acid p-3 text-sm font-bold">
+            <AlertTriangle aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
+            Phiên bản mới sẽ đưa sản phẩm về trạng thái chờ duyệt trước khi tiếp
+            tục hiển thị công khai.
+          </p>
+        ) : null}
+        {effectiveStatus === "pending" ? (
+          <p className="mt-4 border-2 border-black bg-paper p-3 text-sm font-bold">
+            Sản phẩm đang chờ duyệt. Không thể tạo thêm phiên bản cho tới khi
+            quá trình kiểm duyệt hoàn tất.
+          </p>
+        ) : null}
+        {effectiveStatus === "admin_hidden" ? (
+          <p className="mt-4 flex items-start gap-2 border-2 border-black bg-punch p-3 text-sm font-bold">
+            <AlertTriangle aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
+            Sản phẩm đang bị Admin ẩn. Seller không thể publish phiên bản mới.
           </p>
         ) : null}
 
-        {!sourceLoading && sourceError ? (
+        {loading ? (
+          <p className="py-6 font-black" role="status">
+            Đang tải lịch sử phiên bản...
+          </p>
+        ) : null}
+        {!loading && loadError ? (
           <div className="mt-5 border-2 border-black bg-punch p-4">
-            <p className="font-black">{sourceError}</p>
+            <p className="font-black">{loadError}</p>
             <Button
               type="button"
               variant="secondary"
               className="mt-3"
-              onClick={() => void loadSource()}
+              onClick={() => void loadVersions()}
             >
               <RefreshCw aria-hidden="true" className="h-4 w-4" />
               Thử lại
@@ -195,119 +293,117 @@ export function SellerProductFileSection({
           </div>
         ) : null}
 
-        {!sourceLoading && !sourceError && source ? (
+        {!loading && !loadError && currentVersion ? (
           <div className="mt-5">
-            <div className="min-w-0 border-2 border-black bg-paper p-4 shadow-brutal-sm">
-              <p
-                className="break-all text-base font-black text-black sm:text-lg"
-                title={source.originalName}
-              >
-                {source.originalName}
-              </p>
-              <dl className="mt-4 grid gap-3 text-sm sm:grid-cols-2">
-                <Metadata label="Dung lượng" value={formatFileSize(source.size)} />
-                <Metadata
-                  label="Định dạng"
-                  value={source.fileExt.replace(/^\./, "").toUpperCase() || "-"}
-                />
-                <Metadata label="Tải lên lúc" value={formatUploadedAt(source.createdAt)} />
-                <Metadata label="Trạng thái" value="Đang sử dụng" />
-              </dl>
-            </div>
-
-            {productStatus === "admin_hidden" ? (
-              <p className="mt-4 flex items-start gap-2 border-2 border-black bg-punch p-3 text-sm font-bold">
-                <AlertTriangle aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
-                Thay tệp không làm thay đổi trạng thái kiểm duyệt; chỉ Admin có
-                thể khôi phục hiển thị sản phẩm.
-              </p>
-            ) : null}
-
-            <div className="mt-5 grid gap-3 sm:grid-cols-2">
-              <Button
-                type="button"
-                variant="secondary"
-                disabled={sourceDownloadLoading || replaceSubmitting}
-                onClick={() => void downloadSource()}
-              >
-                <Download aria-hidden="true" className="h-4 w-4" />
-                {sourceDownloadLoading ? "Đang tải xuống..." : "Tải xuống"}
-              </Button>
-              <Button
-                type="button"
-                variant="yellow"
-                disabled={sourceDownloadLoading || replaceSubmitting}
-                onClick={() => setReplaceOpen(true)}
-              >
-                <Replace aria-hidden="true" className="h-4 w-4" />
-                Thay thế tệp
-              </Button>
-            </div>
+            <p className="neo-label mb-3">Phiên bản hiện tại</p>
+            <VersionCard
+              version={currentVersion}
+              current
+              downloading={downloadingId === currentVersion.id}
+              onDownload={() => void downloadVersion(currentVersion)}
+            />
           </div>
         ) : null}
 
-        {!sourceLoading && !sourceError && !source ? (
-          <div className="mt-5 border-2 border-black bg-acid p-4">
+        {!loading && !loadError && !currentVersion ? (
+          <div className="mt-5 border-2 border-black bg-punch p-4">
             <p className="font-black">
-              {productStatus === "draft"
-                ? "Chưa có tệp nguồn."
-                : "Không tìm thấy tệp nguồn đang hoạt động."}
+              Không tìm thấy phiên bản nguồn hiện tại.
             </p>
-            <Button
-              type="button"
-              variant="secondary"
-              className="mt-3"
-              onClick={() => setReplaceOpen(true)}
-            >
-              <Replace aria-hidden="true" className="h-4 w-4" />
-              Chọn tệp nguồn
-            </Button>
+          </div>
+        ) : null}
+
+        {!loading && !loadError && history.length > 0 ? (
+          <div className="mt-6">
+            <p className="neo-label flex items-center gap-2">
+              <History aria-hidden="true" className="h-4 w-4" />
+              Lịch sử phiên bản
+            </p>
+            <div className="mt-3 grid gap-4">
+              {history.map((version) => (
+                <VersionCard
+                  key={version.id}
+                  version={version}
+                  downloading={downloadingId === version.id}
+                  onDownload={() => void downloadVersion(version)}
+                />
+              ))}
+            </div>
           </div>
         ) : null}
       </section>
 
       <Dialog
-        open={replaceOpen}
-        title="Thay thế tệp nguồn"
+        open={createOpen}
+        title="Tạo phiên bản mới"
         size="md"
-        onClose={closeReplaceDialog}
+        onClose={closeCreateDialog}
         closeOnBackdrop
         closeOnEscape
         lockBodyScroll
         hideFooter
-        descriptionId={replaceDescriptionId}
+        descriptionId={descriptionId}
       >
         <div className="grid gap-4">
-          <p id={replaceDescriptionId} className="text-sm font-semibold leading-6 text-muted">
-            Tệp mới sẽ thay thế tệp đang được sử dụng sau khi lưu thành công.
+          <p id={descriptionId} className="text-sm font-semibold text-muted">
+            Phiên bản và source đã publish là bất biến. Nếu cần sửa source, hãy
+            tạo một version cao hơn.
           </p>
-          {source ? (
-            <p className="min-w-0 break-all border-2 border-black bg-paper p-3 text-sm font-bold">
-              Tệp hiện tại: {source.originalName}
+          <div className="grid gap-2">
+            <label htmlFor={`${descriptionId}-version`} className="neo-label">
+              Phiên bản
+            </label>
+            <Input
+              id={`${descriptionId}-version`}
+              value={versionNumber}
+              maxLength={32}
+              placeholder="1.1.0"
+              disabled={submitting}
+              onChange={(event) => {
+                setVersionNumber(event.target.value);
+                setFormError("");
+              }}
+            />
+          </div>
+          <div className="grid gap-2">
+            <label htmlFor={`${descriptionId}-changelog`} className="neo-label">
+              Nội dung cập nhật
+            </label>
+            <textarea
+              id={`${descriptionId}-changelog`}
+              className="neo-input min-h-32 resize-y p-3"
+              value={changelog}
+              maxLength={5000}
+              disabled={submitting}
+              placeholder="Mô tả thay đổi, sửa lỗi hoặc tính năng mới..."
+              onChange={(event) => {
+                setChangelog(event.target.value);
+                setFormError("");
+              }}
+            />
+            <p className="text-right text-xs font-bold text-muted">
+              {changelog.length}/5000
             </p>
-          ) : null}
+          </div>
           <FileUploadField
-            label="Chọn tệp ZIP hoặc RAR"
+            label="Tệp nguồn phiên bản"
             accept=".zip,.rar"
-            value={replaceFile}
-            onChange={selectReplacement}
+            value={sourceFile}
+            onChange={selectSource}
             helperText={`Chỉ hỗ trợ .zip hoặc .rar, tối đa ${MAX_SOURCE_FILE_SIZE_MB}MB`}
-            error={replaceError}
-            disabled={replaceSubmitting}
-            isUploading={replaceSubmitting}
+            error={formError}
+            disabled={submitting}
+            isUploading={submitting}
           />
           <div className="grid gap-3 sm:grid-cols-2">
-            <Button type="button" variant="secondary" onClick={closeReplaceDialog}>
+            <Button type="button" variant="secondary" onClick={closeCreateDialog}>
               Hủy
             </Button>
             <Button
               type="button"
               variant="yellow"
-              disabled={!replaceFile || Boolean(replaceError) || replaceSubmitting}
-              onClick={() => {
-                setReplaceOpen(false);
-                setReplaceConfirmOpen(true);
-              }}
+              disabled={submitting}
+              onClick={proceedToConfirm}
             >
               Tiếp tục
             </Button>
@@ -316,23 +412,27 @@ export function SellerProductFileSection({
       </Dialog>
 
       <ConfirmDialog
-        open={replaceConfirmOpen}
-        title="Xác nhận thay thế tệp nguồn?"
-        description="Tệp mới sẽ trở thành source đang được sử dụng của sản phẩm. Tệp hiện tại chỉ được dọn dẹp sau khi tệp mới được lưu thành công."
-        confirmText="Thay thế tệp"
-        loading={replaceSubmitting}
-        onConfirm={() => void replaceSource()}
+        open={confirmOpen}
+        title="Xác nhận tạo phiên bản?"
+        description="Phiên bản mới sẽ trở thành source hiện tại. Source của các phiên bản cũ vẫn được giữ lại cho lịch sử và quyền tải xuống."
+        confirmText="Tạo phiên bản"
+        loading={submitting}
+        onConfirm={() => void createVersion()}
         onClose={() => {
-          if (!replaceSubmitting) {
-            setReplaceConfirmOpen(false);
-            setReplaceOpen(true);
+          if (!submitting) {
+            setConfirmOpen(false);
+            setCreateOpen(true);
           }
         }}
       >
         <ConfirmationSummary
           items={[
-            { label: "Tệp mới", value: replaceFile?.name ?? "-" },
-            { label: "Dung lượng", value: replaceFile ? formatFileSize(replaceFile.size) : "-" },
+            { label: "Phiên bản", value: versionNumber || "-" },
+            { label: "Tệp nguồn", value: sourceFile?.name ?? "-" },
+            {
+              label: "Dung lượng",
+              value: sourceFile ? formatFileSize(sourceFile.size) : "-",
+            },
           ]}
         />
       </ConfirmDialog>
@@ -342,16 +442,77 @@ export function SellerProductFileSection({
   );
 }
 
-function Metadata({ label, value }: { label: string; value: string }) {
+function VersionCard({
+  version,
+  current = false,
+  downloading,
+  onDownload,
+}: {
+  version: SellerProductSource;
+  current?: boolean;
+  downloading: boolean;
+  onDownload: () => void;
+}) {
   return (
-    <div className="min-w-0">
-      <dt className="text-xs font-black uppercase text-muted">{label}</dt>
-      <dd className="mt-1 break-words font-black text-black">{value}</dd>
-    </div>
+    <article className="min-w-0 border-2 border-black bg-paper p-4 shadow-brutal-sm">
+      <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <h3 className="text-lg font-black text-black">
+              {version.version ?? "Legacy"}
+            </h3>
+            {current ? (
+              <span className="border-2 border-black bg-grass px-2 py-0.5 text-xs font-black uppercase">
+                Hiện tại
+              </span>
+            ) : null}
+          </div>
+          <p className="mt-2 break-all font-black" title={version.originalName}>
+            {version.originalName}
+          </p>
+          <p className="mt-1 text-sm font-semibold text-muted">
+            {formatFileSize(version.size)} ·{" "}
+            {version.fileExt.replace(/^\./, "").toUpperCase()} ·{" "}
+            {formatPublishedAt(version.publishedAt ?? version.createdAt)}
+          </p>
+        </div>
+        <Button
+          type="button"
+          variant={current ? "yellow" : "secondary"}
+          disabled={downloading}
+          onClick={onDownload}
+        >
+          <Download aria-hidden="true" className="h-4 w-4" />
+          {downloading ? "Đang tải..." : "Tải xuống"}
+        </Button>
+      </div>
+      {version.changelog ? (
+        <p className="mt-4 whitespace-pre-wrap break-words border-t-2 border-black pt-3 text-sm font-semibold leading-6">
+          {version.changelog}
+        </p>
+      ) : null}
+    </article>
   );
 }
 
-function formatUploadedAt(value: string) {
+function suggestNextVersion(current?: string | null) {
+  if (!current || !VERSION_PATTERN.test(current)) return "1.0.0";
+  const [major, minor, patch] = current.split(".");
+  return `${major}.${minor}.${incrementDecimalString(patch)}`;
+}
+
+function incrementDecimalString(value: string) {
+  const digits = value.split("");
+  let carry = 1;
+  for (let index = digits.length - 1; index >= 0 && carry; index -= 1) {
+    const next = Number(digits[index]) + carry;
+    digits[index] = String(next % 10);
+    carry = next >= 10 ? 1 : 0;
+  }
+  return carry ? `1${digits.join("")}` : digits.join("");
+}
+
+function formatPublishedAt(value: string) {
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? "-" : date.toLocaleString("vi-VN");
 }

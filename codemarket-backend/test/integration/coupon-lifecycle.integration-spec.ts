@@ -160,7 +160,7 @@ describe("Coupon checkout and payment lifecycle (MySQL integration)", () => {
     price = 100_000,
   ) {
     const suffix = ++fixtureSequence;
-    return prisma.product.create({
+    const product = await prisma.product.create({
       data: {
         sellerId: owner.sellerId,
         categoryId: owner.categoryId,
@@ -172,6 +172,28 @@ describe("Coupon checkout and payment lifecycle (MySQL integration)", () => {
         approvedAt: new Date(),
         publishedAt: new Date(),
       },
+    });
+    const source = await prisma.productFile.create({
+      data: {
+        productId: product.id,
+        originalName: `integration-product-${suffix}.zip`,
+        fileName: `integration-product-${suffix}.zip`,
+        fileExt: '.zip',
+        mimeType: 'application/zip',
+        size: 1024,
+        path: `products/${product.id}/versions/1.0.0/source.zip`,
+        storageDriver: 'r2',
+        bucket: 'files',
+        storageKey: `products/${product.id}/versions/1.0.0/source.zip`,
+        version: '1.0.0',
+        changelog: 'Initial test release',
+        isActive: true,
+        publishedAt: new Date(),
+      },
+    });
+    return prisma.product.update({
+      where: { id: product.id },
+      data: { currentProductFileId: source.id },
     });
   }
 
@@ -237,6 +259,13 @@ describe("Coupon checkout and payment lifecycle (MySQL integration)", () => {
     const { product } = await createCatalog();
     const { buyer } = await prepareBuyer(product.id);
     const order = await createOrder(buyer.id, "reconcile-paid-order-0001");
+    const productWithVersion = await prisma.product.findUniqueOrThrow({
+      where: { id: product.id },
+      select: { currentProductFileId: true },
+    });
+    expect(order.items[0].purchasedVersion?.id).toBe(
+      productWithVersion.currentProductFileId,
+    );
     const payment = await createPayosPayment(order.id, buyer.id);
     payosService.getPaymentLink.mockResolvedValueOnce({
       id: payment.paymentLinkId,

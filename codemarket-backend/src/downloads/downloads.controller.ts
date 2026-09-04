@@ -2,6 +2,7 @@ import { Controller, Get, Ip, Param, Query, Req, Res, StreamableFile, UseGuards 
 import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Request, Response } from 'express';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
+import { buildContentDisposition } from '../common/http/content-disposition.util';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { DownloadsService } from './downloads.service';
 import { MaintenanceScope } from '@prisma/client';
@@ -17,7 +18,7 @@ export class DownloadsController {
 
   @Get()
   @ApiOperation({ summary: 'List purchased products available for download' })
-  @ApiOkResponse({ description: 'Purchased products with active files' })
+  @ApiOkResponse({ description: 'Purchased products with retained versions' })
   findPurchasedProducts(@CurrentUser('id') userId: string) {
     return this.downloadsService.findPurchasedProducts(userId);
   }
@@ -55,7 +56,9 @@ export class DownloadsController {
     response.set({
       'Content-Type': file.mimeType,
       'Content-Length': file.size.toString(),
-      'Content-Disposition': `attachment; filename="${encodeURIComponent(file.fileName)}"`,
+      'Content-Disposition': buildContentDisposition(file.fileName),
+      'Cache-Control': 'private, no-store',
+      'X-Content-Type-Options': 'nosniff',
     });
 
     return new StreamableFile(file.stream);

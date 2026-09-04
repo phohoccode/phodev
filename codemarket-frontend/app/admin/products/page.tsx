@@ -10,7 +10,7 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
 import { Toast } from "@/components/ui/toast";
 import { adminApi } from "@/lib/admin";
-import { formatCurrency } from "@/lib/utils";
+import { formatCurrency, formatFileSize } from "@/lib/utils";
 import type { AdminProduct } from "@/types/admin";
 import { VI } from "@/lib/i18n/vi";
 
@@ -111,13 +111,14 @@ export default function AdminProductsPage() {
       />
 
       <div className="neo-card overflow-x-auto bg-white p-4">
-        <table className="w-full min-w-[900px] table-fixed text-left">
+        <table className="w-full min-w-[1080px] table-fixed text-left">
           <colgroup>
             <col className="w-[280px]" />
             <col className="w-[180px]" />
             <col className="w-[140px]" />
             <col className="w-[120px]" />
             <col className="w-[130px]" />
+            <col className="w-[210px]" />
             <col className="w-[240px]" />
           </colgroup>
           <thead>
@@ -127,13 +128,14 @@ export default function AdminProductsPage() {
               <th className="p-3">Giá</th>
               <th className="p-3">Đánh giá</th>
               <th className="p-3">Trạng thái</th>
+              <th className="p-3">Phiên bản nguồn</th>
               <th className="p-3">Thao tác</th>
             </tr>
           </thead>
           <tbody>
             {loading ? (
               <tr>
-                <td colSpan={6} className="p-4">
+                <td colSpan={7} className="p-4">
                   <AdminLoadingState label="ĐANG TẢI SẢN PHẨM..." />
                 </td>
               </tr>
@@ -177,6 +179,40 @@ export default function AdminProductsPage() {
                   </td>
                   <td className="p-3">
                     <StatusBadge value={p.status} />
+                  </td>
+                  <td className="min-w-0 p-3 align-top">
+                    {p.currentVersion?.version ? (
+                      <details>
+                        <summary className="cursor-pointer break-words font-black">
+                          v{p.currentVersion.version} ({p.versions?.length ?? 0})
+                        </summary>
+                        <div className="mt-2 grid max-h-56 gap-2 overflow-y-auto pr-1 text-xs">
+                          {(p.versions ?? []).map((version) => (
+                            <div
+                              key={version.id}
+                              className="border-2 border-black bg-paper p-2"
+                            >
+                              <p className="break-words font-black">
+                                v{version.version ?? "Legacy"}
+                              </p>
+                              <p
+                                className="break-all font-semibold text-muted"
+                                title={version.originalName}
+                              >
+                                {version.originalName} · {formatFileSize(version.size)}
+                              </p>
+                              {version.changelog ? (
+                                <p className="mt-1 whitespace-pre-wrap break-words font-semibold text-muted">
+                                  {version.changelog}
+                                </p>
+                              ) : null}
+                            </div>
+                          ))}
+                        </div>
+                      </details>
+                    ) : (
+                      <span className="font-bold text-muted">Chưa có</span>
+                    )}
                   </td>
                   <td className="p-3">
                     <div className="flex gap-2 flex-wrap">
@@ -283,7 +319,7 @@ export default function AdminProductsPage() {
             {!loading && items.length === 0 ? (
               <tr>
                 <td
-                  colSpan={6}
+                  colSpan={7}
                   className="p-6 text-center font-black uppercase text-muted"
                 >
                   {VI.EMPTY_STATES.NO_PRODUCTS}

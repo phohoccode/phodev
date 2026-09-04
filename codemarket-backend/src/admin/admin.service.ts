@@ -306,6 +306,35 @@ export class AdminService {
         include: {
           category: { select: { id: true, name: true, slug: true } },
           seller: { select: { id: true, shopName: true, slug: true } },
+          currentProductFile: {
+            select: {
+              id: true,
+              version: true,
+              changelog: true,
+              originalName: true,
+              fileExt: true,
+              size: true,
+              publishedAt: true,
+            },
+          },
+          files: {
+            where: { version: { not: null }, deletedAt: null },
+            select: {
+              id: true,
+              version: true,
+              changelog: true,
+              originalName: true,
+              fileExt: true,
+              size: true,
+              publishedAt: true,
+            },
+            orderBy: [
+              { publishedAt: "desc" },
+              { createdAt: "desc" },
+              { id: "desc" },
+            ],
+            take: 50,
+          },
         },
         orderBy: [{ createdAt: "desc" }, { id: "desc" }],
         skip,
@@ -322,30 +351,45 @@ export class AdminService {
   }
 
   async approveProduct(actorId: string, id: string) {
-    const activeFile = await this.prisma.productFile.findFirst({
-      where: { productId: id, isActive: true, deletedAt: null },
-      select: { id: true },
-    });
-    if (!activeFile) {
-      throw new BadRequestException(
-        "Sản phẩm cần có file ZIP nguồn trước khi duyệt.",
-      );
-    }
     const current = await this.prisma.product.findUnique({
       where: { id },
-      select: { status: true },
-    });
-    if (!current) throw new NotFoundException("Không tìm thấy sản phẩm.");
-
-    const product = await this.prisma.product.update({
-      where: { id },
-      data: {
-        status: ProductStatus.approved,
-        rejectReason: null,
-        approvedAt: new Date(),
-        publishedAt: new Date(),
+      select: {
+        status: true,
+        currentProductFile: {
+          select: { id: true, version: true, deletedAt: true },
+        },
       },
     });
+    if (!current) throw new NotFoundException("Không tìm thấy sản phẩm.");
+    if (
+      !current.currentProductFile ||
+      current.currentProductFile.deletedAt ||
+      !current.currentProductFile.version
+    ) {
+      throw new BadRequestException(
+        "Sản phẩm cần có phiên bản nguồn hợp lệ trước khi duyệt.",
+      );
+    }
+
+    const approvedAt = new Date();
+    const [, product] = await this.prisma.$transaction([
+      this.prisma.productFile.updateMany({
+        where: {
+          id: current.currentProductFile.id,
+          publishedAt: null,
+        },
+        data: { publishedAt: approvedAt },
+      }),
+      this.prisma.product.update({
+        where: { id },
+        data: {
+          status: ProductStatus.approved,
+          rejectReason: null,
+          approvedAt,
+          publishedAt: approvedAt,
+        },
+      }),
+    ]);
     this.sellerRankingService?.invalidateCache();
     await this.audit(actorId, "admin.product.approve", "product", id);
     if (current.status !== ProductStatus.approved) {
@@ -2188,10 +2232,13 @@ export class AdminService {
   }
 
   private product(product: any) {
+    const { files = [], currentProductFile = null, ...rest } = product;
     return {
-      ...product,
+      ...rest,
       price: Number(product.price),
       averageRating: Number(product.averageRating),
+      currentVersion: currentProductFile,
+      versions: files,
     };
   }
 

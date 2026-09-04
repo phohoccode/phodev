@@ -451,29 +451,31 @@ model Category {
 }
 
 model Product {
-  id               String        @id @default(cuid())
-  sellerId         String        @map("seller_id")
-  categoryId       String        @map("category_id")
-  title            String
-  slug             String        @unique
-  shortDescription String?       @map("short_description") @db.VarChar(500)
-  description      String        @db.Text
-  price            Decimal       @db.Decimal(12, 2)
-  demoUrl          String?       @map("demo_url")
-  technologies     Json?
-  status           ProductStatus @default(draft)
-  rejectReason     String?       @map("reject_reason") @db.Text
-  salesCount       Int           @default(0) @map("sales_count")
-  downloadCount    Int           @default(0) @map("download_count")
-  averageRating    Decimal       @default(0) @map("average_rating") @db.Decimal(3, 2)
-  reviewCount      Int           @default(0) @map("review_count")
-  approvedAt       DateTime?     @map("approved_at")
-  publishedAt      DateTime?     @map("published_at")
+  id                   String        @id @default(cuid())
+  sellerId             String        @map("seller_id")
+  categoryId           String        @map("category_id")
+  title                String
+  slug                 String        @unique
+  shortDescription     String?       @map("short_description") @db.VarChar(500)
+  description          String        @db.Text
+  price                Decimal       @db.Decimal(12, 2)
+  demoUrl              String?       @map("demo_url")
+  technologies         Json?
+  status               ProductStatus @default(draft)
+  rejectReason         String?       @map("reject_reason") @db.Text
+  salesCount           Int           @default(0) @map("sales_count")
+  downloadCount        Int           @default(0) @map("download_count")
+  averageRating        Decimal       @default(0) @map("average_rating") @db.Decimal(3, 2)
+  reviewCount          Int           @default(0) @map("review_count")
+  approvedAt           DateTime?     @map("approved_at")
+  publishedAt          DateTime?     @map("published_at")
+  currentProductFileId String?       @unique @map("current_product_file_id")
 
   seller             SellerProfile           @relation(fields: [sellerId], references: [id])
   category           Category                @relation(fields: [categoryId], references: [id])
+  currentProductFile ProductFile?            @relation("CurrentProductFile", fields: [currentProductFileId], references: [id], onDelete: SetNull)
   images             ProductImage[]
-  files              ProductFile[]
+  files              ProductFile[]           @relation("ProductFiles")
   cartItems          CartItem[]
   orderItems         OrderItem[]
   reviews            Review[]
@@ -520,29 +522,35 @@ model ProductImage {
 }
 
 model ProductFile {
-  id            String  @id @default(cuid())
-  productId     String  @map("product_id")
-  originalName  String  @map("original_name")
-  fileName      String  @map("file_name")
-  fileExt       String  @map("file_ext")
-  mimeType      String  @map("mime_type")
+  id            String    @id @default(cuid())
+  productId     String    @map("product_id")
+  originalName  String    @map("original_name")
+  fileName      String    @map("file_name")
+  fileExt       String    @map("file_ext")
+  mimeType      String    @map("mime_type")
   size          Int
   path          String
-  storageDriver String? @map("storage_driver")
+  storageDriver String?   @map("storage_driver")
   bucket        String?
-  storageKey    String? @map("storage_key")
+  storageKey    String?   @map("storage_key")
   version       String?
+  changelog     String?   @db.Text
   checksum      String?
-  isActive      Boolean @default(true) @map("is_active")
+  isActive      Boolean   @default(true) @map("is_active")
+  publishedAt   DateTime? @map("published_at")
 
-  product   Product    @relation(fields: [productId], references: [id], onDelete: Cascade)
-  downloads Download[]
+  product           Product     @relation("ProductFiles", fields: [productId], references: [id], onDelete: Cascade)
+  currentForProduct Product?    @relation("CurrentProductFile")
+  orderItems        OrderItem[]
+  downloads         Download[]
 
   createdAt DateTime  @default(now()) @map("created_at")
   updatedAt DateTime  @updatedAt @map("updated_at")
   deletedAt DateTime? @map("deleted_at")
 
+  @@unique([productId, version])
   @@index([productId])
+  @@index([productId, isActive])
   @@map("product_files")
 }
 
@@ -612,6 +620,7 @@ model OrderItem {
   id             String      @id @default(cuid())
   orderId        String      @map("order_id")
   productId      String      @map("product_id")
+  productFileId  String?     @map("product_file_id")
   sellerId       String      @map("seller_id")
   productTitle   String      @map("product_title")
   productSlug    String      @map("product_slug")
@@ -626,6 +635,7 @@ model OrderItem {
 
   order              Order               @relation(fields: [orderId], references: [id], onDelete: Cascade)
   product            Product             @relation(fields: [productId], references: [id])
+  productFile        ProductFile?        @relation(fields: [productFileId], references: [id], onDelete: Restrict)
   seller             SellerProfile       @relation(fields: [sellerId], references: [id])
   reviews            Review[]
   downloads          Download[]
@@ -640,6 +650,7 @@ model OrderItem {
 
   @@index([orderId])
   @@index([productId])
+  @@index([productFileId])
   @@index([sellerId])
   @@map("order_items")
 }

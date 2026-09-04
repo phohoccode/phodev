@@ -107,7 +107,10 @@ Base path: `/api`
 | GET | `/seller/products/:id` | Owner Seller |
 | GET | `/seller/products/:id/source` | Owner Seller |
 | GET | `/seller/products/:id/source/download` | Owner Seller |
-| POST | `/seller/products/:id/files` | Owner Seller |
+| GET | `/seller/products/:id/versions` | Owner Seller |
+| POST | `/seller/products/:id/versions` | Owner Seller |
+| GET | `/seller/products/:id/versions/:versionId/download` | Owner Seller |
+| POST | `/seller/products/:id/files` | Owner Seller (deprecated; returns 400) |
 | GET | `/seller/orders` | Seller |
 | GET | `/seller/revenue` | Seller |
 
@@ -128,4 +131,4 @@ Base path: `/api`
 | GET | `/admin/reports` | Admin |
 | GET | `/admin/audit-logs` | Admin |
 
-Download rule: source files are stored under `uploads/files` and must be streamed through backend download APIs after checking paid order ownership.
+Download rule: immutable source versions are stored in private storage and must be streamed through backend download APIs after checking paid, non-refunded order ownership. A purchase snapshots the current version while the same entitlement can download retained, Admin-approved future versions. Newly submitted versions remain unavailable to Buyers until product approval publishes them.

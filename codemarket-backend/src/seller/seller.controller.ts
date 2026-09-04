@@ -33,6 +33,7 @@ import { RolesGuard } from "../common/guards/roles.guard";
 import { MaintenanceScopes } from "../maintenance/maintenance-scope.decorator";
 import { AuthenticatedUser } from "../auth/interfaces/jwt-payload.interface";
 import { CreateSellerProductDto } from "./dto/create-seller-product.dto";
+import { CreateProductVersionDto } from "./dto/create-product-version.dto";
 import { UpdateSellerProductDto } from "./dto/update-seller-product.dto";
 import { UpsertSellerProfileDto } from "./dto/upsert-seller-profile.dto";
 import { SellerService } from "./seller.service";
@@ -212,6 +213,78 @@ export class SellerController {
       "X-Content-Type-Options": "nosniff",
     });
 
+    return new StreamableFile(file.stream);
+  }
+
+  @Get("products/:id/versions")
+  @ApiOperation({ summary: "List retained versions for an owned product" })
+  listProductVersions(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param("id") productId: string,
+  ) {
+    return this.sellerService.listProductVersions(
+      user.id,
+      user.role,
+      productId,
+    );
+  }
+
+  @Post("products/:id/versions")
+  @MaintenanceScopes(
+    MaintenanceScope.SELLER_OPERATIONS,
+    MaintenanceScope.UPLOADS,
+  )
+  @UseInterceptors(FileInterceptor("file"))
+  @ApiConsumes("multipart/form-data")
+  @ApiBody({
+    schema: {
+      type: "object",
+      required: ["version", "changelog", "file"],
+      properties: {
+        version: { type: "string", example: "1.1.0" },
+        changelog: { type: "string", maxLength: 5000 },
+        file: { type: "string", format: "binary" },
+      },
+    },
+  })
+  @ApiOperation({ summary: "Create an immutable product version" })
+  createProductVersion(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param("id") productId: string,
+    @Body() dto: CreateProductVersionDto,
+    @UploadedFile() file: any,
+  ) {
+    return this.sellerService.createProductVersion(
+      user.id,
+      user.role,
+      productId,
+      dto,
+      file,
+    );
+  }
+
+  @Get("products/:id/versions/:versionId/download")
+  @MaintenanceScopes(MaintenanceScope.DOWNLOADS)
+  @ApiOperation({ summary: "Download an owned historical product version" })
+  async downloadProductVersion(
+    @CurrentUser() user: AuthenticatedUser,
+    @Param("id") productId: string,
+    @Param("versionId") versionId: string,
+    @Res({ passthrough: true }) response: Response,
+  ) {
+    const file = await this.sellerService.prepareVersionDownload(
+      user.id,
+      user.role,
+      productId,
+      versionId,
+    );
+    response.set({
+      "Content-Type": file.mimeType,
+      "Content-Length": file.size.toString(),
+      "Content-Disposition": buildContentDisposition(file.fileName),
+      "Cache-Control": "private, no-store",
+      "X-Content-Type-Options": "nosniff",
+    });
     return new StreamableFile(file.stream);
   }
 

@@ -195,7 +195,14 @@ export default async function ProductDetailPage({
         </div>
 
         <aside className="h-fit min-w-0 neo-card bg-white p-6 lg:sticky lg:top-24">
-          <Badge>{product.category.name}</Badge>
+          <div className="flex flex-wrap gap-2">
+            <Badge>{product.category.name}</Badge>
+            {product.currentVersion?.version ? (
+              <Badge className="bg-grass">
+                Phiên bản {product.currentVersion.version}
+              </Badge>
+            ) : null}
+          </div>
           <div className="mt-5">
             <PriceTag value={product.price} />
           </div>

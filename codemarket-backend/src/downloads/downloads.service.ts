@@ -26,6 +26,19 @@ export class DownloadsService {
       },
       include: {
         order: { select: { id: true, orderNumber: true, paidAt: true } },
+        productFile: {
+          select: {
+            id: true,
+            version: true,
+            changelog: true,
+            originalName: true,
+            fileExt: true,
+            mimeType: true,
+            size: true,
+            publishedAt: true,
+            createdAt: true,
+          },
+        },
         product: {
           select: {
             id: true,
@@ -34,8 +47,26 @@ export class DownloadsService {
             price: true,
             category: { select: { id: true, name: true, slug: true } },
             seller: { select: { id: true, shopName: true, slug: true } },
+            currentProductFileId: true,
+            currentProductFile: {
+              select: {
+                id: true,
+                version: true,
+                changelog: true,
+                originalName: true,
+                fileExt: true,
+                mimeType: true,
+                size: true,
+                publishedAt: true,
+                createdAt: true,
+              },
+            },
             files: {
-              where: { isActive: true, deletedAt: null },
+              where: {
+                version: { not: null },
+                publishedAt: { not: null },
+                deletedAt: null,
+              },
               select: {
                 id: true,
                 originalName: true,
@@ -44,8 +75,16 @@ export class DownloadsService {
                 mimeType: true,
                 size: true,
                 version: true,
+                changelog: true,
+                publishedAt: true,
                 createdAt: true,
               },
+              orderBy: [
+                { publishedAt: 'desc' },
+                { createdAt: 'desc' },
+                { id: 'desc' },
+              ],
+              take: 100,
             },
           },
         },
@@ -56,6 +95,9 @@ export class DownloadsService {
     const byProduct = new Map<string, any>();
     for (const item of orderItems) {
       if (!byProduct.has(item.productId)) {
+        const currentVersion = item.product.currentProductFile?.publishedAt
+          ? item.product.currentProductFile
+          : (item.product.files[0] ?? null);
         byProduct.set(item.productId, {
           orderItemId: item.id,
           order: item.order,
@@ -63,7 +105,16 @@ export class DownloadsService {
             ...item.product,
             price: Number(item.product.price),
           },
-          files: item.product.files,
+          purchasedVersion:
+            item.productFile ?? currentVersion,
+          currentVersion,
+          files: item.product.files.map((file) => ({
+            ...file,
+            isCurrent: file.id === currentVersion?.id,
+            isPurchased:
+              file.id ===
+              (item.productFile?.id ?? currentVersion?.id),
+          })),
         });
       }
     }
@@ -120,16 +171,32 @@ export class DownloadsService {
         price: true,
         category: { select: { id: true, name: true, slug: true } },
         seller: { select: { id: true, shopName: true, slug: true } },
+        currentProductFileId: true,
+        currentProductFile: {
+          select: { id: true, version: true, changelog: true, originalName: true, fileExt: true, mimeType: true, size: true, publishedAt: true, createdAt: true },
+        },
         files: {
-          where: { isActive: true, deletedAt: null },
-          select: { id: true, originalName: true, fileName: true, fileExt: true, mimeType: true, size: true, version: true, createdAt: true },
+          where: {
+            version: { not: null },
+            publishedAt: { not: null },
+            deletedAt: null,
+          },
+          select: { id: true, originalName: true, fileName: true, fileExt: true, mimeType: true, size: true, version: true, changelog: true, publishedAt: true, createdAt: true },
+          orderBy: [{ publishedAt: 'desc' }, { createdAt: 'desc' }, { id: 'desc' }],
+          take: 100,
         },
         orderItems: {
           where: {
             order: { userId, status: OrderStatus.paid, deletedAt: null },
             refunds: { none: { status: 'COMPLETED' } },
           },
-          select: { id: true, order: { select: { id: true, orderNumber: true, paidAt: true } } },
+          select: {
+            id: true,
+            productFile: {
+              select: { id: true, version: true, changelog: true, originalName: true, fileExt: true, mimeType: true, size: true, publishedAt: true, createdAt: true },
+            },
+            order: { select: { id: true, orderNumber: true, paidAt: true } },
+          },
           orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
           take: 1,
         },
@@ -140,11 +207,22 @@ export class DownloadsService {
       const product = byId.get(id);
       const orderItem = product?.orderItems[0];
       if (!product || !orderItem) return [];
+      const currentVersion = product.currentProductFile?.publishedAt
+        ? product.currentProductFile
+        : (product.files[0] ?? null);
       return [{
         orderItemId: orderItem.id,
         order: orderItem.order,
         product: { id: product.id, title: product.title, slug: product.slug, price: Number(product.price), category: product.category, seller: product.seller },
-        files: product.files,
+        purchasedVersion: orderItem.productFile ?? currentVersion,
+        currentVersion,
+        files: product.files.map((file) => ({
+          ...file,
+          isCurrent: file.id === currentVersion?.id,
+          isPurchased:
+            file.id ===
+            (orderItem.productFile?.id ?? currentVersion?.id),
+        })),
       }];
     });
     return this.paginate(items, Number(countRows[0]?.total ?? 0), page, limit);
@@ -156,26 +234,51 @@ export class DownloadsService {
   }
 
   async findProductFiles(userId: string, productId: string) {
-    await this.assertCanDownloadProduct(userId, productId);
+    const orderItem = await this.assertCanDownloadProduct(userId, productId);
 
-    return this.prisma.productFile.findMany({
-      where: {
-        productId,
-        isActive: true,
-        deletedAt: null,
-      },
+    const product = await this.prisma.product.findUnique({
+      where: { id: productId },
       select: {
-        id: true,
-        originalName: true,
-        fileName: true,
-        fileExt: true,
-        mimeType: true,
-        size: true,
-        version: true,
-        createdAt: true,
+        currentProductFileId: true,
+        currentProductFile: {
+          select: { id: true, publishedAt: true },
+        },
+        files: {
+          where: {
+            version: { not: null },
+            publishedAt: { not: null },
+            deletedAt: null,
+          },
+          select: {
+            id: true,
+            originalName: true,
+            fileName: true,
+            fileExt: true,
+            mimeType: true,
+            size: true,
+            version: true,
+            changelog: true,
+            publishedAt: true,
+            createdAt: true,
+          },
+          orderBy: [
+            { publishedAt: 'desc' },
+            { createdAt: 'desc' },
+            { id: 'desc' },
+          ],
+          take: 100,
+        },
       },
-      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
     });
+    if (!product) throw new NotFoundException('Không tìm thấy sản phẩm.');
+    const currentProductFileId = product.currentProductFile?.publishedAt
+      ? product.currentProductFile.id
+      : product.files[0]?.id;
+    return product.files.map((file) => ({
+      ...file,
+      isCurrent: file.id === currentProductFileId,
+      isPurchased: file.id === orderItem.productFileId,
+    }));
   }
 
   async prepareDownload(
@@ -186,8 +289,11 @@ export class DownloadsService {
     const productFile = await this.prisma.productFile.findFirst({
       where: {
         id: productFileId,
-        isActive: true,
         deletedAt: null,
+        OR: [
+          { version: { not: null }, publishedAt: { not: null } },
+          { version: null, isActive: true },
+        ],
       },
       include: {
         product: {
@@ -269,7 +375,7 @@ export class DownloadsService {
           deletedAt: null,
         },
       },
-      select: { id: true },
+      select: { id: true, productFileId: true },
     });
 
     if (!orderItem) {

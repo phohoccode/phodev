@@ -1,7 +1,10 @@
 import { ConfigService } from '@nestjs/config';
 import {
   OrderStatus,
+  PaymentStatus,
   ProductStatus,
+  RefundStatus,
+  RefundWalletStatus,
   RoleName,
   SellerStatus,
 } from '@prisma/client';
@@ -71,28 +74,36 @@ describe('Safe R2 cleanup lifecycle (MySQL integration)', () => {
     await seedProduct();
   });
 
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
   afterAll(async () => {
     await resetDatabase();
     await prisma.$disconnect();
   });
 
-  it('commits a source replacement before cleaning the prior object', async () => {
-    const oldFile = await createSource('old/source-a.zip', true);
+  it('publishes an immutable version and retains the prior object', async () => {
+    const oldFile = await createSource('old/source-a.zip', true, '1.0.0');
     storage.uploadPrivateFile.mockResolvedValueOnce(
       storedFile('new/source-b.zip'),
     );
 
-    const created = await sellerService.uploadSourceFile(
+    const created = await sellerService.createProductVersion(
       sellerUserId,
       RoleName.seller,
       productId,
+      { version: '1.1.0', changelog: 'New release' },
       sourceUpload('source-b.zip'),
     );
 
     expect(created).toMatchObject({
       originalName: 'source-b.zip',
       fileExt: '.zip',
+      version: '1.1.0',
+      changelog: 'New release',
       isActive: true,
+      isCurrent: true,
     });
     expect(created).not.toHaveProperty('storageKey');
     expect(
@@ -106,17 +117,20 @@ describe('Safe R2 cleanup lifecycle (MySQL integration)', () => {
         select: { isActive: true },
       }),
     ).toEqual({ isActive: false });
-    expect(cleanup.safeDeleteObject).toHaveBeenCalledWith(
-      expect.objectContaining({
-        bucket: 'files',
-        key: 'old/source-a.zip',
-        reason: 'standalone_product_source_replaced',
-      }),
-    );
+    expect(cleanup.safeDeleteObject).not.toHaveBeenCalled();
+    await expect(
+      prisma.productFile.findUniqueOrThrow({ where: { id: oldFile.id } }),
+    ).resolves.toMatchObject({ storageKey: 'old/source-a.zip', version: '1.0.0' });
+    await expect(
+      prisma.product.findUniqueOrThrow({ where: { id: productId } }),
+    ).resolves.toMatchObject({
+      currentProductFileId: created.id,
+      status: ProductStatus.pending,
+    });
   });
 
   it('returns only public active-source metadata to the owning seller', async () => {
-    await createSource('private/products/current-source.zip', true);
+    await createSource('private/products/current-source.zip', true, '1.0.0');
 
     const source = await sellerService.getActiveSource(
       sellerUserId,
@@ -129,7 +143,9 @@ describe('Safe R2 cleanup lifecycle (MySQL integration)', () => {
       fileExt: '.zip',
       mimeType: 'application/zip',
       size: 1024,
+      version: '1.0.0',
       isActive: true,
+      isCurrent: true,
     });
     expect(source).not.toHaveProperty('storageKey');
     expect(source).not.toHaveProperty('bucket');
@@ -137,7 +153,11 @@ describe('Safe R2 cleanup lifecycle (MySQL integration)', () => {
   });
 
   it('streams the active source for its owner and denies another seller', async () => {
-    await createSource('private/products/owner-source.zip', true);
+    const source = await createSource(
+      'private/products/owner-source.zip',
+      true,
+      '1.0.0',
+    );
     const sellerRole = await prisma.role.findUniqueOrThrow({
       where: { name: RoleName.seller },
     });
@@ -186,53 +206,42 @@ describe('Safe R2 cleanup lifecycle (MySQL integration)', () => {
         productId,
       ),
     ).rejects.toMatchObject({ status: 403 });
+    await expect(
+      sellerService.prepareVersionDownload(
+        otherUser.id,
+        RoleName.seller,
+        productId,
+        source.id,
+      ),
+    ).rejects.toMatchObject({ status: 403 });
   });
 
-  it('uses the same DB-first lifecycle for source replacement during product update', async () => {
-    const oldFile = await createSource('old/update-source-a.zip', true);
-    storage.uploadPrivateFile.mockResolvedValueOnce(
-      storedFile('new/update-source-b.zip'),
-    );
-
-    await sellerService.updateProduct(
-      sellerUserId,
-      RoleName.seller,
-      productId,
-      {},
-      { sourceFile: sourceUpload('update-source-b.zip') },
-    );
-
-    expect(
-      await prisma.productFile.findUniqueOrThrow({
-        where: { id: oldFile.id },
-        select: { isActive: true },
-      }),
-    ).toEqual({ isActive: false });
-    expect(
-      await prisma.productFile.findFirstOrThrow({
-        where: { productId, isActive: true },
-        select: { storageKey: true },
-      }),
-    ).toEqual({ storageKey: 'new/update-source-b.zip' });
-    expect(cleanup.safeDeleteObject).toHaveBeenCalledWith(
-      expect.objectContaining({
-        key: 'old/update-source-a.zip',
-        reason: 'product_source_replaced',
-      }),
-    );
+  it('rejects source replacement through the legacy update path', async () => {
+    await createSource('old/update-source-a.zip', true, '1.0.0');
+    await expect(
+      sellerService.updateProduct(
+        sellerUserId,
+        RoleName.seller,
+        productId,
+        {},
+        { sourceFile: sourceUpload('update-source-b.zip') },
+      ),
+    ).rejects.toMatchObject({ status: 400 });
+    expect(storage.uploadPrivateFile).not.toHaveBeenCalled();
   });
 
   it('preserves the active source when the new R2 upload fails', async () => {
-    const oldFile = await createSource('old/source-a.zip', true);
+    const oldFile = await createSource('old/source-a.zip', true, '1.0.0');
     storage.uploadPrivateFile.mockRejectedValueOnce(
       new Error('R2 upload failed'),
     );
 
     await expect(
-      sellerService.uploadSourceFile(
+      sellerService.createProductVersion(
         sellerUserId,
         RoleName.seller,
         productId,
+        { version: '1.1.0', changelog: 'Failed upload' },
         sourceUpload('source-b.zip'),
       ),
     ).rejects.toThrow('R2 upload failed');
@@ -252,7 +261,7 @@ describe('Safe R2 cleanup lifecycle (MySQL integration)', () => {
   });
 
   it('cleans the new object and preserves the active source when DB persistence fails', async () => {
-    const oldFile = await createSource('old/source-a.zip', true);
+    const oldFile = await createSource('old/source-a.zip', true, '1.0.0');
     storage.uploadPrivateFile.mockResolvedValueOnce(
       storedFile('new/source-b.zip'),
     );
@@ -261,10 +270,11 @@ describe('Safe R2 cleanup lifecycle (MySQL integration)', () => {
       .mockRejectedValueOnce(new Error('DB transaction failed'));
 
     await expect(
-      sellerService.uploadSourceFile(
+      sellerService.createProductVersion(
         sellerUserId,
         RoleName.seller,
         productId,
+        { version: '1.1.0', changelog: 'Failed persistence' },
         sourceUpload('source-b.zip'),
       ),
     ).rejects.toBeTruthy();
@@ -278,7 +288,7 @@ describe('Safe R2 cleanup lifecycle (MySQL integration)', () => {
     expect(cleanup.safeDeleteObject).toHaveBeenCalledWith(
       expect.objectContaining({
         key: 'new/source-b.zip',
-        reason: 'source_db_persistence_failed',
+        reason: 'db_persistence_failed',
       }),
     );
     expect(cleanup.safeDeleteObject).not.toHaveBeenCalledWith(
@@ -286,62 +296,66 @@ describe('Safe R2 cleanup lifecycle (MySQL integration)', () => {
     );
   });
 
-  it('keeps the committed source authoritative when old-object cleanup fails', async () => {
-    await createSource('old/source-a.zip', true);
+  it('rejects a duplicate version and compensates its uploaded object', async () => {
+    await createSource('old/source-a.zip', true, '1.0.0');
     storage.uploadPrivateFile.mockResolvedValueOnce(
       storedFile('new/source-b.zip'),
     );
-    cleanup.safeDeleteObject.mockResolvedValueOnce(false);
 
     await expect(
-      sellerService.uploadSourceFile(
+      sellerService.createProductVersion(
         sellerUserId,
         RoleName.seller,
         productId,
+        { version: '1.0.0', changelog: 'Duplicate' },
         sourceUpload('source-b.zip'),
       ),
-    ).resolves.toMatchObject({ originalName: 'source-b.zip', isActive: true });
-
-    expect(
-      await prisma.productFile.findFirstOrThrow({
-        where: { productId, isActive: true },
-        select: { storageKey: true },
+    ).rejects.toMatchObject({ status: 409 });
+    expect(cleanup.safeDeleteObject).toHaveBeenCalledWith(
+      expect.objectContaining({
+        key: 'new/source-b.zip',
+        reason: 'db_persistence_failed',
       }),
-    ).toEqual({ storageKey: 'new/source-b.zip' });
+    );
   });
 
-  it('serializes concurrent source replacements and never deletes the final winner', async () => {
-    await createSource('old/source-a.zip', true);
+  it('serializes concurrent version publishes with exactly one current release', async () => {
+    await createSource('old/source-a.zip', true, '1.0.0');
     let uploadNumber = 0;
     storage.uploadPrivateFile.mockImplementation(async () => {
       uploadNumber += 1;
       return storedFile(`new/source-${uploadNumber}.zip`);
     });
 
-    await Promise.all([
-      sellerService.uploadSourceFile(
+    const results = await Promise.allSettled([
+      sellerService.createProductVersion(
         sellerUserId,
         RoleName.seller,
         productId,
+        { version: '1.1.0', changelog: 'Concurrent one' },
         sourceUpload('source-1.zip'),
       ),
-      sellerService.uploadSourceFile(
+      sellerService.createProductVersion(
         sellerUserId,
         RoleName.seller,
         productId,
+        { version: '1.1.0', changelog: 'Concurrent two' },
         sourceUpload('source-2.zip'),
       ),
     ]);
 
     const active = await prisma.productFile.findMany({
       where: { productId, isActive: true, deletedAt: null },
-      select: { storageKey: true },
+      select: { storageKey: true, version: true },
     });
     const deletedKeys = cleanup.safeDeleteObject.mock.calls.map(
       ([request]) => request.key,
     );
     expect(active).toHaveLength(1);
+    expect(active[0].version).toBe('1.1.0');
     expect(deletedKeys).not.toContain(active[0].storageKey);
+    expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1);
+    expect(results.filter((result) => result.status === 'rejected')).toHaveLength(1);
   });
 
   it('cleans every successful image upload when a later upload fails', async () => {
@@ -410,8 +424,139 @@ describe('Safe R2 cleanup lifecycle (MySQL integration)', () => {
     );
   });
 
+  it('keeps the purchased snapshot and grants future downloads only after approval', async () => {
+    const purchased = await createSource(
+      'products/version-1.0.0.zip',
+      true,
+      '1.0.0',
+    );
+    const order = await prisma.order.create({
+      data: {
+        userId: buyerId,
+        orderNumber: `VERSION-${Date.now()}`,
+        status: OrderStatus.paid,
+        subtotal: 100_000,
+        total: 100_000,
+        paidAt: new Date(),
+      },
+    });
+    const item = await prisma.orderItem.create({
+      data: {
+        orderId: order.id,
+        productId,
+        productFileId: purchased.id,
+        sellerId,
+        productTitle: 'R2 Product',
+        productSlug: `r2-product-${sequence}`,
+        unitPrice: 100_000,
+        totalPrice: 100_000,
+      },
+    });
+    storage.uploadPrivateFile.mockResolvedValueOnce(
+      storedFile('products/version-1.1.0.zip'),
+    );
+
+    const current = await sellerService.createProductVersion(
+      sellerUserId,
+      RoleName.seller,
+      productId,
+      { version: '1.1.0', changelog: 'Future update' },
+      sourceUpload('version-1.1.0.zip'),
+    );
+    const downloads = new DownloadsService(
+      prisma,
+      storage as unknown as StorageService,
+    );
+    const [pendingEntry] = await downloads.findPurchasedProducts(buyerId);
+
+    expect(pendingEntry).toMatchObject({
+      purchasedVersion: { id: purchased.id, version: '1.0.0' },
+      currentVersion: { id: purchased.id, version: '1.0.0' },
+    });
+    expect(pendingEntry.files).toHaveLength(1);
+    await expect(
+      downloads.prepareDownload(buyerId, current.id, {}),
+    ).rejects.toMatchObject({ status: 404 });
+
+    const approvedAt = new Date();
+    await prisma.$transaction([
+      prisma.productFile.update({
+        where: { id: current.id },
+        data: { publishedAt: approvedAt },
+      }),
+      prisma.product.update({
+        where: { id: productId },
+        data: { status: ProductStatus.approved },
+      }),
+    ]);
+    const [entry] = await downloads.findPurchasedProducts(buyerId);
+
+    expect(entry).toMatchObject({
+      orderItemId: item.id,
+      purchasedVersion: { id: purchased.id, version: '1.0.0' },
+      currentVersion: { id: current.id, version: '1.1.0' },
+    });
+    expect(entry.files).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: purchased.id, isPurchased: true }),
+        expect.objectContaining({ id: current.id, isCurrent: true }),
+      ]),
+    );
+    await expect(
+      downloads.prepareDownload(buyerId, purchased.id, {}),
+    ).resolves.toMatchObject({ fileName: purchased.originalName });
+    await expect(
+      downloads.prepareDownload(buyerId, current.id, {}),
+    ).resolves.toMatchObject({ fileName: current.originalName });
+
+    const buyerRole = await prisma.role.findUniqueOrThrow({
+      where: { name: RoleName.user },
+    });
+    const stranger = await prisma.user.create({
+      data: {
+        email: `stranger-${sequence}@r2-cleanup.test`,
+        roleId: buyerRole.id,
+        emailVerified: true,
+      },
+    });
+    await expect(
+      downloads.prepareDownload(stranger.id, current.id, {}),
+    ).rejects.toMatchObject({ status: 403 });
+
+    const payment = await prisma.payment.create({
+      data: {
+        orderId: order.id,
+        userId: buyerId,
+        amount: 100_000,
+        status: PaymentStatus.success,
+        paidAt: new Date(),
+      },
+    });
+    await prisma.refund.create({
+      data: {
+        idempotencyKey: `version-refund-${item.id}`,
+        orderId: order.id,
+        orderItemId: item.id,
+        paymentId: payment.id,
+        buyerId,
+        sellerId,
+        amount: 100_000,
+        reason: 'Version entitlement test',
+        status: RefundStatus.COMPLETED,
+        walletStatus: RefundWalletStatus.REVERSED,
+        completedAt: new Date(),
+      },
+    });
+    await expect(
+      downloads.prepareDownload(buyerId, purchased.id, {}),
+    ).rejects.toMatchObject({ status: 403 });
+    await expect(
+      downloads.prepareDownload(buyerId, current.id, {}),
+    ).rejects.toMatchObject({ status: 403 });
+  });
+
   it('preserves the active source and historical download after product soft-delete', async () => {
-    const source = await createSource('active/purchased.zip', true);
+    const source = await createSource('active/purchased.zip', true, '1.0.0');
     const order = await prisma.order.create({
       data: {
         userId: buyerId,
@@ -426,6 +571,7 @@ describe('Safe R2 cleanup lifecycle (MySQL integration)', () => {
       data: {
         orderId: order.id,
         productId,
+        productFileId: source.id,
         sellerId,
         productTitle: 'R2 Product',
         productSlug: `r2-product-${sequence}`,
@@ -453,9 +599,10 @@ describe('Safe R2 cleanup lifecycle (MySQL integration)', () => {
     );
   });
 
-  it('protects the active source but not an inactive historical source', async () => {
-    await createSource('products/active-source.zip', true);
-    await createSource('products/inactive-source.zip', false);
+  it('protects every retained version but not inactive legacy metadata', async () => {
+    await createSource('products/active-source.zip', true, '1.0.0');
+    await createSource('products/historical-source.zip', false, '0.9.0');
+    await createSource('products/inactive-legacy-source.zip', false, null);
     const referenceStorage = {
       resolveBucket: jest.fn((kind: string) =>
         kind === 'PRIVATE_FILES' ? 'files' : 'images',
@@ -469,14 +616,18 @@ describe('Safe R2 cleanup lifecycle (MySQL integration)', () => {
 
     const references = await referenceService.checkReferences([
       { logicalBucket: 'PRIVATE_FILES', key: 'products/active-source.zip' },
-      { logicalBucket: 'PRIVATE_FILES', key: 'products/inactive-source.zip' },
+      { logicalBucket: 'PRIVATE_FILES', key: 'products/historical-source.zip' },
+      { logicalBucket: 'PRIVATE_FILES', key: 'products/inactive-legacy-source.zip' },
     ]);
 
     expect(references).toContain(
       'PRIVATE_FILES\u0000products/active-source.zip',
     );
+    expect(references).toContain(
+      'PRIVATE_FILES\u0000products/historical-source.zip',
+    );
     expect(references).not.toContain(
-      'PRIVATE_FILES\u0000products/inactive-source.zip',
+      'PRIVATE_FILES\u0000products/inactive-legacy-source.zip',
     );
   });
 
@@ -530,8 +681,12 @@ describe('Safe R2 cleanup lifecycle (MySQL integration)', () => {
     productId = product.id;
   }
 
-  function createSource(key: string, isActive: boolean) {
-    return prisma.productFile.create({
+  async function createSource(
+    key: string,
+    isActive: boolean,
+    version: string | null = isActive ? '1.0.0' : null,
+  ) {
+    const source = await prisma.productFile.create({
       data: {
         productId,
         originalName: key.split('/').pop() ?? key,
@@ -543,9 +698,19 @@ describe('Safe R2 cleanup lifecycle (MySQL integration)', () => {
         storageDriver: 'r2',
         bucket: 'files',
         storageKey: key,
+        version,
+        changelog: version ? `Release ${version}` : null,
         isActive,
+        publishedAt: version ? new Date() : null,
       },
     });
+    if (isActive) {
+      await prisma.product.update({
+        where: { id: productId },
+        data: { currentProductFileId: source.id },
+      });
+    }
+    return source;
   }
 
   function sourceUpload(name: string, size = 1024) {

@@ -7,7 +7,7 @@ import { Button, buttonClassName } from "@/components/ui/button";
 import { Pagination } from "@/components/ui/pagination";
 import { Toast } from "@/components/ui/toast";
 import { downloadApi } from "@/lib/commerce";
-import { formatCurrency } from "@/lib/utils";
+import { formatCurrency, formatFileSize } from "@/lib/utils";
 import type { PurchasedProduct } from "@/types/order";
 
 export default function DownloadsPage() {
@@ -106,6 +106,18 @@ export default function DownloadsPage() {
             </div>
 
             <div className="mt-4 grid gap-3">
+              <div className="grid gap-2 border-2 border-black bg-white p-3 text-sm font-bold sm:grid-cols-2">
+                <p>
+                  Phiên bản khi mua:{" "}
+                  <strong>
+                    {item.purchasedVersion?.version ?? "Legacy"}
+                  </strong>
+                </p>
+                <p>
+                  Phiên bản hiện tại:{" "}
+                  <strong>{item.currentVersion?.version ?? "-"}</strong>
+                </p>
+              </div>
               {item.files.length === 0 ? (
                 <p className="border-2 border-black bg-punch p-3 text-sm font-black text-black shadow-brutal-sm">
                   Người bán chưa tải lên file.
@@ -116,23 +128,50 @@ export default function DownloadsPage() {
                   key={file.id}
                   className="flex flex-col justify-between gap-3 border-2 border-black bg-paper p-3 shadow-brutal-sm sm:flex-row sm:items-center"
                 >
-                  <div>
-                    <p className="font-black text-black">{file.originalName}</p>
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="font-black text-black">
+                        Phiên bản {file.version ?? "Legacy"}
+                      </p>
+                      {file.isCurrent ? (
+                        <span className="border-2 border-black bg-grass px-2 py-0.5 text-xs font-black uppercase">
+                          Mới nhất
+                        </span>
+                      ) : null}
+                      {file.isPurchased ? (
+                        <span className="border-2 border-black bg-acid px-2 py-0.5 text-xs font-black uppercase">
+                          Đã mua
+                        </span>
+                      ) : null}
+                    </div>
+                    <p
+                      className="mt-1 break-all font-bold text-black"
+                      title={file.originalName}
+                    >
+                      {file.originalName}
+                    </p>
                     <p className="text-sm font-semibold text-muted">
                       {file.fileExt.toUpperCase()} -{" "}
-                      {(file.size / 1024 / 1024).toFixed(2)} MB
+                      {formatFileSize(file.size)}
                     </p>
+                    {file.changelog ? (
+                      <p className="mt-2 whitespace-pre-wrap break-words text-sm font-semibold leading-6 text-muted">
+                        {file.changelog}
+                      </p>
+                    ) : null}
                   </div>
                   <Button
                     type="button"
-                    variant="yellow"
+                    variant={file.isCurrent ? "yellow" : "secondary"}
                     disabled={downloadingFileId === file.id}
                     onClick={() => handleDownload(file.id, file.originalName)}
                   >
                     <Download className="h-4 w-4" />
                     {downloadingFileId === file.id
                       ? "Đang tải..."
-                      : "Tải xuống"}
+                      : file.isCurrent
+                        ? "Tải bản mới nhất"
+                        : `Tải ${file.version ?? "phiên bản"}`}
                   </Button>
                 </div>
               ))}
@@ -140,7 +179,7 @@ export default function DownloadsPage() {
           </article>
         ))}
       </div>
-      {!loading ? <Pagination page={page} totalPages={totalPages} onPageChange={async (nextPage) => { const result = await downloadApi.getPurchasedProductsPage({ page: nextPage, limit: 20 }); setProducts(result.items); setPage(result.page); }} /> : null}
+      {!loading ? <Pagination page={page} totalPages={totalPages} onPageChange={async (nextPage) => { const result = await downloadApi.getPurchasedProductsPage({ page: nextPage, limit: 20 }); setProducts(result.items); setPage(result.page); setTotalPages(result.totalPages); }} /> : null}
       <Toast message={message} type={toastType} />
     </div>
   );

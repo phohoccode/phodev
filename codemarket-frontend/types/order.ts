@@ -84,6 +84,20 @@ export interface OrderItem {
     files?: DownloadFile[];
   };
   refund?: RefundSummary | null;
+  purchasedVersion?: DownloadVersionSummary | null;
+  currentVersion?: DownloadVersionSummary | null;
+}
+
+export interface DownloadVersionSummary {
+  id: string;
+  version?: string | null;
+  changelog?: string | null;
+  originalName?: string;
+  fileExt?: string;
+  mimeType?: string;
+  size?: number;
+  publishedAt?: string | null;
+  createdAt?: string;
 }
 
 export interface Order {
@@ -107,6 +121,10 @@ export interface DownloadFile {
   mimeType: string;
   size: number;
   version?: string | null;
+  changelog?: string | null;
+  publishedAt?: string | null;
+  isCurrent?: boolean;
+  isPurchased?: boolean;
   createdAt: string;
 }
 
@@ -118,5 +136,7 @@ export interface PurchasedProduct {
     paidAt?: string | null;
   };
   product: Product;
+  purchasedVersion?: DownloadVersionSummary | null;
+  currentVersion?: DownloadVersionSummary | null;
   files: DownloadFile[];
 }

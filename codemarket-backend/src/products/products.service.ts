@@ -207,6 +207,9 @@ export class ProductsService {
           { sortOrder: "asc" as const },
         ],
       },
+      currentProductFile: {
+        select: { version: true, changelog: true, publishedAt: true },
+      },
     };
   }
 
@@ -269,6 +272,13 @@ export class ProductsService {
       averageRating: Number(product.averageRating),
       reviewCount: product.reviewCount,
       salesCount: product.salesCount,
+      currentVersion: product.currentProductFile
+        ? {
+            version: product.currentProductFile.version,
+            changelog: product.currentProductFile.changelog,
+            publishedAt: product.currentProductFile.publishedAt,
+          }
+        : null,
       createdAt: product.createdAt,
       category: product.category,
       image,

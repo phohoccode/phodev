@@ -129,6 +129,11 @@ export const sellerApi = {
       `/seller/products/${id}/source`,
     );
   },
+  getProductVersions(id: string) {
+    return apiRequest<SellerProductSource[]>(
+      `/seller/products/${id}/versions`,
+    );
+  },
   createProduct(payload: SellerProductPayload, assets?: { sourceFile?: File | null; imageFiles?: File[] }) {
     return submitProductForm<SellerProduct>("/seller/products", "POST", payload, assets);
   },
@@ -217,8 +222,25 @@ export const sellerApi = {
   uploadProfileAvatar(file: File) {
     return upload("/seller/profile/avatar", file) as Promise<SellerProfile>;
   },
-  replaceProductSource(productId: string, file: File) {
-    return upload(`/seller/products/${productId}/files`, file) as Promise<SellerProductSource>;
+  async createProductVersion(
+    productId: string,
+    payload: { version: string; changelog: string; file: File },
+  ) {
+    const formData = new FormData();
+    formData.append("version", payload.version);
+    formData.append("changelog", payload.changelog);
+    formData.append("file", payload.file);
+    const response = await authenticatedFetch(
+      `${API_BASE_URL}/seller/products/${productId}/versions`,
+      { method: "POST", body: formData },
+    );
+    if (!response.ok) {
+      throw await responseError(
+        response,
+        "Không thể tạo phiên bản sản phẩm. Vui lòng thử lại.",
+      );
+    }
+    return response.json() as Promise<SellerProductSource>;
   },
   async downloadProductSource(productId: string, fileName: string) {
     const response = await authenticatedFetch(
@@ -231,6 +253,30 @@ export const sellerApi = {
       );
     }
 
+    const blob = await response.blob();
+    const url = window.URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = fileName;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.URL.revokeObjectURL(url);
+  },
+  async downloadProductVersion(
+    productId: string,
+    versionId: string,
+    fileName: string,
+  ) {
+    const response = await authenticatedFetch(
+      `${API_BASE_URL}/seller/products/${productId}/versions/${versionId}/download`,
+    );
+    if (!response.ok) {
+      throw await responseError(
+        response,
+        "Không thể tải phiên bản xuống. Vui lòng thử lại.",
+      );
+    }
     const blob = await response.blob();
     const url = window.URL.createObjectURL(blob);
     const link = document.createElement("a");

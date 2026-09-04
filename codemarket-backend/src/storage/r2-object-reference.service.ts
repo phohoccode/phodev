@@ -164,11 +164,17 @@ export class R2ObjectReferenceService {
     const bucket = this.storageService.resolveBucket('PRIVATE_FILES');
     const files = await this.prisma.productFile.findMany({
       where: {
-        isActive: true,
         deletedAt: null,
-        OR: [
-          { storageKey: { in: keys } },
-          { storageDriver: 'r2', path: { in: keys } },
+        AND: [
+          {
+            OR: [{ version: { not: null } }, { isActive: true }],
+          },
+          {
+            OR: [
+              { storageKey: { in: keys } },
+              { storageDriver: 'r2', path: { in: keys } },
+            ],
+          },
         ],
       },
       select: {

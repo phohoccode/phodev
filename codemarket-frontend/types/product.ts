@@ -35,6 +35,11 @@ export interface Product {
   reviews?: ProductReview[];
   coupons?: ProductCoupon[];
   couponsTotal?: number;
+  currentVersion?: {
+    version: string | null;
+    changelog?: string | null;
+    publishedAt?: string | null;
+  } | null;
 }
 
 export type CouponType = "fixed" | "percent";

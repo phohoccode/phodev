@@ -60,6 +60,15 @@ export interface AdminProduct extends Product {
     | "hidden"
     | "admin_hidden";
   rejectReason?: string | null;
+  versions?: Array<{
+    id: string;
+    version: string | null;
+    changelog?: string | null;
+    originalName: string;
+    fileExt: string;
+    size: number;
+    publishedAt?: string | null;
+  }>;
 }
 
 export interface AdminReview {

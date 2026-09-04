@@ -42,7 +42,11 @@ export interface SellerProductSource {
   fileExt: string;
   mimeType: string;
   size: number;
+  version: string | null;
+  changelog?: string | null;
   isActive: boolean;
+  isCurrent: boolean;
+  publishedAt?: string | null;
   createdAt: string;
   updatedAt: string;
 }
