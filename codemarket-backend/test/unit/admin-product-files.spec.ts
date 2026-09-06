@@ -7,6 +7,7 @@ import { AdminService } from "../../src/admin/admin.service";
 import { AdminProductFileState } from "../../src/admin/dto/admin-product-file-query.dto";
 import { ROLES_KEY } from "../../src/common/decorators/roles.decorator";
 import { RolesGuard } from "../../src/common/guards/roles.guard";
+import { buildContentDisposition } from "../../src/common/http/content-disposition.util";
 
 const source = {
   id: "file-1",
@@ -130,6 +131,28 @@ describe("Admin product file management", () => {
     expect(prisma.productFile.findMany).not.toHaveBeenCalled();
   });
 
+  it("allows read-only inspection of an admin-hidden product without changing moderation state", async () => {
+    const { prisma, service } = createHarness();
+    prisma.product.findUnique.mockResolvedValue({
+      id: "product-1",
+      title: "Hidden Source Product",
+      slug: "hidden-source-product",
+      status: ProductStatus.admin_hidden,
+      deletedAt: null,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      category: { id: "category-1", name: "Source", slug: "source" },
+      seller: { id: "seller-1", shopName: "PhoDev", slug: "phodev" },
+      currentProductFile: source,
+    });
+
+    const result = await service.productFileSummary("product-1");
+
+    expect(result.product.status).toBe(ProductStatus.admin_hidden);
+    expect(result.currentSource).toMatchObject({ id: source.id });
+    expect(prisma.product.findUnique).toHaveBeenCalledTimes(1);
+  });
+
   it("returns a controlled response when the product or current source is missing", async () => {
     const { prisma, service } = createHarness();
     prisma.product.findUnique.mockResolvedValueOnce(null);
@@ -229,6 +252,66 @@ describe("Admin product file management", () => {
       mimeType: source.mimeType,
       size: 7,
     });
+  });
+
+  it("resolves current and historical downloads to their exact DB-backed objects", async () => {
+    const { prisma, service, storage } = createHarness();
+    const current = {
+      ...source,
+      id: "file-v2",
+      version: "2.0.0",
+      storageKey: "products/product-1/source-v2.zip",
+    };
+    const historical = {
+      ...source,
+      id: "file-v1",
+      version: "1.0.0",
+      isActive: false,
+      storageKey: "products/product-1/source-v1.zip",
+    };
+    prisma.productFile.findFirst.mockImplementation(
+      ({ where }: { where: { id: string } }) =>
+        Promise.resolve(where.id === current.id ? current : historical),
+    );
+
+    await service.prepareProductFileDownload("product-1", historical.id);
+    await service.prepareProductFileDownload("product-1", current.id);
+
+    expect(storage.streamPrivateFile.mock.calls).toEqual([
+      [historical.storageKey],
+      [current.storageKey],
+    ]);
+    expect(prisma.productFile.findFirst.mock.calls).toEqual([
+      [
+        expect.objectContaining({
+          where: expect.objectContaining({
+            id: historical.id,
+            productId: "product-1",
+          }),
+        }),
+      ],
+      [
+        expect.objectContaining({
+          where: expect.objectContaining({
+            id: current.id,
+            productId: "product-1",
+          }),
+        }),
+      ],
+    ]);
+  });
+
+  it("maps a missing private R2 object to a controlled not-found response", async () => {
+    const { prisma, service, storage } = createHarness();
+    prisma.productFile.findFirst.mockResolvedValue(source);
+    storage.streamPrivateFile.mockRejectedValueOnce({
+      name: "NoSuchKey",
+      $metadata: { httpStatusCode: 404 },
+    });
+
+    await expect(
+      service.prepareProductFileDownload("product-1", source.id),
+    ).rejects.toBeInstanceOf(NotFoundException);
   });
 
   it("rejects a file that does not belong to the requested product", async () => {
@@ -351,5 +434,15 @@ describe("Admin product file management", () => {
         limit: 20,
       }),
     ).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it("builds injection-safe UTF-8 download headers", () => {
+    const header = buildContentDisposition('mã nguồn";\r\nX-Evil: yes.zip');
+
+    expect(header).toContain("attachment");
+    expect(header).toContain("filename*=UTF-8''");
+    expect(header).not.toContain("\r");
+    expect(header).not.toContain("\n");
+    expect(header).not.toContain('filename="mã nguồn"');
   });
 });

@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { Download, FileArchive, Search } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { AdminErrorState } from "@/components/admin/admin-error-state";
 import { AdminLoadingState } from "@/components/admin/admin-loading-state";
 import { AdminPageHeader } from "@/components/admin/admin-page-header";
 import { AdminPagination, pageMeta } from "@/components/admin/admin-pagination";
@@ -34,6 +35,9 @@ export default function AdminProductFilesInventoryPage() {
   const [maxSizeMb, setMaxSizeMb] = useState("");
   const [meta, setMeta] = useState({ page: 1, totalPages: 1, total: 0 });
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
+  const requestRef = useRef(0);
+  const retryPageRef = useRef(1);
   const [downloadingId, setDownloadingId] = useState<string | null>(null);
   const [toast, setToast] = useState<{
     message: string;
@@ -41,7 +45,10 @@ export default function AdminProductFilesInventoryPage() {
   } | null>(null);
 
   async function load(page = 1) {
+    const requestId = ++requestRef.current;
+    retryPageRef.current = page;
     setLoading(true);
+    setError("");
     try {
       const result = await adminApi.productFileInventory({
         q: q.trim(),
@@ -55,18 +62,18 @@ export default function AdminProductFilesInventoryPage() {
         maxSize: megabytesToBytes(maxSizeMb),
         page,
       });
+      if (requestId !== requestRef.current) return;
       setItems(result.items);
       setMeta(pageMeta(result));
-    } catch (error) {
-      setToast({
-        message:
-          error instanceof Error
-            ? error.message
-            : "Không thể tải danh sách tệp sản phẩm.",
-        type: "error",
-      });
+    } catch (loadError) {
+      if (requestId !== requestRef.current) return;
+      setError(
+        loadError instanceof Error
+          ? loadError.message
+          : "Không thể tải danh sách tệp sản phẩm.",
+      );
     } finally {
-      setLoading(false);
+      if (requestId === requestRef.current) setLoading(false);
     }
   }
 
@@ -201,6 +208,13 @@ export default function AdminProductFilesInventoryPage() {
         }
       />
 
+      {error ? (
+        <AdminErrorState
+          message={error}
+          onRetry={() => void load(retryPageRef.current)}
+        />
+      ) : null}
+
       <section className="neo-card overflow-x-auto bg-white p-4">
         <table className="w-full min-w-[1180px] table-fixed text-left">
           <colgroup>
@@ -233,7 +247,7 @@ export default function AdminProductFilesInventoryPage() {
                 </td>
               </tr>
             ) : null}
-            {!loading && items.length === 0 ? (
+            {!loading && !error && items.length === 0 ? (
               <tr>
                 <td
                   colSpan={8}
@@ -295,7 +309,7 @@ export default function AdminProductFilesInventoryPage() {
                       />
                     </td>
                     <td className="p-3 text-sm font-bold">
-                      {formatDateTime(file.publishedAt ?? file.createdAt)}
+                      {formatDateTime(file.createdAt)}
                     </td>
                     <td className="p-3">
                       <div className="flex flex-wrap gap-2">

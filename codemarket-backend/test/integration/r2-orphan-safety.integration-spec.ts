@@ -233,18 +233,19 @@ describe('R2 orphan scanner safety and pagination', () => {
     expect(prisma.message.findMany).toHaveBeenCalledTimes(3);
   });
 
-  it('treats every retained versioned product source as a live private reference', async () => {
-    const key = 'products/product-1/source-1.0.0.zip';
+  it('treats current and historical retained product sources as live private references', async () => {
+    const currentKey = 'products/product-1/source-2.0.0.zip';
+    const historicalKey = 'products/product-1/source-1.0.0.zip';
     const prisma = {
       productFile: {
-        findMany: jest.fn().mockResolvedValue([
-          {
+        findMany: jest.fn().mockResolvedValue(
+          [currentKey, historicalKey].map((key) => ({
             bucket: 'files',
             storageKey: key,
             storageDriver: 'r2',
             path: key,
-          },
-        ]),
+          })),
+        ),
       },
     };
     const config = { get: jest.fn().mockReturnValue(undefined) };
@@ -260,7 +261,8 @@ describe('R2 orphan scanner safety and pagination', () => {
     );
 
     const matches = await referenceService.checkReferences([
-      { logicalBucket: 'PRIVATE_FILES', key },
+      { logicalBucket: 'PRIVATE_FILES', key: currentKey },
+      { logicalBucket: 'PRIVATE_FILES', key: historicalKey },
     ]);
 
     expect(prisma.productFile.findMany).toHaveBeenCalledWith(
@@ -275,7 +277,8 @@ describe('R2 orphan scanner safety and pagination', () => {
         }),
       }),
     );
-    expect(matches).toContain(`PRIVATE_FILES\u0000${key}`);
+    expect(matches).toContain(`PRIVATE_FILES\u0000${currentKey}`);
+    expect(matches).toContain(`PRIVATE_FILES\u0000${historicalKey}`);
   });
 
   it('never makes an unknown namespace eligible for deletion', async () => {

@@ -70,7 +70,12 @@ describe("Admin product file HTTP access", () => {
           email: `${where.id}@example.com`,
           status: UserStatus.active,
           role: {
-            name: where.id === "admin-1" ? RoleName.admin : RoleName.user,
+            name:
+              where.id === "admin-1"
+                ? RoleName.admin
+                : where.id === "seller-1"
+                  ? RoleName.seller
+                  : RoleName.user,
           },
         }),
       ),
@@ -137,11 +142,16 @@ describe("Admin product file HTTP access", () => {
     });
   });
 
-  function token(sub: "admin-1" | "buyer-1") {
+  function token(sub: "admin-1" | "buyer-1" | "seller-1") {
     return jwtService.sign({
       sub,
       email: `${sub}@example.com`,
-      role: sub === "admin-1" ? RoleName.admin : RoleName.user,
+      role:
+        sub === "admin-1"
+          ? RoleName.admin
+          : sub === "seller-1"
+            ? RoleName.seller
+            : RoleName.user,
     });
   }
 
@@ -187,11 +197,18 @@ describe("Admin product file HTTP access", () => {
   });
 
   it("denies a non-admin before calling the product file service", async () => {
-    const response = await fetch(
-      `${baseUrl}/api/admin/products/product-1/files`,
-      { headers: { Authorization: `Bearer ${token("buyer-1")}` } },
-    );
-    expect(response.status).toBe(403);
+    const endpoint = `${baseUrl}/api/admin/products/product-1/files`;
+    const anonymous = await fetch(endpoint);
+    const buyer = await fetch(endpoint, {
+      headers: { Authorization: `Bearer ${token("buyer-1")}` },
+    });
+    const seller = await fetch(endpoint, {
+      headers: { Authorization: `Bearer ${token("seller-1")}` },
+    });
+
+    expect(anonymous.status).toBe(401);
+    expect(buyer.status).toBe(403);
+    expect(seller.status).toBe(403);
     expect(adminService.productFiles).not.toHaveBeenCalled();
   });
 

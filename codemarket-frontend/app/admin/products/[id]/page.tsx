@@ -218,8 +218,8 @@ export default function AdminProductFilesPage() {
       <section className="neo-card bg-white p-5">
         <h2 className="text-xl font-black uppercase">Lịch sử phiên bản</h2>
         <p className="mt-1 text-sm font-semibold text-muted">
-          Các phiên bản đã publish là audit trail bất biến; Admin chỉ có thể tải
-          xuống để kiểm tra.
+          Các source không còn là phiên bản hiện tại được giữ lại làm audit
+          trail bất biến; Admin chỉ có thể tải xuống để kiểm tra.
         </p>
         {historyLoading ? (
           <p className="mt-4 border-2 border-black bg-paper p-4 font-bold" role="status">
@@ -305,7 +305,7 @@ function ProductFileCard({
           >
             {file.originalName}
           </p>
-          <dl className="mt-3 grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2 lg:grid-cols-4">
+          <dl className="mt-3 grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2 lg:grid-cols-5">
             <FileMetadata
               label="Dung lượng"
               value={formatFileSize(file.size)}
@@ -317,7 +317,15 @@ function ProductFileCard({
             <FileMetadata label="MIME" value={file.mimeType} breakAll />
             <FileMetadata
               label="Tải lên lúc"
-              value={formatDateTime(file.publishedAt ?? file.createdAt)}
+              value={formatDateTime(file.createdAt)}
+            />
+            <FileMetadata
+              label="Xuất bản lúc"
+              value={
+                file.publishedAt
+                  ? formatDateTime(file.publishedAt)
+                  : "Chưa xuất bản"
+              }
             />
           </dl>
           {file.changelog ? (

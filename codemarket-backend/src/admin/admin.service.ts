@@ -676,22 +676,50 @@ export class AdminService {
       if (!this.storageService) {
         throw new NotFoundException("Kho lưu trữ tệp chưa sẵn sàng.");
       }
-      const stored = await this.storageService.streamPrivateFile(
-        file.storageKey,
-      );
-      return {
-        stream: stored.stream,
-        fileName: file.originalName,
-        mimeType:
-          stored.contentType || file.mimeType || "application/octet-stream",
-        size: stored.contentLength ?? file.size,
-      };
+      try {
+        const stored = await this.storageService.streamPrivateFile(
+          file.storageKey,
+        );
+        return {
+          stream: stored.stream,
+          fileName: file.originalName,
+          mimeType:
+            stored.contentType || file.mimeType || "application/octet-stream",
+          size: stored.contentLength ?? file.size,
+        };
+      } catch (error) {
+        const errorCode = this.storageErrorCode(error);
+        this.logger.warn(
+          JSON.stringify({
+            event: "admin_product_file_download_storage_failed",
+            productId,
+            productFileId,
+            storageDriver: "r2",
+            errorCode,
+          }),
+        );
+        if (this.isMissingStorageObject(error)) {
+          throw new NotFoundException(
+            "Tệp sản phẩm không còn trên hệ thống lưu trữ.",
+          );
+        }
+        throw error;
+      }
     }
 
     const filePath = path.isAbsolute(file.path)
       ? file.path
       : path.join(process.cwd(), file.path);
     if (!existsSync(filePath)) {
+      this.logger.warn(
+        JSON.stringify({
+          event: "admin_product_file_download_storage_failed",
+          productId,
+          productFileId,
+          storageDriver: "local",
+          errorCode: "FILE_NOT_FOUND",
+        }),
+      );
       throw new NotFoundException("Tệp sản phẩm không còn trên hệ thống.");
     }
     const stat = statSync(filePath);
@@ -2616,6 +2644,37 @@ export class AdminService {
       publishedAt: file.publishedAt,
       createdAt: file.createdAt,
     };
+  }
+
+  private isMissingStorageObject(error: unknown) {
+    if (!error || typeof error !== "object") return false;
+    const candidate = error as {
+      name?: string;
+      code?: string;
+      $metadata?: { httpStatusCode?: number };
+    };
+    return (
+      candidate.name === "NoSuchKey" ||
+      candidate.code === "NoSuchKey" ||
+      candidate.code === "NotFound" ||
+      candidate.$metadata?.httpStatusCode === 404
+    );
+  }
+
+  private storageErrorCode(error: unknown) {
+    if (!error || typeof error !== "object") return "UNKNOWN_STORAGE_ERROR";
+    const candidate = error as {
+      name?: string;
+      code?: string;
+      $metadata?: { httpStatusCode?: number };
+    };
+    return (
+      candidate.code ||
+      candidate.name ||
+      (candidate.$metadata?.httpStatusCode
+        ? `HTTP_${candidate.$metadata.httpStatusCode}`
+        : "UNKNOWN_STORAGE_ERROR")
+    );
   }
 
   private product(product: any) {
