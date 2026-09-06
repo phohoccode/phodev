@@ -390,7 +390,7 @@ export default function AdminAnnouncementsPage() {
           </h2>
         </div>
 
-        {loading ? (
+        {loading && sortedItems.length === 0 ? (
           <div className="p-5">
             <AdminLoadingState label="ĐANG TẢI THÔNG BÁO..." />
           </div>
@@ -496,13 +496,17 @@ export default function AdminAnnouncementsPage() {
           </div>
         )}
       </div>
-      {!loading ? (
-        <Pagination
-          page={page}
-          totalPages={totalPages}
-          onPageChange={(nextPage) => void loadData(nextPage)}
-        />
+      {loading && sortedItems.length > 0 ? (
+        <p className="text-sm font-black uppercase text-muted" role="status">
+          Đang cập nhật danh sách thông báo...
+        </p>
       ) : null}
+      <Pagination
+        page={page}
+        totalPages={totalPages}
+        disabled={loading}
+        onPageChange={(nextPage) => void loadData(nextPage)}
+      />
 
       <ConfirmDialog
         open={Boolean(confirm)}

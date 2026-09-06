@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { AdminErrorState } from "@/components/admin/admin-error-state";
 import { AdminLoadingState } from "@/components/admin/admin-loading-state";
 import { AdminPageHeader } from "@/components/admin/admin-page-header";
 import { AdminPagination, pageMeta } from "@/components/admin/admin-pagination";
@@ -30,6 +31,7 @@ export default function AdminProductsPage() {
   const [q, setQ] = useState("");
   const [meta, setMeta] = useState({ page: 1, totalPages: 1, total: 0 });
   const [message, setMessage] = useState("");
+  const [loadError, setLoadError] = useState("");
   const [toastType, setToastType] = useState<"success" | "error">("success");
   const [loading, setLoading] = useState(true);
   const [actionId, setActionId] = useState<string | null>(null);
@@ -40,10 +42,16 @@ export default function AdminProductsPage() {
   async function load(nextPage = meta.page) {
     try {
       setLoading(true);
+      setLoadError("");
       const result = await adminApi.products({ q, page: nextPage });
       setItems(result.items);
       setMeta(pageMeta(result));
     } catch (error) {
+      setLoadError(
+        error instanceof Error
+          ? error.message
+          : "Không thể tải danh sách sản phẩm.",
+      );
       setToastType("error");
       setMessage(
         error instanceof Error ? error.message : "Không thể tải sản phẩm",
@@ -104,8 +112,13 @@ export default function AdminProductsPage() {
               onChange={(e) => setQ(e.target.value)}
               placeholder="Tìm sản phẩm..."
             />
-            <Button type="button" variant="pink" onClick={() => load(1)}>
-              Tìm kiếm
+            <Button
+              type="button"
+              variant="pink"
+              disabled={loading}
+              onClick={() => load(1)}
+            >
+              {loading ? "Đang tìm..." : "Tìm kiếm"}
             </Button>
           </div>
         }
@@ -134,15 +147,14 @@ export default function AdminProductsPage() {
             </tr>
           </thead>
           <tbody>
-            {loading ? (
+            {loading && items.length === 0 ? (
               <tr>
                 <td colSpan={7} className="p-4">
                   <AdminLoadingState label="ĐANG TẢI SẢN PHẨM..." />
                 </td>
               </tr>
             ) : null}
-            {!loading &&
-              items.map((p) => (
+            {items.map((p) => (
                 <tr
                   key={p.id}
                   className="border-b-2 border-black last:border-b-0"
@@ -299,7 +311,17 @@ export default function AdminProductsPage() {
                   </td>
                 </tr>
               ))}
-            {!loading && items.length === 0 ? (
+            {!loading && loadError && items.length === 0 ? (
+              <tr>
+                <td colSpan={7} className="p-4">
+                  <AdminErrorState
+                    message="Không thể tải danh sách sản phẩm. Vui lòng thử lại."
+                    onRetry={() => void load(meta.page)}
+                  />
+                </td>
+              </tr>
+            ) : null}
+            {!loading && !loadError && items.length === 0 ? (
               <tr>
                 <td
                   colSpan={7}
@@ -311,7 +333,22 @@ export default function AdminProductsPage() {
             ) : null}
           </tbody>
         </table>
-        <AdminPagination {...meta} onPageChange={load} />
+        {loading && items.length > 0 ? (
+          <p className="mt-3 text-sm font-black uppercase text-muted" role="status">
+            Đang cập nhật danh sách sản phẩm...
+          </p>
+        ) : null}
+        {loadError && items.length > 0 ? (
+          <AdminErrorState
+            message="Không thể cập nhật danh sách sản phẩm. Vui lòng thử lại."
+            onRetry={() => void load(meta.page)}
+          />
+        ) : null}
+        <AdminPagination
+          {...meta}
+          disabled={loading}
+          onPageChange={load}
+        />
       </div>
 
       <ConfirmDialog

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { ErrorState } from "@/components/common/error-state";
 import { AdminPagination, pageMeta } from "@/components/admin/admin-pagination";
 import { StatusBadge } from "@/components/admin/status-badge";
 import {
@@ -28,11 +29,13 @@ export function DisputeListPage({ scope }: { scope: Scope }) {
   const [status, setStatus] = useState<DisputeStatus | "">("");
   const [meta, setMeta] = useState({ page: 1, totalPages: 1, total: 0 });
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
   const [message, setMessage] = useState("");
 
   async function load(nextPage = 1) {
     try {
       setLoading(true);
+      setLoadError("");
       const params = { q, status: status || undefined, page: nextPage };
       const result =
         scope === "admin"
@@ -43,6 +46,9 @@ export function DisputeListPage({ scope }: { scope: Scope }) {
       setItems(result.items);
       setMeta(pageMeta(result));
     } catch (error) {
+      setLoadError(
+        error instanceof Error ? error.message : "Không thể tải tranh chấp.",
+      );
       setMessage(
         error instanceof Error ? error.message : "Không thể tải tranh chấp.",
       );
@@ -93,18 +99,26 @@ export function DisputeListPage({ scope }: { scope: Scope }) {
             <option value="resolved">Đã xử lý</option>
             <option value="rejected">Từ chối</option>
           </select>
-          <Button type="button" onClick={() => load(1)}>
-            Lọc
+          <Button type="button" disabled={loading} onClick={() => load(1)}>
+            {loading ? "Đang lọc..." : "Lọc"}
           </Button>
         </div>
       </div>
 
-      {loading ? (
+      {loading && items.length === 0 ? (
         <div className="neo-card bg-white p-6 font-black uppercase">
           Đang tải tranh chấp...
         </div>
       ) : null}
-      {!loading && items.length === 0 ? (
+      {loading && items.length > 0 ? (
+        <p className="mb-3 text-sm font-black uppercase text-muted" role="status">
+          Đang cập nhật tranh chấp...
+        </p>
+      ) : null}
+      {!loading && loadError ? (
+        <ErrorState message="Không thể tải tranh chấp. Vui lòng thử lại." />
+      ) : null}
+      {!loading && !loadError && items.length === 0 ? (
         <div className="neo-card bg-white p-6 font-black uppercase">
           Chưa có tranh chấp.
         </div>
@@ -145,7 +159,7 @@ export function DisputeListPage({ scope }: { scope: Scope }) {
           </article>
         ))}
       </div>
-      <AdminPagination {...meta} onPageChange={load} />
+      <AdminPagination {...meta} disabled={loading} onPageChange={load} />
       <Toast message={message} type="error" />
     </div>
   );

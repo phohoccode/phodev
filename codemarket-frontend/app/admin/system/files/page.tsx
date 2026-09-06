@@ -240,7 +240,7 @@ export default function AdminProductFilesInventoryPage() {
             </tr>
           </thead>
           <tbody>
-            {loading ? (
+            {loading && items.length === 0 ? (
               <tr>
                 <td colSpan={8} className="p-4">
                   <AdminLoadingState label="ĐANG TẢI DANH SÁCH TỆP..." />
@@ -257,8 +257,7 @@ export default function AdminProductFilesInventoryPage() {
                 </td>
               </tr>
             ) : null}
-            {!loading
-              ? items.map((file) => (
+            {items.map((file) => (
                   <tr
                     key={file.id}
                     className="border-b-2 border-black last:border-b-0"
@@ -332,11 +331,19 @@ export default function AdminProductFilesInventoryPage() {
                       </div>
                     </td>
                   </tr>
-                ))
-              : null}
+                ))}
           </tbody>
         </table>
-        <AdminPagination {...meta} onPageChange={(page) => void load(page)} />
+        {loading && items.length > 0 ? (
+          <p className="mt-3 text-sm font-black uppercase text-muted" role="status">
+            Đang cập nhật danh sách tệp...
+          </p>
+        ) : null}
+        <AdminPagination
+          {...meta}
+          disabled={loading}
+          onPageChange={(page) => void load(page)}
+        />
       </section>
 
       {toast ? <Toast message={toast.message} type={toast.type} /> : null}

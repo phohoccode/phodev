@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { ErrorState } from "@/components/common/error-state";
 import {
   Banknote,
   Package,
@@ -21,10 +22,12 @@ export default function SellerOverviewPage() {
   const [productTotal, setProductTotal] = useState(0);
   const [revenue, setRevenue] = useState<SellerRevenue | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
   const [message, setMessage] = useState("");
 
   useEffect(() => {
     async function load() {
+      setLoadError("");
       try {
         const [productData, revenueData] = await Promise.all([
           sellerApi.getProductsPage({ page: 1, limit: 1 }),
@@ -33,6 +36,11 @@ export default function SellerOverviewPage() {
         setProductTotal(productData.total);
         setRevenue(revenueData);
       } catch (error) {
+        setLoadError(
+          error instanceof Error
+            ? error.message
+            : VI.MESSAGES.CANNOT_LOAD_MARKETPLACE,
+        );
         setMessage(
           error instanceof Error
             ? error.message
@@ -62,29 +70,46 @@ export default function SellerOverviewPage() {
           {VI.DASHBOARD.LOADING_SELLER_DASHBOARD}
         </div>
       ) : null}
+      {!loading && loadError ? (
+        <ErrorState message="Không thể tải bảng điều khiển người bán. Vui lòng thử lại." />
+      ) : null}
 
       <div className="grid gap-4 md:grid-cols-4">
         <SellerStatCard
           label={VI.NAV.PRODUCTS}
-          value={productTotal}
+          value={loading ? "Đang tải..." : loadError ? "—" : productTotal}
           tone="yellow"
           icon={Package}
         />
         <SellerStatCard
           label={VI.SELLER.SALES}
-          value={revenue?.totalSales ?? 0}
+          value={
+            loading ? "Đang tải..." : loadError ? "—" : revenue?.totalSales ?? 0
+          }
           tone="blue"
           icon={ShoppingBag}
         />
         <SellerStatCard
           label={VI.SELLER.TOTAL_REVENUE}
-          value={formatCurrency(revenue?.totalRevenue ?? 0)}
+          value={
+            loading
+              ? "Đang tải..."
+              : loadError
+                ? "—"
+                : formatCurrency(revenue?.totalRevenue ?? 0)
+          }
           tone="pink"
           icon={Banknote}
         />
         <SellerStatCard
           label={VI.SELLER.ORDER_PENDING}
-          value={revenue?.orderItemCount ?? 0}
+          value={
+            loading
+              ? "Đang tải..."
+              : loadError
+                ? "—"
+                : revenue?.orderItemCount ?? 0
+          }
           tone="green"
           icon={ReceiptText}
         />
@@ -107,7 +132,7 @@ export default function SellerOverviewPage() {
                 </p>
               </div>
             ))}
-            {!revenue?.topProducts.length ? (
+            {!loading && !loadError && !revenue?.topProducts.length ? (
               <p className="font-semibold text-muted">
                 {VI.SELLER.NO_PAID_SALES_YET}
               </p>

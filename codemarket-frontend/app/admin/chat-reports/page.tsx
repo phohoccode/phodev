@@ -251,15 +251,14 @@ export default function AdminChatReportsPage() {
               </tr>
             </thead>
             <tbody>
-              {loading ? (
+              {loading && items.length === 0 ? (
                 <tr>
                   <td colSpan={8} className="p-4">
                     <AdminLoadingState label="ĐANG TẢI BÁO CÁO CHAT..." />
                   </td>
                 </tr>
               ) : null}
-              {!loading
-                ? items.map((item) => {
+              {items.map((item) => {
                     const reporterIsBuyer =
                       item.reporterId === item.conversation.buyerId;
                     const reportedUser = reporterIsBuyer
@@ -321,15 +320,23 @@ export default function AdminChatReportsPage() {
                         </td>
                       </tr>
                     );
-                  })
-                : null}
+                  })}
             </tbody>
           </table>
         </div>
         {!loading && items.length === 0 ? (
           <AdminEmptyState title="Chưa có báo cáo chat." />
         ) : null}
-        <AdminPagination {...meta} onPageChange={handlePageChange} />
+        {loading && items.length > 0 ? (
+          <p className="mt-3 text-sm font-black uppercase text-muted" role="status">
+            Đang cập nhật báo cáo chat...
+          </p>
+        ) : null}
+        <AdminPagination
+          {...meta}
+          disabled={loading}
+          onPageChange={handlePageChange}
+        />
       </section>
 
       <Toast message={toast} type={toastType} />

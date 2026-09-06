@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { ErrorState } from "@/components/common/error-state";
 import { Receipt, ShoppingCart, TicketPercent, Trash2, X } from "lucide-react";
 import { Button, buttonClassName } from "@/components/ui/button";
 import { ImageWithLoading } from "@/components/ui/image-with-loading";
@@ -16,6 +17,7 @@ import type { Cart, CartItem } from "@/types/order";
 export default function CartPage() {
   const [cart, setCart] = useState<Cart | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
   const [message, setMessage] = useState("");
   const [toastType, setToastType] = useState<"success" | "error">("success");
   const [pendingItemId, setPendingItemId] = useState<string | null>(null);
@@ -23,11 +25,15 @@ export default function CartPage() {
 
   async function loadCart() {
     setLoading(true);
+    setLoadError("");
     try {
       const nextCart = await cartApi.getCart();
       setCart(nextCart);
       emitCartChanged(nextCart);
     } catch (error) {
+      setLoadError(
+        error instanceof Error ? error.message : "Không thể tải giỏ hàng.",
+      );
       setToastType("error");
       setMessage(
         error instanceof Error
@@ -126,7 +132,10 @@ export default function CartPage() {
         <div className="neo-card p-6 font-black">{VI.COMMON.LOADING}</div>
       ) : null}
 
-      {!loading && (!cart || cart.items.length === 0) ? (
+      {!loading && loadError ? (
+        <ErrorState message="Không thể tải giỏ hàng. Vui lòng thử lại." />
+      ) : null}
+      {!loading && !loadError && (!cart || cart.items.length === 0) ? (
         <div className="neo-card bg-white p-8 text-center">
           <h2 className="neo-card-title">{VI.EMPTY_STATES.CART_EMPTY}</h2>
           <p className="mt-2 text-sm font-semibold text-muted">

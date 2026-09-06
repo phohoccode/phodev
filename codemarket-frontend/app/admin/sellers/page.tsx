@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AdminLoadingState } from "@/components/admin/admin-loading-state";
+import { AdminErrorState } from "@/components/admin/admin-error-state";
 import { AdminPageHeader } from "@/components/admin/admin-page-header";
 import { AdminPagination, pageMeta } from "@/components/admin/admin-pagination";
 import { StatusBadge } from "@/components/admin/status-badge";
@@ -160,6 +161,7 @@ export default function AdminSellersPage() {
   const [status, setStatus] = useState<SellerStatus | "">("");
   const [meta, setMeta] = useState({ page: 1, totalPages: 1, total: 0 });
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
   const [pendingAction, setPendingAction] = useState<PendingSellerAction>(null);
   const [mutationLoading, setMutationLoading] = useState(false);
   const mutationInFlightRef = useRef(false);
@@ -235,11 +237,17 @@ export default function AdminSellersPage() {
   const load = useCallback(
     async (page = 1) => {
       setLoading(true);
+      setLoadError("");
       try {
         const result = await adminApi.sellers({ q, status, page });
         setItems(result.items);
         setMeta(pageMeta(result));
       } catch (error) {
+        setLoadError(
+          error instanceof Error
+            ? error.message
+            : "Không thể tải danh sách người bán.",
+        );
         setToastType("error");
         setMessage(
           error instanceof Error
@@ -319,8 +327,8 @@ export default function AdminSellersPage() {
                 </option>
               ))}
             </select>
-            <Button type="submit" variant="pink">
-              Tìm kiếm
+            <Button type="submit" variant="pink" disabled={loading}>
+              {loading ? "Đang tìm..." : "Tìm kiếm"}
             </Button>
           </form>
         }
@@ -339,14 +347,24 @@ export default function AdminSellersPage() {
             </tr>
           </thead>
           <tbody>
-            {loading ? (
+            {loading && items.length === 0 ? (
               <tr>
                 <td colSpan={6} className="p-4">
                   <AdminLoadingState label="ĐANG TẢI NGƯỜI BÁN..." />
                 </td>
               </tr>
             ) : null}
-            {!loading && items.length === 0 ? (
+            {!loading && loadError && items.length === 0 ? (
+              <tr>
+                <td colSpan={6} className="p-4">
+                  <AdminErrorState
+                    message="Không thể tải danh sách người bán. Vui lòng thử lại."
+                    onRetry={() => void load(meta.page)}
+                  />
+                </td>
+              </tr>
+            ) : null}
+            {!loading && !loadError && items.length === 0 ? (
               <tr>
                 <td
                   colSpan={6}
@@ -356,8 +374,7 @@ export default function AdminSellersPage() {
                 </td>
               </tr>
             ) : null}
-            {!loading
-              ? items.map((seller) => (
+            {items.map((seller) => (
                   <tr
                     key={seller.id}
                     className="border-b-2 border-black last:border-0"
@@ -427,11 +444,25 @@ export default function AdminSellersPage() {
                       </div>
                     </td>
                   </tr>
-                ))
-              : null}
+                ))}
           </tbody>
         </table>
-        <AdminPagination {...meta} onPageChange={(page) => void load(page)} />
+        {loading && items.length > 0 ? (
+          <p className="mt-3 text-sm font-black uppercase text-muted" role="status">
+            Đang cập nhật danh sách người bán...
+          </p>
+        ) : null}
+        {loadError && items.length > 0 ? (
+          <AdminErrorState
+            message="Không thể cập nhật danh sách người bán. Vui lòng thử lại."
+            onRetry={() => void load(meta.page)}
+          />
+        ) : null}
+        <AdminPagination
+          {...meta}
+          disabled={loading}
+          onPageChange={(page) => void load(page)}
+        />
       </div>
       <Dialog
         open={adjustSeller !== null}

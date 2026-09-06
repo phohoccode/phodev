@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { AdminEmptyState } from "@/components/admin/admin-empty-state";
+import { AdminErrorState } from "@/components/admin/admin-error-state";
 import { AdminLoadingState } from "@/components/admin/admin-loading-state";
 import { AdminPageHeader } from "@/components/admin/admin-page-header";
 import { Button } from "@/components/ui/button";
@@ -20,6 +22,7 @@ export default function AdminUsersPage() {
   const [q, setQ] = useState("");
   const [meta, setMeta] = useState({ page: 1, totalPages: 1, total: 0 });
   const [message, setMessage] = useState("");
+  const [loadError, setLoadError] = useState("");
   const [toastType, setToastType] = useState<"success" | "error">("success");
   const [loading, setLoading] = useState(true);
   const [actionId, setActionId] = useState<string | null>(null);
@@ -33,10 +36,14 @@ export default function AdminUsersPage() {
   async function load(nextPage = meta.page) {
     try {
       setLoading(true);
+      setLoadError("");
       const result = await adminApi.users({ q, page: nextPage });
       setItems(result.items);
       setMeta(pageMeta(result));
     } catch (error) {
+      setLoadError(
+        error instanceof Error ? error.message : "Không thể tải người dùng.",
+      );
       setToastType("error");
       setMessage(
         error instanceof Error ? error.message : "Không thể tải người dùng",
@@ -100,8 +107,13 @@ export default function AdminUsersPage() {
               onChange={(e) => setQ(e.target.value)}
               placeholder="Tìm email, tên đăng nhập..."
             />
-            <Button type="button" variant="pink" onClick={() => load(1)}>
-              Tìm kiếm
+            <Button
+              type="button"
+              variant="pink"
+              disabled={loading}
+              onClick={() => load(1)}
+            >
+              {loading ? "Đang tìm..." : "Tìm kiếm"}
             </Button>
           </div>
         }
@@ -125,15 +137,14 @@ export default function AdminUsersPage() {
             </tr>
           </thead>
           <tbody>
-            {loading ? (
+            {loading && items.length === 0 ? (
               <tr>
                 <td colSpan={5} className="p-4">
                   <AdminLoadingState label="ĐANG TẢI NGƯỜI DÙNG..." />
                 </td>
               </tr>
             ) : null}
-            {!loading &&
-              items.map((user) => (
+            {items.map((user) => (
                 <tr
                   key={user.id}
                   className="border-b-2 border-black last:border-b-0"
@@ -213,9 +224,26 @@ export default function AdminUsersPage() {
                   </td>
                 </tr>
               ))}
+            {!loading && loadError && items.length === 0 ? (
+              <tr>
+                <td colSpan={5} className="p-4">
+                  <AdminErrorState
+                    message="Không thể tải người dùng. Vui lòng thử lại."
+                    onRetry={() => void load(meta.page)}
+                  />
+                </td>
+              </tr>
+            ) : null}
+            {!loading && !loadError && items.length === 0 ? (
+              <tr>
+                <td colSpan={5} className="p-6">
+                  <AdminEmptyState title="Không tìm thấy người dùng." />
+                </td>
+              </tr>
+            ) : null}
           </tbody>
         </table>
-        <AdminPagination {...meta} onPageChange={load} />
+        <AdminPagination {...meta} disabled={loading} onPageChange={load} />
       </div>
       <ConfirmDialog
         open={Boolean(pendingAction)}

@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { AdminEmptyState } from "@/components/admin/admin-empty-state";
+import { AdminErrorState } from "@/components/admin/admin-error-state";
 import { AdminLoadingState } from "@/components/admin/admin-loading-state";
 import { AdminPageHeader } from "@/components/admin/admin-page-header";
 import { AdminPagination, pageMeta } from "@/components/admin/admin-pagination";
@@ -30,15 +31,22 @@ export default function AdminRefundsPage() {
   const [status, setStatus] = useState<RefundStatus | "">("");
   const [meta, setMeta] = useState({ page: 1, totalPages: 1, total: 0 });
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
   const [message, setMessage] = useState("");
 
   async function load(page = 1, nextStatus = status) {
     try {
       setLoading(true);
+      setLoadError("");
       const result = await adminApi.refunds({ page, status: nextStatus });
       setItems(result.items);
       setMeta(pageMeta(result));
     } catch (error) {
+      setLoadError(
+        error instanceof Error
+          ? error.message
+          : "Không thể tải danh sách hoàn tiền.",
+      );
       setMessage(
         error instanceof Error
           ? error.message
@@ -64,6 +72,7 @@ export default function AdminRefundsPage() {
         <span className="text-sm font-black uppercase">Trạng thái</span>
         <select
           value={status}
+          disabled={loading}
           onChange={(event) =>
             setStatus(event.target.value as RefundStatus | "")
           }
@@ -78,8 +87,13 @@ export default function AdminRefundsPage() {
         </select>
       </label>
 
-      {loading ? (
+      {loading && items.length === 0 ? (
         <AdminLoadingState label="ĐANG TẢI YÊU CẦU HOÀN TIỀN..." />
+      ) : null}
+      {loading && items.length > 0 ? (
+        <p className="mb-3 text-sm font-black uppercase text-muted" role="status">
+          Đang cập nhật yêu cầu hoàn tiền...
+        </p>
       ) : null}
 
       <div className="grid gap-4">
@@ -116,12 +130,28 @@ export default function AdminRefundsPage() {
             </Link>
           </article>
         ))}
-        {!items.length && !loading ? (
+        {!items.length && !loading && !loadError ? (
           <AdminEmptyState title="Chưa có yêu cầu hoàn tiền." />
+        ) : null}
+        {!items.length && !loading && loadError ? (
+          <AdminErrorState
+            message="Không thể tải danh sách hoàn tiền. Vui lòng thử lại."
+            onRetry={() => void load(meta.page, status)}
+          />
+        ) : null}
+        {items.length > 0 && loadError ? (
+          <AdminErrorState
+            message="Không thể cập nhật danh sách hoàn tiền. Vui lòng thử lại."
+            onRetry={() => void load(meta.page, status)}
+          />
         ) : null}
       </div>
 
-      <AdminPagination {...meta} onPageChange={(page) => load(page, status)} />
+      <AdminPagination
+        {...meta}
+        disabled={loading}
+        onPageChange={(page) => load(page, status)}
+      />
       <Toast message={message} type="error" />
     </div>
   );

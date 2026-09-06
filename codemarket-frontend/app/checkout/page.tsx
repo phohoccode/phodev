@@ -53,6 +53,7 @@ function CheckoutContent() {
   const [cart, setCart] = useState<Cart | null>(null);
   const [loading, setLoading] = useState(true);
   const [creating, setCreating] = useState(false);
+  const [checking, setChecking] = useState(false);
   const [payment, setPayment] = useState<PayosPaymentResponse | null>(null);
   const [status, setStatus] = useState<OrderPaymentStatus | null>(null);
   const [message, setMessage] = useState("");
@@ -62,6 +63,7 @@ function CheckoutContent() {
   );
   const pollCount = useRef(0);
   const creatingRef = useRef(false);
+  const checkingRef = useRef(false);
   const checkoutAttemptRef = useRef<CheckoutAttempt | null>(null);
 
   async function resetTerminalCheckout(orderId: string, notice: string) {
@@ -248,7 +250,9 @@ function CheckoutContent() {
   }
 
   async function checkStatus(showToast = true) {
-    if (!payment?.orderId) return;
+    if (!payment?.orderId || checkingRef.current) return;
+    checkingRef.current = true;
+    setChecking(true);
     try {
       const nextStatus = await paymentApi.getOrderStatus(payment.orderId);
       setStatus(nextStatus);
@@ -275,6 +279,8 @@ function CheckoutContent() {
           : "Không thể kiểm tra trạng thái.",
       );
     } finally {
+      checkingRef.current = false;
+      setChecking(false);
       if (showToast) window.setTimeout(() => setMessage(""), 2600);
     }
   }
@@ -452,9 +458,12 @@ function CheckoutContent() {
               <Button
                 type="button"
                 variant="yellow"
+                disabled={checking}
                 onClick={() => checkStatus(true)}
               >
-                Tôi đã thanh toán, kiểm tra trạng thái
+                {checking
+                  ? "Đang kiểm tra trạng thái..."
+                  : "Tôi đã thanh toán, kiểm tra trạng thái"}
               </Button>
             </div>
           </section>

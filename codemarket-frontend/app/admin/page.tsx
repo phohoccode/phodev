@@ -25,6 +25,8 @@ import type { AdminReport } from "@/types/admin";
 
 export default function AdminOverviewPage() {
   const [report, setReport] = useState<AdminReport | null>(null);
+  const [reportLoading, setReportLoading] = useState(true);
+  const [reportError, setReportError] = useState(false);
   const [message, setMessage] = useState("");
   const {
     counts,
@@ -34,16 +36,19 @@ export default function AdminOverviewPage() {
   } = useAdminActionCounts();
 
   useEffect(() => {
+    setReportError(false);
     adminApi
       .reports()
       .then(setReport)
-      .catch((error) =>
+      .catch((error) => {
+        setReportError(true);
         setMessage(
           error instanceof Error
             ? error.message
             : "Không thể tải báo cáo quản trị",
-        ),
-      );
+        );
+      })
+      .finally(() => setReportLoading(false));
   }, []);
 
   return (
@@ -137,34 +142,72 @@ export default function AdminOverviewPage() {
         ) : null}
       </section>
 
+      {reportLoading ? (
+        <AdminLoadingState label="ĐANG TẢI BÁO CÁO QUẢN TRỊ..." />
+      ) : null}
+      {!reportLoading && reportError ? (
+        <AdminErrorState
+          message="Không thể tải báo cáo quản trị. Vui lòng thử lại trang."
+        />
+      ) : null}
       <div className="grid gap-4 md:grid-cols-5">
         <AdminStatCard
           label="Người dùng"
-          value={report?.users ?? 0}
+          value={
+            reportLoading
+              ? "Đang tải..."
+              : reportError
+                ? "—"
+                : report?.users ?? 0
+          }
           tone="yellow"
           icon={Users}
         />
         <AdminStatCard
           label="Người bán"
-          value={report?.sellers ?? 0}
+          value={
+            reportLoading
+              ? "Đang tải..."
+              : reportError
+                ? "—"
+                : report?.sellers ?? 0
+          }
           tone="blue"
           icon={Store}
         />
         <AdminStatCard
           label="Sản phẩm"
-          value={report?.products ?? 0}
+          value={
+            reportLoading
+              ? "Đang tải..."
+              : reportError
+                ? "—"
+                : report?.products ?? 0
+          }
           tone="pink"
           icon={Package}
         />
         <AdminStatCard
           label="Đơn hàng"
-          value={report?.orders ?? 0}
+          value={
+            reportLoading
+              ? "Đang tải..."
+              : reportError
+                ? "—"
+                : report?.orders ?? 0
+          }
           tone="green"
           icon={ReceiptText}
         />
         <AdminStatCard
           label="Doanh thu"
-          value={formatCurrency(report?.totalRevenue ?? 0)}
+          value={
+            reportLoading
+              ? "Đang tải..."
+              : reportError
+                ? "—"
+                : formatCurrency(report?.totalRevenue ?? 0)
+          }
           tone="yellow"
           icon={Banknote}
         />
@@ -185,6 +228,11 @@ export default function AdminOverviewPage() {
               </p>
             </div>
           ))}
+          {!reportLoading && !reportError && report?.topProducts.length === 0 ? (
+            <p className="font-semibold text-muted">
+              Chưa có dữ liệu sản phẩm bán chạy.
+            </p>
+          ) : null}
         </div>
       </div>
       <Toast message={message} type="error" />

@@ -133,14 +133,14 @@ export default function AdminOrdersPage() {
           </div>
         }
       />
-      {isBusy ? (
+      {(loading || filtering) && items.length === 0 && !loadError ? (
         <AdminLoadingState label="ĐANG TẢI ĐƠN HÀNG..." />
-      ) : loadError ? (
+      ) : loadError && items.length === 0 ? (
         <AdminErrorState
           message="Không thể tải đơn hàng. Vui lòng thử lại."
           onRetry={() => load(meta.page)}
         />
-      ) : items.length === 0 ? (
+      ) : !loading && !filtering && items.length === 0 ? (
         <AdminEmptyState title="Chưa có đơn hàng nào." />
       ) : (
         <div className="grid gap-4">
@@ -201,6 +201,17 @@ export default function AdminOrdersPage() {
         </div>
       )}
 
+      {loadError && items.length > 0 ? (
+        <AdminErrorState
+          message="Không thể cập nhật danh sách đơn hàng. Vui lòng thử lại."
+          onRetry={() => load(meta.page)}
+        />
+      ) : null}
+      {isBusy && items.length > 0 ? (
+        <p className="mt-3 text-sm font-black uppercase text-muted" role="status">
+          Đang cập nhật danh sách đơn hàng...
+        </p>
+      ) : null}
       {!isBusy && !loadError && items.length > 0 ? (
         <AdminPagination {...meta} onPageChange={load} />
       ) : null}

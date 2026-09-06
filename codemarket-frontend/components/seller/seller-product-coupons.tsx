@@ -134,6 +134,7 @@ export function SellerCouponManager({
   const [editingId, setEditingId] = useState<string | null>(null);
   const [draft, setDraft] = useState<ProductCouponPayload | null>(null);
   const [saving, setSaving] = useState(false);
+  const [togglingId, setTogglingId] = useState<string | null>(null);
   const [message, setMessage] = useState("");
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
@@ -211,6 +212,8 @@ export function SellerCouponManager({
   }
 
   async function toggle(coupon: ProductCoupon) {
+    if (togglingId) return;
+    setTogglingId(coupon.id);
     setMessage("");
     try {
       const saved = coupon.isActive
@@ -225,6 +228,8 @@ export function SellerCouponManager({
       setMessage(
         error instanceof Error ? error.message : "Không thể đổi trạng thái mã.",
       );
+    } finally {
+      setTogglingId(null);
     }
   }
 
@@ -343,6 +348,7 @@ export function SellerCouponManager({
                           coupon={coupon}
                           onEdit={edit}
                           onToggle={toggle}
+                          busy={togglingId === coupon.id}
                         />
                       </div>
                     </td>
@@ -373,11 +379,11 @@ export function SellerCouponManager({
                       {coupon.usedCount} / {coupon.usageLimit}
                     </dd>
                   </div>
-                  <div className="col-span-2">
+                  <div className="md:col-span-2">
                     <dt className="font-black uppercase text-muted">Hết hạn</dt>
                     <dd className="font-bold">{formatDate(coupon.endsAt)}</dd>
                   </div>
-                  <div className="col-span-2">
+                  <div className="md:col-span-2">
                     <dt className="font-black uppercase text-muted">Hiển thị</dt>
                     <dd className="mt-1"><CouponVisibility coupon={coupon} /></dd>
                   </div>
@@ -388,6 +394,7 @@ export function SellerCouponManager({
                     coupon={coupon}
                     onEdit={edit}
                     onToggle={toggle}
+                    busy={togglingId === coupon.id}
                     mobile
                   />
                 </div>
@@ -398,7 +405,7 @@ export function SellerCouponManager({
           <Pagination
             page={page}
             totalPages={totalPages}
-            disabled={loading}
+            disabled={loading || Boolean(togglingId)}
             onPageChange={setPage}
           />
         </>
@@ -640,11 +647,13 @@ function ActionButtons({
   coupon,
   onEdit,
   onToggle,
+  busy = false,
   mobile = false,
 }: {
   coupon: ProductCoupon;
   onEdit: (coupon: ProductCoupon) => void;
   onToggle: (coupon: ProductCoupon) => void;
+  busy?: boolean;
   mobile?: boolean;
 }) {
   return (
@@ -653,6 +662,7 @@ function ActionButtons({
         type="button"
         variant="secondary"
         className={mobile ? "w-full !h-10" : "!h-10 px-2"}
+        disabled={busy}
         onClick={() => onEdit(coupon)}
         aria-label={`Chỉnh sửa mã ${coupon.code}`}
       >
@@ -663,7 +673,8 @@ function ActionButtons({
         type="button"
         variant={coupon.isActive ? "ghost" : "yellow"}
         className={mobile ? "w-full !h-10" : "!h-10 px-2"}
-        onClick={() => onToggle(coupon)}
+        disabled={busy}
+        onClick={() => void onToggle(coupon)}
         aria-label={`${coupon.isActive ? "Tạm dừng" : "Kích hoạt"} mã ${coupon.code}`}
       >
         {coupon.isActive ? (
@@ -671,7 +682,13 @@ function ActionButtons({
         ) : (
           <Play className="h-4 w-4" />
         )}
-        {mobile ? (coupon.isActive ? "Tạm dừng" : "Kích hoạt") : null}
+        {mobile
+          ? busy
+            ? "Đang cập nhật..."
+            : coupon.isActive
+              ? "Tạm dừng"
+              : "Kích hoạt"
+          : null}
       </Button>
     </>
   );

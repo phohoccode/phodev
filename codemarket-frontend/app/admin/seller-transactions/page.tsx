@@ -101,7 +101,14 @@ export default function AdminSellerTransactionsPage() {
       />
 
       <section className="neo-card bg-white p-5">
-        {loading ? <AdminLoadingState label="ĐANG TẢI GIAO DỊCH..." /> : null}
+        {loading && items.length === 0 ? (
+          <AdminLoadingState label="ĐANG TẢI GIAO DỊCH..." />
+        ) : null}
+        {loading && items.length > 0 ? (
+          <p className="mb-3 text-sm font-black uppercase text-muted" role="status">
+            Đang cập nhật giao dịch...
+          </p>
+        ) : null}
 
         <div className="overflow-x-auto">
           <table className="w-full min-w-[1180px] border-collapse text-left">

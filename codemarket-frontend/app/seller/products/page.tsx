@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Eye, EyeOff, Send, Trash2 } from "lucide-react";
+import { ErrorState } from "@/components/common/error-state";
 import { Button, buttonClassName } from "@/components/ui/button";
 import { Pagination } from "@/components/ui/pagination";
 import { Toast } from "@/components/ui/toast";
@@ -30,6 +31,7 @@ export default function SellerProductsPage() {
   const [totalPages, setTotalPages] = useState(1);
   const [loading, setLoading] = useState(true);
   const [message, setMessage] = useState("");
+  const [loadError, setLoadError] = useState("");
   const [toastType, setToastType] = useState<"success" | "error">("success");
   const [actionId, setActionId] = useState<string | null>(null);
   const [pendingAction, setPendingAction] = useState<PendingAction | null>(
@@ -39,11 +41,17 @@ export default function SellerProductsPage() {
   async function loadProducts(nextPage = page) {
     try {
       setLoading(true);
+      setLoadError("");
       const result = await sellerApi.getProductsPage({ page: nextPage, limit: 20 });
       setProducts(result.items);
       setPage(result.page);
       setTotalPages(result.totalPages);
     } catch (error) {
+      setLoadError(
+        error instanceof Error
+          ? error.message
+          : VI.MESSAGES.SOMETHING_WENT_WRONG,
+      );
       setToastType("error");
       setMessage(
         error instanceof Error
@@ -130,7 +138,7 @@ export default function SellerProductsPage() {
             </tr>
           </thead>
           <tbody>
-            {loading ? (
+            {loading && products.length === 0 ? (
               <tr>
                 <td
                   colSpan={6}
@@ -140,8 +148,7 @@ export default function SellerProductsPage() {
                 </td>
               </tr>
             ) : null}
-            {!loading &&
-              products.map((product) => (
+            {products.map((product) => (
                 <tr
                   key={product.id}
                   className="border-b-2 border-black last:border-b-0"
@@ -257,7 +264,14 @@ export default function SellerProductsPage() {
                   </td>
                 </tr>
               ))}
-            {!loading && products.length === 0 ? (
+            {!loading && loadError ? (
+              <tr>
+                <td colSpan={6} className="p-4">
+                  <ErrorState message="Không thể tải sản phẩm. Vui lòng thử lại." />
+                </td>
+              </tr>
+            ) : null}
+            {!loading && !loadError && products.length === 0 ? (
               <tr>
                 <td
                   colSpan={6}
@@ -270,7 +284,17 @@ export default function SellerProductsPage() {
           </tbody>
         </table>
       </div>
-      {!loading ? <Pagination page={page} totalPages={totalPages} onPageChange={(nextPage) => void loadProducts(nextPage)} /> : null}
+      <Pagination
+        page={page}
+        totalPages={totalPages}
+        disabled={loading}
+        onPageChange={(nextPage) => void loadProducts(nextPage)}
+      />
+      {loading && products.length > 0 ? (
+        <p className="mt-3 text-sm font-black uppercase text-muted" role="status">
+          Đang cập nhật danh sách sản phẩm...
+        </p>
+      ) : null}
       <Toast message={message} type={toastType} />
 
       <ConfirmDialog

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { ErrorState } from "@/components/common/error-state";
 import Link from "next/link";
 import { AdminPagination, pageMeta } from "@/components/admin/admin-pagination";
 import { StatusBadge } from "@/components/admin/status-badge";
@@ -22,11 +23,13 @@ export default function MyReportsPage() {
   const [status, setStatus] = useState<ProductReportStatus | "">("");
   const [meta, setMeta] = useState({ page: 1, totalPages: 1, total: 0 });
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
   const [message, setMessage] = useState("");
 
   async function load(page = 1) {
     try {
       setLoading(true);
+      setLoadError("");
       const result = await productReportApi.mine({
         status: status || undefined,
         page,
@@ -34,6 +37,11 @@ export default function MyReportsPage() {
       setItems(result.items);
       setMeta(pageMeta(result));
     } catch (error) {
+      setLoadError(
+        error instanceof Error
+          ? error.message
+          : "Không thể tải báo cáo của tôi.",
+      );
       setMessage(
         error instanceof Error
           ? error.message
@@ -56,6 +64,7 @@ export default function MyReportsPage() {
         <div className="mt-4 flex flex-col gap-3 sm:flex-row">
           <select
             value={status}
+            disabled={loading}
             onChange={(event) =>
               setStatus(event.target.value as ProductReportStatus | "")
             }
@@ -67,19 +76,27 @@ export default function MyReportsPage() {
             <option value="resolved">Đã xử lý</option>
             <option value="rejected">Đã từ chối</option>
           </select>
-          <Button type="button" onClick={() => load(1)}>
-            Lọc
+          <Button type="button" disabled={loading} onClick={() => load(1)}>
+            {loading ? "Đang lọc..." : "Lọc"}
           </Button>
         </div>
       </div>
 
-      {loading ? (
+      {loading && items.length === 0 ? (
         <div className="neo-card bg-white p-6 font-black uppercase">
           Đang tải báo cáo...
         </div>
       ) : null}
+      {loading && items.length > 0 ? (
+        <p className="mb-3 text-sm font-black uppercase text-muted" role="status">
+          Đang cập nhật báo cáo...
+        </p>
+      ) : null}
 
-      {!loading && items.length === 0 ? (
+      {!loading && loadError ? (
+        <ErrorState message="Không thể tải báo cáo của tôi. Vui lòng thử lại." />
+      ) : null}
+      {!loading && !loadError && items.length === 0 ? (
         <div className="neo-card bg-white p-8 text-center">
           <h2 className="neo-card-title">Bạn chưa gửi báo cáo nào.</h2>
           <Link href="/products" className={buttonClassName("yellow", "mt-5")}>
@@ -125,7 +142,7 @@ export default function MyReportsPage() {
         ))}
       </div>
 
-      <AdminPagination {...meta} onPageChange={load} />
+      <AdminPagination {...meta} disabled={loading} onPageChange={load} />
       <Toast message={message} type="error" />
     </div>
   );

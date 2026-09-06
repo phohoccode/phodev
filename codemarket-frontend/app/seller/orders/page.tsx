@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { ErrorState } from "@/components/common/error-state";
 import { buttonClassName } from "@/components/ui/button";
 import { Pagination } from "@/components/ui/pagination";
 import { Toast } from "@/components/ui/toast";
@@ -15,16 +16,21 @@ export default function SellerOrdersPage() {
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
   const [message, setMessage] = useState("");
 
   useEffect(() => {
     async function load() {
+      setLoadError("");
       try {
         const result = await sellerApi.getOrdersPage({ page: 1, limit: 20 });
         setOrders(result.items);
         setPage(result.page);
         setTotalPages(result.totalPages);
       } catch (error) {
+        setLoadError(
+          error instanceof Error ? error.message : "Không thể tải đơn hàng.",
+        );
         setMessage(
           error instanceof Error ? error.message : "Không thể tải đơn hàng.",
         );
@@ -101,13 +107,47 @@ export default function SellerOrdersPage() {
               </div>
             </article>
           ))}
-        {!loading && orders.length === 0 ? (
+        {!loading && loadError ? (
+          <ErrorState message="Không thể tải đơn hàng. Vui lòng thử lại." />
+        ) : null}
+        {!loading && !loadError && orders.length === 0 ? (
           <div className="neo-card bg-white p-8 text-center font-black uppercase text-muted">
             Chưa có đơn hàng
           </div>
         ) : null}
       </div>
-      {!loading ? <Pagination page={page} totalPages={totalPages} onPageChange={async (nextPage) => { const result = await sellerApi.getOrdersPage({ page: nextPage, limit: 20 }); setOrders(result.items); setPage(result.page); }} /> : null}
+      {!loading ? (
+        <Pagination
+          page={page}
+          totalPages={totalPages}
+          disabled={loading}
+          onPageChange={async (nextPage) => {
+            setLoadError("");
+            setLoading(true);
+            try {
+              const result = await sellerApi.getOrdersPage({
+                page: nextPage,
+                limit: 20,
+              });
+              setOrders(result.items);
+              setPage(result.page);
+            } catch (error) {
+              setLoadError(
+                error instanceof Error
+                  ? error.message
+                  : "Không thể tải đơn hàng.",
+              );
+              setMessage(
+                error instanceof Error
+                  ? error.message
+                  : "Không thể tải đơn hàng.",
+              );
+            } finally {
+              setLoading(false);
+            }
+          }}
+        />
+      ) : null}
       <Toast message={message} type="error" />
     </div>
   );

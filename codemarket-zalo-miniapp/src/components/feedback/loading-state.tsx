@@ -18,7 +18,12 @@ export function LoadingState({
     const shimmerClass =
       "animate-skeleton-shimmer bg-skeleton bg-skeleton-size";
     return (
-      <Box className={containerClass} aria-label={label}>
+      <Box
+        className={containerClass}
+        aria-label={label}
+        role="status"
+        aria-busy="true"
+      >
         {variant === "grid"
           ? Array.from({ length: 4 }, (_, index) => (
               <span
@@ -52,7 +57,12 @@ export function LoadingState({
     );
   }
   return (
-    <Box className="flex flex-col items-center gap-2.5 px-5 py-10 text-center text-muted">
+    <Box
+      className="flex flex-col items-center gap-2.5 px-5 py-10 text-center text-muted"
+      role="status"
+      aria-live="polite"
+      aria-busy="true"
+    >
       <Spinner visible />
       <Text size="small" className="w-full max-w-sm break-words leading-normal">
         {label}

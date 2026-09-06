@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { Banknote, Clock, HandCoins, ShieldAlert, Wallet } from "lucide-react";
+import { ErrorState } from "@/components/common/error-state";
 import { StatusBadge } from "@/components/admin/status-badge";
 import { SellerStatCard } from "@/components/seller/seller-stat-card";
 import { Toast } from "@/components/ui/toast";
@@ -19,9 +20,12 @@ export default function SellerWalletPage() {
   const [adjustmentPage, setAdjustmentPage] = useState(1);
   const [adjustmentTotalPages, setAdjustmentTotalPages] = useState(1);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
   const [message, setMessage] = useState("");
 
   async function loadPage(nextTransactionPage = transactionPage, nextAdjustmentPage = adjustmentPage) {
+      setLoading(true);
+      setLoadError("");
       try {
         const [nextWallet, nextTransactions, nextAdjustments] = await Promise.all([
           sellerApi.getWallet(),
@@ -36,6 +40,9 @@ export default function SellerWalletPage() {
         setAdjustmentPage(nextAdjustments.page);
         setAdjustmentTotalPages(nextAdjustments.totalPages);
       } catch (error) {
+        setLoadError(
+          error instanceof Error ? error.message : "Không thể tải ví người bán.",
+        );
         setMessage(
           error instanceof Error
             ? error.message
@@ -59,40 +66,76 @@ export default function SellerWalletPage() {
         </h1>
       </div>
 
-      {loading ? (
+      {loading && !wallet && transactions.length === 0 && adjustments.length === 0 ? (
         <div className="neo-card mb-6 bg-white p-6 font-black uppercase">
           Đang tải ví...
         </div>
+      ) : null}
+      {loading &&
+      (wallet || transactions.length > 0 || adjustments.length > 0) ? (
+        <p className="mb-3 text-sm font-black uppercase text-muted" role="status">
+          Đang cập nhật ví...
+        </p>
       ) : null}
 
       <div className="grid gap-4 md:grid-cols-5">
         <SellerStatCard
           label="Tổng doanh thu"
-          value={formatCurrency(wallet?.totalRevenue ?? 0)}
+          value={
+            loading
+              ? "Đang tải..."
+              : loadError
+                ? "—"
+                : formatCurrency(wallet?.totalRevenue ?? 0)
+          }
           tone="yellow"
           icon={Banknote}
         />
         <SellerStatCard
           label="Khả dụng"
-          value={formatCurrency(wallet?.availableBalance ?? 0)}
+          value={
+            loading
+              ? "Đang tải..."
+              : loadError
+                ? "—"
+                : formatCurrency(wallet?.availableBalance ?? 0)
+          }
           tone="green"
           icon={Wallet}
         />
         <SellerStatCard
           label="Đang chờ"
-          value={formatCurrency(wallet?.pendingBalance ?? 0)}
+          value={
+            loading
+              ? "Đang tải..."
+              : loadError
+                ? "—"
+                : formatCurrency(wallet?.pendingBalance ?? 0)
+          }
           tone="blue"
           icon={Clock}
         />
         <SellerStatCard
           label="Bị giữ"
-          value={formatCurrency(wallet?.heldBalance ?? 0)}
+          value={
+            loading
+              ? "Đang tải..."
+              : loadError
+                ? "—"
+                : formatCurrency(wallet?.heldBalance ?? 0)
+          }
           tone="pink"
           icon={ShieldAlert}
         />
         <SellerStatCard
           label="Đã rút"
-          value={formatCurrency(wallet?.withdrawnBalance ?? 0)}
+          value={
+            loading
+              ? "Đang tải..."
+              : loadError
+                ? "—"
+                : formatCurrency(wallet?.withdrawnBalance ?? 0)
+          }
           tone="yellow"
           icon={HandCoins}
         />
@@ -148,7 +191,10 @@ export default function SellerWalletPage() {
               ))}
             </tbody>
           </table>
-          {!transactions.length && !loading ? (
+          {!transactions.length && !loading && loadError ? (
+            <ErrorState message="Không thể tải ví người bán. Vui lòng thử lại." />
+          ) : null}
+          {!transactions.length && !loading && !loadError ? (
             <p className="p-4 font-black uppercase text-muted">
               Chưa có giao dịch.
             </p>
@@ -166,7 +212,7 @@ export default function SellerWalletPage() {
               <span className="text-sm font-semibold text-muted">{new Date(item.createdAt).toLocaleDateString("vi-VN")}</span>
             </div>
           ))}
-          {!adjustments.length && !loading ? <p className="font-semibold text-muted">Chưa có điều chỉnh số dư.</p> : null}
+          {!adjustments.length && !loading && !loadError ? <p className="font-semibold text-muted">Chưa có điều chỉnh số dư.</p> : null}
         </div>
       {!loading ? <Pagination page={adjustmentPage} totalPages={adjustmentTotalPages} onPageChange={(nextPage) => void loadPage(transactionPage, nextPage)} /> : null}
       </section>

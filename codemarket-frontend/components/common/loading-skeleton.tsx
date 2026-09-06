@@ -1,6 +1,10 @@
 export function LoadingSkeleton() {
   return (
-    <div className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3">
+    <div
+      className="grid gap-5 sm:grid-cols-2 xl:grid-cols-3"
+      aria-busy="true"
+      aria-label="Đang tải danh sách sản phẩm..."
+    >
       {Array.from({ length: 6 }).map((_, index) => (
         <div key={index} className="neo-card p-4">
           <div className="h-40 animate-pulse border-2 border-black bg-paper" />

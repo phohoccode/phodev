@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { AdminEmptyState } from "@/components/admin/admin-empty-state";
+import { AdminErrorState } from "@/components/admin/admin-error-state";
 import { AdminLoadingState } from "@/components/admin/admin-loading-state";
 import { AdminPageHeader } from "@/components/admin/admin-page-header";
 import Link from "next/link";
@@ -19,11 +20,13 @@ export default function AdminProductReportsPage() {
   const [status, setStatus] = useState<ProductReportStatus | "">("");
   const [meta, setMeta] = useState({ page: 1, totalPages: 1, total: 0 });
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
   const [message, setMessage] = useState("");
 
   async function load(nextPage = 1) {
     try {
       setLoading(true);
+      setLoadError("");
       const result = await productReportApi.adminList({
         q,
         status: status || undefined,
@@ -32,6 +35,11 @@ export default function AdminProductReportsPage() {
       setItems(result.items);
       setMeta(pageMeta(result));
     } catch (error) {
+      setLoadError(
+        error instanceof Error
+          ? error.message
+          : "Không thể tải báo cáo sản phẩm.",
+      );
       setMessage(
         error instanceof Error
           ? error.message
@@ -60,6 +68,7 @@ export default function AdminProductReportsPage() {
             />
             <select
               value={status}
+              disabled={loading}
               onChange={(event) =>
                 setStatus(event.target.value as ProductReportStatus | "")
               }
@@ -71,15 +80,23 @@ export default function AdminProductReportsPage() {
               <option value="resolved">Đã xử lý</option>
               <option value="rejected">Từ chối</option>
             </select>
-            <Button type="button" onClick={() => load(1)}>
-              Lọc
+            <Button type="button" disabled={loading} onClick={() => load(1)}>
+              {loading ? "Đang lọc..." : "Lọc"}
             </Button>
           </div>
         }
       />
 
-      {loading ? <AdminLoadingState label="ĐANG TẢI BÁO CÁO..." /> : null}
-      {!loading && items.length === 0 ? (
+      {loading && items.length === 0 ? (
+        <AdminLoadingState label="ĐANG TẢI BÁO CÁO..." />
+      ) : null}
+      {!loading && loadError && items.length === 0 ? (
+        <AdminErrorState
+          message="Không thể tải báo cáo sản phẩm. Vui lòng thử lại."
+          onRetry={() => void load(meta.page)}
+        />
+      ) : null}
+      {!loading && !loadError && items.length === 0 ? (
         <AdminEmptyState title="Chưa có báo cáo sản phẩm." />
       ) : null}
 
@@ -113,7 +130,18 @@ export default function AdminProductReportsPage() {
         ))}
       </div>
 
-      <AdminPagination {...meta} onPageChange={load} />
+      {loading && items.length > 0 ? (
+        <p className="mt-3 text-sm font-black uppercase text-muted" role="status">
+          Đang cập nhật báo cáo...
+        </p>
+      ) : null}
+      {loadError && items.length > 0 ? (
+        <AdminErrorState
+          message="Không thể cập nhật báo cáo sản phẩm. Vui lòng thử lại."
+          onRetry={() => void load(meta.page)}
+        />
+      ) : null}
+      <AdminPagination {...meta} disabled={loading} onPageChange={load} />
       <Toast message={message} type="error" />
     </div>
   );

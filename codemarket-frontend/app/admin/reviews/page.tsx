@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { AdminLoadingState } from "@/components/admin/admin-loading-state";
+import { AdminErrorState } from "@/components/admin/admin-error-state";
 import { AdminPageHeader } from "@/components/admin/admin-page-header";
 import { AdminPagination, pageMeta } from "@/components/admin/admin-pagination";
 import { StatusBadge } from "@/components/admin/status-badge";
@@ -27,6 +28,7 @@ export default function AdminReviewsPage() {
   const [q, setQ] = useState("");
   const [meta, setMeta] = useState({ page: 1, totalPages: 1, total: 0 });
   const [message, setMessage] = useState("");
+  const [loadError, setLoadError] = useState("");
   const [toastType, setToastType] = useState<"success" | "error">("success");
   const [loading, setLoading] = useState(true);
   const [actionId, setActionId] = useState<string | null>(null);
@@ -37,10 +39,14 @@ export default function AdminReviewsPage() {
   async function load(nextPage = meta.page) {
     try {
       setLoading(true);
+      setLoadError("");
       const result = await adminApi.reviews({ q, page: nextPage });
       setItems(result.items);
       setMeta(pageMeta(result));
     } catch (error) {
+      setLoadError(
+        error instanceof Error ? error.message : "Không thể tải đánh giá.",
+      );
       setToastType("error");
       setMessage(
         error instanceof Error ? error.message : "Không thể tải đánh giá",
@@ -101,15 +107,23 @@ export default function AdminReviewsPage() {
               onChange={(e) => setQ(e.target.value)}
               placeholder="Tìm nội dung đánh giá"
             />
-            <Button type="button" onClick={() => load(1)}>
-              Tìm kiếm
+            <Button type="button" disabled={loading} onClick={() => load(1)}>
+              {loading ? "Đang tìm..." : "Tìm kiếm"}
             </Button>
           </div>
         }
       />
 
-      {loading ? <AdminLoadingState label="ĐANG TẢI ĐÁNH GIÁ..." /> : null}
-      {!loading && items.length === 0 ? (
+      {loading && items.length === 0 ? (
+        <AdminLoadingState label="ĐANG TẢI ĐÁNH GIÁ..." />
+      ) : null}
+      {!loading && loadError && items.length === 0 ? (
+        <AdminErrorState
+          message="Không thể tải đánh giá. Vui lòng thử lại."
+          onRetry={() => void load(meta.page)}
+        />
+      ) : null}
+      {!loading && !loadError && items.length === 0 ? (
         <div className="neo-card bg-white p-6">
           <p className="font-black uppercase text-black">
             Không có đánh giá nào.
@@ -118,8 +132,7 @@ export default function AdminReviewsPage() {
       ) : null}
 
       <div className="grid gap-4">
-        {!loading &&
-          items.map((r) => (
+        {items.map((r) => (
             <article key={r.id} className="neo-card bg-white p-5">
               <div className="flex flex-col justify-between gap-3 border-b-2 border-black pb-3 sm:flex-row">
                 <div className="min-w-0">
@@ -170,7 +183,12 @@ export default function AdminReviewsPage() {
           ))}
       </div>
 
-      <AdminPagination {...meta} onPageChange={load} />
+      {loading && items.length > 0 ? (
+        <p className="mt-3 text-sm font-black uppercase text-muted" role="status">
+          Đang cập nhật đánh giá...
+        </p>
+      ) : null}
+      <AdminPagination {...meta} disabled={loading} onPageChange={load} />
       <ConfirmDialog
         open={Boolean(pendingAction)}
         title={pendingAction?.title ?? ""}

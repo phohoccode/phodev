@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { ErrorState } from "@/components/common/error-state";
 import { Download } from "lucide-react";
 import { Button, buttonClassName } from "@/components/ui/button";
 import { Pagination } from "@/components/ui/pagination";
@@ -16,6 +17,7 @@ export default function DownloadsPage() {
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
   const [message, setMessage] = useState("");
   const [toastType, setToastType] = useState<"success" | "error">("success");
   const [downloadingFileId, setDownloadingFileId] = useState<string | null>(
@@ -24,12 +26,18 @@ export default function DownloadsPage() {
 
   useEffect(() => {
     async function load() {
+      setLoadError("");
       try {
         const result = await downloadApi.getPurchasedProductSummariesPage({ page: 1, limit: 20 });
         setProducts(result.items);
         setPage(result.page);
         setTotalPages(result.totalPages);
       } catch (error) {
+        setLoadError(
+          error instanceof Error
+            ? error.message
+            : "Không thể tải danh sách tải xuống.",
+        );
         setToastType("error");
         setMessage(
           error instanceof Error
@@ -68,13 +76,21 @@ export default function DownloadsPage() {
         </h1>
       </div>
 
-      {loading ? (
+      {loading && products.length === 0 ? (
         <div className="neo-card p-6 font-black">
           Đang tải danh sách tải xuống...
         </div>
       ) : null}
+      {loading && products.length > 0 ? (
+        <p className="mb-3 text-sm font-black uppercase text-muted" role="status">
+          Đang cập nhật danh sách tải xuống...
+        </p>
+      ) : null}
 
-      {!loading && products.length === 0 ? (
+      {!loading && loadError ? (
+        <ErrorState message="Không thể tải danh sách tải xuống. Vui lòng thử lại." />
+      ) : null}
+      {!loading && !loadError && products.length === 0 ? (
         <div className="neo-card bg-white p-8 text-center">
           <h2 className="neo-card-title">
             Chưa có sản phẩm nào được mua.
@@ -95,7 +111,41 @@ export default function DownloadsPage() {
           />
         ))}
       </div>
-      {!loading ? <Pagination page={page} totalPages={totalPages} onPageChange={async (nextPage) => { const result = await downloadApi.getPurchasedProductSummariesPage({ page: nextPage, limit: 20 }); setProducts(result.items); setPage(result.page); setTotalPages(result.totalPages); }} /> : null}
+      {!loading ? (
+        <Pagination
+          page={page}
+          totalPages={totalPages}
+          disabled={loading}
+          onPageChange={async (nextPage) => {
+            setLoadError("");
+            setLoading(true);
+            try {
+              const result =
+                await downloadApi.getPurchasedProductSummariesPage({
+                  page: nextPage,
+                  limit: 20,
+                });
+              setProducts(result.items);
+              setPage(result.page);
+              setTotalPages(result.totalPages);
+            } catch (error) {
+              setLoadError(
+                error instanceof Error
+                  ? error.message
+                  : "Không thể tải danh sách tải xuống.",
+              );
+              setToastType("error");
+              setMessage(
+                error instanceof Error
+                  ? error.message
+                  : "Không thể tải danh sách tải xuống.",
+              );
+            } finally {
+              setLoading(false);
+            }
+          }}
+        />
+      ) : null}
       <Toast message={message} type={toastType} />
     </div>
   );

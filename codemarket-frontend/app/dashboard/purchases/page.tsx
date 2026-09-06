@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { ErrorState } from "@/components/common/error-state";
 import { buttonClassName } from "@/components/ui/button";
 import { Pagination } from "@/components/ui/pagination";
 import { Button } from "@/components/ui/button";
@@ -36,6 +37,7 @@ export default function PurchasesPage() {
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState("");
   const [message, setMessage] = useState("");
   const [toastType, setToastType] = useState<"success" | "error">("error");
   const [disputeSelection, setDisputeSelection] = useState<{
@@ -58,12 +60,18 @@ export default function PurchasesPage() {
 
   useEffect(() => {
     async function load() {
+      setLoadError("");
       try {
         const result = await orderApi.getMinePage({ page: 1, limit: 20 });
         setOrders(result.items);
         setPage(result.page);
         setTotalPages(result.totalPages);
       } catch (error) {
+        setLoadError(
+          error instanceof Error
+            ? error.message
+            : "Không thể tải lịch sử mua hàng.",
+        );
         setToastType("error");
         setMessage(
           error instanceof Error
@@ -200,11 +208,19 @@ export default function PurchasesPage() {
         <h1 className="mt-2 neo-page-title">Đơn mua</h1>
       </div>
 
-      {loading ? (
+      {loading && orders.length === 0 ? (
         <div className="neo-card p-6 font-black">{VI.COMMON.LOADING}</div>
       ) : null}
+      {loading && orders.length > 0 ? (
+        <p className="mb-3 text-sm font-black uppercase text-muted" role="status">
+          Đang cập nhật lịch sử mua hàng...
+        </p>
+      ) : null}
 
-      {!loading && orders.length === 0 ? (
+      {!loading && loadError ? (
+        <ErrorState message="Không thể tải lịch sử mua hàng. Vui lòng thử lại." />
+      ) : null}
+      {!loading && !loadError && orders.length === 0 ? (
         <div className="neo-card bg-white p-8 text-center">
           <h2 className="neo-card-title">{VI.EMPTY_STATES.NO_ORDERS}</h2>
           <Link href="/products" className={buttonClassName("yellow", "mt-5")}>
@@ -310,7 +326,40 @@ export default function PurchasesPage() {
           </article>
         ))}
       </div>
-      {!loading ? <Pagination page={page} totalPages={totalPages} onPageChange={async (nextPage) => { const result = await orderApi.getMinePage({ page: nextPage, limit: 20 }); setOrders(result.items); setPage(result.page); }} /> : null}
+      {!loading ? (
+        <Pagination
+          page={page}
+          totalPages={totalPages}
+          disabled={loading}
+          onPageChange={async (nextPage) => {
+            setLoadError("");
+            setLoading(true);
+            try {
+              const result = await orderApi.getMinePage({
+                page: nextPage,
+                limit: 20,
+              });
+              setOrders(result.items);
+              setPage(result.page);
+              setTotalPages(result.totalPages);
+            } catch (error) {
+              setLoadError(
+                error instanceof Error
+                  ? error.message
+                  : "Không thể tải lịch sử mua hàng.",
+              );
+              setToastType("error");
+              setMessage(
+                error instanceof Error
+                  ? error.message
+                  : "Không thể tải lịch sử mua hàng.",
+              );
+            } finally {
+              setLoading(false);
+            }
+          }}
+        />
+      ) : null}
       <Dialog
         open={Boolean(disputeSelection)}
         title="Tạo tranh chấp"

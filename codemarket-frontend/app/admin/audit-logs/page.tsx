@@ -230,11 +230,21 @@ export default function AdminAuditLogsPage() {
           />
         </div>
         <div className="mt-4 flex flex-wrap gap-3">
-          <Button type="submit" variant="yellow" className="inline-flex gap-2">
+          <Button
+            type="submit"
+            variant="yellow"
+            className="inline-flex gap-2"
+            disabled={loading}
+          >
             <Search aria-hidden="true" className="h-5 w-5" />
             Tìm kiếm
           </Button>
-          <Button type="button" variant="secondary" onClick={clearFilters}>
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={clearFilters}
+            disabled={loading}
+          >
             Xóa lọc
           </Button>
         </div>
@@ -266,15 +276,14 @@ export default function AdminAuditLogsPage() {
               </tr>
             </thead>
             <tbody>
-              {loading ? (
+              {loading && items.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="p-4">
                     <AdminLoadingState label="ĐANG TẢI NHẬT KÝ..." />
                   </td>
                 </tr>
               ) : null}
-              {!loading &&
-                items.map((item) => (
+              {items.map((item) => (
                   <tr
                     key={item.id}
                     className="border-b-2 border-black last:border-b-0"
@@ -352,7 +361,16 @@ export default function AdminAuditLogsPage() {
           </div>
         ) : null}
 
-        <AdminPagination {...meta} onPageChange={(page) => load(page)} />
+        {loading && items.length > 0 ? (
+          <p className="mt-3 text-sm font-black uppercase text-muted" role="status">
+            Đang cập nhật nhật ký hệ thống...
+          </p>
+        ) : null}
+        <AdminPagination
+          {...meta}
+          disabled={loading}
+          onPageChange={(page) => load(page)}
+        />
       </section>
 
       {selectedLog ? (

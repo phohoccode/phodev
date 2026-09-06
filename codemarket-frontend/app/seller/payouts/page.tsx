@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
+import { ErrorState } from "@/components/common/error-state";
 import { Banknote, CreditCard, Landmark, Wallet } from "lucide-react";
 import { StatusBadge } from "@/components/admin/status-badge";
 import { Button } from "@/components/ui/button";
@@ -37,12 +38,14 @@ export default function SellerPayoutsPage() {
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [message, setMessage] = useState("");
+  const [loadError, setLoadError] = useState("");
   const [toastType, setToastType] = useState<"success" | "error">("success");
   const payoutAttemptKeyRef = useRef<string | null>(null);
 
   async function load(nextPage = page) {
     try {
       setLoading(true);
+      setLoadError("");
       const [nextWallet, payouts, payoutMethod, payoutLimits] =
         await Promise.all([
           sellerApi.getWallet(),
@@ -65,6 +68,11 @@ export default function SellerPayoutsPage() {
         ),
       );
     } catch (error) {
+      setLoadError(
+        error instanceof Error
+          ? error.message
+          : "Không thể tải yêu cầu rút tiền.",
+      );
       setToastType("error");
       setMessage(
         error instanceof Error
@@ -158,10 +166,18 @@ export default function SellerPayoutsPage() {
           Số dư khả dụng
         </p>
         <p className="mt-2 text-xl font-black text-black tabular-nums sm:text-2xl lg:text-3xl">
-          {formatCurrency(availableBalance)}
+          {loading
+            ? "Đang tải..."
+            : loadError
+              ? "—"
+              : formatCurrency(availableBalance)}
         </p>
         <p className="mt-1 text-sm font-bold text-muted">
-          Có thể tạo yêu cầu: {formatCurrency(withdrawableBalance)}
+          {loading
+            ? "Đang tải số dư..."
+            : loadError
+              ? "Không thể tải số dư."
+              : "Có thể tạo yêu cầu: " + formatCurrency(withdrawableBalance)}
         </p>
         {limits ? (
           <div className="mt-4 grid gap-3 md:grid-cols-3">
@@ -192,12 +208,14 @@ export default function SellerPayoutsPage() {
           </div>
         ) : null}
         <p className="mt-3 border-2 border-black bg-paper p-3 text-sm font-black shadow-brutal-sm">
-          {hasPayoutMethod && eligibleByBalance && eligibleByDailyLimit
-            ? "Đã đủ điều kiện rút tiền."
-            : "Chưa đủ điều kiện rút tiền."}
+          {loading
+            ? "Đang tải điều kiện rút tiền..."
+            : hasPayoutMethod && eligibleByBalance && eligibleByDailyLimit
+              ? "Đã đủ điều kiện rút tiền."
+              : "Chưa đủ điều kiện rút tiền."}
         </p>
 
-        {!hasPayoutMethod ? (
+        {!loading && !loadError && !hasPayoutMethod ? (
           <div className="mt-4 border-2 border-black bg-punch/30 p-4 shadow-brutal-sm">
             <p className="font-black text-black">
               Bạn cần cập nhật thông tin ngân hàng trước khi tạo yêu cầu rút
@@ -213,17 +231,19 @@ export default function SellerPayoutsPage() {
           </div>
         ) : null}
 
-        {availableBalance < minPayoutAmount ? (
+        {!loading && !loadError && availableBalance < minPayoutAmount ? (
           <p className="mt-4 border-2 border-black bg-punch/30 p-4 font-black shadow-brutal-sm">
             Số dư khả dụng tối thiểu để rút tiền là 50.000đ.
           </p>
         ) : null}
 
-        {limits && limits.remainingToday < minPayoutAmount ? (
+        {!loadError && limits && limits.remainingToday < minPayoutAmount ? (
           <p className="mt-4 border-2 border-black bg-punch/30 p-4 font-black shadow-brutal-sm">
             Bạn đã đạt giới hạn rút tiền hôm nay.
           </p>
-        ) : limits && limits.remainingToday < Math.max(...PAYOUT_AMOUNTS) ? (
+        ) : !loadError &&
+          limits &&
+          limits.remainingToday < Math.max(...PAYOUT_AMOUNTS) ? (
           <p className="mt-4 border-2 border-black bg-paper p-4 font-black shadow-brutal-sm">
             Bạn chỉ còn có thể rút tối đa{" "}
             {formatCurrency(limits.remainingToday)} hôm nay.
@@ -236,6 +256,7 @@ export default function SellerPayoutsPage() {
             <div className="mt-3 grid grid-cols-2 gap-3 md:grid-cols-4">
               {PAYOUT_AMOUNTS.map((amount) => {
                 const disabled =
+                  loading ||
                   amount > withdrawableBalance ||
                   amount > remainingToday ||
                   !hasPayoutMethod;
@@ -278,10 +299,15 @@ export default function SellerPayoutsPage() {
         </form>
       </section>
 
-      {loading ? (
+      {loading && items.length === 0 ? (
         <div className="neo-card bg-white p-6 font-black uppercase">
           Đang tải yêu cầu rút tiền...
         </div>
+      ) : null}
+      {loading && items.length > 0 ? (
+        <p className="mb-3 text-sm font-black uppercase text-muted" role="status">
+          Đang cập nhật yêu cầu rút tiền...
+        </p>
       ) : null}
       <div className="grid gap-4">
         {items.map((item) => (
@@ -304,7 +330,10 @@ export default function SellerPayoutsPage() {
             ) : null}
           </article>
         ))}
-        {!items.length && !loading ? (
+        {!items.length && !loading && loadError ? (
+          <ErrorState message="Không thể tải yêu cầu rút tiền. Vui lòng thử lại." />
+        ) : null}
+        {!items.length && !loading && !loadError ? (
           <div className="neo-card bg-white p-6 font-black uppercase">
             Chưa có yêu cầu rút tiền.
           </div>
