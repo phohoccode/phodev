@@ -418,7 +418,7 @@ export class R2StorageDriver implements StorageDriver {
   private directUploadKey(keyPrefix: string, uploadId: string) {
     const safePrefix = keyPrefix.replace(/^\/+|\/+$/g, "");
     if (!safePrefix || safePrefix.includes("..") || safePrefix.includes("\\")) {
-      throw new BadRequestException("Storage prefix không hợp lệ.");
+      throw new BadRequestException("Tiền tố lưu trữ không hợp lệ.");
     }
     return `${safePrefix}/${uploadId}`;
   }
@@ -483,7 +483,7 @@ export class R2StorageDriver implements StorageDriver {
 
   private required(key: string) {
     const value = this.configService.get<string>(key);
-    if (!value) throw new BadRequestException(`${key} is not configured`);
+    if (!value) throw new BadRequestException(`${key} chưa được cấu hình.`);
     return value;
   }
 }

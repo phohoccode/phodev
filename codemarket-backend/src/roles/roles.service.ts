@@ -3,9 +3,9 @@ import { RoleName } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 
 const DEFAULT_ROLES: Array<{ name: RoleName; description: string }> = [
-  { name: RoleName.user, description: 'Default buyer role' },
-  { name: RoleName.seller, description: 'Seller role' },
-  { name: RoleName.admin, description: 'Administrator role' },
+  { name: RoleName.user, description: 'Vai trò người mua' },
+  { name: RoleName.seller, description: 'Vai trò người bán' },
+  { name: RoleName.admin, description: 'Vai trò quản trị viên' },
 ];
 
 @Injectable()

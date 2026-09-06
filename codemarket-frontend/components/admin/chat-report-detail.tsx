@@ -80,6 +80,17 @@ function messageSearchText(message: ChatMessage, role: string) {
     .join(" ");
 }
 
+function displayChatRole(role: string) {
+  return (
+    {
+      Buyer: "Người mua",
+      Seller: "Người bán",
+      Admin: "Quản trị viên",
+      System: "Hệ thống",
+    } as Record<string, string>
+  )[role] ?? "Người dùng";
+}
+
 function messageMatchesFilter(message: ChatMessage, filter: MessageFilter) {
   if (filter === "images") return getChatMessageImages(message).length > 0;
   if (filter === "revoked") return Boolean(message.isRevoked);
@@ -466,11 +477,11 @@ export function ChatReportDetail({
             value={formatCurrency(report.conversation.product.price)}
           />
           <InfoCard
-            label="Buyer"
+            label="Người mua"
             value={`${displayChatUserName(report.conversation.buyer)} - ${report.conversation.buyer.email}`}
           />
           <InfoCard
-            label="Seller"
+            label="Người bán"
             value={`${
               report.conversation.seller.shopName ||
               displayChatUserName(report.conversation.seller.user)
@@ -557,7 +568,7 @@ export function ChatReportDetail({
           <div className="neo-card bg-white p-4">
             <p className="text-sm font-black uppercase">Khóa cuộc trò chuyện</p>
             <p className="mt-2 text-sm font-semibold text-muted">
-              Khi khóa, buyer và seller vẫn xem được lịch sử nhưng không thể gửi
+              Khi khóa, người mua và người bán vẫn xem được lịch sử nhưng không thể gửi
               thêm tin nhắn.
             </p>
             <textarea
@@ -692,7 +703,7 @@ export function ChatReportDetail({
                                   isBuyer ? "bg-surface" : "bg-white"
                                 }`}
                               >
-                                {role}
+                                {displayChatRole(role)}
                               </span>
                               {message.isPinned ? (
                                 <span className="inline-flex items-center gap-1 border-2 border-black bg-acid px-2 py-1 text-[11px] font-black uppercase shadow-brutal-sm">
@@ -738,7 +749,7 @@ export function ChatReportDetail({
                               {content || messageImages.length > 0 ? (
                                 <div className="mt-3 border-2 border-black bg-white p-3">
                                   <p className="mb-2 text-xs font-black uppercase text-muted">
-                                    Nội dung gốc (Audit)
+                                    Nội dung gốc (kiểm tra)
                                   </p>
                                   {content ? (
                                     <p className="whitespace-pre-wrap break-words text-sm font-semibold leading-6">
@@ -819,7 +830,7 @@ export function ChatReportDetail({
         }
         description={
           confirmStatus === "RESOLVED"
-            ? "Báo cáo sẽ được đánh dấu đã giải quyết theo ghi chú của Admin."
+            ? "Báo cáo sẽ được đánh dấu đã giải quyết theo ghi chú của quản trị viên."
             : "Báo cáo sẽ được đóng với kết quả từ chối."
         }
         confirmText={
@@ -844,14 +855,14 @@ export function ChatReportDetail({
           </p>
           <p>
             Trạng thái hiện tại:{" "}
-            {chatReportStatusLabels[report.status] ?? report.status}
+            {chatReportStatusLabels[report.status] ?? "Chưa xác định"}
           </p>
         </div>
       </ConfirmDialog>
       <ConfirmDialog
         open={confirmLock}
         title="Khóa cuộc trò chuyện này?"
-        description="Buyer và seller vẫn xem được lịch sử nhưng sẽ không thể gửi thêm tin nhắn."
+        description="Người mua và người bán vẫn xem được lịch sử nhưng sẽ không thể gửi thêm tin nhắn."
         confirmText="Khóa cuộc trò chuyện"
         variant="danger"
         loading={actionLoading}

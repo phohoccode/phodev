@@ -340,7 +340,7 @@ export function SellerProductFileSection({
               aria-hidden="true"
               className="mt-0.5 h-4 w-4 shrink-0"
             />
-            Sản phẩm đang bị Admin ẩn. Seller không thể publish phiên bản mới.
+            Sản phẩm đang bị quản trị viên ẩn. Người bán không thể xuất bản phiên bản mới.
           </p>
         ) : null}
 
@@ -457,8 +457,8 @@ export function SellerProductFileSection({
       >
         <div className="grid gap-4">
           <p id={descriptionId} className="text-sm font-semibold text-muted">
-            Phiên bản và source đã publish là bất biến. Nếu cần sửa source, hãy
-            tạo một version cao hơn.
+            Phiên bản và tệp nguồn đã xuất bản là bất biến. Nếu cần sửa tệp nguồn, hãy
+            tạo một phiên bản cao hơn.
           </p>
           <div className="grid gap-2">
             <label htmlFor={`${descriptionId}-version`} className="neo-label">
@@ -529,7 +529,7 @@ export function SellerProductFileSection({
       <ConfirmDialog
         open={confirmOpen}
         title="Xác nhận tạo phiên bản?"
-        description="Phiên bản mới sẽ trở thành source hiện tại. Source của các phiên bản cũ vẫn được giữ lại cho lịch sử và quyền tải xuống."
+        description="Phiên bản mới sẽ trở thành tệp nguồn hiện tại. Tệp nguồn của các phiên bản cũ vẫn được giữ lại cho lịch sử và quyền tải xuống."
         confirmText="Tạo phiên bản"
         loading={submitting}
         onConfirm={() => void createVersion()}
@@ -593,7 +593,7 @@ function VersionCard({
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <h3 className="text-lg font-black text-black">
-              {version.version ?? "Legacy"}
+              {version.version ?? "Bản cũ"}
             </h3>
             {current ? (
               <span className="border-2 border-black bg-grass px-2 py-0.5 text-xs font-black uppercase">

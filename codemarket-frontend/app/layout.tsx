@@ -23,8 +23,8 @@ export const metadata: Metadata = {
   },
   description: defaultDescription,
   keywords: [
-    "source code",
-    "mua bán source code",
+    "mã nguồn",
+    "mua bán mã nguồn",
     "template website",
     "UI kits",
     "template",

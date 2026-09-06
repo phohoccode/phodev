@@ -290,10 +290,10 @@ export function DisputeDetailPage({ admin = false }: { admin?: boolean }) {
       {admin ? (
         <section className="mt-6 neo-card bg-white p-5">
           <h2 className="border-b-2 border-black pb-3 neo-section-title">
-            Xử lý admin
+            Xử lý quản trị viên
           </h2>
           <label className="mt-4 grid gap-2">
-            <span className="text-sm font-black uppercase">Ghi chú admin</span>
+            <span className="text-sm font-black uppercase">Ghi chú quản trị viên</span>
             <textarea
               value={adminNote}
               onChange={(event) => setAdminNote(event.target.value)}

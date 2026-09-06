@@ -18,7 +18,7 @@ async function main() {
     },
     data: {
       status: ProductStatus.draft,
-      rejectReason: 'Thiếu file nguồn sản phẩm. Vui lòng upload file ZIP trước khi gửi duyệt.',
+      rejectReason: 'Thiếu tệp nguồn sản phẩm. Vui lòng tải lên tệp ZIP trước khi gửi duyệt.',
       approvedAt: null,
       publishedAt: null,
     },

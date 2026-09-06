@@ -56,7 +56,7 @@ export default function AdminProductReportsPage() {
             <Input
               value={q}
               onChange={(event) => setQ(event.target.value)}
-              placeholder="Tìm sản phẩm, người bán, user"
+              placeholder="Tìm sản phẩm, người bán hoặc người dùng"
             />
             <select
               value={status}

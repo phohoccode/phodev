@@ -5,7 +5,7 @@ const STATUS_LABELS: Record<R2CleanupJobStatus, string> = {
   PROCESSING: "Đang xử lý",
   SUCCEEDED: "Thành công",
   FAILED: "Thất bại",
-  SKIPPED_REFERENCED: "Bỏ qua vì file đang được sử dụng",
+  SKIPPED_REFERENCED: "Bỏ qua vì tệp đang được sử dụng",
 };
 
 const BUCKET_LABELS: Record<R2CleanupBucket, string> = {
@@ -14,9 +14,9 @@ const BUCKET_LABELS: Record<R2CleanupBucket, string> = {
 };
 
 const REASON_LABELS: Record<string, string> = {
-  explicit_orphan_cleanup_cli: "Dọn orphan được operator xác nhận",
+  explicit_orphan_cleanup_cli: "Dọn tệp mồ côi được xác nhận thủ công",
   product_image_deleted: "Ảnh sản phẩm đã bị xóa",
-  product_source_replaced: "Source sản phẩm đã được thay thế",
+  product_source_replaced: "Tệp nguồn sản phẩm đã được thay thế",
   seller_avatar_replaced: "Ảnh đại diện người bán đã được thay thế",
   chat_image_recalled: "Ảnh chat đã được thu hồi",
   dispute_attachment_cleanup: "Dọn tệp đính kèm tranh chấp",

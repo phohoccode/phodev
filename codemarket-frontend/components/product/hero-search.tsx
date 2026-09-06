@@ -22,7 +22,7 @@ export function HeroSearch() {
         <Input
           value={keyword}
           onChange={(event) => setKeyword(event.target.value)}
-          placeholder="Tìm Next.js, plugin, dashboard admin..."
+          placeholder="Tìm Next.js, plugin, dashboard quản trị..."
           className="h-14 pl-10 text-base"
         />
       </label>

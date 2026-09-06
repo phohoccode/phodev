@@ -170,7 +170,7 @@ export default function AdminChatReportsPage() {
     <div>
       <AdminPageHeader
         title="Báo cáo chat"
-        description="Admin chỉ xem nội dung trò chuyện khi cuộc trò chuyện đã có báo cáo."
+        description="Quản trị viên chỉ xem nội dung trò chuyện khi cuộc trò chuyện đã có báo cáo."
       />
 
       <form onSubmit={submitFilters} className="neo-card mb-6 bg-white p-4">
@@ -178,7 +178,7 @@ export default function AdminChatReportsPage() {
           <Input
             value={filters.q}
             onChange={(event) => updateFilter("q", event.target.value)}
-            placeholder="Tìm buyer, seller, email, sản phẩm, ID chat"
+            placeholder="Tìm người mua, người bán, email, sản phẩm hoặc ID chat"
           />
           <select
             value={filters.status}

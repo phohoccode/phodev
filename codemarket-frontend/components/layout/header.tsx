@@ -346,7 +346,7 @@ export function Header() {
                       }}
                     >
                       <CircleHelp aria-hidden="true" className="h-4 w-4" />
-                      Liên hệ Admin
+                      Liên hệ quản trị viên
                     </button>
                     <DropdownLink
                       href={

@@ -29,7 +29,7 @@ export default function AdminSystemPage() {
         <OperationCard
           eyebrow="Vận hành lưu trữ"
           title="Dọn dẹp Cloudflare R2"
-          description="Theo dõi retry queue, lỗi terminal và đưa tác vụ FAILED vào hàng đợi lại an toàn."
+          description="Theo dõi hàng đợi thử lại, lỗi kết thúc và đưa tác vụ thất bại vào hàng đợi an toàn."
           href="/admin/system/r2-cleanup"
           icon={<HardDrive aria-hidden="true" className="h-5 w-5" />}
           label="Mở vận hành R2"
@@ -37,7 +37,7 @@ export default function AdminSystemPage() {
         <OperationCard
           eyebrow="Kiểm tra tệp sản phẩm"
           title="Quản lý tệp"
-          description="Tìm kiếm source theo sản phẩm, người bán và phiên bản từ business inventory trong cơ sở dữ liệu."
+          description="Tìm kiếm tệp nguồn theo sản phẩm, người bán và phiên bản trong dữ liệu hệ thống."
           href="/admin/system/files"
           icon={<FileArchive aria-hidden="true" className="h-5 w-5" />}
           label="Mở quản lý tệp"

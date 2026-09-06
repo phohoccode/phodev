@@ -286,14 +286,14 @@ export default function AdminRefundDetailPage() {
           </dl>
           {!hasDestination && refund.status !== "COMPLETED" ? (
             <p className="mt-3 border-2 border-black bg-punch p-3 font-black text-black">
-              Buyer chưa cung cấp đủ thông tin nhận hoàn tiền. Không thể chấp
+              Người mua chưa cung cấp đủ thông tin nhận hoàn tiền. Không thể chấp
               thuận hoặc xác nhận hoàn tất.
             </p>
           ) : null}
         </div>
 
         <label className="mt-5 grid gap-2">
-          <span className="text-sm font-black uppercase">Ghi chú Admin</span>
+          <span className="text-sm font-black uppercase">Ghi chú quản trị viên</span>
           <textarea
             value={adminNote}
             onChange={(event) => setAdminNote(event.target.value)}

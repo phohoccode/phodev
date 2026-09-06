@@ -24,16 +24,16 @@ export class ZaloClientService {
       }
 
       if (!response.ok) {
-        throw new UnauthorizedException('Zalo authentication failed');
+        throw new UnauthorizedException('Xác thực Zalo không thành công.');
       }
 
       if (!payload || typeof payload !== 'object') {
-        throw new UnauthorizedException('Zalo authentication failed');
+        throw new UnauthorizedException('Xác thực Zalo không thành công.');
       }
 
       const profile = payload as ZaloProfileResponse;
       if (typeof profile.id !== 'string' || profile.id.length === 0) {
-        throw new UnauthorizedException('Zalo authentication failed');
+        throw new UnauthorizedException('Xác thực Zalo không thành công.');
       }
 
       return {

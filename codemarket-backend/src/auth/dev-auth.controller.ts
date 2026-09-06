@@ -34,13 +34,13 @@ export class DevAuthController {
     const email = this.configService.get<string>("DEV_AUTH_USER_EMAIL")?.trim();
     if (!email)
       throw new ServiceUnavailableException(
-        "Development auth is not configured.",
+        "Xác thực môi trường phát triển chưa được cấu hình.",
       );
 
     const user = await this.usersService.findByEmailWithPassword(email);
     if (!user)
       throw new ServiceUnavailableException(
-        "Development auth user is not available.",
+        "Tài khoản xác thực môi trường phát triển không khả dụng.",
       );
 
     const auth = await this.authService.issueTokensForUserId(user.id);

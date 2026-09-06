@@ -71,7 +71,7 @@ export class UsersService {
     });
 
     if (duplicatedUser) {
-      throw new ConflictException('Email or username already exists');
+      throw new ConflictException('Email hoặc tên người dùng đã được sử dụng.');
     }
 
     const role = await this.rolesService.findByName(data.roleName ?? RoleName.user);
@@ -156,7 +156,7 @@ export class UsersService {
       });
 
       if (duplicatedUser) {
-        throw new ConflictException('Username already exists');
+        throw new ConflictException('Tên người dùng đã được sử dụng.');
       }
     }
 

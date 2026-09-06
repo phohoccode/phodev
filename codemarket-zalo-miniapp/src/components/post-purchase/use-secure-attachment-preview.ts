@@ -58,10 +58,10 @@ function normalizeImageBlob(
   });
 
   if (!isBlob || blob.size <= 0) {
-    throw new Error("The attachment response is not a non-empty Blob.");
+    throw new Error("Phản hồi tệp đính kèm không phải là Blob hợp lệ.");
   }
   if (!isPreviewableImage(attachment)) {
-    throw new Error("The attachment metadata is not a supported image.");
+    throw new Error("Định dạng hình ảnh của tệp đính kèm không được hỗ trợ.");
   }
 
   // Some WebView Blob implementations omit or generalize the response MIME;
@@ -72,7 +72,7 @@ function normalizeImageBlob(
     responseMimeType !== expectedMimeType
   ) {
     throw new Error(
-      "The attachment response MIME does not match its metadata.",
+      "Định dạng MIME của phản hồi không khớp với thông tin tệp đính kèm.",
     );
   }
   if (responseMimeType === expectedMimeType) return blob;
@@ -86,7 +86,7 @@ function preloadImage(
   return new Promise((resolve, reject) => {
     const image = new Image();
     const abortError = () =>
-      new DOMException("The image request was aborted.", "AbortError");
+      new DOMException("Yêu cầu hình ảnh đã bị hủy.", "AbortError");
     const cleanup = () => {
       image.onload = null;
       image.onerror = null;
@@ -108,7 +108,7 @@ function preloadImage(
           naturalHeight: image.naturalHeight,
         });
       } else {
-        reject(new Error("The image resource has no decodable dimensions."));
+        reject(new Error("Không thể xác định kích thước hình ảnh đính kèm."));
       }
     };
     image.onerror = () => {
@@ -116,7 +116,7 @@ function preloadImage(
       reject(
         signal.aborted
           ? abortError()
-          : new Error("The image resource could not be decoded."),
+          : new Error("Không thể đọc dữ liệu hình ảnh đính kèm."),
       );
     };
     if (signal.aborted) {
@@ -183,7 +183,7 @@ export function useSecureAttachmentPreview(
 
       const pendingRequest = imageRequestsRef.current.get(attachment.id);
       if (pendingRequest) return pendingRequest;
-      if (!disputeId) return Promise.reject(new Error("Missing dispute id."));
+      if (!disputeId) return Promise.reject(new Error("Thiếu mã tranh chấp."));
 
       const controller = new AbortController();
       imageControllersRef.current.set(attachment.id, controller);
@@ -199,7 +199,7 @@ export function useSecureAttachmentPreview(
           (blob) => {
             if (controller.signal.aborted) {
               throw new DOMException(
-                "The image request was aborted.",
+                "Yêu cầu hình ảnh đã bị hủy.",
                 "AbortError",
               );
             }
@@ -216,7 +216,7 @@ export function useSecureAttachmentPreview(
                 if (controller.signal.aborted) {
                   URL.revokeObjectURL(objectUrl);
                   throw new DOMException(
-                    "The image request was aborted.",
+                    "Yêu cầu hình ảnh đã bị hủy.",
                     "AbortError",
                   );
                 }

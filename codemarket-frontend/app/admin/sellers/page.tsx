@@ -146,7 +146,7 @@ const actionDialogContent: Record<
   reopen: {
     title: "Mở lại xét duyệt?",
     description: (shopName) =>
-      `Gian hàng “${shopName}” sẽ được đưa về trạng thái chờ xét duyệt để Admin xem xét lại.`,
+      `Gian hàng “${shopName}” sẽ được đưa về trạng thái chờ xét duyệt để quản trị viên xem xét lại.`,
     confirmText: "Mở xét duyệt lại",
     successMessage: "Đã mở xét duyệt lại cho người bán.",
     variant: "default",

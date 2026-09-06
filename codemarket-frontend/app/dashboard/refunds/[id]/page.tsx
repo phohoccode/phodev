@@ -174,7 +174,7 @@ export default function BuyerRefundDetailPage() {
           </h2>
           {!hasDestination ? (
             <p className="mt-2 font-semibold text-punch">
-              Chưa có thông tin nhận hoàn tiền. Vui lòng bổ sung để Admin có thể
+              Chưa có thông tin nhận hoàn tiền. Vui lòng bổ sung để quản trị viên có thể
               xử lý yêu cầu.
             </p>
           ) : null}

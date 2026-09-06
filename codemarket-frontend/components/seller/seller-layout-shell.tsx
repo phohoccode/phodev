@@ -87,7 +87,7 @@
     });
     approvedNavItems.push({
       id: "contact-admin",
-      label: "Liên hệ Admin",
+      label: "Liên hệ quản trị viên",
       icon: CircleHelp,
       onClick: onOpenContact,
     });
@@ -149,7 +149,7 @@
           ),
           {
             id: "contact-admin",
-            label: "Liên hệ Admin",
+            label: "Liên hệ quản trị viên",
             icon: CircleHelp,
             onClick: () => setContactOpen(true),
           },

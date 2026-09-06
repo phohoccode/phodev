@@ -12,7 +12,7 @@ import type { ProductReportReason } from "@/types/marketplace";
 
 const reasons: Array<{ value: ProductReportReason; label: string }> = [
   { value: "copyright", label: "Nội dung vi phạm bản quyền" },
-  { value: "broken_file", label: "File lỗi/không đúng mô tả" },
+  { value: "broken_file", label: "Tệp lỗi/không đúng mô tả" },
   { value: "spam_or_scam", label: "Spam/lừa đảo" },
   { value: "inappropriate", label: "Nội dung không phù hợp" },
   { value: "other", label: "Lý do khác" },

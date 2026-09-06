@@ -63,6 +63,12 @@ const entityLabels: Record<string, string> = {
   announcement: "Thông báo",
 };
 
+const actorRoleLabels: Record<string, string> = {
+  admin: "Quản trị viên",
+  seller: "Người bán",
+  user: "Người dùng",
+};
+
 type Filters = {
   q: string;
   action: string;
@@ -97,6 +103,10 @@ function formatAction(value: string) {
 
 function formatEntity(value: string) {
   return entityLabels[value] ?? "Đối tượng khác";
+}
+
+function formatActorRole(value?: string | null) {
+  return value ? actorRoleLabels[value.toLowerCase()] ?? "Vai trò khác" : "-";
 }
 
 function formatMetadata(value: unknown) {
@@ -372,8 +382,8 @@ export default function AdminAuditLogsPage() {
                 />
                 <Detail
                   label="Quyền hạn"
-                  value={String(
-                    selectedLog.actorRole ?? selectedLog.actor?.role ?? "-",
+                  value={formatActorRole(
+                    selectedLog.actorRole ?? selectedLog.actor?.role,
                   )}
                 />
                 <Detail

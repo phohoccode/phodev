@@ -288,7 +288,7 @@ export class RefundsService {
         throw new BadRequestException({
           code: "REFUND_DESTINATION_IMMUTABLE",
           message:
-            "Thông tin nhận hoàn tiền không thể thay đổi sau khi Admin bắt đầu xử lý.",
+            "Thông tin nhận hoàn tiền không thể thay đổi sau khi quản trị viên bắt đầu xử lý.",
         });
       }
 

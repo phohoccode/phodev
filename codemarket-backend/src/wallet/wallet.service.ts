@@ -1289,7 +1289,7 @@ export class WalletService {
       },
     });
     if (updated.count !== 1) {
-      throw new BadRequestException("Seller transaction changed concurrently.");
+      throw new BadRequestException("Giao dịch người bán đã thay đổi đồng thời.");
     }
 
     await tx.auditLog.create({
@@ -1416,7 +1416,7 @@ export class WalletService {
       data: { status: SellerTransactionStatus.refunded },
     });
     if (claimed.count !== 1) {
-      throw new BadRequestException("Seller transaction changed concurrently.");
+      throw new BadRequestException("Giao dịch người bán đã thay đổi đồng thời.");
     }
 
     return tx.sellerTransaction.create({

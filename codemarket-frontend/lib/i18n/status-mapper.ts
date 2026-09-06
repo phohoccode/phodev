@@ -50,7 +50,7 @@ export function getProductStatusLabel(status: string): string {
     rejected: VI.STATUS.REJECTED,
     published: VI.STATUS.PUBLISHED,
     hidden: VI.STATUS.HIDDEN,
-    admin_hidden: "Bị Admin ẩn",
+    admin_hidden: "Bị quản trị viên ẩn",
     active: VI.STATUS.ACTIVE,
     inactive: VI.STATUS.INACTIVE,
   };

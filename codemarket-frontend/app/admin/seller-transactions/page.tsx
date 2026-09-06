@@ -96,7 +96,7 @@ export default function AdminSellerTransactionsPage() {
       <AdminPageHeader
         title="Giao dịch chờ duyệt"
         description={
-          "Duyệt doanh thu đã thanh toán từ trạng thái đang chờ sang khả dụng cho seller."
+          "Duyệt doanh thu đã thanh toán từ trạng thái đang chờ sang khả dụng cho người bán."
         }
       />
 

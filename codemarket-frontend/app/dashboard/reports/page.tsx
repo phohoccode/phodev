@@ -11,7 +11,7 @@ import type { MyProductReport, ProductReportStatus } from "@/types/marketplace";
 
 const reasonLabels: Record<string, string> = {
   copyright: "Vi phạm bản quyền",
-  broken_file: "File lỗi/sai mô tả",
+  broken_file: "Tệp lỗi/sai mô tả",
   spam_or_scam: "Spam/lừa đảo",
   inappropriate: "Không phù hợp",
   other: "Lý do khác",

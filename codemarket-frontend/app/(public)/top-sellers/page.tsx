@@ -21,7 +21,7 @@ const periods: Array<{
 ];
 
 export const metadata: Metadata = buildMetadata({
-  title: "Top Seller",
+  title: "Người bán hàng đầu",
   description:
     "Khám phá những người bán nổi bật trên PHODEV.STORE dựa trên hoạt động bán hàng và đánh giá hợp lệ.",
   path: "/top-sellers",

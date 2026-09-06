@@ -377,7 +377,7 @@ export class UserNotificationService {
     const content = {
       [UserNotificationType.REFUND_APPROVED]: [
         "Hoàn tiền đã được duyệt",
-        `Yêu cầu hoàn tiền cho đơn hàng #${refund.order.orderNumber} đã được Admin duyệt.`,
+        `Yêu cầu hoàn tiền cho đơn hàng #${refund.order.orderNumber} đã được quản trị viên duyệt.`,
       ],
       [UserNotificationType.REFUND_REJECTED]: [
         "Yêu cầu hoàn tiền bị từ chối",
@@ -492,12 +492,12 @@ export class UserNotificationService {
     if (!seller) return [];
     const restoredContent = [
       "Tài khoản người bán đã được khôi phục",
-      "Quyền người bán của bạn đã được Admin khôi phục.",
+      "Quyền người bán của bạn đã được quản trị viên khôi phục.",
     ];
     const content = {
       [UserNotificationType.SELLER_APPROVED]: [
         "Hồ sơ người bán đã được duyệt",
-        "Hồ sơ người bán của bạn đã được Admin chấp thuận.",
+        "Hồ sơ người bán của bạn đã được quản trị viên chấp thuận.",
       ],
       [UserNotificationType.SELLER_REJECTED]: [
         "Hồ sơ người bán bị từ chối",
@@ -505,7 +505,7 @@ export class UserNotificationService {
       ],
       [UserNotificationType.SELLER_SUSPENDED]: [
         "Tài khoản người bán bị tạm ngưng",
-        "Quyền người bán của bạn đang bị tạm ngưng. Vui lòng liên hệ Admin để biết thêm thông tin.",
+        "Quyền người bán của bạn đang bị tạm ngưng. Vui lòng liên hệ quản trị viên để biết thêm thông tin.",
       ],
     }[type];
     const displayContent =
@@ -547,15 +547,15 @@ export class UserNotificationService {
     const content = {
       [UserNotificationType.PRODUCT_APPROVED]: [
         "Sản phẩm đã được duyệt",
-        `Sản phẩm “${product.title}” đã được Admin duyệt.`,
+        `Sản phẩm “${product.title}” đã được quản trị viên duyệt.`,
       ],
       [UserNotificationType.PRODUCT_REJECTED]: [
         "Sản phẩm bị từ chối",
-        `Sản phẩm “${product.title}” chưa được Admin chấp thuận.`,
+        `Sản phẩm “${product.title}” chưa được quản trị viên chấp thuận.`,
       ],
       [UserNotificationType.PRODUCT_ADMIN_HIDDEN]: [
         "Sản phẩm đã bị ẩn",
-        `Admin đã ẩn sản phẩm “${product.title}”.`,
+        `Quản trị viên đã ẩn sản phẩm “${product.title}”.`,
       ],
     }[type];
     const result = await this.notify(
@@ -587,7 +587,7 @@ export class UserNotificationService {
     const content = {
       [UserNotificationType.PAYOUT_APPROVED]: [
         "Yêu cầu rút tiền đã được duyệt",
-        "Yêu cầu rút tiền của bạn đã được Admin duyệt.",
+        "Yêu cầu rút tiền của bạn đã được quản trị viên duyệt.",
       ],
       [UserNotificationType.PAYOUT_REJECTED]: [
         "Yêu cầu rút tiền bị từ chối",

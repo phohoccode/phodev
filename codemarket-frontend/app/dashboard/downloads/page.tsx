@@ -49,10 +49,10 @@ export default function DownloadsPage() {
     try {
       await downloadApi.downloadFile(fileId, fileName);
       setToastType("success");
-      setMessage("Đang tải file...");
+      setMessage("Đang tải tệp...");
     } catch (error) {
       setToastType("error");
-      setMessage(error instanceof Error ? error.message : "Tải file thất bại.");
+      setMessage(error instanceof Error ? error.message : "Tải tệp thất bại.");
     } finally {
       setDownloadingFileId(null);
       window.setTimeout(() => setMessage(""), 2600);
@@ -168,7 +168,7 @@ function PurchasedProductCard({
         <div className="grid gap-2 border-2 border-black bg-white p-3 text-sm font-bold sm:grid-cols-2">
           <p>
             Phiên bản khi mua:{" "}
-            <strong>{item.purchasedVersion?.version ?? "Legacy"}</strong>
+            <strong>{item.purchasedVersion?.version ?? "Bản cũ"}</strong>
           </p>
           <p>
             Phiên bản hiện tại:{" "}
@@ -177,7 +177,7 @@ function PurchasedProductCard({
         </div>
         {files.length === 0 ? (
           <p className="border-2 border-black bg-punch p-3 text-sm font-black text-black shadow-brutal-sm">
-            Người bán chưa tải lên file.
+            Người bán chưa tải lên tệp.
           </p>
         ) : null}
         {files.map((file) => (
@@ -232,7 +232,7 @@ function DownloadVersionCard({
       <div className="min-w-0">
         <div className="flex flex-wrap items-center gap-2">
           <p className="font-black text-black">
-            Phiên bản {file.version ?? "Legacy"}
+            Phiên bản {file.version ?? "Bản cũ"}
           </p>
           {file.isCurrent ? (
             <span className="border-2 border-black bg-grass px-2 py-0.5 text-xs font-black uppercase">

@@ -47,7 +47,7 @@ export function ContactAdminDialog({
     <>
       <Dialog
         open={open}
-        title="Liên hệ Admin"
+        title="Liên hệ quản trị viên"
         size="md"
         onClose={() => onOpenChange(false)}
         closeOnBackdrop

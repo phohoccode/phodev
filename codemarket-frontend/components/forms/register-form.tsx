@@ -69,7 +69,7 @@ export function RegisterForm() {
         <div className="mt-6 grid gap-4">
           <label className="grid gap-2">
             <span className="neo-label">Họ và tên</span>
-            <Input value={fullName} onChange={(event) => setFullName(event.target.value)} placeholder="CodeMarket User" />
+            <Input value={fullName} onChange={(event) => setFullName(event.target.value)} placeholder="Người dùng CodeMarket" />
           </label>
           <label className="grid gap-2">
             <span className="neo-label">Tên đăng nhập</span>

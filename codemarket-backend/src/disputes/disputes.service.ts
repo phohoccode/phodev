@@ -110,7 +110,7 @@ export class DisputesService {
       if (files.length > 0) {
         if (!storageService || !this.attachmentCleanupService) {
           throw new InternalServerErrorException(
-            "Dispute attachment storage is unavailable.",
+            "Kho lưu trữ tệp đính kèm tranh chấp chưa sẵn sàng.",
           );
         }
         for (const file of files) {
@@ -171,7 +171,7 @@ export class DisputesService {
       await this.cleanupUploadedAttachments(uploadedObjects, "create_dispute");
       if (this.isDuplicateDisputeError(error)) {
         throw new ConflictException(
-          "A dispute already exists for this order item.",
+          "Sản phẩm trong đơn hàng này đã có tranh chấp.",
         );
       }
       throw error;
@@ -344,7 +344,7 @@ export class DisputesService {
       throw new NotFoundException("Không tìm thấy tệp đính kèm tranh chấp.");
     if (!this.storageService) {
       throw new InternalServerErrorException(
-        "Dispute attachment storage is unavailable.",
+        "Kho lưu trữ tệp đính kèm tranh chấp chưa sẵn sàng.",
       );
     }
 
@@ -397,7 +397,7 @@ export class DisputesService {
       if (files.length > 0) {
         if (!storageService || !this.attachmentCleanupService) {
           throw new InternalServerErrorException(
-            "Dispute attachment storage is unavailable.",
+            "Kho lưu trữ tệp đính kèm tranh chấp chưa sẵn sàng.",
           );
         }
         for (const file of files) {

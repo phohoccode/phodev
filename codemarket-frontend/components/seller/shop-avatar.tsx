@@ -36,7 +36,7 @@ export function ShopAvatar({
       {src ? (
         <ImageWithLoading
           src={src}
-          alt={shopName || "Seller"}
+          alt={shopName || "Gian hàng"}
           wrapperClassName="h-full w-full bg-acid"
           className="h-full w-full object-cover"
           fallbackContent={initial}

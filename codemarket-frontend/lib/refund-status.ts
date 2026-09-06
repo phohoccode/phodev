@@ -24,7 +24,7 @@ const REFUND_SOURCE_LABELS: Record<RefundSource, string> = {
   BUYER_REQUEST: "Yêu cầu từ người mua",
   DISPUTE: "Từ tranh chấp",
   LATE_PAYMENT: "Thanh toán đến sau khi hủy",
-  ADMIN: "Admin khởi tạo",
+  ADMIN: "Quản trị viên khởi tạo",
 };
 
 const REFUND_METHOD_LABELS: Record<RefundMethod, string> = {
@@ -37,7 +37,7 @@ const REFUND_PROVIDER_LABELS: Record<string, string> = {
 };
 
 const REFUND_PROVIDER_STATUS_LABELS: Record<string, string> = {
-  awaiting_admin_review: "Chờ Admin xử lý",
+  awaiting_admin_review: "Chờ quản trị viên xử lý",
   manual_refund_required: "Cần hoàn tiền thủ công",
   pending: "Đang chờ xử lý",
   approved: "Đã duyệt",

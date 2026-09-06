@@ -137,7 +137,7 @@ export function ReviewSection({
             onLoadMore();
           }}
         >
-          {loadingMore ? "Loading..." : "Xem them danh gia"}
+          {loadingMore ? "Đang tải..." : "Xem thêm đánh giá"}
         </Button>
       ) : null}
     </Box>

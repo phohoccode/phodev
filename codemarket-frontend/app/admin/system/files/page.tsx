@@ -108,7 +108,7 @@ export default function AdminProductFilesInventoryPage() {
     <div className="space-y-6">
       <AdminPageHeader
         title="Quản lý tệp"
-        description="Business inventory từ ProductFile; không truy cập hoặc duyệt object R2 trực tiếp."
+        description="Danh sách tệp sản phẩm từ dữ liệu hệ thống; không truy cập hoặc duyệt đối tượng R2 trực tiếp."
         actions={
           <span className="grid h-14 w-14 place-items-center border-2 border-black bg-acid shadow-brutal-sm">
             <FileArchive aria-hidden="true" className="h-6 w-6" />
@@ -165,7 +165,7 @@ export default function AdminProductFilesInventoryPage() {
                 ["approved", "Đã duyệt"],
                 ["rejected", "Từ chối"],
                 ["hidden", "Đã ẩn"],
-                ["admin_hidden", "Admin ẩn"],
+                ["admin_hidden", "Quản trị viên ẩn"],
               ]}
             />
             <Input
@@ -297,7 +297,7 @@ export default function AdminProductFilesInventoryPage() {
                       </Link>
                     </td>
                     <td className="p-3 font-black">
-                      {file.version ? `v${file.version}` : "Legacy"}
+                      {file.version ? `v${file.version}` : "Bản cũ"}
                     </td>
                     <td className="p-3 font-bold tabular-nums">
                       {formatFileSize(file.size)}

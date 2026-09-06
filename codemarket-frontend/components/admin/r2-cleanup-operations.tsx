@@ -425,7 +425,7 @@ export function R2CleanupOperations() {
     <div className="space-y-6">
       <AdminPageHeader
         title="Dọn dẹp Cloudflare R2"
-        description="Theo dõi hàng đợi xóa object sau khi MySQL đã được cập nhật thành công. Khi thử lại, hệ thống chỉ đưa tác vụ trở lại hàng đợi; worker sẽ kiểm tra object còn được dữ liệu nào tham chiếu hay không trước khi thực hiện xóa."
+        description="Theo dõi hàng đợi xóa đối tượng sau khi MySQL đã được cập nhật thành công. Khi thử lại, hệ thống chỉ đưa tác vụ trở lại hàng đợi; tác vụ nền sẽ kiểm tra đối tượng còn được dữ liệu nào tham chiếu hay không trước khi thực hiện xóa."
         actions={
           <Button
             type="button"
@@ -480,10 +480,10 @@ export function R2CleanupOperations() {
         <section className="grid gap-3 border-2 border-black bg-white p-4 shadow-brutal sm:grid-cols-2 xl:grid-cols-5">
           <Metric label="Thất bại 24 giờ" value={summary.failedLast24h} />
           <Metric label="Thất bại 7 ngày" value={summary.failedLast7d} />
-          <Metric label="Đã lên lịch retry" value={summary.retryScheduled} />
-          <Metric label="Processing stale" value={summary.processingStale} />
+          <Metric label="Đã lên lịch thử lại" value={summary.retryScheduled} />
+          <Metric label="Đang xử lý quá hạn" value={summary.processingStale} />
           <Metric
-            label="Pending lâu nhất"
+            label="Tác vụ chờ lâu nhất"
             value={formatAge(summary.oldestPendingAgeSeconds)}
           />
         </section>
@@ -509,7 +509,7 @@ export function R2CleanupOperations() {
           emptyLabel="Tất cả trạng thái"
         />
         <SelectField
-          label="Bucket"
+          label="Kho lưu trữ"
           value={draftFilters.bucket}
           onChange={(value) =>
             setDraftFilters((current) => ({
@@ -521,7 +521,7 @@ export function R2CleanupOperations() {
             value: bucket,
             label: getR2CleanupBucketLabel(bucket),
           }))}
-          emptyLabel="Tất cả bucket"
+          emptyLabel="Tất cả kho lưu trữ"
         />
         <label className="grid gap-2">
           <span className="neo-label">Lý do</span>
@@ -633,7 +633,7 @@ export function R2CleanupOperations() {
                   />
                 </th>
                 <th className="p-3">Trạng thái</th>
-                <th className="p-3">Object</th>
+                <th className="p-3">Đối tượng</th>
                 <th className="p-3">Lý do</th>
                 <th className="p-3">Lần thử</th>
                 <th className="p-3">Cập nhật</th>
@@ -766,7 +766,7 @@ export function R2CleanupOperations() {
             <div className="grid gap-3 sm:grid-cols-2">
               <Detail label="Job ID" value={detail.id} mono />
               <Detail
-                label="Bucket"
+                label="Kho lưu trữ"
                 value={getR2CleanupBucketLabel(detail.logicalBucket)}
                 secondary={detail.logicalBucket}
               />
@@ -784,7 +784,7 @@ export function R2CleanupOperations() {
               <Detail
                 label="Số lần thử"
                 value={`${detail.attempts}/${detail.maxAttempts}`}
-                secondary={`Retry thủ công: ${detail.manualRetryCount}`}
+                secondary={`Thử lại thủ công: ${detail.manualRetryCount}`}
               />
               <Detail
                 label="Lần thử kế tiếp"
@@ -815,7 +815,7 @@ export function R2CleanupOperations() {
                 value={formatDateTime(detail.completedAt)}
               />
               <Detail
-                label="Retry thủ công gần nhất"
+                label="Lần thử lại thủ công gần nhất"
                 value={formatDateTime(detail.lastManualRetryAt)}
                 secondary={detail.lastManualRetryBy || undefined}
               />
@@ -841,8 +841,8 @@ export function R2CleanupOperations() {
         }
         description={
           confirmation?.type === "bulk"
-            ? `Hệ thống chỉ requeue tối đa ${confirmation.count} tác vụ FAILED đã chọn. Worker sẽ kiểm tra lại reference trước khi thực hiện.`
-            : "Bạn có chắc muốn đưa tác vụ này vào hàng đợi xử lý lại? Worker sẽ kiểm tra lại dữ liệu MySQL trước khi xóa object."
+            ? `Hệ thống chỉ xếp lại tối đa ${confirmation.count} tác vụ thất bại đã chọn. Tác vụ nền sẽ kiểm tra lại tham chiếu trước khi thực hiện.`
+            : "Bạn có chắc muốn đưa tác vụ này vào hàng đợi xử lý lại? Tác vụ nền sẽ kiểm tra lại dữ liệu MySQL trước khi xóa đối tượng."
         }
         confirmText="Đưa vào hàng đợi"
         loading={acting}

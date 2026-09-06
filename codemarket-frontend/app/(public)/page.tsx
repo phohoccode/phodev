@@ -17,7 +17,7 @@ import type { SellerRankingItem } from "@/types/seller-ranking";
 export const metadata: Metadata = buildMetadata({
   title: "Marketplace mã nguồn và template",
   description:
-    "Khám phá source code, template, plugin và sản phẩm số đã được chọn lọc cho lập trình viên.",
+    "Khám phá mã nguồn, template, plugin và sản phẩm số đã được chọn lọc cho lập trình viên.",
   path: "/",
   keywords: ["mã nguồn", "template", "plugin", "marketplace"],
 });

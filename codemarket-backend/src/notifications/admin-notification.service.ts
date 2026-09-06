@@ -105,7 +105,7 @@ export class AdminNotificationService {
             `Thời gian tạo: ${this.formatTime(dispute.createdAt)}`,
           ].join("\n"),
           actionUrl: `/admin/disputes/${dispute.id}`,
-          actionLabel: "Xem trong Admin",
+          actionLabel: "Xem trong trang quản trị",
           metadata: {
             priority: "HIGH",
             orderId: dispute.orderId,
@@ -174,7 +174,7 @@ export class AdminNotificationService {
             `Thời gian tạo: ${this.formatTime(payout.requestedAt)}`,
           ].join("\n"),
           actionUrl: `/admin/payouts/${payout.id}`,
-          actionLabel: "Xem trong Admin",
+          actionLabel: "Xem trong trang quản trị",
           metadata: {
             priority: "HIGH",
             sellerId: payout.sellerId,
@@ -263,7 +263,7 @@ export class AdminNotificationService {
             `Thời gian tạo: ${this.formatTime(report.createdAt)}`,
           ].join("\n"),
           actionUrl: `/admin/chat-reports/${report.id}`,
-          actionLabel: "Xem trong Admin",
+          actionLabel: "Xem trong trang quản trị",
           metadata: {
             priority: "HIGH",
             conversationId: report.conversationId,

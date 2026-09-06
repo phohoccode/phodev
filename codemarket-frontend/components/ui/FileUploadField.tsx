@@ -23,7 +23,7 @@ function validateFile(file: File, accept?: string) {
   const fileName = file.name.toLowerCase();
 
   if (normalizedAccept.includes("image/") && !IMAGE_TYPES.includes(file.type)) {
-    return "Định dạng file không hợp lệ";
+    return "Định dạng tệp không hợp lệ";
   }
 
   if (
@@ -31,14 +31,14 @@ function validateFile(file: File, accept?: string) {
     !fileName.endsWith(".zip") &&
     !fileName.endsWith(".rar")
   ) {
-    return "Định dạng file không hợp lệ";
+    return "Định dạng tệp không hợp lệ";
   }
 
   return "";
 }
 
 function getFileName(value?: File | string | null) {
-  if (!value) return "Chưa chọn file";
+  if (!value) return "Chưa chọn tệp";
   if (value instanceof File) return value.name;
   return value.split("/").pop() || value;
 }
@@ -109,11 +109,11 @@ export function FileUploadField({
               {isUploading
                 ? "Đang tải lên..."
                 : visibleError
-                  ? "Upload thất bại"
+                  ? "Tải lên thất bại"
                   : hasUploadedValue
-                    ? "Upload thành công"
+                    ? "Tải lên thành công"
                     : hasValue
-                      ? "Đã chọn file"
+                      ? "Đã chọn tệp"
                     : helperText}
             </p>
           </div>
@@ -127,7 +127,7 @@ export function FileUploadField({
         ) : hasValue ? (
           <p className="flex items-start gap-2 text-sm font-black text-black">
             <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
-            File đã sẵn sàng
+            Tệp đã sẵn sàng
           </p>
         ) : null}
 
@@ -152,7 +152,7 @@ export function FileUploadField({
           onClick={() => inputRef.current?.click()}
         >
           <Upload className="h-4 w-4" />
-          {hasValue ? "Đổi file" : "Chọn file"}
+          {hasValue ? "Đổi tệp" : "Chọn tệp"}
         </button>
       </div>
     </div>

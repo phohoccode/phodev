@@ -106,7 +106,7 @@ export default function AdminPayoutDetailPage() {
           <p>Chủ tài khoản: {payout.bankAccountName}</p>
         </div>
         <label className="mt-5 grid gap-2">
-          <span className="text-sm font-black uppercase">Ghi chú admin</span>
+          <span className="text-sm font-black uppercase">Ghi chú quản trị viên</span>
           <textarea
             value={adminNote}
             onChange={(e) => setAdminNote(e.target.value)}

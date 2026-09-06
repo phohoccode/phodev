@@ -792,7 +792,7 @@ export class AdminService {
       where: { id },
       data: {
         status: ProductStatus.rejected,
-        rejectReason: dto.reason ?? "Rejected by admin",
+        rejectReason: dto.reason ?? "Bị quản trị viên từ chối.",
       },
     });
     this.sellerRankingService?.invalidateCache();
@@ -1547,7 +1547,7 @@ export class AdminService {
     }
     if (!conversation.reports.length) {
       throw new BadRequestException(
-        "Admin chỉ được khóa chat khi cuộc trò chuyện đã có báo cáo.",
+        "Quản trị viên chỉ được khóa chat khi cuộc trò chuyện đã có báo cáo.",
       );
     }
     if (conversation.isLocked) {
@@ -1590,7 +1590,7 @@ export class AdminService {
     }
     if (!conversation.reports.length) {
       throw new BadRequestException(
-        "Admin chỉ được mở khóa chat khi cuộc trò chuyện đã có báo cáo.",
+        "Quản trị viên chỉ được mở khóa chat khi cuộc trò chuyện đã có báo cáo.",
       );
     }
 

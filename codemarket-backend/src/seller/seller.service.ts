@@ -1354,7 +1354,7 @@ export class SellerService {
       select: { currentProductFileId: true },
     });
     if (!product?.currentProductFileId) {
-      throw new BadRequestException('Sản phẩm cần có file ZIP nguồn trước khi gửi duyệt.');
+      throw new BadRequestException('Sản phẩm cần có tệp ZIP nguồn trước khi gửi duyệt.');
     }
   }
 
@@ -1461,13 +1461,13 @@ export class SellerService {
     const maxImageBytes = this.maxUploadBytes('MAX_IMAGE_SIZE_MB', 2);
 
     if (options.requireSourceFile && !sourceFile) {
-      throw new BadRequestException('Vui lòng chọn file ZIP nguồn sản phẩm trước khi lưu.');
+      throw new BadRequestException('Vui lòng chọn tệp ZIP nguồn sản phẩm trước khi lưu.');
     }
 
     if (sourceFile) {
       const sourceName = String(sourceFile.originalname ?? '').toLowerCase();
       if (!sourceName.endsWith('.zip') && !sourceName.endsWith('.rar')) {
-        throw new BadRequestException('Vui lòng chọn file .zip hoặc .rar hợp lệ cho mã nguồn sản phẩm.');
+        throw new BadRequestException('Vui lòng chọn tệp .zip hoặc .rar hợp lệ cho mã nguồn sản phẩm.');
       }
       if (
         ![
@@ -1478,11 +1478,11 @@ export class SellerService {
           'application/octet-stream',
         ].includes(sourceFile.mimetype)
       ) {
-        throw new BadRequestException('Vui lòng chọn file .zip hoặc .rar hợp lệ cho mã nguồn sản phẩm.');
+        throw new BadRequestException('Vui lòng chọn tệp .zip hoặc .rar hợp lệ cho mã nguồn sản phẩm.');
       }
       if (sourceFile.size > maxSourceBytes) {
         throw new BadRequestException(
-          `Tệp sản phẩm vượt quá dung lượng cho phép. Vui lòng chọn file ZIP không quá ${maxSourceMb} MB.`,
+          `Tệp sản phẩm vượt quá dung lượng cho phép. Vui lòng chọn tệp ZIP không quá ${maxSourceMb} MB.`,
         );
       }
     }
@@ -1526,7 +1526,7 @@ export class SellerService {
     keyPrefix: string,
     uploadedObjects: Array<{ bucket: string; key: string }>,
   ) {
-    if (!file) throw new BadRequestException('Vui lòng chọn file ZIP nguồn sản phẩm trước khi lưu.');
+    if (!file) throw new BadRequestException('Vui lòng chọn tệp ZIP nguồn sản phẩm trước khi lưu.');
     const stored = await this.storageService.uploadPrivateFile(file, {
       keyPrefix,
       allowedExts: ['.zip', '.rar'],

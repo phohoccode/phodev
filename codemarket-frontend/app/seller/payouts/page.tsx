@@ -342,7 +342,7 @@ export default function SellerPayoutsPage() {
               },
               { label: "Chủ tài khoản", value: payoutMethod.bankAccountName },
             ]}
-            consequence="Yêu cầu sẽ được gửi đến Admin để kiểm tra và xử lý."
+            consequence="Yêu cầu sẽ được gửi đến quản trị viên để kiểm tra và xử lý."
           />
         ) : null}
       </ConfirmDialog>

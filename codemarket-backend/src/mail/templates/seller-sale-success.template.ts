@@ -104,7 +104,7 @@ function renderItems(params: SellerSaleSuccessTemplateParams) {
             row("Mã đơn hàng", params.orderCode),
             row("Giá bán", formatVnd(item.grossAmount)),
             row("Phí nền tảng", formatVnd(item.platformFee)),
-            row("Seller thực nhận", formatVnd(item.netAmount), true),
+            row("Người bán thực nhận", formatVnd(item.netAmount), true),
             row("Trạng thái tiền", "Đang chờ duyệt"),
             row("Thời gian giao dịch", date),
           ])}

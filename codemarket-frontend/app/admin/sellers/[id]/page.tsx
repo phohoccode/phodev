@@ -62,7 +62,7 @@ export default function AdminSellerDetailPage() {
     <div className="space-y-6">
       <AdminPageHeader
         title="Chi tiết người bán"
-        description="Thông tin quản trị của Seller liên quan đến sản phẩm và source file."
+        description="Thông tin quản trị của người bán liên quan đến sản phẩm và tệp nguồn."
         actions={
           <Link href="/admin/sellers" className={buttonClassName("secondary")}>
             <ArrowLeft aria-hidden="true" className="h-4 w-4" />

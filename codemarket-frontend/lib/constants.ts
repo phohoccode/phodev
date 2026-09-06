@@ -27,7 +27,7 @@ export const SITE_NAME =
   process.env.NEXT_PUBLIC_SITE_NAME ?? process.env.NEXT_PUBLIC_APP_NAME ?? "PHODEV.STORE";
 export const SITE_DESCRIPTION =
   process.env.NEXT_PUBLIC_SITE_DESCRIPTION ??
-  "Marketplace mua bán source code, template, UI kits và sản phẩm số dành cho lập trình viên.";
+  "Nền tảng mua bán mã nguồn, template, UI kit và sản phẩm số dành cho lập trình viên.";
 export const SITE_URL =
   process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/$/, "") ?? "http://localhost:3000";
 export const DEFAULT_OG_IMAGE =

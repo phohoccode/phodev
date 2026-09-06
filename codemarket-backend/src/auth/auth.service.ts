@@ -282,7 +282,7 @@ export class AuthService {
     const callbackUrl = this.configService.get<string>("GOOGLE_CALLBACK_URL");
 
     if (!clientId || !callbackUrl) {
-      throw new BadRequestException("Google login chưa được cấu hình");
+      throw new BadRequestException("Đăng nhập Google chưa được cấu hình.");
     }
 
     const params = new URLSearchParams({
@@ -480,7 +480,7 @@ export class AuthService {
     const callbackUrl = this.configService.get<string>("GOOGLE_CALLBACK_URL");
 
     if (!clientId || !clientSecret || !callbackUrl) {
-      throw new BadRequestException("Google login chưa được cấu hình");
+      throw new BadRequestException("Đăng nhập Google chưa được cấu hình.");
     }
 
     const tokenResponse = await fetch("https://oauth2.googleapis.com/token", {

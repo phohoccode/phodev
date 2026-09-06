@@ -11,7 +11,7 @@ import type { MyProductReport } from "@/types/marketplace";
 
 const reasonLabels: Record<string, string> = {
   copyright: "Nội dung vi phạm bản quyền",
-  broken_file: "File lỗi/không đúng mô tả",
+  broken_file: "Tệp lỗi/không đúng mô tả",
   spam_or_scam: "Spam/lừa đảo",
   inappropriate: "Nội dung không phù hợp",
   other: "Lý do khác",
@@ -97,7 +97,7 @@ export default function MyReportDetailPage() {
           </div>
           <div>
             <p className="text-sm font-black uppercase text-muted">
-              Ghi chú admin
+              Ghi chú quản trị viên
             </p>
             <p className="mt-1 break-words font-semibold text-black">
               {report.adminNote || "Chưa có ghi chú"}

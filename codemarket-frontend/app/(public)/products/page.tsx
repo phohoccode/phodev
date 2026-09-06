@@ -20,7 +20,7 @@ type ProductsPageProps = {
 export const metadata: Metadata = buildMetadata({
   title: VI.NAV.PRODUCTS,
   description:
-    "Tìm kiếm, lọc và mua source code, template, plugin, dashboard và script trên CodeMarket.",
+    "Tìm kiếm, lọc và mua mã nguồn, template, plugin, dashboard và script trên CodeMarket.",
   path: "/products",
   keywords: ["sản phẩm số", "source code", "template", "plugin"],
 });

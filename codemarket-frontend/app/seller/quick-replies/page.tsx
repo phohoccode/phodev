@@ -183,7 +183,7 @@ export default function SellerQuickRepliesPage() {
             }
             rows={4}
             className="resize-none border-2 border-black bg-paper px-3 py-2 text-sm font-semibold leading-6 shadow-brutal-sm outline-none focus:ring-4 focus:ring-acid"
-            placeholder="Ví dụ: Source code có README hướng dẫn chi tiết."
+            placeholder="Ví dụ: Mã nguồn có README hướng dẫn chi tiết."
             maxLength={2000}
           />
         </div>

@@ -143,7 +143,7 @@ export default function AdminProductFilesPage() {
     <div className="space-y-6">
       <AdminPageHeader
         title="Tệp sản phẩm"
-        description="Kiểm tra source hiện tại và lịch sử phiên bản theo business record."
+        description="Kiểm tra tệp nguồn hiện tại và lịch sử phiên bản theo dữ liệu hệ thống."
         actions={
           <Link href="/admin/products" className={buttonClassName("secondary")}>
             <ArrowLeft aria-hidden="true" className="h-4 w-4" />
@@ -197,7 +197,7 @@ export default function AdminProductFilesPage() {
             <p className="text-xs font-black uppercase text-muted">
               Phiên bản hiện tại
             </p>
-            <h2 className="text-xl font-black uppercase">Source đang dùng</h2>
+            <h2 className="text-xl font-black uppercase">Tệp nguồn hiện tại</h2>
           </div>
         </div>
         {data.currentSource ? (
@@ -210,7 +210,7 @@ export default function AdminProductFilesPage() {
           </div>
         ) : (
           <p className="mt-4 border-2 border-black bg-paper p-4 font-bold">
-            Sản phẩm chưa có source hiện tại khả dụng.
+            Sản phẩm chưa có tệp nguồn hiện tại khả dụng.
           </p>
         )}
       </section>
@@ -218,8 +218,8 @@ export default function AdminProductFilesPage() {
       <section className="neo-card bg-white p-5">
         <h2 className="text-xl font-black uppercase">Lịch sử phiên bản</h2>
         <p className="mt-1 text-sm font-semibold text-muted">
-          Các source không còn là phiên bản hiện tại được giữ lại làm audit
-          trail bất biến; Admin chỉ có thể tải xuống để kiểm tra.
+          Các phiên bản trước được giữ lại làm lịch sử kiểm tra bất biến; quản trị
+          viên chỉ có thể tải xuống để kiểm tra.
         </p>
         {historyLoading ? (
           <p className="mt-4 border-2 border-black bg-paper p-4 font-bold" role="status">
@@ -293,7 +293,7 @@ function ProductFileCard({
       <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-start">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <h3 className="font-black">v{file.version ?? "Legacy"}</h3>
+            <h3 className="font-black">v{file.version ?? "Bản cũ"}</h3>
             <StatusBadge
               value={file.isCurrent ? "active" : "inactive"}
               label={file.isCurrent ? "Đang sử dụng" : "Lịch sử"}
@@ -344,7 +344,7 @@ function ProductFileCard({
           onClick={onDownload}
         >
           <Download aria-hidden="true" className="h-4 w-4" />
-          {downloading ? "Đang tải..." : "Tải xuống kiểm tra"}
+          {downloading ? "Đang tải..." : "Tải xuống để kiểm tra"}
         </Button>
       </div>
     </article>

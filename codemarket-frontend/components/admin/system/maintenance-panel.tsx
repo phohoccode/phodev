@@ -64,7 +64,7 @@ const scopes: Array<{
   },
   {
     value: "UPLOADS",
-    description: "Tải ảnh, source file và tệp đính kèm.",
+    description: "Tải ảnh, tệp nguồn và tệp đính kèm.",
   },
   {
     value: "SELLER_OPERATIONS",
@@ -76,7 +76,7 @@ const scopes: Array<{
   },
   {
     value: "DOWNLOADS",
-    description: "Tải source đã mua; danh sách vẫn xem được.",
+    description: "Tải tệp nguồn đã mua; danh sách vẫn xem được.",
   },
 ];
 
@@ -596,7 +596,7 @@ function confirmationDescription(
     return `${getMaintenanceModeLabel(form.mode)} sẽ được lên lịch. Bắt đầu: ${start}. Kết thúc: ${end}.`;
   }
   if (form.mode === "HARD")
-    return "Chế độ sẽ có hiệu lực ngay sau khi xác nhận. User và Seller sẽ tạm thời không thể sử dụng hệ thống; Quản trị viên và các luồng phục hồi thiết yếu vẫn hoạt động.";
+    return "Chế độ sẽ có hiệu lực ngay sau khi xác nhận. Người dùng và người bán sẽ tạm thời không thể sử dụng hệ thống; quản trị viên và các luồng phục hồi thiết yếu vẫn hoạt động.";
   if (form.mode === "READ_ONLY")
     return "Sau khi xác nhận, người dùng vẫn có thể xem nội dung nhưng các thao tác thay đổi dữ liệu sẽ tạm thời bị khóa.";
   return `Sau khi xác nhận, các chức năng sau sẽ tạm ngưng: ${form.blockedScopes.map(getMaintenanceScopeLabel).join(", ")}.`;

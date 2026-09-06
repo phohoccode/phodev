@@ -113,7 +113,7 @@ export default function AdminProductReportDetailPage() {
           <p className="break-words">Mô tả: {report.description || "-"}</p>
         </div>
         <label className="mt-5 grid gap-2">
-          <span className="text-sm font-black uppercase">Ghi chú admin</span>
+          <span className="text-sm font-black uppercase">Ghi chú quản trị viên</span>
           <textarea
             disabled={
               report.status === "rejected" || report.status === "resolved"
@@ -189,7 +189,7 @@ export default function AdminProductReportDetailPage() {
         }
         description={
           confirmStatus === "resolved"
-            ? "Báo cáo sẽ được đánh dấu đã xử lý theo ghi chú Admin."
+            ? "Báo cáo sẽ được đánh dấu đã xử lý theo ghi chú của quản trị viên."
             : "Báo cáo sẽ được đóng với kết quả từ chối."
         }
         confirmText={

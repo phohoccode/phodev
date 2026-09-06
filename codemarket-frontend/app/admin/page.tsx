@@ -119,7 +119,7 @@ export default function AdminOverviewPage() {
                 href="/admin/products"
                 label="Sản phẩm chờ duyệt"
                 count={counts.pendingProducts}
-                description="Seller đã gửi để moderation"
+                description="Người bán đã gửi để kiểm duyệt"
                 tone="green"
                 icon={Boxes}
               />

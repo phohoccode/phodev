@@ -22,11 +22,11 @@ import { StatusBadge } from "@/components/admin/status-badge";
 import { DisputeAttachmentPicker } from "@/components/marketplace/dispute-attachment-picker";
 
 const disputeReasons: Array<{ value: DisputeReason; label: string }> = [
-  { value: "download_failed", label: "File không tải được" },
-  { value: "wrong_description", label: "File sai mô tả" },
-  { value: "severe_bug", label: "Source code lỗi nghiêm trọng" },
-  { value: "different_preview", label: "Sản phẩm không giống preview" },
-  { value: "seller_no_support", label: "Seller không hỗ trợ" },
+  { value: "download_failed", label: "Tệp không tải được" },
+  { value: "wrong_description", label: "Tệp sai mô tả" },
+  { value: "severe_bug", label: "Mã nguồn có lỗi nghiêm trọng" },
+  { value: "different_preview", label: "Sản phẩm không giống bản xem trước" },
+  { value: "seller_no_support", label: "Người bán không hỗ trợ" },
   { value: "other", label: "Lý do khác" },
 ];
 
@@ -381,7 +381,7 @@ export default function PurchasesPage() {
             </p>
           </div>
           <p className="text-sm font-semibold leading-6 text-muted">
-            Yêu cầu sẽ được Admin xem xét. Việc chấp thuận chưa đồng nghĩa tiền
+            Yêu cầu sẽ được quản trị viên xem xét. Việc chấp thuận chưa đồng nghĩa tiền
             đã được hoàn; trạng thái chỉ hoàn tất sau khi giao dịch hoàn tiền
             được xác nhận.
           </p>

@@ -419,7 +419,7 @@ function CheckoutContent() {
                 className="font-semibold text-[#ff7a70] underline decoration-2 underline-offset-2"
                 onClick={() => setContactOpen(true)}
               >
-                liên hệ Admin
+                liên hệ quản trị viên
               </button>{" "}
               để được hỗ trợ nhanh chóng.
             </p>
