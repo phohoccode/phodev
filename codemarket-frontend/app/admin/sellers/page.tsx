@@ -13,7 +13,6 @@ import { Dialog } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Toast } from "@/components/ui/toast";
 import { adminApi } from "@/lib/admin";
-import { getSellerStatusLabel } from "@/lib/seller-status";
 import { formatCurrency } from "@/lib/utils";
 import type { AdminSeller } from "@/types/admin";
 import type {
@@ -399,7 +398,7 @@ export default function AdminSellersPage() {
                     <td className="p-3">
                       <StatusBadge
                         value={seller.status}
-                        label={getSellerStatusLabel(seller.status)}
+                        domain="seller"
                       />
                     </td>
                     <td className="p-3 text-sm font-bold">

@@ -4,9 +4,10 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { buttonClassName } from '@/components/ui/button';
+import { StatusBadge } from '@/components/ui/status-badge';
 import { Toast } from '@/components/ui/toast';
 import { sellerApi } from '@/lib/seller';
-import { formatCurrency, formatStatus } from '@/lib/utils';
+import { formatCurrency } from '@/lib/utils';
 import type { SellerOrder } from '@/types/seller';
 
 export default function SellerOrderDetailPage() {
@@ -51,9 +52,7 @@ export default function SellerOrderDetailPage() {
                 {order.user?.email ?? 'Người mua'} - {new Date(order.createdAt).toLocaleString('vi-VN')}
               </p>
             </div>
-            <span className="w-fit border-2 border-black bg-acid px-3 py-1 text-sm font-black uppercase shadow-brutal-sm">
-              {formatStatus(order.status)}
-            </span>
+            <StatusBadge value={order.status} domain="order" size="md" />
           </div>
 
           <div className="mt-4 grid gap-3">

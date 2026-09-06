@@ -10,7 +10,8 @@ import { ConfirmationSummary } from "@/components/ui/confirmation-summary";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Toast } from "@/components/ui/toast";
 import { adminApi } from "@/lib/admin";
-import { formatCurrency, formatStatus } from "@/lib/utils";
+import { getStatusLabel } from "@/lib/status-presentation";
+import { formatCurrency } from "@/lib/utils";
 import type { SellerTransaction } from "@/types/seller";
 
 export default function AdminSellerTransactionsPage() {
@@ -188,7 +189,7 @@ export default function AdminSellerTransactionsPage() {
                     {formatCurrency(item.netAmount)}
                   </td>
                   <td className="p-3">
-                    <StatusBadge value={item.status} />
+                    <StatusBadge value={item.status} domain="seller_transaction" />
                   </td>
                   <td className="p-3 font-semibold">
                     {item.order?.paidAt
@@ -288,7 +289,7 @@ export default function AdminSellerTransactionsPage() {
               },
               {
                 label: "Trạng thái hiện tại",
-                value: formatStatus(pendingAction.transaction.status),
+                value: getStatusLabel("seller_transaction", pendingAction.transaction.status),
               },
               {
                 label: "Sau thao tác",

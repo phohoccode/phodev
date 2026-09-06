@@ -74,13 +74,13 @@ export default async function TopSellersPage({
         {period === "week"
           ? "Xếp hạng dựa trên 7 ngày gần nhất."
           : period === "month"
-            ? "Xếp hạng dựa trên 30 ngày gần nhất."
+            ? "Xếp hạng dựa trên doanh số trong tháng hiện tại."
             : "Xếp hạng dựa trên toàn thời gian."}
       </p>
 
       <section className="mt-6" aria-live="polite">
         {ranking.items.length ? (
-          <SellerRankingList items={ranking.items} />
+          <SellerRankingList items={ranking.items} period={period} />
         ) : (
           <EmptyState
             title="Chưa có người bán đủ điều kiện xếp hạng"

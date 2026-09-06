@@ -64,7 +64,7 @@ export default function MyReportDetailPage() {
     <div className="mx-auto max-w-[90rem] px-3 py-4 sm:px-6 sm:py-6 lg:px-8 lg:py-8">
       <div className="neo-panel mb-6 bg-paper p-6">
         <div className="flex flex-wrap items-center gap-3">
-          <StatusBadge value={report.status} />
+          <StatusBadge value={report.status} domain="product_report" />
           <StatusBadge
             value={report.reason}
             label={reasonLabels[report.reason] ?? "Lý do khác"}

@@ -321,7 +321,7 @@ export default function SellerPayoutsPage() {
                   {item.bankName} - {item.bankAccountNumber}
                 </p>
               </div>
-              <StatusBadge value={item.status} />
+              <StatusBadge value={item.status} domain="payout" />
             </div>
             {item.adminNote ? (
               <p className="mt-3 break-words font-semibold text-muted">

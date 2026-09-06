@@ -2,6 +2,10 @@ import { Injectable, NotFoundException } from "@nestjs/common";
 import { ProductStatus, SellerStatus, UserStatus } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
 import { SellerProductsQueryDto } from "./dto/seller-products-query.dto";
+import {
+  aggregateSellerReputation,
+  toSellerReputationStats,
+} from "./seller-reputation";
 
 @Injectable()
 export class SellersService {
@@ -21,13 +25,18 @@ export class SellersService {
     if (!seller) throw new NotFoundException("Không tìm thấy người bán.");
 
     const productWhere = { sellerId: seller.id, status: ProductStatus.approved, deletedAt: null };
-    const [productCount, productAggregate] = await Promise.all([
-      this.prisma.product.count({ where: productWhere }),
-      this.prisma.product.aggregate({ where: productWhere, _sum: { salesCount: true }, _avg: { averageRating: true } }),
+    const [productAggregate, reputationRows] = await Promise.all([
+      this.prisma.product.aggregate({
+        where: productWhere,
+        _count: { _all: true },
+        _sum: { salesCount: true },
+      }),
+      aggregateSellerReputation(this.prisma, [seller.id]),
     ]);
-    const totalProducts = productCount;
+    const totalProducts = productAggregate._count._all;
     const totalSales = productAggregate._sum.salesCount ?? 0;
-    const averageRating = Number(productAggregate._avg.averageRating ?? 0);
+    // Public reputation is lifetime and review-weighted, shared with ranking.
+    const reputation = toSellerReputationStats(reputationRows[0]);
 
     return {
       id: seller.id,
@@ -37,7 +46,8 @@ export class SellersService {
       bio: seller.bio,
       avatarUrl: seller.avatarUrl,
       totalProducts,
-      averageRating: Number(averageRating.toFixed(2)),
+      averageRating: reputation.averageRating,
+      reviewCount: reputation.reviewCount,
       totalSales,
       joinedAt: seller.createdAt,
     };

@@ -159,9 +159,12 @@ export default function AdminProductFilesPage() {
               <h2 className="break-words text-xl font-black uppercase">
                 {data.product.title}
               </h2>
-              <StatusBadge value={data.product.status} />
+              <StatusBadge value={data.product.status} domain="product" />
               {data.product.deletedAt ? (
-                <StatusBadge value="inactive" label="Đã xóa mềm" />
+                <StatusBadge
+                  value="inactive"
+                  presentation={{ label: "Đã xóa mềm", variant: "neutral" }}
+                />
               ) : null}
             </div>
             <p className="mt-2 text-sm font-semibold text-muted">
@@ -295,8 +298,9 @@ function ProductFileCard({
           <div className="flex flex-wrap items-center gap-2">
             <h3 className="font-black">v{file.version ?? "Bản cũ"}</h3>
             <StatusBadge
-              value={file.isCurrent ? "active" : "inactive"}
-              label={file.isCurrent ? "Đang sử dụng" : "Lịch sử"}
+                value={file.isCurrent ? "current" : "historical"}
+                domain="file_state"
+                label={file.isCurrent ? "Đang sử dụng" : "Lịch sử"}
             />
           </div>
           <p

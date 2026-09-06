@@ -119,7 +119,7 @@ export default function AdminUsersPage() {
         }
       />
       <div className="neo-card overflow-x-auto bg-white p-4">
-        <table className="w-full min-w-[820px] table-fixed text-left">
+        <table className="w-full min-w-[820px] text-left">
           <colgroup>
             <col className="w-[260px]" />
             <col className="w-[120px]" />
@@ -161,10 +161,10 @@ export default function AdminUsersPage() {
                     </p>
                   </td>
                   <td className="p-3">
-                    <StatusBadge value={user.role.name} />
+                    <StatusBadge value={user.role.name} domain="role" />
                   </td>
                   <td className="p-3">
-                    <StatusBadge value={user.status} />
+                    <StatusBadge value={user.status} domain="user" />
                   </td>
                   <td className="min-w-0 p-3 font-semibold">
                     <span

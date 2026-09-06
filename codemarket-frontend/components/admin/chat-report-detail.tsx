@@ -442,12 +442,19 @@ export function ChatReportDetail({
           <div className="flex flex-wrap gap-2">
             <StatusBadge
               value={report.status}
+              domain="chat_report"
               label={chatReportStatusLabels[report.status] ?? "Chưa xác định"}
             />
             {report.conversation.isLocked ? (
-              <StatusBadge value="blocked" label="Đã khóa chat" />
+              <StatusBadge
+                value="blocked"
+                presentation={{ label: "Đã khóa chat", variant: "danger" }}
+              />
             ) : (
-              <StatusBadge value="active" label="Đang mở" />
+              <StatusBadge
+                value="active"
+                presentation={{ label: "Đang mở", variant: "success" }}
+              />
             )}
           </div>
         </div>

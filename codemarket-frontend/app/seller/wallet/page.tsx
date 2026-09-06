@@ -173,7 +173,7 @@ export default function SellerWalletPage() {
                     {item.product?.title ?? item.order?.orderNumber ?? "-"}
                   </td>
                   <td className="p-3">
-                    <StatusBadge value={item.status} />
+                    <StatusBadge value={item.status} domain="seller_transaction" />
                   </td>
                   <td className="p-3 text-right font-black tabular-nums">
                     {formatCurrency(item.grossAmount)}

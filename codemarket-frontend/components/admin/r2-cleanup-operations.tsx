@@ -656,6 +656,7 @@ export function R2CleanupOperations() {
                   <td className="p-3">
                     <StatusBadge
                       value={job.status}
+                      domain="r2_cleanup"
                       label={getR2CleanupStatusLabel(job.status)}
                     />
                   </td>
@@ -746,6 +747,7 @@ export function R2CleanupOperations() {
             <div className="flex flex-wrap items-center justify-between gap-3">
               <StatusBadge
                 value={detail.status}
+                domain="r2_cleanup"
                 label={getR2CleanupStatusLabel(detail.status)}
               />
               {detail.status === "FAILED" ? (

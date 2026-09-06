@@ -12,6 +12,12 @@ const asNumber = (value: unknown, fallback = 0): number => {
   return Number.isFinite(number) ? number : fallback;
 };
 
+const asNullableNumber = (value: unknown): number | null => {
+  if (value === null || value === undefined || value === "") return null;
+  const number = typeof value === "number" ? value : Number(value);
+  return Number.isFinite(number) ? number : null;
+};
+
 function mapReview(value: unknown): MarketplaceReview | undefined {
   const review = asRecord(value);
   const id = asString(review.id);
@@ -175,5 +181,5 @@ export async function getSeller(slug: string, signal?: AbortSignal): Promise<Mar
   const item = asRecord(response);
   const id = asString(item.id); const shopName = asString(item.shopName); const valueSlug = asString(item.slug);
   if (!id || !shopName || !valueSlug) throw new Error("Dữ liệu gian hàng không hợp lệ.");
-  return { id, shopName, slug: valueSlug, avatarUrl: asString(item.avatarUrl), bio: asString(item.bio), totalProducts: asNumber(item.totalProducts), averageRating: asNumber(item.averageRating), totalSales: asNumber(item.totalSales), joinedAt: asString(item.joinedAt) };
+  return { id, shopName, slug: valueSlug, avatarUrl: asString(item.avatarUrl), bio: asString(item.bio), totalProducts: asNumber(item.totalProducts), averageRating: asNullableNumber(item.averageRating), reviewCount: asNumber(item.reviewCount), totalSales: asNumber(item.totalSales), joinedAt: asString(item.joinedAt) };
 }

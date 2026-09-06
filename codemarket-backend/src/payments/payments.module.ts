@@ -7,9 +7,10 @@ import { MailModule } from '../mail/mail.module';
 import { CouponsModule } from '../coupons/coupons.module';
 import { RefundsModule } from '../refunds/refunds.module';
 import { NotificationsModule } from '../notifications/notifications.module';
+import { SellersModule } from '../sellers/sellers.module';
 
 @Module({
-  imports: [WalletModule, CouponsModule, MailModule, RefundsModule, NotificationsModule],
+  imports: [WalletModule, CouponsModule, MailModule, RefundsModule, NotificationsModule, SellersModule],
   controllers: [PaymentsController],
   providers: [PaymentsService, PayosService],
   exports: [PaymentsService],

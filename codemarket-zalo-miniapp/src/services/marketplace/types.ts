@@ -73,7 +73,8 @@ export interface ProductPage {
 export interface MarketplaceSellerProfile extends MarketplaceSeller {
   bio?: string;
   totalProducts: number;
-  averageRating: number;
+  averageRating: number | null;
+  reviewCount: number;
   totalSales: number;
   joinedAt?: string;
 }

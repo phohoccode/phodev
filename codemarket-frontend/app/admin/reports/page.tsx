@@ -115,7 +115,7 @@ export default function AdminProductReportsPage() {
                   {item.reporter.email} - {item.seller.shopName}
                 </p>
               </div>
-              <StatusBadge value={item.status} />
+              <StatusBadge value={item.status} domain="product_report" />
             </div>
             <p className="mt-3 line-clamp-3 break-words font-semibold text-black">
               {item.description || "Không có mô tả"}

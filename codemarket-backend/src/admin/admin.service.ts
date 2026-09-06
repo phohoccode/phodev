@@ -1235,6 +1235,7 @@ export class AdminService {
       where: { id },
       data: { status: ReviewStatus.hidden },
     });
+    this.sellerRankingService?.invalidateCache();
     await this.recalculateProductRating(review.productId);
     await this.audit(actorId, "admin.review.hide", "review", id);
     return review;
@@ -1245,6 +1246,7 @@ export class AdminService {
       where: { id },
       data: { status: ReviewStatus.visible },
     });
+    this.sellerRankingService?.invalidateCache();
     await this.recalculateProductRating(review.productId);
     await this.audit(actorId, "admin.review.show", "review", id);
     return review;
@@ -1255,6 +1257,7 @@ export class AdminService {
       where: { id },
       data: { deletedAt: new Date(), status: ReviewStatus.hidden },
     });
+    this.sellerRankingService?.invalidateCache();
     await this.recalculateProductRating(review.productId);
     await this.audit(actorId, "admin.review.delete", "review", id);
     return { message: "Đã xóa đánh giá" };

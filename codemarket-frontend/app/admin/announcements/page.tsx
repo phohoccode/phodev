@@ -12,6 +12,7 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
 import { Toast } from "@/components/ui/toast";
 import { AdminPageHeader } from "@/components/admin/admin-page-header";
+import { StatusBadge } from "@/components/admin/status-badge";
 
 type FormState = {
   title: string;
@@ -439,14 +440,11 @@ export default function AdminAnnouncementsPage() {
                       </span>
                     </td>
                     <td className="p-3">
-                      <span
-                        className={cn(
-                          "inline-flex border-2 whitespace-nowrap border-black px-2 py-1 text-xs font-black uppercase shadow-brutal-sm",
-                          item.isActive ? "bg-grass" : "bg-surface",
-                        )}
-                      >
-                        {item.isActive ? "Đang bật" : "Đã tắt"}
-                      </span>
+                      <StatusBadge
+                        value={item.isActive ? "active" : "inactive"}
+                        domain="user"
+                        label={item.isActive ? "Đang bật" : "Đã tắt"}
+                      />
                     </td>
                     <td className="p-3 text-sm font-bold leading-5 text-muted">
                       <p className="whitespace-nowrap">

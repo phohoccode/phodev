@@ -28,6 +28,7 @@ import { UpsertSellerProfileDto } from './dto/upsert-seller-profile.dto';
 import { OrderQueryDto } from '../orders/dto/order-query.dto';
 import { ReviewQueryDto } from '../reviews/dto/review-query.dto';
 import { ProductVersionHistoryQueryDto } from '../common/dto/product-version-history-query.dto';
+import { SellerRankingService } from '../sellers/seller-ranking.service';
 import {
   decodeProductVersionHistoryCursor,
   productVersionHistoryCursorPage,
@@ -65,6 +66,8 @@ export class SellerService {
     private readonly couponsService: CouponsService,
     @Optional()
     private readonly storageCleanupService?: StorageCleanupService,
+    @Optional()
+    private readonly sellerRankingService?: SellerRankingService,
   ) {}
 
   async getProfile(userId: string) {
@@ -549,6 +552,9 @@ export class SellerService {
       const sourceCompletedAt = performance.now();
       const transactionStartedAt = performance.now();
       const created = await this.persistProductVersion(ownedProduct.sellerId, productId, dto, stored);
+      if (ownedProduct.status === ProductStatus.approved) {
+        this.sellerRankingService?.invalidateCache();
+      }
       const transactionCompletedAt = performance.now();
 
       uploadedObjects.length = 0;
@@ -591,6 +597,9 @@ export class SellerService {
     let persisted = false;
     try {
       const created = await this.persistProductVersion(ownedProduct.sellerId, productId, dto, stored);
+      if (ownedProduct.status === ProductStatus.approved) {
+        this.sellerRankingService?.invalidateCache();
+      }
       persisted = true;
       const completedAt = performance.now();
       this.logger.log(
@@ -780,6 +789,10 @@ export class SellerService {
       'Sản phẩm không còn ở trạng thái có thể ẩn.',
     );
 
+    if (existingProduct.status === ProductStatus.approved) {
+      this.sellerRankingService?.invalidateCache();
+    }
+
     return this.serializeProduct(product);
   }
 
@@ -797,12 +810,16 @@ export class SellerService {
   }
 
   async softDeleteProduct(userId: string, role: RoleName, productId: string) {
-    await this.findOwnedProduct(userId, role, productId);
+    const existingProduct = await this.findOwnedProduct(userId, role, productId);
 
     await this.prisma.product.update({
       where: { id: productId },
       data: { deletedAt: new Date() },
     });
+
+    if (existingProduct.status === ProductStatus.approved) {
+      this.sellerRankingService?.invalidateCache();
+    }
 
     return { message: 'Đã xóa sản phẩm' };
   }

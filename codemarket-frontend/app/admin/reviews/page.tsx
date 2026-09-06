@@ -146,7 +146,7 @@ export default function AdminReviewsPage() {
                     {r.user.email} - {r.rating}/5
                   </p>
                 </div>
-                <StatusBadge value={r.status} />
+                <StatusBadge value={r.status} domain="review" />
               </div>
               <p className="mt-3 break-words font-semibold">
                 {r.content ?? "-"}

@@ -21,6 +21,7 @@ import {
 } from "@prisma/client";
 import { PrismaClientKnownRequestError } from "@prisma/client/runtime/library";
 import { PrismaService } from "../prisma/prisma.service";
+import { vietnamDayRange as getVietnamDayRange } from "../common/date/vietnam-date";
 import { MailService } from "../auth/mail.service";
 import { AdminNotificationService } from "../notifications/admin-notification.service";
 import { UserNotificationService } from "../notifications/user-notification.service";
@@ -1819,18 +1820,7 @@ export class WalletService {
   }
 
   private vietnamDayRange(now = new Date()) {
-    const offsetMs = 7 * 60 * 60 * 1000;
-    const vietnamNow = new Date(now.getTime() + offsetMs);
-    const startUtcMs =
-      Date.UTC(
-        vietnamNow.getUTCFullYear(),
-        vietnamNow.getUTCMonth(),
-        vietnamNow.getUTCDate(),
-      ) - offsetMs;
-    return {
-      start: new Date(startUtcMs),
-      end: new Date(startUtcMs + 24 * 60 * 60 * 1000 - 1),
-    };
+    return getVietnamDayRange(now);
   }
 
   private formatVnd(amount: number) {

@@ -23,7 +23,8 @@ import {
   getPaymentMethodLabel,
   getPaymentStatusLabel,
 } from "@/lib/i18n/status-mapper";
-import { formatCurrency, formatStatus } from "@/lib/utils";
+import { getStatusLabel } from "@/lib/status-presentation";
+import { formatCurrency } from "@/lib/utils";
 import type { Refund } from "@/types/refund";
 
 type Action = "approve" | "reject" | "complete";
@@ -156,11 +157,11 @@ export default function AdminRefundDetailPage() {
         <div className="flex flex-wrap items-center gap-3">
           <StatusBadge
             value={refund.status}
-            label={getRefundStatusLabel(refund.status)}
+            domain="refund"
           />
           <StatusBadge
             value={refund.walletStatus}
-            label={getRefundWalletStatusLabel(refund.walletStatus)}
+            domain="refund_wallet"
           />
         </div>
         <h1 className="mt-3 neo-page-title">{refund.order.orderNumber}</h1>
@@ -221,7 +222,7 @@ export default function AdminRefundDetailPage() {
             label="GIAO DỊCH NGƯỜI BÁN"
             value={
               refund.sourceTransaction
-                ? `${formatStatus(refund.sourceTransaction.status)} · ${refund.sourceTransaction.id}`
+                ? `${getStatusLabel("seller_transaction", refund.sourceTransaction.status)} · ${refund.sourceTransaction.id}`
                 : "Chưa có / cần đối soát thủ công"
             }
           />
@@ -248,7 +249,7 @@ export default function AdminRefundDetailPage() {
                   href={`/admin/disputes/${refund.dispute.id}`}
                   className="font-black text-black underline"
                 >
-                  {refund.dispute.id} · {formatStatus(refund.dispute.status)}
+                  {refund.dispute.id} · {getStatusLabel("dispute", refund.dispute.status)}
                 </Link>
               ) : (
                 "Không có"

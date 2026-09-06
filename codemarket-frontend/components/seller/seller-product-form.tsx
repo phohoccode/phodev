@@ -8,6 +8,7 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { FileUploadField } from "@/components/ui/FileUploadField";
 import { ImageWithLoading } from "@/components/ui/image-with-loading";
 import { Input } from "@/components/ui/input";
+import { StatusBadge } from "@/components/ui/status-badge";
 import { Toast } from "@/components/ui/toast";
 import { SellerProductFileSection } from "@/components/seller/seller-product-file-section";
 import { ProductSourceUploadProgressView } from "@/components/seller/product-source-upload-progress";
@@ -27,7 +28,7 @@ import {
 } from "@/lib/constants";
 import { productsApi } from "@/lib/products";
 import { sellerApi, type ProductSourceUploadProgress } from "@/lib/seller";
-import { formatCurrency, formatStatus } from "@/lib/utils";
+import { formatCurrency } from "@/lib/utils";
 import type { Category, ProductCouponPayload } from "@/types/product";
 import type { SellerProduct, SellerProductPayload } from "@/types/seller";
 
@@ -560,11 +561,12 @@ export function SellerProductForm({ productId }: SellerProductFormProps) {
 
         {product ? (
           <div
-            className={`mt-4 border-2 border-black p-3 text-sm font-black shadow-brutal-sm ${
-              product.status === "admin_hidden" ? "bg-punch" : "bg-paper"
-            }`}
+            className="mt-4 border-2 border-black bg-paper p-3 text-sm font-black shadow-brutal-sm"
           >
-            <p>Trạng thái hiện tại: {formatStatus(product.status)}</p>
+            <div className="flex flex-wrap items-center gap-2">
+              <span>Trạng thái hiện tại:</span>
+              <StatusBadge value={product.status} domain="product" />
+            </div>
             {product.status === "admin_hidden" ? (
               <p className="mt-1">
                 Bạn có thể lưu nội dung đã chỉnh sửa, nhưng chỉ quản trị viên

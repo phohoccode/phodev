@@ -25,6 +25,7 @@ import { PayosService } from "./payos.service";
 import { CouponsService } from "../coupons/coupons.service";
 import { RefundsService } from "../refunds/refunds.service";
 import { UserNotificationService } from "../notifications/user-notification.service";
+import { SellerRankingService } from "../sellers/seller-ranking.service";
 import type { RealtimeNotification } from "../notifications/user-notification-realtime.service";
 
 export const ORDER_NOT_PAYABLE_CODE = "ORDER_NOT_PAYABLE";
@@ -53,6 +54,8 @@ export class PaymentsService {
     private readonly refundsService: RefundsService,
     @Optional()
     private readonly userNotificationService?: UserNotificationService,
+    @Optional()
+    private readonly sellerRankingService?: SellerRankingService,
   ) {}
 
   async payMock(userId: string, dto: MockPaymentDto) {
@@ -202,6 +205,7 @@ export class PaymentsService {
     });
 
     // The transaction has committed before realtime invalidation is emitted.
+    if (shouldSucceed) this.sellerRankingService?.invalidateCache();
     this.userNotificationService?.emitRealtime(result.realtimeNotifications);
 
     return this.serializePayment(result.payment);
@@ -1009,6 +1013,7 @@ export class PaymentsService {
     let couponReconciliationIssues: Awaited<
       ReturnType<CouponsService["reconcilePaidOrderRedemptions"]>
     > = [];
+    let rankingInputsChanged = false;
 
     const transactionStartedAt = Date.now();
     const transactionPhases: Record<string, number> = {};
@@ -1048,6 +1053,7 @@ export class PaymentsService {
         });
         transactionPhases.PAYMENT_TX_FINALIZE = Date.now() - phaseStartedAt;
         if (updatedOrder.count === 0) return notifications;
+        rankingInputsChanged = true;
 
         phaseStartedAt = Date.now();
         if (latePayment) {
@@ -1129,6 +1135,7 @@ export class PaymentsService {
       }
       throw error;
     }
+    if (rankingInputsChanged) this.sellerRankingService?.invalidateCache();
     const transactionElapsedMs = Date.now() - transactionStartedAt;
     if (transactionElapsedMs >= PAYOS_TRANSACTION_WARN_MS) {
       this.logger.warn(

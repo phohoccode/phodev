@@ -4,7 +4,6 @@ import {
   ProductStatus,
   Prisma,
   RefundStatus,
-  ReviewStatus,
   SellerStatus,
   UserStatus,
 } from "@prisma/client";
@@ -16,6 +15,12 @@ import {
   SELLER_RANKING_WEIGHTS,
 } from "./seller-ranking.constants";
 import {
+  aggregateMarketplaceReputation,
+  aggregateSellerReputation,
+  type SellerReputationPeriodFilter,
+} from "./seller-reputation";
+import { getSellerRankingPeriodFilter } from "./seller-ranking-period";
+import {
   SellerRankingPeriod,
   SellerRankingQueryDto,
 } from "./dto/seller-ranking-query.dto";
@@ -23,26 +28,16 @@ import {
 type SellerStats = {
   salesCount: number;
   revenue: number;
+  // Reputation is lifetime; sales/revenue are period-scoped.
   ratingSum: number;
   reviewCount: number;
   approvedProductCount: number;
-};
-
-type ReviewAggregateRow = {
-  sellerId: string;
-  ratingSum: bigint | number | string | null;
-  reviewCount: bigint | number | string;
 };
 
 type SalesAggregateRow = {
   sellerId: string;
   salesCount: bigint | number | string;
   revenue: bigint | number | string | null;
-};
-
-type MarketplaceReviewAggregateRow = {
-  ratingSum: bigint | number | string | null;
-  reviewCount: bigint | number | string;
 };
 
 type RankingItem = {
@@ -56,7 +51,7 @@ type RankingItem = {
   };
   stats: {
     salesCount: number;
-    averageRating: number;
+    averageRating: number | null;
     reviewCount: number;
     approvedProductCount: number;
   };
@@ -130,8 +125,7 @@ export class SellerRankingService {
   }
 
   private async calculateRanking(period: SellerRankingPeriod) {
-    const periodStart = this.periodStart(period);
-    const periodFilter = periodStart ? { gte: periodStart } : undefined;
+    const periodFilter = getSellerRankingPeriodFilter(period);
 
     // One candidate query plus one aggregate per metric. No per-seller queries.
     const sellers = await this.prisma.sellerProfile.findMany({
@@ -167,8 +161,9 @@ export class SellerRankingService {
         },
         _count: { _all: true },
       }),
-      this.aggregateReviews(sellerIds, periodFilter),
-      this.aggregateMarketplaceReviews(periodFilter),
+      // Reputation is lifetime and canonical across public seller surfaces.
+      aggregateSellerReputation(this.prisma, sellerIds),
+      aggregateMarketplaceReputation(this.prisma),
     ]);
 
     const marketplaceReview = marketplaceReviews[0];
@@ -258,7 +253,9 @@ export class SellerRankingService {
         seller,
         stats: {
           salesCount: stats.salesCount,
-          averageRating: Number(averageRating.toFixed(2)),
+          averageRating: stats.reviewCount
+            ? Number(averageRating.toFixed(2))
+            : null,
           reviewCount: stats.reviewCount,
           approvedProductCount: stats.approvedProductCount,
         },
@@ -301,55 +298,15 @@ export class SellerRankingService {
     };
   }
 
-  private periodStart(period: SellerRankingPeriod) {
-    if (period === "all") return null;
-    const days = period === "week" ? 7 : 30;
-    return new Date(Date.now() - days * 24 * 60 * 60 * 1000);
-  }
-
-  private async aggregateReviews(
-    sellerIds: string[],
-    periodFilter: { gte: Date } | undefined,
-  ) {
-    const periodSql = periodFilter
-      ? Prisma.sql`AND r.created_at >= ${periodFilter.gte}`
-      : Prisma.empty;
-    return this.prisma.$queryRaw<ReviewAggregateRow[]>(Prisma.sql`
-      SELECT p.seller_id AS sellerId,
-             COALESCE(SUM(r.rating), 0) AS ratingSum,
-             COUNT(*) AS reviewCount
-      FROM reviews r
-      INNER JOIN products p ON p.id = r.product_id
-      WHERE p.seller_id IN (${Prisma.join(sellerIds)})
-        AND p.deleted_at IS NULL
-        AND p.status = ${ProductStatus.approved}
-        AND r.status = ${ReviewStatus.visible}
-        AND r.deleted_at IS NULL
-        AND NOT EXISTS (
-          SELECT 1
-          FROM refunds rf
-          WHERE rf.order_item_id = r.order_item_id
-            AND rf.status = ${RefundStatus.COMPLETED}
-        )
-        AND NOT EXISTS (
-          SELECT 1
-          FROM order_items soi
-          INNER JOIN orders so ON so.id = soi.order_id
-          INNER JOIN seller_profiles ssp ON ssp.id = soi.seller_id
-          WHERE soi.id = r.order_item_id
-            AND so.user_id = ssp.user_id
-        )
-        ${periodSql}
-      GROUP BY p.seller_id
-    `);
-  }
-
   private async aggregateSales(
     sellerIds: string[],
-    periodFilter: { gte: Date } | undefined,
+    periodFilter: SellerReputationPeriodFilter | undefined,
   ) {
     const periodSql = periodFilter
-      ? Prisma.sql`AND o.paid_at >= ${periodFilter.gte}`
+      ? Prisma.sql`
+          AND o.paid_at >= ${periodFilter.gte}
+          AND o.paid_at < ${periodFilter.lt}
+        `
       : Prisma.empty;
     return this.prisma.$queryRaw<SalesAggregateRow[]>(Prisma.sql`
       SELECT oi.seller_id AS sellerId,
@@ -370,39 +327,6 @@ export class SellerRankingService {
         )
         ${periodSql}
       GROUP BY oi.seller_id
-    `);
-  }
-
-  private async aggregateMarketplaceReviews(
-    periodFilter: { gte: Date } | undefined,
-  ) {
-    const periodSql = periodFilter
-      ? Prisma.sql`AND r.created_at >= ${periodFilter.gte}`
-      : Prisma.empty;
-    return this.prisma.$queryRaw<MarketplaceReviewAggregateRow[]>(Prisma.sql`
-      SELECT COALESCE(SUM(r.rating), 0) AS ratingSum,
-             COUNT(*) AS reviewCount
-      FROM reviews r
-      INNER JOIN products p ON p.id = r.product_id
-      WHERE p.deleted_at IS NULL
-        AND p.status = ${ProductStatus.approved}
-        AND r.status = ${ReviewStatus.visible}
-        AND r.deleted_at IS NULL
-        AND NOT EXISTS (
-          SELECT 1
-          FROM refunds rf
-          WHERE rf.order_item_id = r.order_item_id
-            AND rf.status = ${RefundStatus.COMPLETED}
-        )
-        AND NOT EXISTS (
-          SELECT 1
-          FROM order_items soi
-          INNER JOIN orders so ON so.id = soi.order_id
-          INNER JOIN seller_profiles ssp ON ssp.id = soi.seller_id
-          WHERE soi.id = r.order_item_id
-            AND so.user_id = ssp.user_id
-        )
-        ${periodSql}
     `);
   }
 

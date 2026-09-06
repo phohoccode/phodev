@@ -7,7 +7,6 @@ import { AdminPagination, pageMeta } from "@/components/admin/admin-pagination";
 import { StatusBadge } from "@/components/admin/status-badge";
 import {
   disputeReasonLabels,
-  disputeStatusLabels,
 } from "@/components/marketplace/dispute-labels";
 import { Button, buttonClassName } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -141,7 +140,7 @@ export function DisputeListPage({ scope }: { scope: Scope }) {
               </div>
               <StatusBadge
                 value={item.status}
-                label={disputeStatusLabels[item.status] ?? "Chưa xác định"}
+                domain="dispute"
               />
             </div>
             <p className="mt-3 font-black uppercase text-muted">

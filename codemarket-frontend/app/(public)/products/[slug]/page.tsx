@@ -266,7 +266,10 @@ export default async function ProductDetailPage({
             <p className="mt-1 text-sm font-semibold text-muted">
               <span> {sellerProfile?.totalProducts || 0} sản phẩm</span> -
               <span className="inline-flex items-center gap-0.5 ml-0.5">
-                Đánh giá {sellerProfile?.averageRating?.toFixed(1)}/5
+                Đánh giá{" "}
+                {sellerProfile?.averageRating == null
+                  ? "Chưa có"
+                  : `${sellerProfile.averageRating.toFixed(1)}/5`}
                 <Star className="h-3.5 w-3.5 fill-amber-500 text-black" />
               </span>
             </p>

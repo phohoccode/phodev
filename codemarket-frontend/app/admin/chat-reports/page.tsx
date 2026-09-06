@@ -297,6 +297,7 @@ export default function AdminChatReportsPage() {
                         <td className="p-3">
                           <StatusBadge
                             value={item.status}
+                            domain="chat_report"
                             label={
                               chatReportStatusLabels[item.status] ??
                               "Chưa xác định"

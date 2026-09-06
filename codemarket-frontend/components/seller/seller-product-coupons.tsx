@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { Pause, Pencil, Play, Plus, TicketPercent, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { StatusBadge } from "@/components/ui/status-badge";
 import { Pagination } from "@/components/ui/pagination";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
@@ -602,29 +603,15 @@ function CouponPreview({ coupon }: { coupon: ProductCouponPayload }) {
 }
 
 function CouponStatus({ coupon }: { coupon: ProductCoupon }) {
-  const labels: Record<ProductCoupon["status"], string> = {
-    ACTIVE: "Hoạt động",
-    PAUSED: "Tạm dừng",
-    SCHEDULED: "Sắp diễn ra",
-    EXPIRED: "Hết hạn",
-    SOLD_OUT: "Hết lượt",
-  };
-  return (
-    <span
-      className={`inline-flex border-2 border-black px-2 py-1 text-xs font-black uppercase ${coupon.status === "ACTIVE" ? "bg-grass" : coupon.status === "SCHEDULED" ? "bg-cyber" : "bg-paper"}`}
-    >
-      {labels[coupon.status] ?? "Chưa xác định"}
-    </span>
-  );
+  return <StatusBadge value={coupon.status} domain="coupon" />;
 }
 
 function CouponVisibility({ coupon }: { coupon: ProductCoupon }) {
   return (
-    <span
-      className={`inline-flex border-2 border-black px-2 py-1 text-xs font-black uppercase ${coupon.isPublic ? "bg-cyber" : "bg-paper"}`}
-    >
-      {coupon.isPublic ? "Công khai" : "Ẩn mã"}
-    </span>
+    <StatusBadge
+      value={coupon.isPublic ? "public" : "hidden"}
+      domain="visibility"
+    />
   );
 }
 

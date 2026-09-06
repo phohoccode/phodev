@@ -27,14 +27,6 @@ import QRCode from "react-qr-code";
 import { StatusBadge } from "@/components/admin/status-badge";
 import { ContactAdminDialog } from "@/components/support/contact-admin-dialog";
 
-const labelStatusMap: Record<string, string> = {
-  pending: "Chờ thanh toán",
-  paid: "Đã thanh toán",
-  failed: "Thất bại",
-  cancelled: "Đã hủy",
-  refunded: "Đã hoàn tiền",
-};
-
 const ORDER_NOT_PAYABLE_CODE = "ORDER_NOT_PAYABLE";
 
 function isTerminalCheckout(status: OrderPaymentStatus) {
@@ -487,10 +479,7 @@ function CheckoutContent() {
                 <span>Trạng thái</span>
                 <StatusBadge
                   value={status?.status ?? payment.status}
-                  label={
-                    labelStatusMap[status?.status ?? payment.status] ||
-                    "Không xác định"
-                  }
+                  domain={status ? "order" : "payment"}
                 />
               </div>
             </div>

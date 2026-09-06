@@ -9,7 +9,8 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { ConfirmationSummary } from "@/components/ui/confirmation-summary";
 import { Toast } from "@/components/ui/toast";
 import { adminApi } from "@/lib/admin";
-import { formatCurrency, formatStatus } from "@/lib/utils";
+import { getPayoutStatusLabel } from "@/lib/i18n/status-mapper";
+import { formatCurrency } from "@/lib/utils";
 import type { PayoutRequest } from "@/types/seller";
 
 type Action = "approve" | "reject" | "paid";
@@ -91,7 +92,7 @@ export default function AdminPayoutDetailPage() {
     <div>
       <div className="neo-panel mb-6 bg-paper p-6">
         <div className="flex flex-wrap items-center gap-3">
-          <StatusBadge value={payout.status} />
+          <StatusBadge value={payout.status} domain="payout" />
         </div>
         <h1 className="mt-3 neo-page-title">{formatCurrency(payout.amount)}</h1>
         <p className="mt-2 font-semibold text-muted">
@@ -190,7 +191,7 @@ export default function AdminPayoutDetailPage() {
             },
             {
               label: "Trạng thái hiện tại",
-              value: formatStatus(payout.status),
+              value: getPayoutStatusLabel(payout.status),
             },
             ...(payout.payoutReference
               ? [{ label: "Mã tham chiếu", value: payout.payoutReference }]

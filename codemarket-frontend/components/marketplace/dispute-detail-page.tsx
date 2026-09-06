@@ -6,7 +6,6 @@ import { useParams } from "next/navigation";
 import { StatusBadge } from "@/components/admin/status-badge";
 import {
   disputeReasonLabels,
-  disputeStatusLabels,
 } from "@/components/marketplace/dispute-labels";
 import { Button } from "@/components/ui/button";
 import { Toast } from "@/components/ui/toast";
@@ -173,7 +172,7 @@ export function DisputeDetailPage({ admin = false }: { admin?: boolean }) {
         <div className="flex flex-wrap items-center gap-3">
           <StatusBadge
             value={dispute.status}
-            label={disputeStatusLabels[dispute.status] ?? "Chưa xác định"}
+            domain="dispute"
           />
           <StatusBadge
             value={dispute.reason}

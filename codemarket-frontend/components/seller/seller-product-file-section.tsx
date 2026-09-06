@@ -16,6 +16,7 @@ import { Dialog } from "@/components/ui/dialog";
 import { FileUploadField } from "@/components/ui/FileUploadField";
 import { Input } from "@/components/ui/input";
 import { Toast } from "@/components/ui/toast";
+import { StatusBadge } from "@/components/ui/status-badge";
 import { ExpandableText } from "@/components/ui/expandable-text";
 import { MAX_SOURCE_FILE_SIZE_MB } from "@/lib/constants";
 import { sellerApi, type ProductSourceUploadProgress } from "@/lib/seller";
@@ -596,9 +597,7 @@ function VersionCard({
               {version.version ?? "Bản cũ"}
             </h3>
             {current ? (
-              <span className="border-2 border-black bg-grass px-2 py-0.5 text-xs font-black uppercase">
-                Hiện tại
-              </span>
+              <StatusBadge value="current" domain="file_state" label="Hiện tại" />
             ) : null}
           </div>
           <p className="mt-2 break-all font-black" title={version.originalName}>

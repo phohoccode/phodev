@@ -113,7 +113,7 @@ export default function AdminRefundsPage() {
               </div>
               <StatusBadge
                 value={refund.status}
-                label={getRefundStatusLabel(refund.status)}
+                domain="refund"
               />
             </div>
             <div className="mt-3 grid gap-1 text-sm font-semibold text-muted sm:grid-cols-2">

@@ -2,21 +2,30 @@ import Link from "next/link";
 import { Star, Trophy } from "lucide-react";
 import { ShopAvatar } from "@/components/seller/shop-avatar";
 import { cn } from "@/lib/utils";
-import type { SellerRankingItem } from "@/types/seller-ranking";
+import {
+  getSellerRankingPeriodLabel,
+  type SellerRankingItem,
+  type SellerRankingPeriod,
+} from "@/types/seller-ranking";
 
 type SellerRankingCardProps = {
   item: SellerRankingItem;
   compact?: boolean;
+  period?: SellerRankingPeriod;
 };
 
 export function SellerRankingCard({
   item,
   compact = false,
+  period = "month",
 }: SellerRankingCardProps) {
   const { seller, stats } = item;
-  const rating = Number.isFinite(stats.averageRating)
+  const periodLabel = getSellerRankingPeriodLabel(period);
+  const rating = stats.averageRating !== null && Number.isFinite(stats.averageRating)
     ? stats.averageRating.toFixed(1)
     : "—";
+  const hasRating = stats.reviewCount > 0 && stats.averageRating !== null;
+  const salesLabel = period === "all" ? "Đã bán" : `Bán ${periodLabel}`;
   const rankLabel = `Hạng ${item.rank}`;
   const featured = item.rank === 1 && !compact;
 
@@ -73,11 +82,15 @@ export function SellerRankingCard({
             Đánh giá
           </p>
           <p className="mt-1 font-black tabular-nums">
-            {stats.reviewCount ? `${rating} (${stats.reviewCount})` : "Chưa có"}
+            {stats.reviewCount === 0
+              ? "Chưa có"
+              : hasRating
+                ? `${rating} (${stats.reviewCount})`
+                : "—"}
           </p>
         </div>
         <div className="border-2 border-black bg-white p-2">
-          <p className="text-xs uppercase text-muted">Đã bán</p>
+          <p className="text-xs uppercase text-muted">{salesLabel}</p>
           <p className="mt-1 font-black tabular-nums">
             {stats.salesCount.toLocaleString("vi-VN")}
           </p>

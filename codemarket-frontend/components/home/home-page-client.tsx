@@ -197,7 +197,7 @@ export function HomePageClient({ data }: { data: HomePageInitialData }) {
                   Xem bảng xếp hạng
                 </Link>
               </div>
-              <SellerRankingList items={topSellers} compact />
+              <SellerRankingList items={topSellers} compact period="month" />
             </section>
           ) : null}
         </>

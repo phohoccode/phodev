@@ -7,7 +7,7 @@ import { buttonClassName } from "@/components/ui/button";
 import { Pagination } from "@/components/ui/pagination";
 import { Toast } from "@/components/ui/toast";
 import { sellerApi } from "@/lib/seller";
-import { formatCurrency, formatStatus } from "@/lib/utils";
+import { formatCurrency } from "@/lib/utils";
 import type { SellerOrder } from "@/types/seller";
 import { StatusBadge } from "@/components/admin/status-badge";
 
@@ -72,7 +72,7 @@ export default function SellerOrdersPage() {
                     {new Date(order.createdAt).toLocaleString("vi-VN")}
                   </p>
                 </div>
-                <StatusBadge value={order.status} />
+                <StatusBadge value={order.status} domain="order" />
               </div>
               <div className="mt-4 grid gap-3">
                 {order.items.map((item) => (

@@ -8,7 +8,6 @@ import { Button, buttonClassName } from "@/components/ui/button";
 import { Pagination } from "@/components/ui/pagination";
 import { Toast } from "@/components/ui/toast";
 import { VI } from "@/lib/i18n/vi";
-import { getProductStatusLabel } from "@/lib/i18n/status-mapper";
 import { sellerApi } from "@/lib/seller";
 import { formatCurrency } from "@/lib/utils";
 import type { SellerProduct } from "@/types/seller";
@@ -177,7 +176,7 @@ export default function SellerProductsPage() {
                   <td className="p-3">
                     <StatusBadge
                       value={product.status}
-                      label={getProductStatusLabel(product.status)}
+                      domain="product"
                     />
                   </td>
                   <td

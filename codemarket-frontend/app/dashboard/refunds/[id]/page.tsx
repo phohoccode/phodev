@@ -10,7 +10,6 @@ import { fallbackBanks } from "@/lib/banks";
 import { refundApi } from "@/lib/commerce";
 import {
   getRefundMethodLabel,
-  getRefundStatusLabel,
 } from "@/lib/refund-status";
 import { formatCurrency } from "@/lib/utils";
 import type { Refund } from "@/types/refund";
@@ -130,7 +129,7 @@ export default function BuyerRefundDetailPage() {
       <div className="neo-panel mb-6 bg-paper p-6">
         <StatusBadge
           value={refund.status}
-          label={getRefundStatusLabel(refund.status)}
+          domain="refund"
         />
         <h1 className="mt-3 neo-page-title">Yêu cầu hoàn tiền</h1>
         <p className="mt-2 font-semibold text-muted">

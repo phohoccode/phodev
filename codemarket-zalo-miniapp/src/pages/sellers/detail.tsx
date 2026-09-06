@@ -134,7 +134,9 @@ export default function SellerDetailPage() {
           <span aria-hidden="true">
             <Icon icon="zi-star-solid" size={14} />
           </span>
-          {seller.averageRating.toFixed(1)} ·{" "}
+          {seller.averageRating == null
+            ? "Chưa có"
+            : seller.averageRating.toFixed(1)} ·{" "}
           {formatCount(seller.totalProducts)} sản phẩm ·{" "}
           {formatCount(seller.totalSales)} lượt bán
         </Text>

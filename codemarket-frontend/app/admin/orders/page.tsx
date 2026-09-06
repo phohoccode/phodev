@@ -155,7 +155,7 @@ export default function AdminOrdersPage() {
                     {order.user?.email}
                   </p>
                 </div>
-                <StatusBadge value={order.status} />
+                <StatusBadge value={order.status} domain="order" />
               </div>
 
               <p className="mt-4 font-black">

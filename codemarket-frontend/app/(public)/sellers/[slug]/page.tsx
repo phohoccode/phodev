@@ -113,7 +113,14 @@ export default async function SellerPublicPage({
           </div>
           <div className="grid grid-cols-3 gap-2 text-center">
             <Stat label="Sản phẩm" value={seller.totalProducts} />
-            <Stat label="Đánh giá" value={seller.averageRating.toFixed(1)} />
+            <Stat
+              label="Đánh giá"
+              value={
+                seller.averageRating === null
+                  ? "Chưa có"
+                  : seller.averageRating.toFixed(1)
+              }
+            />
             <Stat label="Đã bán" value={seller.totalSales} />
           </div>
         </div>

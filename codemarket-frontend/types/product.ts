@@ -126,7 +126,8 @@ export interface SellerPublicProfile {
   bio?: string | null;
   avatarUrl?: string | null;
   totalProducts: number;
-  averageRating: number;
+  averageRating: number | null;
+  reviewCount: number;
   totalSales: number;
   joinedAt: string;
 }

@@ -9,7 +9,6 @@ import { AdminPageHeader } from "@/components/admin/admin-page-header";
 import { StatusBadge } from "@/components/admin/status-badge";
 import { Button, buttonClassName } from "@/components/ui/button";
 import { adminApi } from "@/lib/admin";
-import { getSellerStatusLabel } from "@/lib/seller-status";
 import type { AdminSeller } from "@/types/admin";
 
 export default function AdminSellerDetailPage() {
@@ -84,7 +83,7 @@ export default function AdminSellerDetailPage() {
                 </h2>
                 <StatusBadge
                   value={seller.status}
-                  label={getSellerStatusLabel(seller.status)}
+                  domain="seller"
                 />
               </div>
               <p className="mt-1 break-all font-semibold text-muted">

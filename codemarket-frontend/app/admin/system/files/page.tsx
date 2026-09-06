@@ -281,9 +281,9 @@ export default function AdminProductFilesInventoryPage() {
                         {file.product.title}
                       </Link>
                       <div className="mt-1 flex flex-wrap gap-1">
-                        <StatusBadge value={file.product.status} />
+                        <StatusBadge value={file.product.status} domain="product" />
                         {file.product.deletedAt ? (
-                          <StatusBadge value="inactive" label="Đã xóa mềm" />
+                          <StatusBadge value="inactive" presentation={{ label: "Đã xóa mềm", variant: "neutral" }} />
                         ) : null}
                       </div>
                     </td>
@@ -303,7 +303,8 @@ export default function AdminProductFilesInventoryPage() {
                     </td>
                     <td className="p-3">
                       <StatusBadge
-                        value={file.isCurrent ? "active" : "inactive"}
+                        value={file.isCurrent ? "current" : "historical"}
+                        domain="file_state"
                         label={file.isCurrent ? "Hiện tại" : "Lịch sử"}
                       />
                     </td>

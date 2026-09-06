@@ -201,7 +201,7 @@ export default function AdminCategoriesPage() {
                   <td className="p-3 font-black">{c.name}</td>
                   <td className="p-3 font-semibold">{c.slug}</td>
                   <td className="p-3">
-                    <StatusBadge value={c.isActive ? "active" : "hidden"} />
+                    <StatusBadge value={c.isActive ? "active" : "hidden"} domain="category" />
                   </td>
                   <td className="p-3">
                     <div className="flex flex-wrap gap-2">

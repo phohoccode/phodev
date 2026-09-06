@@ -241,7 +241,7 @@ export default function PurchasesPage() {
                   {new Date(order.createdAt).toLocaleString("vi-VN")}
                 </p>
               </div>
-              <StatusBadge value={order.status} />
+              <StatusBadge value={order.status} domain="order" />
             </div>
             <div className="mt-4 grid gap-3">
               {order.items.map((item) => (
@@ -270,7 +270,7 @@ export default function PurchasesPage() {
                       <Link href={`/dashboard/refunds/${item.refund.id}`}>
                         <StatusBadge
                           value={item.refund.status}
-                          label={getRefundStatusLabel(item.refund.status)}
+                          domain="refund"
                           title={`Xem chi tiết yêu cầu hoàn tiền #${item.refund.id} (${getRefundStatusLabel(item.refund.status)})`}
                         />
                       </Link>

@@ -10,6 +10,7 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Toast } from "@/components/ui/toast";
 import { productReportApi } from "@/lib/marketplace";
 import { formatStatus } from "@/lib/utils";
+import { getStatusLabel } from "@/lib/status-presentation";
 import type { ProductReport, ProductReportStatus } from "@/types/marketplace";
 
 export default function AdminProductReportDetailPage() {
@@ -98,8 +99,11 @@ export default function AdminProductReportDetailPage() {
 
       <section className="neo-card bg-white p-5">
         <div className="flex flex-wrap items-center gap-3">
-          <StatusBadge value={report.status} />
-          <StatusBadge value={report.reason} />
+          <StatusBadge value={report.status} domain="product_report" />
+          <StatusBadge
+            value={report.reason}
+            presentation={{ label: formatStatus(report.reason), variant: "neutral" }}
+          />
           <Link
             className="font-black underline decoration-4 underline-offset-4"
             href={`/products/${report.product.slug}`}
@@ -210,7 +214,7 @@ export default function AdminProductReportDetailPage() {
         <div className="border-2 border-black bg-paper p-3 text-sm font-bold shadow-brutal-sm">
           <p>Sản phẩm: {report.product.title}</p>
           <p>Người bán: {report.seller.shopName}</p>
-          <p>Trạng thái hiện tại: {formatStatus(report.status)}</p>
+          <p>Trạng thái hiện tại: {getStatusLabel("product_report", report.status)}</p>
         </div>
       </ConfirmDialog>
       <Toast message={message} type={toastType} />

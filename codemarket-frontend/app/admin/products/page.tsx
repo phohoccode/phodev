@@ -192,7 +192,7 @@ export default function AdminProductsPage() {
                     {p.averageRating.toFixed(1)} ({p.reviewCount})
                   </td>
                   <td className="p-3">
-                    <StatusBadge value={p.status} />
+                  <StatusBadge value={p.status} domain="product" />
                   </td>
                   <td className="min-w-0 p-3 align-top">
                     {p.currentVersion?.version ? (

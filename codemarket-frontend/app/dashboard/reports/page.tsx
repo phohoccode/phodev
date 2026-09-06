@@ -127,7 +127,7 @@ export default function MyReportsPage() {
                   {item.sellerName ?? "Người bán"}
                 </p>
               </div>
-              <StatusBadge value={item.status} />
+                  <StatusBadge value={item.status} domain="product_report" />
             </div>
             <p className="mt-3 line-clamp-2 break-words font-semibold text-black">
               {item.description || "Không có mô tả"}

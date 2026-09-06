@@ -1,25 +1,19 @@
 import Link from "next/link";
-import { AlertTriangle, CheckCircle2, Clock3, ShieldX } from "lucide-react";
+import { AlertTriangle } from "lucide-react";
 import { StatusBadge } from "@/components/admin/status-badge";
 import { buttonClassName } from "@/components/ui/button";
 import {
   getSellerStatusDescription,
-  getSellerStatusLabel,
 } from "@/lib/seller-status";
+import { getStatusPresentation } from "@/lib/status-presentation";
 import type { SellerStatus } from "@/types/seller";
 
-const statusIcons = {
-  pending: Clock3,
-  approved: CheckCircle2,
-  rejected: ShieldX,
-  suspended: AlertTriangle,
-} satisfies Record<SellerStatus, typeof Clock3>;
-
-const statusBackgrounds: Record<SellerStatus, string> = {
-  pending: "bg-acid",
-  approved: "bg-grass",
-  rejected: "bg-punch",
-  suspended: "bg-punch",
+const variantBackgrounds = {
+  success: "bg-grass",
+  warning: "bg-acid",
+  danger: "bg-punch",
+  info: "bg-cyber",
+  neutral: "bg-paper",
 };
 
 export function SellerApprovalNotice({
@@ -29,11 +23,12 @@ export function SellerApprovalNotice({
   status: SellerStatus;
   showProfileLink?: boolean;
 }) {
-  const Icon = statusIcons[status];
+  const mapped = getStatusPresentation("seller", status)!;
+  const Icon = mapped.icon ?? AlertTriangle;
 
   return (
     <section
-      className={`neo-card mb-6 ${statusBackgrounds[status]} p-5 sm:p-6`}
+      className={`neo-card mb-6 ${variantBackgrounds[mapped.variant]} p-5 sm:p-6`}
       aria-labelledby="seller-approval-status-title"
     >
       <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
@@ -41,7 +36,7 @@ export function SellerApprovalNotice({
           <Icon className="h-6 w-6" aria-hidden="true" />
         </div>
         <div className="min-w-0 flex-1">
-          <StatusBadge value={status} label={getSellerStatusLabel(status)} />
+          <StatusBadge value={status} domain="seller" />
           <h2
             id="seller-approval-status-title"
             className="mt-3 text-xl font-black uppercase text-black"

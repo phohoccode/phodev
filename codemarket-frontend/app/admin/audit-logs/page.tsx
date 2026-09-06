@@ -304,7 +304,7 @@ export default function AdminAuditLogsPage() {
                     </td>
                     <td className="p-3">
                       {item.actorRole ? (
-                        <StatusBadge value={String(item.actorRole)} />
+                        <StatusBadge value={String(item.actorRole)} domain="role" />
                       ) : (
                         <span className="font-bold text-muted">-</span>
                       )}

@@ -101,7 +101,7 @@ export default function AdminPayoutsPage() {
                   {item.seller?.shopName} - {item.bankName}
                 </p>
               </div>
-              <StatusBadge value={item.status} />
+              <StatusBadge value={item.status} domain="payout" />
             </div>
             <Link
               href={`/admin/payouts/${item.id}`}

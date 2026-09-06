@@ -3,15 +3,21 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
+  Optional,
 } from "@nestjs/common";
 import { OrderStatus, ReviewStatus } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
+import { SellerRankingService } from "../sellers/seller-ranking.service";
 import { CreateReviewDto } from "./dto/create-review.dto";
 import { ReviewQueryDto } from "./dto/review-query.dto";
 
 @Injectable()
 export class ReviewsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional()
+    private readonly sellerRankingService?: SellerRankingService,
+  ) {}
 
   async create(userId: string, productId: string, dto: CreateReviewDto) {
     const existing = await this.prisma.review.findUnique({
@@ -72,6 +78,7 @@ export class ReviewsService {
           },
         });
 
+    this.sellerRankingService?.invalidateCache();
     await this.recalculateProductRating(productId);
     return review;
   }
@@ -169,6 +176,7 @@ export class ReviewsService {
       where: { id: reviewId },
       data: { status: ReviewStatus.hidden },
     });
+    this.sellerRankingService?.invalidateCache();
     await this.recalculateProductRating(review.productId);
     return review;
   }

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ErrorState } from "@/components/common/error-state";
 import { Download } from "lucide-react";
 import { Button, buttonClassName } from "@/components/ui/button";
+import { StatusBadge } from "@/components/ui/status-badge";
 import { Pagination } from "@/components/ui/pagination";
 import { Toast } from "@/components/ui/toast";
 import { ExpandableText } from "@/components/ui/expandable-text";
@@ -209,9 +210,7 @@ function PurchasedProductCard({
             {item.order.orderNumber} - {formatCurrency(item.product.price)}
           </p>
         </div>
-        <span className="w-fit border-2 border-black bg-grass px-3 py-1 text-sm font-black uppercase shadow-brutal-sm">
-          Đã thanh toán
-        </span>
+        <StatusBadge value="paid" domain="order" size="md" />
       </div>
 
       <div className="mt-4 grid gap-3">
@@ -285,14 +284,13 @@ function DownloadVersionCard({
             Phiên bản {file.version ?? "Bản cũ"}
           </p>
           {file.isCurrent ? (
-            <span className="border-2 border-black bg-grass px-2 py-0.5 text-xs font-black uppercase">
-              Mới nhất
-            </span>
+            <StatusBadge value="current" domain="file_state" label="Mới nhất" />
           ) : null}
           {file.isPurchased ? (
-            <span className="border-2 border-black bg-acid px-2 py-0.5 text-xs font-black uppercase">
-              Đã mua
-            </span>
+            <StatusBadge
+              value="purchased"
+              presentation={{ label: "Đã mua", variant: "info" }}
+            />
           ) : null}
         </div>
         <p className="mt-1 break-all font-bold text-black" title={file.originalName}>
