@@ -83,6 +83,9 @@ export interface SellerRevenue {
     slug: string;
     sales: number;
     revenue: number;
+    thumbnail?: string | null;
+    status?: ProductStatus | null;
+    isAvailable?: boolean;
   }>;
 }
 

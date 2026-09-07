@@ -1039,6 +1039,10 @@ export class SellerService {
 
   async getRevenue(userId: string, role: RoleName) {
     const seller = await this.requireSellerProfile(userId, role);
+    const monthlyStart = new Date();
+    monthlyStart.setUTCDate(1);
+    monthlyStart.setUTCHours(0, 0, 0, 0);
+    monthlyStart.setUTCMonth(monthlyStart.getUTCMonth() - 11);
     const where = {
       sellerId: seller.id,
       order: { status: OrderStatus.paid, deletedAt: null },
@@ -1062,6 +1066,7 @@ export class SellerService {
         WHERE oi.seller_id = ${seller.id}
           AND o.status = 'paid'
           AND o.deleted_at IS NULL
+          AND COALESCE(o.paid_at, o.created_at) >= ${monthlyStart}
         GROUP BY DATE_FORMAT(COALESCE(o.paid_at, o.created_at), '%Y-%m')
         ORDER BY month ASC
       `,
@@ -1069,12 +1074,30 @@ export class SellerService {
     const topGroups = [...grouped]
       .sort((a, b) => {
         const revenueDelta = Number(b._sum.totalPrice ?? 0) - Number(a._sum.totalPrice ?? 0);
-        return revenueDelta || String(a.productId).localeCompare(String(b.productId));
+        const salesDelta = Number(b._sum.quantity ?? 0) - Number(a._sum.quantity ?? 0);
+        if (revenueDelta) return revenueDelta;
+        if (salesDelta) return salesDelta;
+        return String(a.productId) < String(b.productId) ? -1 : 1;
       })
       .slice(0, 5);
     const products = await this.prisma.product.findMany({
       where: { id: { in: topGroups.map((item) => item.productId) } },
-      select: { id: true, title: true, slug: true },
+      select: {
+        id: true,
+        title: true,
+        slug: true,
+        status: true,
+        deletedAt: true,
+        images: {
+          orderBy: [
+            { isThumbnail: 'desc' },
+            { sortOrder: 'asc' },
+            { id: 'asc' },
+          ],
+          take: 1,
+          select: { url: true },
+        },
+      },
     });
     const productById = new Map(products.map((product) => [product.id, product]));
     const snapshots = await this.prisma.orderItem.findMany({
@@ -1107,6 +1130,9 @@ export class SellerService {
           slug: snapshot?.productSlug ?? product?.slug ?? item.productId,
           sales: Number(item._sum.quantity ?? 0),
           revenue: Number(item._sum.totalPrice ?? 0),
+          thumbnail: product?.images?.[0]?.url ?? null,
+          status: product?.status ?? null,
+          isAvailable: Boolean(product && !product.deletedAt),
         };
       }),
     };

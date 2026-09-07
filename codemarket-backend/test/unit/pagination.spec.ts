@@ -334,6 +334,47 @@ describe('pagination/scalability regressions', () => {
     expect(prisma.order.findMany).toBeUndefined();
   });
 
+  it('ranks seller revenue products deterministically and selects thumbnails only', async () => {
+    const prisma = {
+      sellerProfile: { findUnique: jest.fn().mockResolvedValue({ id: 'seller-1' }) },
+      orderItem: {
+        aggregate: jest.fn().mockResolvedValue({ _sum: { totalPrice: 300, quantity: 5 }, _count: { _all: 3 } }),
+        groupBy: jest.fn().mockResolvedValue([
+          { productId: 'product-c', _sum: { totalPrice: 100, quantity: 2 } },
+          { productId: 'product-a', _sum: { totalPrice: 100, quantity: 1 } },
+          { productId: 'product-b', _sum: { totalPrice: 100, quantity: 2 } },
+        ]),
+        findMany: jest.fn().mockResolvedValue([
+          { productId: 'product-a', productTitle: 'Same name', productSlug: 'same-name-a' },
+          { productId: 'product-b', productTitle: 'Same name', productSlug: 'same-name-b' },
+          { productId: 'product-c', productTitle: 'Same name', productSlug: 'same-name-c' },
+        ]),
+      },
+      product: {
+        findMany: jest.fn().mockResolvedValue([
+          { id: 'product-a', title: 'Same name', slug: 'same-name-a', status: 'approved', deletedAt: null, images: [{ url: '/a.png' }] },
+          { id: 'product-b', title: 'Same name', slug: 'same-name-b', status: 'hidden', deletedAt: null, images: [{ url: '/b.png' }] },
+          { id: 'product-c', title: 'Same name', slug: 'same-name-c', status: 'approved', deletedAt: null, images: [] },
+        ]),
+      },
+      $queryRaw: jest.fn().mockResolvedValue([]),
+    } as any;
+    const service = new SellerService(prisma, {} as any, {} as any, {} as any);
+
+    const result = await service.getRevenue('seller-user', RoleName.seller);
+
+    expect(result.topProducts).toMatchObject([
+      { productId: 'product-b', sales: 2, revenue: 100, thumbnail: '/b.png', isAvailable: true },
+      { productId: 'product-c', sales: 2, revenue: 100, thumbnail: null, isAvailable: true },
+      { productId: 'product-a', sales: 1, revenue: 100, thumbnail: '/a.png', isAvailable: true },
+    ]);
+    expect(prisma.product.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      select: expect.objectContaining({
+        images: expect.objectContaining({ take: 1, select: { url: true } }),
+      }),
+    }));
+  });
+
   it('keeps seller wallet and payout history on bounded page queries', async () => {
     const prisma = {
       sellerProfile: { findUnique: jest.fn().mockResolvedValue({ id: 'seller-1' }) },
