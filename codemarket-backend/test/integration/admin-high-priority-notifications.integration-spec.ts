@@ -1,3 +1,4 @@
+import { randomUUID } from "crypto";
 import { ConflictException } from "@nestjs/common";
 import {
   AdminNotificationDeliveryStatus,
@@ -50,7 +51,30 @@ describe("Admin high-priority notification wiring (MySQL integration)", () => {
     prisma,
     mailService as any,
     adminNotifications,
+    undefined,
+    {
+      upload: async (_id: string, file: any) => ({
+        key: `payouts/${_id}/${randomUUID()}.pdf`,
+        originalName: file.originalname,
+        mimeType: file.mimetype,
+        size: file.size,
+      }),
+      compensate: async () => undefined,
+    } as any,
   );
+  function markPaidWithProof(
+    actorId: string,
+    payoutId: string,
+    dto: { payoutReference?: string },
+  ) {
+    const buffer = Buffer.from("%PDF-1.4 fixture");
+    return walletService.markPayoutPaid(actorId, payoutId, dto, {
+      buffer,
+      size: buffer.length,
+      originalname: "receipt.pdf",
+      mimetype: "application/pdf",
+    });
+  }
   const disputesService = new DisputesService(
     prisma,
     adminNotifications,
@@ -96,6 +120,8 @@ describe("Admin high-priority notification wiring (MySQL integration)", () => {
     await prisma.disputeComment.deleteMany();
     await prisma.dispute.deleteMany();
     await prisma.sellerTransaction.deleteMany();
+    await prisma.payoutIssue.deleteMany();
+    await prisma.payoutPaymentProof.deleteMany();
     await prisma.payoutRequest.deleteMany();
     await prisma.sellerPayoutMethod.deleteMany();
     await prisma.payment.deleteMany();
@@ -431,10 +457,10 @@ describe("Admin high-priority notification wiring (MySQL integration)", () => {
     await walletService.approvePayout(admin.id, payout.id);
 
     const paidResults = await Promise.all([
-      walletService.markPayoutPaid(admin.id, payout.id, {
+      markPaidWithProof(admin.id, payout.id, {
         payoutReference: "BANK-PAID-0001",
       }),
-      walletService.markPayoutPaid(admin.id, payout.id, {
+      markPaidWithProof(admin.id, payout.id, {
         payoutReference: "BANK-PAID-0001",
       }),
     ]);
@@ -528,7 +554,7 @@ describe("Admin high-priority notification wiring (MySQL integration)", () => {
       walletService.rejectPayout(secondAdmin.id, payout.id, {
         adminNote: "concurrent with payment",
       }),
-      walletService.markPayoutPaid(firstAdmin.id, payout.id, {
+      markPaidWithProof(firstAdmin.id, payout.id, {
         payoutReference: "RACE-PAID-0001",
       }),
     ]);
@@ -566,7 +592,7 @@ describe("Admin high-priority notification wiring (MySQL integration)", () => {
 
     await Promise.allSettled([
       walletService.approvePayout(admin.id, payout.id),
-      walletService.markPayoutPaid(admin.id, payout.id, {
+      markPaidWithProof(admin.id, payout.id, {
         payoutReference: "APPROVE-PAID-RACE-0001",
       }),
     ]);
@@ -633,7 +659,7 @@ describe("Admin high-priority notification wiring (MySQL integration)", () => {
     });
 
     await expect(
-      walletService.markPayoutPaid(admin.id, payout.id, {
+      markPaidWithProof(admin.id, payout.id, {
         payoutReference: "ROLLBACK-0001",
       }),
     ).rejects.toBeInstanceOf(ConflictException);

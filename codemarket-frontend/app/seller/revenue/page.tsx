@@ -51,9 +51,7 @@ export default function SellerRevenuePage() {
         <p className="text-sm font-black uppercase text-black">
           {VI.SELLER.SELLER_DASHBOARD}
         </p>
-        <h1 className="mt-2 neo-page-title">
-          {VI.NAV.REVENUE}
-        </h1>
+        <h1 className="mt-2 neo-page-title">{VI.NAV.REVENUE}</h1>
       </div>
 
       {loading ? (
@@ -81,7 +79,11 @@ export default function SellerRevenuePage() {
         <SellerStatCard
           label={VI.SELLER.TOTAL_SALES}
           value={
-            loading ? "Đang tải..." : loadError ? "—" : revenue?.totalSales ?? 0
+            loading
+              ? "Đang tải..."
+              : loadError
+                ? "—"
+                : (revenue?.totalSales ?? 0)
           }
           tone="yellow"
           icon={ShoppingBag}
@@ -93,7 +95,7 @@ export default function SellerRevenuePage() {
               ? "Đang tải..."
               : loadError
                 ? "—"
-                : revenue?.orderItemCount ?? 0
+                : (revenue?.orderItemCount ?? 0)
           }
           tone="green"
           icon={ReceiptText}
@@ -110,7 +112,12 @@ export default function SellerRevenuePage() {
               key={item.month}
               className="grid min-w-0 gap-2 sm:grid-cols-[90px_minmax(0,1fr)_140px] sm:items-center"
             >
-              <span className="truncate font-black text-black" title={item.month}>{item.month}</span>
+              <span
+                className="truncate font-black text-black"
+                title={item.month}
+              >
+                {item.month}
+              </span>
               <div className="h-8 border-2 border-black bg-paper">
                 <div
                   className="h-full border-r-2 border-black bg-acid"
@@ -119,7 +126,10 @@ export default function SellerRevenuePage() {
                   }}
                 />
               </div>
-              <span className="font-black tracking-tight text-black tabular-nums" title={formatCurrency(item.revenue)}>
+              <span
+                className="font-black tracking-tight text-black tabular-nums"
+                title={formatCurrency(item.revenue)}
+              >
                 {formatCompactCurrency(item.revenue)}
               </span>
             </div>
@@ -134,7 +144,7 @@ export default function SellerRevenuePage() {
 
       <div className="mt-6 neo-card bg-white p-5">
         <h2 className="border-b-2 border-black pb-3 neo-card-title">
-          {VI.SELLER.TOP_SELLERS}
+          Sản phẩm bán chạy nhất
         </h2>
         <div className="mt-4 grid gap-3">
           {(revenue?.topProducts ?? []).map((product) => (
@@ -142,8 +152,16 @@ export default function SellerRevenuePage() {
               key={product.productId}
               className="min-w-0 border-2 border-black bg-paper p-3 shadow-brutal-sm"
             >
-              <p className="line-clamp-2 break-words font-black text-black" title={product.title}>{product.title}</p>
-              <p className="truncate text-sm font-semibold text-muted" title={`${product.sales} lượt bán - ${formatCurrency(product.revenue)}`}>
+              <p
+                className="line-clamp-2 break-words font-black text-black"
+                title={product.title}
+              >
+                {product.title}
+              </p>
+              <p
+                className="truncate text-sm font-semibold text-muted"
+                title={`${product.sales} lượt bán - ${formatCurrency(product.revenue)}`}
+              >
                 {product.sales} lượt bán - {formatCurrency(product.revenue)}
               </p>
             </div>

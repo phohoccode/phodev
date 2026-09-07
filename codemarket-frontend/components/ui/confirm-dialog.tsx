@@ -1,6 +1,6 @@
 "use client";
 
-import { X } from "lucide-react";
+import { Loader2, X } from "lucide-react";
 import { useEffect, useId, useRef, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
@@ -13,6 +13,8 @@ interface ConfirmDialogProps {
   cancelText?: string;
   variant?: "default" | "danger";
   loading?: boolean;
+  loadingText?: string;
+  confirmIcon?: ReactNode;
   children?: ReactNode;
   onConfirm: () => void | Promise<void>;
   onClose: () => void;
@@ -26,6 +28,8 @@ export function ConfirmDialog({
   cancelText = "Hủy",
   variant = "default",
   loading = false,
+  loadingText = "Đang xử lý...",
+  confirmIcon,
   children,
   onConfirm,
   onClose,
@@ -35,7 +39,9 @@ export function ConfirmDialog({
   const dialogRef = useRef<HTMLDivElement>(null);
   const cancelRef = useRef<HTMLButtonElement>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
+  const loadingRef = useRef(loading);
   const onCloseRef = useRef(onClose);
+  loadingRef.current = loading;
   onCloseRef.current = onClose;
 
   useEffect(() => {
@@ -45,11 +51,13 @@ export function ConfirmDialog({
       document.activeElement instanceof HTMLElement
         ? document.activeElement
         : null;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
     window.requestAnimationFrame(() => cancelRef.current?.focus());
 
     function handleKeyDown(event: KeyboardEvent) {
       if (event.key === "Escape") {
-        if (!loading) onCloseRef.current();
+        if (!loadingRef.current) onCloseRef.current();
         return;
       }
       if (event.key !== "Tab") return;
@@ -78,32 +86,39 @@ export function ConfirmDialog({
     document.addEventListener("keydown", handleKeyDown);
     return () => {
       document.removeEventListener("keydown", handleKeyDown);
+      document.body.style.overflow = previousOverflow;
       const previousFocus = previousFocusRef.current;
       window.requestAnimationFrame(() => {
         if (previousFocus?.isConnected) previousFocus.focus();
       });
     };
-  }, [loading, open]);
+  }, [open]);
 
   if (!open) return null;
 
   return (
     <div
-      className="fixed inset-0 z-50 grid place-items-center bg-black/45 p-4"
+      className="fixed inset-0 z-50 overflow-y-auto bg-black/45 p-3 sm:p-4"
       role="presentation"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget && !loading) onClose();
       }}
     >
       <div
-        ref={dialogRef}
-        className="flex max-h-[calc(100dvh-2rem)] w-full max-w-md min-w-0 flex-col border-2 border-black bg-white p-4 shadow-brutal-lg sm:p-5"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby={titleId}
-        aria-describedby={description ? descriptionId : undefined}
-        onMouseDown={(event) => event.stopPropagation()}
+        className="flex min-h-full items-center justify-center"
+        onMouseDown={(event) => {
+          if (event.target === event.currentTarget && !loading) onClose();
+        }}
       >
+        <div
+          ref={dialogRef}
+          className="flex max-h-[calc(100dvh-1.5rem)] w-full max-w-xl min-w-0 flex-col border-2 border-black bg-white p-4 shadow-brutal-lg sm:max-h-[calc(100dvh-2rem)] sm:p-5"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby={titleId}
+          aria-describedby={description ? descriptionId : undefined}
+          onMouseDown={(event) => event.stopPropagation()}
+        >
         <div className="flex items-start justify-between gap-4 border-b-2 border-black pb-3">
           <div className="min-w-0">
             <h2
@@ -127,12 +142,12 @@ export function ConfirmDialog({
             className="h-10 w-10 shrink-0 px-0"
             aria-label="Đóng"
           >
-            <X className="h-5 w-5 shrink-0" />
+            <X aria-hidden="true" className="h-5 w-5 shrink-0" />
           </Button>
         </div>
 
         {children ? (
-          <div className="mt-4 min-h-0 overflow-y-auto break-words pr-1">
+          <div className="mt-4 min-h-0 overflow-y-auto break-words pr-1.5">
             {children}
           </div>
         ) : null}
@@ -154,8 +169,19 @@ export function ConfirmDialog({
             disabled={loading}
             className={cn(variant === "danger" && "bg-punch")}
           >
-            {loading ? "Đang xử lý..." : confirmText}
+            {loading ? (
+              <>
+                <Loader2 aria-hidden="true" className="h-4 w-4 shrink-0 animate-spin" />
+                {loadingText}
+              </>
+            ) : (
+              <>
+                {confirmIcon}
+                {confirmText}
+              </>
+            )}
           </Button>
+        </div>
         </div>
       </div>
     </div>

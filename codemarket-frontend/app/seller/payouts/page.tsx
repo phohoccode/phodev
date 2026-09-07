@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { ErrorState } from "@/components/common/error-state";
-import { Banknote, CreditCard, Landmark, Wallet } from "lucide-react";
+import { Banknote, Eye, Landmark, Wallet, WalletCards } from "lucide-react";
 import { StatusBadge } from "@/components/admin/status-badge";
 import { Button } from "@/components/ui/button";
 import { Pagination } from "@/components/ui/pagination";
@@ -293,7 +293,7 @@ export default function SellerPayoutsPage() {
             disabled={!canCreatePayout}
             className="inline-flex items-center gap-2"
           >
-            <CreditCard aria-hidden="true" className="h-5 w-5" />
+            <WalletCards aria-hidden="true" className="h-5 w-5" />
             {submitting ? "Đang gửi..." : "Tạo yêu cầu"}
           </Button>
         </form>
@@ -323,9 +323,18 @@ export default function SellerPayoutsPage() {
               </div>
               <StatusBadge value={item.status} domain="payout" />
             </div>
-            {item.adminNote ? (
+            <p className="mt-3 text-sm">Ngày gửi: {new Date(item.requestedAt).toLocaleString('vi-VN')}</p>
+            {item.paidAt && <p className="text-sm">Thanh toán lúc: {new Date(item.paidAt).toLocaleString('vi-VN')}</p>}
+            <Link
+              href={`/seller/payouts/${item.id}`}
+              className="mt-3 inline-flex items-center gap-2 font-black underline"
+            >
+              <Eye aria-hidden="true" className="h-4 w-4 shrink-0" />
+              Xem chi tiết{item.issue?.status === "OPEN" ? " · Đang đối soát" : ""}
+            </Link>
+            {item.sellerVisibleMessage ? (
               <p className="mt-3 break-words font-semibold text-muted">
-                {item.adminNote}
+                {item.sellerVisibleMessage}
               </p>
             ) : null}
           </article>

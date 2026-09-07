@@ -2,9 +2,12 @@
 
 import {
   AlertTriangle,
+  ArrowRight,
+  ChevronDown,
   Download,
   FileArchive,
   History,
+  Loader2,
   Plus,
   RefreshCw,
 } from "lucide-react";
@@ -432,6 +435,7 @@ export function SellerProductFileSection({
                   disabled={historyLoadingMore}
                   onClick={() => void loadHistory(historyNextCursor, false)}
                 >
+                  <ChevronDown aria-hidden="true" className="h-4 w-4 shrink-0" />
                   {historyLoadingMore ? "Đang tải..." : "Xem thêm"}
                 </Button>
               ) : null}
@@ -521,6 +525,7 @@ export function SellerProductFileSection({
               disabled={submitting}
               onClick={proceedToConfirm}
             >
+              <ArrowRight aria-hidden="true" className="h-4 w-4 shrink-0" />
               Tiếp tục
             </Button>
           </div>
@@ -615,7 +620,11 @@ function VersionCard({
           disabled={downloading}
           onClick={onDownload}
         >
-          <Download aria-hidden="true" className="h-4 w-4" />
+          {downloading ? (
+            <Loader2 aria-hidden="true" className="h-4 w-4 shrink-0 animate-spin" />
+          ) : (
+            <Download aria-hidden="true" className="h-4 w-4 shrink-0" />
+          )}
           {downloading ? "Đang tải..." : "Tải xuống"}
         </Button>
       </div>

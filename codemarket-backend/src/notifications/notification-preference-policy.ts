@@ -78,6 +78,7 @@ const EVENT_CATEGORY: Partial<
   PAYOUT_APPROVED: "PAYOUTS" as UserNotificationPreferenceCategory,
   PAYOUT_REJECTED: "PAYOUTS" as UserNotificationPreferenceCategory,
   PAYOUT_PAID: "PAYOUTS" as UserNotificationPreferenceCategory,
+  PAYOUT_ISSUE_UPDATED: "PAYOUTS" as UserNotificationPreferenceCategory,
   WALLET_ADJUSTED: "PAYOUTS" as UserNotificationPreferenceCategory,
 };
 

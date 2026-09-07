@@ -581,13 +581,13 @@ export class UserNotificationService {
   ) {
     const payout = await client.payoutRequest.findUnique({
       where: { id: payoutId },
-      select: { id: true, seller: { select: { userId: true } }, amount: true },
+      select: { id: true, seller: { select: { userId: true } }, amount: true, paidAt: true, payoutReference: true },
     });
     if (!payout) return [];
     const content = {
       [UserNotificationType.PAYOUT_APPROVED]: [
         "Yêu cầu rút tiền đã được duyệt",
-        "Yêu cầu rút tiền của bạn đã được quản trị viên duyệt.",
+        "Yêu cầu rút tiền của bạn đã được duyệt và đang chờ thanh toán.",
       ],
       [UserNotificationType.PAYOUT_REJECTED]: [
         "Yêu cầu rút tiền bị từ chối",
@@ -595,7 +595,7 @@ export class UserNotificationService {
       ],
       [UserNotificationType.PAYOUT_PAID]: [
         "Yêu cầu rút tiền đã được thanh toán",
-        "Yêu cầu rút tiền của bạn đã được thanh toán.",
+        `Yêu cầu rút ${Number(payout.amount).toLocaleString('vi-VN')} ₫ đã được đánh dấu thanh toán.${payout.paidAt ? ' Thời điểm: ' + payout.paidAt.toISOString() + '.' : ''}${payout.payoutReference ? ' Mã tham chiếu: ' + payout.payoutReference + '.' : ''}`,
       ],
     }[type];
     const result = await this.notify(
@@ -604,7 +604,7 @@ export class UserNotificationService {
         type,
         title: content[0],
         message: content[1],
-        href: "/seller/payouts",
+        href: `/seller/payouts/${payout.id}`,
         entityType: "PAYOUT",
         entityId: payout.id,
         dedupeKey: `seller:${type.toLowerCase().replaceAll("_", "-")}:${payout.id}:${payout.seller.userId}`,

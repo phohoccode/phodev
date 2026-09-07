@@ -1,6 +1,16 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  Ban,
+  CheckCircle2,
+  Eye,
+  Loader2,
+  RotateCcw,
+  Search,
+  WalletCards,
+  XCircle,
+} from "lucide-react";
 import { AdminLoadingState } from "@/components/admin/admin-loading-state";
 import { AdminErrorState } from "@/components/admin/admin-error-state";
 import { AdminPageHeader } from "@/components/admin/admin-page-header";
@@ -327,6 +337,11 @@ export default function AdminSellersPage() {
               ))}
             </select>
             <Button type="submit" variant="pink" disabled={loading}>
+              {loading ? (
+                <Loader2 aria-hidden="true" className="h-4 w-4 shrink-0 animate-spin" />
+              ) : (
+                <Search aria-hidden="true" className="h-4 w-4 shrink-0" />
+              )}
               {loading ? "Đang tìm..." : "Tìm kiếm"}
             </Button>
           </form>
@@ -429,6 +444,17 @@ export default function AdminSellersPage() {
                               });
                             }}
                           >
+                            {transition.action === "approve" ? (
+                              <CheckCircle2 aria-hidden="true" className="h-4 w-4 shrink-0" />
+                            ) : transition.action === "reject" ? (
+                              <XCircle aria-hidden="true" className="h-4 w-4 shrink-0" />
+                            ) : transition.action === "suspend" ? (
+                              <Ban aria-hidden="true" className="h-4 w-4 shrink-0" />
+                            ) : transition.action === "restore" ? (
+                              <Eye aria-hidden="true" className="h-4 w-4 shrink-0" />
+                            ) : (
+                              <RotateCcw aria-hidden="true" className="h-4 w-4 shrink-0" />
+                            )}
                             {transition.label}
                           </Button>
                         ))}
@@ -438,6 +464,7 @@ export default function AdminSellersPage() {
                           className="h-10"
                           onClick={() => void openAdjustment(seller)}
                         >
+                          <WalletCards aria-hidden="true" className="h-4 w-4 shrink-0" />
                           Điều chỉnh số dư
                         </Button>
                       </div>

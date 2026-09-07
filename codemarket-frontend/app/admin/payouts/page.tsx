@@ -6,6 +6,7 @@ import { AdminErrorState } from "@/components/admin/admin-error-state";
 import { AdminLoadingState } from "@/components/admin/admin-loading-state";
 import { AdminPageHeader } from "@/components/admin/admin-page-header";
 import Link from "next/link";
+import { Eye } from "lucide-react";
 import { AdminPagination, pageMeta } from "@/components/admin/admin-pagination";
 import { StatusBadge } from "@/components/admin/status-badge";
 import { buttonClassName } from "@/components/ui/button";
@@ -72,6 +73,7 @@ export default function AdminPayoutsPage() {
               className="border-2 border-black bg-white px-3 py-3 font-bold shadow-brutal-sm outline-none focus:ring-4 focus:ring-acid"
             >
               <option value="">Tất cả trạng thái</option>
+              <option value="reconciliation">Cần đối soát</option>
               {PAYOUT_STATUSES.map((option) => (
                 <option key={option} value={option}>
                   {getPayoutStatusLabel(option)}
@@ -103,10 +105,12 @@ export default function AdminPayoutsPage() {
               </div>
               <StatusBadge value={item.status} domain="payout" />
             </div>
+            {item.issue?.status === 'OPEN' && <p className="mt-3 font-black">Người bán báo chưa nhận được tiền — cần đối soát</p>}
             <Link
               href={`/admin/payouts/${item.id}`}
               className={buttonClassName("yellow", "mt-4")}
             >
+              <Eye aria-hidden="true" className="h-4 w-4 shrink-0" />
               Xem chi tiết
             </Link>
           </article>

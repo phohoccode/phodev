@@ -1373,7 +1373,8 @@ export class AdminService {
         where: { status: ProductStatus.pending, deletedAt: null },
       }),
     ]);
-    const payouts = pendingReview + approvedAwaitingPayment;
+    const reconciliation = await this.prisma.payoutIssue.count({ where: { status: 'OPEN' } });
+    const payouts = pendingReview + approvedAwaitingPayment + reconciliation;
     const sellerTransactionsActionable =
       sellerTransactionsPending + sellerTransactionsHeld;
 
@@ -1383,6 +1384,7 @@ export class AdminService {
       sellerTransactionsActionable,
       disputes,
       payouts: {
+        reconciliation,
         pendingReview,
         approvedAwaitingPayment,
         totalActionable: payouts,

@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertTriangle, Building2, Check, Loader2 } from "lucide-react";
+import { AlertTriangle, Building2, Check, Loader2, Save } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { ConfirmationSummary } from "@/components/ui/confirmation-summary";
@@ -436,6 +436,11 @@ export default function SellerPayoutMethodPage() {
           <p className="text-sm font-black text-punch">{validationError}</p>
         ) : null}
         <Button type="submit" disabled={saving || Boolean(validationError)}>
+          {saving ? (
+            <Loader2 aria-hidden="true" className="h-4 w-4 shrink-0 animate-spin" />
+          ) : (
+            <Save aria-hidden="true" className="h-4 w-4 shrink-0" />
+          )}
           {saving ? "Đang lưu..." : "Lưu thông tin"}
         </Button>
       </form>

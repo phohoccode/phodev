@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Download, FileArchive, Search } from "lucide-react";
+import { Download, FileArchive, Loader2, Search } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { AdminErrorState } from "@/components/admin/admin-error-state";
 import { AdminLoadingState } from "@/components/admin/admin-loading-state";
@@ -326,7 +326,11 @@ export default function AdminProductFilesInventoryPage() {
                           disabled={downloadingId === file.id}
                           onClick={() => void download(file)}
                         >
-                          <Download aria-hidden="true" className="h-4 w-4" />
+                          {downloadingId === file.id ? (
+                            <Loader2 aria-hidden="true" className="h-4 w-4 shrink-0 animate-spin" />
+                          ) : (
+                            <Download aria-hidden="true" className="h-4 w-4 shrink-0" />
+                          )}
                           {downloadingId === file.id ? "Đang tải" : "Tải xuống"}
                         </Button>
                       </div>

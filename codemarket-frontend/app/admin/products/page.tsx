@@ -1,6 +1,16 @@
 "use client";
 
 import Link from "next/link";
+import {
+  CheckCircle2,
+  Eye,
+  EyeOff,
+  FileArchive,
+  Loader2,
+  Search,
+  Trash2,
+  XCircle,
+} from "lucide-react";
 import { useEffect, useState } from "react";
 import { AdminErrorState } from "@/components/admin/admin-error-state";
 import { AdminLoadingState } from "@/components/admin/admin-loading-state";
@@ -118,6 +128,11 @@ export default function AdminProductsPage() {
               disabled={loading}
               onClick={() => load(1)}
             >
+              {loading ? (
+                <Loader2 aria-hidden="true" className="h-4 w-4 shrink-0 animate-spin" />
+              ) : (
+                <Search aria-hidden="true" className="h-4 w-4 shrink-0" />
+              )}
               {loading ? "Đang tìm..." : "Tìm kiếm"}
             </Button>
           </div>
@@ -209,6 +224,7 @@ export default function AdminProductsPage() {
                         href={`/admin/products/${p.id}`}
                         className={buttonClassName("secondary", "h-10")}
                       >
+                        <FileArchive aria-hidden="true" className="h-4 w-4 shrink-0" />
                         Tệp sản phẩm
                       </Link>
                       {p.status === "pending" && (
@@ -229,6 +245,7 @@ export default function AdminProductsPage() {
                               })
                             }
                           >
+                            <CheckCircle2 aria-hidden="true" className="h-4 w-4 shrink-0" />
                             Duyệt
                           </Button>
                           <Button
@@ -252,6 +269,7 @@ export default function AdminProductsPage() {
                               })
                             }
                           >
+                            <XCircle aria-hidden="true" className="h-4 w-4 shrink-0" />
                             Từ chối
                           </Button>
                         </>
@@ -278,6 +296,12 @@ export default function AdminProductsPage() {
                             }
                           >
                             {p.status === "hidden" ||
+                            p.status === "admin_hidden" ? (
+                              <Eye aria-hidden="true" className="h-4 w-4 shrink-0" />
+                            ) : (
+                              <EyeOff aria-hidden="true" className="h-4 w-4 shrink-0" />
+                            )}
+                            {p.status === "hidden" ||
                             p.status === "admin_hidden"
                               ? "Khôi phục"
                               : "Ẩn"}
@@ -299,6 +323,7 @@ export default function AdminProductsPage() {
                               })
                             }
                           >
+                            <Trash2 aria-hidden="true" className="h-4 w-4 shrink-0" />
                             Xóa
                           </Button>
                         </>

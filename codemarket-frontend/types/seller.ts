@@ -197,6 +197,9 @@ export interface SellerPayoutMethod {
 }
 
 export interface PayoutRequest {
+  sellerVisibleMessage?: string | null;
+  paymentProof?: { id: string; originalName: string; mimeType: string; size: number; createdAt: string } | null;
+  issue?: { id: string; status: 'OPEN' | 'RESOLVED'; message: string; resolutionNote?: string | null; createdAt: string; resolvedAt?: string | null } | null;
   id: string;
   sellerId: string;
   walletId: string;

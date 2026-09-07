@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent, useEffect, useMemo, useState } from "react";
+import { Eye, EyeOff, Pencil, Plus, Trash2 } from "lucide-react";
 import { AdminEmptyState } from "@/components/admin/admin-empty-state";
 import { AdminErrorState } from "@/components/admin/admin-error-state";
 import { AdminLoadingState } from "@/components/admin/admin-loading-state";
@@ -171,6 +172,7 @@ export default function AdminCategoriesPage() {
           placeholder="Mô tả"
         />
         <Button type="submit" variant="pink" disabled={saving}>
+          <Plus aria-hidden="true" className="h-4 w-4 shrink-0" />
           {saving ? "Đang tạo..." : "Tạo"}
         </Button>
       </form>
@@ -212,6 +214,7 @@ export default function AdminCategoriesPage() {
                         disabled={actionId === c.id}
                         onClick={() => setEditTarget(c)}
                       >
+                        <Pencil aria-hidden="true" className="h-4 w-4 shrink-0" />
                         Sửa
                       </Button>
                       <Button
@@ -221,6 +224,11 @@ export default function AdminCategoriesPage() {
                         disabled={actionId === c.id}
                         onClick={() => setVisibilityTarget(c)}
                       >
+                        {c.isActive ? (
+                          <EyeOff aria-hidden="true" className="h-4 w-4 shrink-0" />
+                        ) : (
+                          <Eye aria-hidden="true" className="h-4 w-4 shrink-0" />
+                        )}
                         {c.isActive ? "Ẩn" : "Hiện"}
                       </Button>
                       <Button
@@ -230,6 +238,7 @@ export default function AdminCategoriesPage() {
                         disabled={actionId === c.id}
                         onClick={() => setDeleteTarget(c)}
                       >
+                        <Trash2 aria-hidden="true" className="h-4 w-4 shrink-0" />
                         Xóa
                       </Button>
                     </div>

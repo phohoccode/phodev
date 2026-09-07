@@ -2,7 +2,13 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { CheckCircle2, MessageCircle, ShoppingCart, Zap } from "lucide-react";
+import {
+  CheckCircle2,
+  Loader2,
+  MessageCircle,
+  ShoppingCart,
+  Zap,
+} from "lucide-react";
 import { useAuth } from "@/components/auth/auth-provider";
 import { Button } from "@/components/ui/button";
 import { Toast } from "@/components/ui/toast";
@@ -147,10 +153,12 @@ export function ProductDetailActions({
           onClick={() => addToCart()}
           disabled={loading}
         >
-          {cartItem ? (
-            <CheckCircle2 className="h-4 w-4" />
+          {loading ? (
+            <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />
+          ) : cartItem ? (
+            <CheckCircle2 aria-hidden="true" className="h-4 w-4" />
           ) : (
-            <ShoppingCart className="h-4 w-4" />
+            <ShoppingCart aria-hidden="true" className="h-4 w-4" />
           )}
           {loading
             ? VI.COMMON.UPDATING
@@ -165,7 +173,7 @@ export function ProductDetailActions({
           onClick={() => addToCart(true)}
           disabled={loading}
         >
-          <Zap className="h-4 w-4" />
+          <Zap aria-hidden="true" className="h-4 w-4" />
           {VI.CART.BUY_NOW}
         </Button>
         {!isProductSeller ? (
@@ -176,7 +184,11 @@ export function ProductDetailActions({
             onClick={startConversation}
             disabled={chatLoading}
           >
-            <MessageCircle className="h-4 w-4" />
+            {chatLoading ? (
+              <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />
+            ) : (
+              <MessageCircle aria-hidden="true" className="h-4 w-4" />
+            )}
             {chatLoading
               ? "Đang mở chat..."
               : userId

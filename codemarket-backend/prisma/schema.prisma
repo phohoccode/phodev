@@ -194,6 +194,7 @@ enum AdminNotificationDeliveryStatus {
 }
 
 enum UserEmailDeliveryType {
+  PAYOUT_ISSUE_UPDATED
   ORDER_PAID
   ORDER_CANCELLED
   REFUND_APPROVED
@@ -231,6 +232,7 @@ enum UserNotificationPreferenceCategory {
 }
 
 enum UserNotificationType {
+  PAYOUT_ISSUE_UPDATED
   ORDER_PAID
   ORDER_CANCELLED
   REFUND_REQUESTED
@@ -353,6 +355,8 @@ model User {
   disputeComments            DisputeComment[]
   resolvedDisputes           Dispute[]                    @relation("DisputeResolver")
   processedPayouts           PayoutRequest[]
+  uploadedPayoutProofs       PayoutPaymentProof[]
+  resolvedPayoutIssues       PayoutIssue[]
   refreshTokens              RefreshToken[]
   passwordResetTokens        PasswordResetToken[]
   emailVerificationTokens    EmailVerificationToken[]
@@ -1176,26 +1180,29 @@ model Refund {
 }
 
 model PayoutRequest {
-  id                String              @id @default(cuid())
-  sellerId          String              @map("seller_id")
-  walletId          String              @map("wallet_id")
-  amount            Decimal             @db.Decimal(12, 2)
-  status            PayoutRequestStatus @default(pending)
-  bankName          String              @map("bank_name")
-  bankBin           String?             @map("bank_bin")
-  bankAccountNumber String              @map("bank_account_number")
-  bankAccountName   String              @map("bank_account_name")
-  adminNote         String?             @map("admin_note") @db.Text
-  requestedAt       DateTime            @default(now()) @map("requested_at")
-  approvedAt        DateTime?           @map("approved_at")
-  rejectedAt        DateTime?           @map("rejected_at")
-  paidAt            DateTime?           @map("paid_at")
-  processedById     String?             @map("processed_by_id")
-  payoutProvider    String?             @map("payout_provider")
-  payoutReference   String?             @map("payout_reference")
-  idempotencyKey    String?             @unique @map("idempotency_key")
-  providerStatus    String?             @map("provider_status")
-  providerResponse  Json?               @map("provider_response")
+  id                   String              @id @default(cuid())
+  sellerId             String              @map("seller_id")
+  walletId             String              @map("wallet_id")
+  amount               Decimal             @db.Decimal(12, 2)
+  status               PayoutRequestStatus @default(pending)
+  bankName             String              @map("bank_name")
+  bankBin              String?             @map("bank_bin")
+  bankAccountNumber    String              @map("bank_account_number")
+  bankAccountName      String              @map("bank_account_name")
+  adminNote            String?             @map("admin_note") @db.Text
+  requestedAt          DateTime            @default(now()) @map("requested_at")
+  approvedAt           DateTime?           @map("approved_at")
+  rejectedAt           DateTime?           @map("rejected_at")
+  paidAt               DateTime?           @map("paid_at")
+  processedById        String?             @map("processed_by_id")
+  payoutProvider       String?             @map("payout_provider")
+  payoutReference      String?             @map("payout_reference")
+  idempotencyKey       String?             @unique @map("idempotency_key")
+  providerStatus       String?             @map("provider_status")
+  providerResponse     Json?               @map("provider_response")
+  sellerVisibleMessage String?             @map("seller_visible_message") @db.Text
+  paymentProof         PayoutPaymentProof?
+  issue                PayoutIssue?
 
   seller            SellerProfile      @relation(fields: [sellerId], references: [id])
   wallet            SellerWallet       @relation(fields: [walletId], references: [id])
@@ -1208,6 +1215,43 @@ model PayoutRequest {
   @@index([walletId])
   @@index([status])
   @@map("payout_requests")
+}
+
+model PayoutPaymentProof {
+  uploadedByAdmin   User          @relation(fields: [uploadedByAdminId], references: [id], onDelete: Restrict)
+  id                String        @id @default(cuid())
+  payoutRequestId   String        @unique @map("payout_request_id")
+  payoutRequest     PayoutRequest @relation(fields: [payoutRequestId], references: [id], onDelete: Restrict)
+  storageKey        String        @unique @map("storage_key")
+  originalName      String        @map("original_name")
+  mimeType          String        @map("mime_type")
+  size              Int
+  uploadedByAdminId String        @map("uploaded_by_admin_id")
+  createdAt         DateTime      @default(now()) @map("created_at")
+
+  @@map("payout_payment_proofs")
+}
+
+enum PayoutIssueStatus {
+  OPEN
+  RESOLVED
+}
+
+model PayoutIssue {
+  resolvedByAdmin   User?             @relation(fields: [resolvedByAdminId], references: [id], onDelete: Restrict)
+  id                String            @id @default(cuid())
+  payoutRequestId   String            @unique @map("payout_request_id")
+  payoutRequest     PayoutRequest     @relation(fields: [payoutRequestId], references: [id], onDelete: Restrict)
+  status            PayoutIssueStatus @default(OPEN)
+  message           String            @db.Text
+  resolutionNote    String?           @map("resolution_note") @db.Text
+  resolvedByAdminId String?           @map("resolved_by_admin_id")
+  resolvedAt        DateTime?         @map("resolved_at")
+  createdAt         DateTime          @default(now()) @map("created_at")
+  updatedAt         DateTime          @updatedAt @map("updated_at")
+
+  @@index([status, createdAt])
+  @@map("payout_issues")
 }
 
 model SellerPayoutMethod {

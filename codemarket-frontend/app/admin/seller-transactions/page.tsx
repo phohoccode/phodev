@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { CheckCircle2, CirclePause } from "lucide-react";
 import { AdminLoadingState } from "@/components/admin/admin-loading-state";
 import { AdminPageHeader } from "@/components/admin/admin-page-header";
 import { StatusBadge } from "@/components/admin/status-badge";
@@ -208,6 +209,7 @@ export default function AdminSellerTransactionsPage() {
                           })
                         }
                       >
+                        <CheckCircle2 aria-hidden="true" className="h-4 w-4 shrink-0" />
                         {actionId === item.id ? "Đang xử lý..." : "Duyệt tiền"}
                       </Button>
                       {item.status === "pending" ? (
@@ -221,6 +223,7 @@ export default function AdminSellerTransactionsPage() {
                             })
                           }
                         >
+                          <CirclePause aria-hidden="true" className="h-4 w-4 shrink-0" />
                           Giữ tiền
                         </Button>
                       ) : null}

@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { CheckCircle2, Filter, Loader2, XCircle } from "lucide-react";
 import { AdminEmptyState } from "@/components/admin/admin-empty-state";
 import { AdminErrorState } from "@/components/admin/admin-error-state";
 import { AdminLoadingState } from "@/components/admin/admin-loading-state";
@@ -128,6 +129,11 @@ export default function AdminOrdersPage() {
               disabled={isBusy}
               onClick={() => load(1, { filtering: true })}
             >
+              {filtering ? (
+                <Loader2 aria-hidden="true" className="h-4 w-4 shrink-0 animate-spin" />
+              ) : (
+                <Filter aria-hidden="true" className="h-4 w-4 shrink-0" />
+              )}
               {filtering ? "Đang lọc..." : "Lọc"}
             </Button>
           </div>
@@ -146,7 +152,7 @@ export default function AdminOrdersPage() {
         <div className="grid gap-4">
           {items.map((order) => (
             <article key={order.id} className="neo-card bg-white p-5">
-              <div className="flex flex-col gap-4 border-b-2 border-black pb-3 sm:flex-row sm:items-start sm:justify-between">
+              <div className="flex flex-col gap-4 border-b-2 border-black pb-3 sm:flex-row items-start sm:justify-between">
                 <div className="min-w-0">
                   <p className="break-words font-black uppercase">
                     {order.orderNumber}
@@ -185,6 +191,7 @@ export default function AdminOrdersPage() {
                     variant="yellow"
                     onClick={() => setSelectedOrder(order)}
                   >
+                    <CheckCircle2 aria-hidden="true" className="h-4 w-4 shrink-0" />
                     Duyệt thủ công
                   </Button>
                   <Button
@@ -192,6 +199,7 @@ export default function AdminOrdersPage() {
                     variant="pink"
                     onClick={() => setOrderToCancel(order)}
                   >
+                    <XCircle aria-hidden="true" className="h-4 w-4 shrink-0" />
                     Hủy đơn chưa thanh toán
                   </Button>
                 </div>

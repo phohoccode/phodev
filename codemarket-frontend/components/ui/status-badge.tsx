@@ -37,7 +37,7 @@ export function StatusBadge({
 
   return (
     <span
-      className={`inline-flex max-w-full min-w-0 items-center gap-1.5 whitespace-nowrap border-2 border-black ${VARIANT_CLASSES[mapped?.variant ?? "neutral"]} ${sizeClasses} font-black uppercase leading-tight shadow-brutal-sm`}
+      className={`inline-flex justify-self-start max-w-full min-w-0 items-center gap-1.5 whitespace-nowrap border-2 border-black ${VARIANT_CLASSES[mapped?.variant ?? "neutral"]} ${sizeClasses} font-black uppercase leading-tight shadow-brutal-sm`}
       title={title ?? badgeLabel}
     >
       {showIcon && Icon ? <Icon aria-hidden="true" className="h-3.5 w-3.5 shrink-0" /> : null}

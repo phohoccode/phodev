@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
+import { ArrowLeft, CheckCircle2, ReceiptText, XCircle } from "lucide-react";
 import { AdminLoadingState } from "@/components/admin/admin-loading-state";
 import { StatusBadge } from "@/components/admin/status-badge";
 import { Button, buttonClassName } from "@/components/ui/button";
@@ -311,6 +312,7 @@ export default function AdminRefundDetailPage() {
             disabled={saving || !canApprove || !hasDestination}
             onClick={() => setAction("approve")}
           >
+            <CheckCircle2 aria-hidden="true" className="h-4 w-4 shrink-0" />
             Chấp thuận
           </Button>
           <Button
@@ -319,6 +321,7 @@ export default function AdminRefundDetailPage() {
             disabled={saving || !canReject || refund.source === "LATE_PAYMENT"}
             onClick={() => setAction("reject")}
           >
+            <XCircle aria-hidden="true" className="h-4 w-4 shrink-0" />
             Từ chối
           </Button>
           <Button
@@ -327,9 +330,11 @@ export default function AdminRefundDetailPage() {
             disabled={saving || !canComplete || !hasDestination}
             onClick={() => setAction("complete")}
           >
+            <ReceiptText aria-hidden="true" className="h-4 w-4 shrink-0" />
             Xác nhận đã hoàn tiền
           </Button>
           <Link href="/admin/refunds" className={buttonClassName("secondary")}>
+            <ArrowLeft aria-hidden="true" className="h-4 w-4 shrink-0" />
             Quay lại danh sách
           </Link>
         </div>
@@ -410,6 +415,7 @@ export default function AdminRefundDetailPage() {
             }
             onClick={runAction}
           >
+            <ReceiptText aria-hidden="true" className="h-4 w-4 shrink-0" />
             {saving ? "Đang xác nhận..." : "Xác nhận hoàn tất"}
           </Button>
         </div>

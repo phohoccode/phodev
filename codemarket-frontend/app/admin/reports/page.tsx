@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { Filter, Loader2 } from "lucide-react";
 import { AdminEmptyState } from "@/components/admin/admin-empty-state";
 import { AdminErrorState } from "@/components/admin/admin-error-state";
 import { AdminLoadingState } from "@/components/admin/admin-loading-state";
@@ -81,6 +82,11 @@ export default function AdminProductReportsPage() {
               <option value="rejected">Từ chối</option>
             </select>
             <Button type="button" disabled={loading} onClick={() => load(1)}>
+              {loading ? (
+                <Loader2 aria-hidden="true" className="h-4 w-4 shrink-0 animate-spin" />
+              ) : (
+                <Filter aria-hidden="true" className="h-4 w-4 shrink-0" />
+              )}
               {loading ? "Đang lọc..." : "Lọc"}
             </Button>
           </div>

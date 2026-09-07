@@ -162,6 +162,12 @@ export class R2ObjectReferenceService {
 
   private async checkPrivateReferences(keys: string[], matches: Set<string>) {
     const bucket = this.storageService.resolveBucket('PRIVATE_FILES');
+    if (keys.some((key) => key.startsWith('payouts/'))) {
+      const proofs = await this.prisma.payoutPaymentProof.findMany({
+        where: { storageKey: { in: keys } }, select: { storageKey: true },
+      });
+      for (const proof of proofs) this.markKey(matches, 'PRIVATE_FILES', bucket, proof.storageKey);
+    }
     const files = await this.prisma.productFile.findMany({
       where: {
         deletedAt: null,

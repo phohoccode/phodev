@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { AdminLoadingState } from "@/components/admin/admin-loading-state";
 import Link from "next/link";
 import { useParams } from "next/navigation";
+import { EyeOff, Search, ShieldCheck, XCircle } from "lucide-react";
 import { StatusBadge } from "@/components/admin/status-badge";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -135,8 +136,9 @@ export default function AdminProductReportDetailPage() {
               variant="secondary"
               disabled={saving}
               onClick={() => update("reviewing")}
-            >
-              Đang xem xét
+              >
+                <Search aria-hidden="true" className="h-4 w-4 shrink-0" />
+                Đang xem xét
             </Button>
           )}
           {report.status === "reviewing" && (
@@ -147,6 +149,7 @@ export default function AdminProductReportDetailPage() {
                 disabled={saving}
                 onClick={() => setConfirmStatus("resolved")}
               >
+                <ShieldCheck aria-hidden="true" className="h-4 w-4 shrink-0" />
                 Xử lý xong
               </Button>
               <Button
@@ -155,6 +158,7 @@ export default function AdminProductReportDetailPage() {
                 disabled={saving}
                 onClick={() => setConfirmStatus("rejected")}
               >
+                <XCircle aria-hidden="true" className="h-4 w-4 shrink-0" />
                 Từ chối
               </Button>
               <Button
@@ -166,6 +170,7 @@ export default function AdminProductReportDetailPage() {
                   setConfirmHide(true);
                 }}
               >
+                <EyeOff aria-hidden="true" className="h-4 w-4 shrink-0" />
                 Ẩn sản phẩm
               </Button>
             </>

@@ -36,7 +36,7 @@ export function ChatImagePreview({
         aria-label="Xóa ảnh đã chọn"
         title="Xóa ảnh"
       >
-        <X className="h-4 w-4" />
+        <X aria-hidden="true" className="h-4 w-4" />
       </button>
       <p className="truncate border-t-2 border-black px-2 py-1 text-[11px] font-black uppercase">
         {file.name}

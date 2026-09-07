@@ -2,7 +2,13 @@
 
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { ArrowLeft, Download, ExternalLink, FileArchive } from "lucide-react";
+import {
+  ArrowLeft,
+  Download,
+  ExternalLink,
+  FileArchive,
+  Loader2,
+} from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AdminLoadingState } from "@/components/admin/admin-loading-state";
 import { AdminPageHeader } from "@/components/admin/admin-page-header";
@@ -347,7 +353,11 @@ function ProductFileCard({
           disabled={downloading}
           onClick={onDownload}
         >
-          <Download aria-hidden="true" className="h-4 w-4" />
+          {downloading ? (
+            <Loader2 aria-hidden="true" className="h-4 w-4 shrink-0 animate-spin" />
+          ) : (
+            <Download aria-hidden="true" className="h-4 w-4 shrink-0" />
+          )}
           {downloading ? "Đang tải..." : "Tải xuống để kiểm tra"}
         </Button>
       </div>

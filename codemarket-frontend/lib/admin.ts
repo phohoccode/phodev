@@ -467,10 +467,15 @@ export const adminApi = {
       payoutReference?: string;
       adminNote?: string;
     },
+    proof: File,
   ) {
+    const body = new FormData();
+    body.set('proof', proof);
+    body.set('payoutReference', payload.payoutReference ?? '');
+    body.set('adminNote', payload.adminNote ?? '');
     const result = await apiRequest<PayoutRequest>(`/admin/payouts/${id}/mark-paid`, {
       method: "PATCH",
-      body: JSON.stringify(payload),
+      body,
     });
     notifyAdminActionCountsChanged();
     return result;

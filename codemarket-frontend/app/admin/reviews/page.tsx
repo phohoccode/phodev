@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { Eye, EyeOff, Loader2, Search, Trash2 } from "lucide-react";
 import { AdminLoadingState } from "@/components/admin/admin-loading-state";
 import { AdminErrorState } from "@/components/admin/admin-error-state";
 import { AdminPageHeader } from "@/components/admin/admin-page-header";
@@ -108,6 +109,11 @@ export default function AdminReviewsPage() {
               placeholder="Tìm nội dung đánh giá"
             />
             <Button type="button" disabled={loading} onClick={() => load(1)}>
+              {loading ? (
+                <Loader2 aria-hidden="true" className="h-4 w-4 shrink-0 animate-spin" />
+              ) : (
+                <Search aria-hidden="true" className="h-4 w-4 shrink-0" />
+              )}
               {loading ? "Đang tìm..." : "Tìm kiếm"}
             </Button>
           </div>
@@ -158,6 +164,11 @@ export default function AdminReviewsPage() {
                   disabled={actionId === r.id}
                   onClick={() => handleToggleReviewStatus(r)}
                 >
+                  {r.status === "visible" ? (
+                    <EyeOff aria-hidden="true" className="h-4 w-4 shrink-0" />
+                  ) : (
+                    <Eye aria-hidden="true" className="h-4 w-4 shrink-0" />
+                  )}
                   {r.status === "visible" ? "Ẩn" : "Hiện"}
                 </Button>
                 <Button
@@ -176,6 +187,7 @@ export default function AdminReviewsPage() {
                     })
                   }
                 >
+                  <Trash2 aria-hidden="true" className="h-4 w-4 shrink-0" />
                   Xóa
                 </Button>
               </div>

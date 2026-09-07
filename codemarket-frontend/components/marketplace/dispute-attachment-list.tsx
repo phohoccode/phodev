@@ -1,6 +1,6 @@
 "use client";
 
-import { Download, FileText, ImageOff } from "lucide-react";
+import { Download, FileText, ImageOff, Loader2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { ImageWithLoading } from "@/components/ui/image-with-loading";
 import { ImageViewerDialog } from "@/components/ui/image-viewer-dialog";
@@ -110,7 +110,11 @@ function AttachmentItem({
               {loading ? "Đang tải..." : formatAttachmentSize(attachment.size)}
             </span>
           </span>
-          <Download aria-hidden="true" className="h-5 w-5 shrink-0" />
+          {loading ? (
+            <Loader2 aria-hidden="true" className="h-5 w-5 shrink-0 animate-spin" />
+          ) : (
+            <Download aria-hidden="true" className="h-5 w-5 shrink-0" />
+          )}
         </button>
       )}
       {imageAttachment ? (

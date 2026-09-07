@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ErrorState } from "@/components/common/error-state";
-import { Download } from "lucide-react";
+import { Download, Loader2 } from "lucide-react";
 import { Button, buttonClassName } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { Pagination } from "@/components/ui/pagination";
@@ -313,7 +313,11 @@ function DownloadVersionCard({
         disabled={downloading}
         onClick={onDownload}
       >
-        <Download aria-hidden="true" className="h-4 w-4" />
+        {downloading ? (
+          <Loader2 aria-hidden="true" className="h-4 w-4 shrink-0 animate-spin" />
+        ) : (
+          <Download aria-hidden="true" className="h-4 w-4 shrink-0" />
+        )}
         {downloading
           ? "Đang tải..."
           : file.isCurrent

@@ -165,7 +165,7 @@ export function Dialog({
                 className="grid h-10 w-10 shrink-0 place-items-center border-2 border-black bg-surface text-black shadow-brutal-sm transition hover:-translate-x-0.5 hover:-translate-y-0.5 hover:bg-punch"
                 aria-label={VI.COMMON.CLOSE}
               >
-                <X className="h-5 w-5" />
+                <X aria-hidden="true" className="h-5 w-5" />
               </button>
             </div>
           ) : null}

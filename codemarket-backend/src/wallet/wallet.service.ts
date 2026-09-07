@@ -1,5 +1,10 @@
 import { randomUUID } from "node:crypto";
 import {
+  PayoutEvidenceService,
+  validatePayoutProof,
+} from "./payout-evidence.service";
+import type { StorageUploadFile } from "../storage/storage.interface";
+import {
   BadRequestException,
   ConflictException,
   ForbiddenException,
@@ -78,6 +83,7 @@ export class WalletService {
     private readonly adminNotificationService: AdminNotificationService,
     @Optional()
     private readonly userNotificationService?: UserNotificationService,
+    @Optional() private readonly payoutEvidence?: PayoutEvidenceService,
   ) {}
 
   async recordPayosSale(
@@ -347,7 +353,134 @@ export class WalletService {
 
   async listSellerPayouts(userId: string, query: WalletQueryDto) {
     const seller = await this.requireSeller(userId);
-    return this.listPayouts({ sellerId: seller.id }, query);
+    const result = await this.listPayouts({ sellerId: seller.id }, query);
+    return {
+      ...result,
+      items: result.items.map((item: any) => this.sellerPayout(item)),
+    };
+  }
+
+  private sellerPayout(item: any) {
+    const { adminNote, providerResponse, processedBy, wallet, ...visible } =
+      this.serializePayout(item);
+    return visible;
+  }
+
+  async getSellerPayout(userId: string, id: string) {
+    const payout = await this.prisma.payoutRequest.findFirst({
+      where: { id, seller: { userId } },
+      include: this.payoutInclude(),
+    });
+    if (!payout)
+      throw new NotFoundException("Không tìm thấy yêu cầu rút tiền.");
+    return this.sellerPayout(payout);
+  }
+
+  async openPayoutIssue(userId: string, id: string, message: string) {
+    if (!message?.trim() || message.trim().length > 2000)
+      throw new BadRequestException("Mô tả vấn đề phải từ 1 đến 2000 ký tự.");
+    await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM payout_requests WHERE id = ${id} FOR UPDATE`;
+      const payout = await tx.payoutRequest.findFirst({
+        where: { id, seller: { userId } },
+        include: { issue: true },
+      });
+      if (!payout)
+        throw new NotFoundException("Không tìm thấy yêu cầu rút tiền.");
+      if (payout.status !== "paid")
+        throw new BadRequestException(
+          "Chỉ có thể đối soát yêu cầu đã được đánh dấu thanh toán.",
+        );
+      if (payout.issue) return; // One retained case per payout; repeated submissions are safe.
+      const issue = await tx.payoutIssue.create({
+        data: { payoutRequestId: id, message: message.trim() },
+      });
+      await tx.auditLog.create({
+        data: {
+          actorId: userId,
+          action: "seller.payout.issue.open",
+          entityType: "payout_request",
+          entityId: id,
+          metadata: { issueId: issue.id },
+        },
+      });
+      await this.adminNotificationService.notify(
+        {
+          eventType: "PAYOUT_ISSUE_OPENED",
+          entityId: id,
+          idempotencyKey: `admin:payout-issue:${issue.id}`,
+          subject: "[PHODEV] Yêu cầu đối soát rút tiền",
+          title: "Người bán báo chưa nhận được tiền",
+          message: "Vui lòng kiểm tra chứng từ và xử lý yêu cầu đối soát.",
+          actionUrl: `/admin/payouts/${id}`,
+          actionLabel: "Xem yêu cầu đối soát",
+        },
+        { prisma: tx, required: true },
+      );
+    });
+    return this.getSellerPayout(userId, id);
+  }
+
+  async resolvePayoutIssue(actorId: string, id: string, note: string) {
+    if (!note?.trim() || note.trim().length > 2000)
+      throw new BadRequestException(
+        "Kết quả đối soát phải từ 1 đến 2000 ký tự.",
+      );
+    const notifications: any[] = [];
+    await this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM payout_requests WHERE id = ${id} FOR UPDATE`;
+      const issue = await tx.payoutIssue.findUnique({
+        where: { payoutRequestId: id },
+      });
+      if (!issue)
+        throw new NotFoundException("Không tìm thấy yêu cầu đối soát.");
+      if (issue.status === "RESOLVED") return;
+      await tx.payoutIssue.update({
+        where: { id: issue.id },
+        data: {
+          status: "RESOLVED",
+          resolutionNote: note.trim(),
+          resolvedAt: new Date(),
+          resolvedByAdminId: actorId,
+        },
+      });
+      await tx.auditLog.create({
+        data: {
+          actorId,
+          action: "admin.payout.issue.resolve",
+          entityType: "payout_request",
+          entityId: id,
+          metadata: { issueId: issue.id },
+        },
+      });
+      const payout = await tx.payoutRequest.findUniqueOrThrow({
+        where: { id },
+        select: { seller: { select: { userId: true } } },
+      });
+      const notification = await this.userNotificationService?.notify(
+        {
+          userId: payout.seller.userId,
+          type: UserNotificationType.PAYOUT_ISSUE_UPDATED,
+          title: "Đã có kết quả đối soát rút tiền",
+          message:
+            "Quản trị viên đã cập nhật kết quả đối soát. Vui lòng mở yêu cầu để xem chi tiết.",
+          href: `/seller/payouts/${id}`,
+          entityType: "PAYOUT",
+          entityId: id,
+          dedupeKey: `payout-issue-resolved:${issue.id}`,
+        },
+        tx,
+      );
+      if (notification?.created) notifications.push(notification.notification);
+    });
+    try {
+      this.userNotificationService?.emitRealtime(notifications);
+    } catch {
+      this.logger.warn(
+        "Payout issue realtime unavailable; durable notification retained.",
+      );
+    }
+    return this.getAdminPayout(id);
   }
 
   async getPayoutLimits(userId: string) {
@@ -364,7 +497,7 @@ export class WalletService {
     });
     if (existingPayout) {
       await this.adminNotificationService.payoutRequested(existingPayout.id);
-      return this.serializePayout(existingPayout);
+      return this.sellerPayout(existingPayout);
     }
 
     const wallet = await this.ensureWallet(seller.id);
@@ -488,7 +621,7 @@ export class WalletService {
           await this.adminNotificationService.payoutRequested(
             concurrentPayout.id,
           );
-          return this.serializePayout(concurrentPayout);
+          return this.sellerPayout(concurrentPayout);
         }
       }
       throw error;
@@ -502,7 +635,7 @@ export class WalletService {
         { amount },
       );
     }
-    return this.serializePayout(payoutResult.payout);
+    return this.sellerPayout(payoutResult.payout);
   }
 
   async listAdminPayouts(query: WalletQueryDto) {
@@ -520,44 +653,19 @@ export class WalletService {
   }
 
   async approvePayout(actorId: string, id: string) {
-    const current = await this.prisma.payoutRequest.findUnique({
-      where: { id },
-      select: { status: true },
-    });
-    if (!current)
-      throw new NotFoundException("Không tìm thấy yêu cầu rút tiền.");
-    if (current.status !== PayoutRequestStatus.pending) {
-      throw new BadRequestException(
-        "Chỉ có thể duyệt yêu cầu rút tiền đang chờ xử lý.",
-      );
-    }
-
-    const transitioned = await this.prisma.payoutRequest.updateMany({
-      where: { id, status: PayoutRequestStatus.pending },
-      data: {
-        status: PayoutRequestStatus.approved,
-        approvedAt: new Date(),
-        processedById: actorId,
-      },
-    });
-    if (transitioned.count !== 1) {
-      throw new BadRequestException(
-        "Chỉ có thể duyệt yêu cầu rút tiền đang chờ xử lý.",
-      );
-    }
-    const payout = await this.prisma.payoutRequest.findUniqueOrThrow({
-      where: { id },
-      include: this.payoutInclude(),
-    });
-    await this.audit(actorId, "admin.payout.approve", "payout_request", id);
-    await this.userNotificationService?.notifyPayoutTransition(
-      id,
-      UserNotificationType.PAYOUT_APPROVED,
-    );
-    return this.serializePayout(payout);
+    return this.transitionPayout(actorId, id, "approved");
   }
 
   async rejectPayout(actorId: string, id: string, dto: RejectPayoutDto) {
+    return this.transitionPayout(actorId, id, "rejected", dto);
+  }
+
+  private async transitionPayout(
+    actorId: string,
+    id: string,
+    status: "approved" | "rejected",
+    dto?: RejectPayoutDto,
+  ) {
     const current = await this.prisma.payoutRequest.findUnique({
       where: { id },
       select: { status: true },
@@ -565,48 +673,73 @@ export class WalletService {
     if (!current)
       throw new NotFoundException("Không tìm thấy yêu cầu rút tiền.");
     if (
-      current.status !== PayoutRequestStatus.pending &&
-      current.status !== PayoutRequestStatus.approved
+      current.status !== "pending" &&
+      !(status === "rejected" && current.status === "approved")
     ) {
       throw new BadRequestException(
-        "Không thể từ chối yêu cầu rút tiền ở trạng thái hiện tại.",
+        "Yêu cầu rút tiền không còn ở trạng thái có thể xử lý.",
       );
     }
-
-    const transitioned = await this.prisma.payoutRequest.updateMany({
-      where: {
-        id,
-        status: {
-          in: [PayoutRequestStatus.pending, PayoutRequestStatus.approved],
+    const result = await this.prisma.$transaction(async (tx) => {
+      const changed = await tx.payoutRequest.updateMany({
+        where: { id, status: current.status },
+        data:
+          status === "approved"
+            ? { status, approvedAt: new Date(), processedById: actorId }
+            : {
+                status,
+                rejectedAt: new Date(),
+                processedById: actorId,
+                adminNote: dto?.adminNote,
+                sellerVisibleMessage: dto?.sellerVisibleMessage?.trim(),
+              },
+      });
+      if (changed.count !== 1)
+        throw new ConflictException(
+          "Yêu cầu rút tiền đã được xử lý. Vui lòng tải lại.",
+        );
+      await tx.auditLog.create({
+        data: {
+          actorId,
+          action:
+            status === "approved"
+              ? "admin.payout.approve"
+              : "admin.payout.reject",
+          entityType: "payout_request",
+          entityId: id,
+          metadata: { oldStatus: current.status, newStatus: status },
         },
-      },
-      data: {
-        status: PayoutRequestStatus.rejected,
-        rejectedAt: new Date(),
-        processedById: actorId,
-        adminNote: dto.adminNote,
-      },
+      });
+      const notifications =
+        (await this.userNotificationService?.notifyPayoutTransition(
+          id,
+          status === "approved"
+            ? UserNotificationType.PAYOUT_APPROVED
+            : UserNotificationType.PAYOUT_REJECTED,
+          tx,
+        )) ?? [];
+      const payout = await tx.payoutRequest.findUniqueOrThrow({
+        where: { id },
+        include: this.payoutInclude(),
+      });
+      return { payout, notifications };
     });
-    if (transitioned.count !== 1) {
-      throw new BadRequestException(
-        "Không thể từ chối yêu cầu rút tiền ở trạng thái hiện tại.",
+    try {
+      this.userNotificationService?.emitRealtime(result.notifications);
+    } catch {
+      this.logger.warn(
+        "Payout realtime unavailable; durable notification retained.",
       );
     }
-    const payout = await this.prisma.payoutRequest.findUniqueOrThrow({
-      where: { id },
-      include: this.payoutInclude(),
-    });
-    await this.audit(actorId, "admin.payout.reject", "payout_request", id, {
-      adminNote: dto.adminNote,
-    });
-    await this.userNotificationService?.notifyPayoutTransition(
-      id,
-      UserNotificationType.PAYOUT_REJECTED,
-    );
-    return this.serializePayout(payout);
+    return this.serializePayout(result.payout);
   }
 
-  async markPayoutPaid(actorId: string, id: string, dto: MarkPayoutPaidDto) {
+  async markPayoutPaid(
+    actorId: string,
+    id: string,
+    dto: MarkPayoutPaidDto,
+    file?: StorageUploadFile,
+  ) {
     const payout = await this.prisma.payoutRequest.findUnique({
       where: { id },
       include: this.payoutInclude(),
@@ -625,6 +758,24 @@ export class WalletService {
       throw new BadRequestException("Số dư khả dụng không đủ.");
     }
 
+    if (
+      !dto.payoutReference?.trim() ||
+      dto.payoutReference.trim().length > 191
+    ) {
+      throw new BadRequestException(
+        "Vui lòng nhập mã tham chiếu giao dịch (tối đa 191 ký tự).",
+      );
+    }
+    validatePayoutProof(file);
+    if (!this.payoutEvidence)
+      throw new BadRequestException("Chức năng chứng từ chưa sẵn sàng.");
+    const stored = await this.payoutEvidence.upload(id, file!);
+    const paidAt = new Date();
+    let linked = false;
+    let notifications: Awaited<
+      ReturnType<UserNotificationService["notifyPayoutTransition"]>
+    > = [];
+
     let paidResult: { id: string; transitioned: boolean };
     try {
       paidResult = await this.prisma.$transaction(async (tx) => {
@@ -633,10 +784,10 @@ export class WalletService {
           where: { id, status: PayoutRequestStatus.approved },
           data: {
             status: PayoutRequestStatus.paid,
-            paidAt: new Date(),
+            paidAt,
             processedById: actorId,
-            payoutProvider: dto.payoutProvider ?? "manual",
-            payoutReference: dto.payoutReference,
+            payoutProvider: "manual",
+            payoutReference: dto.payoutReference!.trim(),
             adminNote: dto.adminNote,
             providerStatus: "paid",
           },
@@ -684,8 +835,41 @@ export class WalletService {
             },
           },
         });
+        const proof = await tx.payoutPaymentProof.create({
+          data: {
+            payoutRequestId: id,
+            storageKey: stored.key,
+            originalName: stored.originalName,
+            mimeType: stored.mimeType,
+            size: stored.size,
+            uploadedByAdminId: actorId,
+          },
+        });
+        await tx.auditLog.create({
+          data: {
+            actorId,
+            action: "admin.payout.paid",
+            entityType: "payout_request",
+            entityId: id,
+            metadata: {
+              oldStatus: "approved",
+              newStatus: "paid",
+              payoutReference: dto.payoutReference!.trim(),
+              proofIds: [proof.id],
+              paidAt: paidAt.toISOString(),
+            },
+          },
+        });
+        // Durable DB notification and email outbox only. External delivery happens after commit.
+        notifications =
+          (await this.userNotificationService?.notifyPayoutTransition(
+            id,
+            UserNotificationType.PAYOUT_PAID,
+            tx,
+          )) ?? [];
         return { id, transitioned: true };
       });
+      linked = paidResult.transitioned;
     } catch (error) {
       if (
         error instanceof PrismaClientKnownRequestError &&
@@ -703,19 +887,21 @@ export class WalletService {
         );
       }
       throw error;
+    } finally {
+      if (!linked) await this.payoutEvidence.compensate(id, stored);
     }
     const paid = await this.prisma.payoutRequest.findUniqueOrThrow({
       where: { id: paidResult.id },
       include: this.payoutInclude(),
     });
     if (paidResult.transitioned) {
-      await this.audit(actorId, "admin.payout.paid", "payout_request", id, {
-        payoutReference: dto.payoutReference,
-      });
-      await this.userNotificationService?.notifyPayoutTransition(
-        id,
-        UserNotificationType.PAYOUT_PAID,
-      );
+      try {
+        this.userNotificationService?.emitRealtime(notifications);
+      } catch {
+        this.logger.warn(
+          "Payout notification realtime unavailable; durable notification retained.",
+        );
+      }
     }
     // PAYOUT_PAID email is delivered by UserEmailDeliveryWorker.
     return this.serializePayout(paid);
@@ -1290,7 +1476,9 @@ export class WalletService {
       },
     });
     if (updated.count !== 1) {
-      throw new BadRequestException("Giao dịch người bán đã thay đổi đồng thời.");
+      throw new BadRequestException(
+        "Giao dịch người bán đã thay đổi đồng thời.",
+      );
     }
 
     await tx.auditLog.create({
@@ -1417,7 +1605,9 @@ export class WalletService {
       data: { status: SellerTransactionStatus.refunded },
     });
     if (claimed.count !== 1) {
-      throw new BadRequestException("Giao dịch người bán đã thay đổi đồng thời.");
+      throw new BadRequestException(
+        "Giao dịch người bán đã thay đổi đồng thời.",
+      );
     }
 
     return tx.sellerTransaction.create({
@@ -1714,9 +1904,24 @@ export class WalletService {
     query: WalletQueryDto,
   ) {
     const { page, limit, skip } = this.page(query);
+    if (
+      query.status &&
+      query.status !== "reconciliation" &&
+      !Object.values(PayoutRequestStatus).includes(
+        query.status as PayoutRequestStatus,
+      )
+    ) {
+      throw new BadRequestException(
+        "Trạng thái yêu cầu rút tiền không hợp lệ.",
+      );
+    }
     const finalWhere = {
       ...where,
-      ...(query.status ? { status: query.status as PayoutRequestStatus } : {}),
+      ...(query.status === "reconciliation"
+        ? { issue: { status: "OPEN" as const } }
+        : query.status
+          ? { status: query.status as PayoutRequestStatus }
+          : {}),
     };
     const [items, total] = await Promise.all([
       this.prisma.payoutRequest.findMany({
@@ -1833,6 +2038,16 @@ export class WalletService {
 
   private payoutInclude() {
     return {
+      paymentProof: {
+        select: {
+          id: true,
+          originalName: true,
+          mimeType: true,
+          size: true,
+          createdAt: true,
+        },
+      },
+      issue: true,
       seller: { select: { id: true, shopName: true, slug: true } },
       wallet: true,
       processedBy: { select: { id: true, email: true, fullName: true } },

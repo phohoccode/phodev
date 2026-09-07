@@ -44,9 +44,7 @@ export default function ForgotPasswordPage() {
         onSubmit={handleSubmit}
         className="mx-auto w-full max-w-md neo-card bg-white p-6"
       >
-        <h1 className="neo-section-title">
-          Quên mật khẩu
-        </h1>
+        <h1 className="neo-section-title">Quên mật khẩu</h1>
         <p className="mt-3 text-sm font-semibold leading-6 text-muted">
           Nhập email tài khoản. Nếu email tồn tại, hệ thống sẽ gửi hướng dẫn đặt
           lại mật khẩu.

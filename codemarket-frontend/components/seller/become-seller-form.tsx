@@ -135,7 +135,7 @@ export function BecomeSellerForm() {
 
                 <div className="mt-4 flex justify-center gap-2 sm:justify-start">
                   <label className="inline-flex h-11 cursor-pointer items-center justify-center gap-2 border-2 border-black bg-acid px-4 text-sm font-black uppercase shadow-brutal-sm transition hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-brutal">
-                    <Upload className="h-4 w-4" />
+                    <Upload aria-hidden="true" className="h-4 w-4" />
                     Chọn ảnh
                     <input
                       type="file"
@@ -154,7 +154,7 @@ export function BecomeSellerForm() {
                       className="inline-flex h-11 items-center justify-center gap-2 border-2 border-black bg-white px-4 text-sm font-black uppercase shadow-brutal-sm transition hover:bg-punch"
                       onClick={() => setAvatar(null)}
                     >
-                      <X className="h-4 w-4" />
+                      <X aria-hidden="true" className="h-4 w-4" />
                       Xóa ảnh
                     </button>
                   ) : null}

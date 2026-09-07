@@ -318,6 +318,7 @@ export class R2OrphanAuditService {
     }
     if (key.startsWith('products/')) return 'PRODUCT_SOURCE';
     if (key.startsWith('disputes/')) return 'DISPUTE_ATTACHMENT';
+    if (key.startsWith('payouts/')) return 'PAYOUT_PAYMENT_PROOF';
     return 'UNKNOWN';
   }
 

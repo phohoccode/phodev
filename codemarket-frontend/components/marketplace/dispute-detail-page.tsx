@@ -3,6 +3,12 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
+import {
+  MessageCircle,
+  Search,
+  ShieldCheck,
+  XCircle,
+} from "lucide-react";
 import { StatusBadge } from "@/components/admin/status-badge";
 import {
   disputeReasonLabels,
@@ -281,6 +287,7 @@ export function DisputeDetailPage({ admin = false }: { admin?: boolean }) {
             disabled={closedStatuses.includes(dispute.status) || saving}
             onClick={addComment}
           >
+            <MessageCircle aria-hidden="true" className="h-4 w-4 shrink-0" />
             Gửi phản hồi
           </Button>
         </div>
@@ -317,6 +324,7 @@ export function DisputeDetailPage({ admin = false }: { admin?: boolean }) {
                 disabled={saving}
                 onClick={() => update("in_review")}
               >
+                <Search aria-hidden="true" className="h-4 w-4 shrink-0" />
                 Đang xem xét
               </Button>
             )}
@@ -328,6 +336,7 @@ export function DisputeDetailPage({ admin = false }: { admin?: boolean }) {
                   disabled={saving}
                   onClick={() => update("resolved", "BUYER_WON")}
                 >
+                  <ShieldCheck aria-hidden="true" className="h-4 w-4 shrink-0" />
                   Người mua thắng (đã hoàn tiền)
                 </Button>
                 <Button
@@ -336,6 +345,7 @@ export function DisputeDetailPage({ admin = false }: { admin?: boolean }) {
                   disabled={saving}
                   onClick={() => update("rejected", "SELLER_WON")}
                 >
+                  <XCircle aria-hidden="true" className="h-4 w-4 shrink-0" />
                   Người bán thắng
                 </Button>
               </>

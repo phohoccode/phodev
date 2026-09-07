@@ -490,6 +490,7 @@ describe("Admin action counts (MySQL integration)", () => {
       disputes: 3,
       payouts: {
         pendingReview: 2,
+        reconciliation: 0,
         approvedAwaitingPayment: 3,
         totalActionable: 5,
       },

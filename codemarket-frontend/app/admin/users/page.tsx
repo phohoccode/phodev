@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { Lock, Loader2, Search, Shield, Store, Unlock, User } from "lucide-react";
 import { AdminEmptyState } from "@/components/admin/admin-empty-state";
 import { AdminErrorState } from "@/components/admin/admin-error-state";
 import { AdminLoadingState } from "@/components/admin/admin-loading-state";
@@ -113,6 +114,11 @@ export default function AdminUsersPage() {
               disabled={loading}
               onClick={() => load(1)}
             >
+              {loading ? (
+                <Loader2 aria-hidden="true" className="h-4 w-4 shrink-0 animate-spin" />
+              ) : (
+                <Search aria-hidden="true" className="h-4 w-4 shrink-0" />
+              )}
               {loading ? "Đang tìm..." : "Tìm kiếm"}
             </Button>
           </div>
@@ -191,6 +197,11 @@ export default function AdminUsersPage() {
                           });
                         }}
                       >
+                        {user.status === "active" ? (
+                          <Lock aria-hidden="true" className="h-4 w-4 shrink-0" />
+                        ) : (
+                          <Unlock aria-hidden="true" className="h-4 w-4 shrink-0" />
+                        )}
                         {user.status === "active" ? "Khóa" : "Mở khóa"}
                       </Button>
                       {(["user", "seller", "admin"] as UserRole[]).map(
@@ -212,6 +223,13 @@ export default function AdminUsersPage() {
                               });
                             }}
                           >
+                            {role === "admin" ? (
+                              <Shield aria-hidden="true" className="h-4 w-4 shrink-0" />
+                            ) : role === "seller" ? (
+                              <Store aria-hidden="true" className="h-4 w-4 shrink-0" />
+                            ) : (
+                              <User aria-hidden="true" className="h-4 w-4 shrink-0" />
+                            )}
                             {role === "admin"
                               ? "Quản trị viên"
                               : role === "seller"

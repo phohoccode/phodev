@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { CheckCircle2, ShoppingCart } from "lucide-react";
+import { CheckCircle2, Loader2, ShoppingCart } from "lucide-react";
 import { useAuth } from "@/components/auth/auth-provider";
 import { Button } from "@/components/ui/button";
 import { Toast } from "@/components/ui/toast";
@@ -112,10 +112,12 @@ export function AddToCartButton({ productId, compact }: AddToCartButtonProps) {
         disabled={loading}
         aria-label={cartItem ? VI.CART.ALREADY_IN_CART : VI.CART.ADD_TO_CART}
       >
-        {cartItem ? (
-          <CheckCircle2 className="h-4 w-4 shrink-0" />
+        {loading ? (
+          <Loader2 aria-hidden="true" className="h-4 w-4 shrink-0 animate-spin" />
+        ) : cartItem ? (
+          <CheckCircle2 aria-hidden="true" className="h-4 w-4 shrink-0" />
         ) : (
-          <ShoppingCart className="h-4 w-4 shrink-0" />
+          <ShoppingCart aria-hidden="true" className="h-4 w-4 shrink-0" />
         )}
         {compact
           ? null

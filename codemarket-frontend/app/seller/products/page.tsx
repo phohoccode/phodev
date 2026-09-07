@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Eye, EyeOff, Send, Trash2 } from "lucide-react";
+import { Eye, EyeOff, Plus, Send, Trash2 } from "lucide-react";
 import { ErrorState } from "@/components/common/error-state";
 import { Button, buttonClassName } from "@/components/ui/button";
 import { Pagination } from "@/components/ui/pagination";
@@ -104,6 +104,7 @@ export default function SellerProductsPage() {
           href="/seller/products/create"
           className={buttonClassName("pink")}
         >
+          <Plus aria-hidden="true" className="h-4 w-4 shrink-0" />
           Thêm sản phẩm
         </Link>
       </div>
@@ -196,6 +197,7 @@ export default function SellerProductsPage() {
                         <Button
                           type="button"
                           title="Gửi sản phẩm cho quản trị viên phê duyệt"
+                          aria-label={`Gửi sản phẩm ${product.title} cho quản trị viên phê duyệt`}
                           variant="secondary"
                           className="h-10"
                           disabled={actionId === product.id}
@@ -207,7 +209,7 @@ export default function SellerProductsPage() {
                             )
                           }
                         >
-                          <Send className="h-4 w-4" />
+                          <Send aria-hidden="true" className="h-4 w-4 shrink-0" />
                         </Button>
                       )}
                       {(product.status === "pending" ||
@@ -219,6 +221,7 @@ export default function SellerProductsPage() {
                             product.status === "hidden" ? "secondary" : "yellow"
                           }
                           className="h-10"
+                          aria-label={`${product.status === "hidden" ? "Hiển thị" : "Ẩn"} sản phẩm ${product.title}`}
                           disabled={actionId === product.id}
                           onClick={() =>
                             runAction(
@@ -234,9 +237,9 @@ export default function SellerProductsPage() {
                           }
                         >
                           {product.status === "hidden" ? (
-                            <Eye className="h-4 w-4" />
+                            <Eye aria-hidden="true" className="h-4 w-4 shrink-0" />
                           ) : (
-                            <EyeOff className="h-4 w-4" />
+                            <EyeOff aria-hidden="true" className="h-4 w-4 shrink-0" />
                           )}
                         </Button>
                       )}
@@ -244,6 +247,7 @@ export default function SellerProductsPage() {
                         type="button"
                         variant="pink"
                         className="h-10"
+                        aria-label={`Xóa sản phẩm ${product.title}`}
                         disabled={actionId === product.id}
                         onClick={() =>
                           setPendingAction({
@@ -257,7 +261,7 @@ export default function SellerProductsPage() {
                           })
                         }
                       >
-                        <Trash2 className="h-4 w-4" />
+                        <Trash2 aria-hidden="true" className="h-4 w-4 shrink-0" />
                       </Button>
                     </div>
                   </td>

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { Filter, Loader2 } from "lucide-react";
 import { ErrorState } from "@/components/common/error-state";
 import { AdminPagination, pageMeta } from "@/components/admin/admin-pagination";
 import { StatusBadge } from "@/components/admin/status-badge";
@@ -99,6 +100,11 @@ export function DisputeListPage({ scope }: { scope: Scope }) {
             <option value="rejected">Từ chối</option>
           </select>
           <Button type="button" disabled={loading} onClick={() => load(1)}>
+            {loading ? (
+              <Loader2 aria-hidden="true" className="h-4 w-4 shrink-0 animate-spin" />
+            ) : (
+              <Filter aria-hidden="true" className="h-4 w-4 shrink-0" />
+            )}
             {loading ? "Đang lọc..." : "Lọc"}
           </Button>
         </div>
