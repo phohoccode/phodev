@@ -109,7 +109,7 @@ export default function AdminProductReportsPage() {
       <div className="grid gap-4">
         {items.map((item) => (
           <article key={item.id} className="neo-card bg-white p-5">
-            <div className="flex flex-col justify-between gap-3 sm:flex-row">
+            <div className="flex flex-col justify-between items-start gap-3 sm:flex-row">
               <div className="min-w-0">
                 <p
                   className="line-clamp-2 break-words text-lg font-black uppercase text-black sm:text-xl"

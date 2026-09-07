@@ -43,6 +43,7 @@ import type { Cart } from "@/types/order";
 import { NotificationBell } from "@/components/notifications/notification-bell";
 import { useNotifications } from "@/components/notifications/notification-provider";
 import { ContactAdminDialog } from "@/components/support/contact-admin-dialog";
+import { QuickSearchDialog } from "@/components/search/quick-search-dialog";
 
 const mainNav = [
   { href: "/", label: "Trang chủ" },
@@ -71,6 +72,7 @@ export function Header() {
   const [exploreOpen, setExploreOpen] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
   const [contactOpen, setContactOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
   const [cartCount, setCartCount] = useState(0);
   const [chatUnreadCount, setChatUnreadCount] = useState(0);
   const exploreRef = useRef<HTMLDivElement>(null);
@@ -229,9 +231,13 @@ export function Header() {
           </nav>
 
           <div className="ml-auto flex min-w-0 items-center gap-2.5">
-            <IconLink href="/products" label="Tìm kiếm">
+            <IconButton
+              label="Tìm kiếm"
+              title="Tìm kiếm"
+              onClick={() => setSearchOpen(true)}
+            >
               <Search className="h-5 w-5" />
-            </IconLink>
+            </IconButton>
             {user ? (
               <div className="sm:block hidden">
                 <IconLink
@@ -413,6 +419,7 @@ export function Header() {
         )}
       </header>
       <ContactAdminDialog open={contactOpen} onOpenChange={setContactOpen} />
+      <QuickSearchDialog open={searchOpen} onClose={() => setSearchOpen(false)} />
     </>
   );
 }
@@ -468,6 +475,36 @@ function IconLink({
         </span>
       ) : null}
     </Link>
+  );
+}
+
+function IconButton({
+  label,
+  title,
+  tone = "blue",
+  children,
+  onClick,
+}: {
+  label: string;
+  title?: string;
+  tone?: "blue" | "yellow";
+  children: React.ReactNode;
+  onClick: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      className={cn(
+        "relative flex h-11 w-11 shrink-0 items-center justify-center border-2 border-black bg-white shadow-[3px_3px_0_#000] transition hover:-translate-x-0.5 hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-acid focus-visible:ring-offset-2 focus-visible:ring-offset-canvas active:translate-x-0.5 active:translate-y-0.5 active:shadow-brutal-sm",
+        tone === "yellow" ? "hover:bg-acid" : "hover:bg-paper",
+      )}
+      aria-label={label}
+      title={title}
+      aria-haspopup="dialog"
+      onClick={onClick}
+    >
+      {children}
+    </button>
   );
 }
 

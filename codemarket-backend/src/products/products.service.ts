@@ -1,5 +1,11 @@
 import { Injectable, NotFoundException } from "@nestjs/common";
-import { ProductStatus, ReviewStatus, SellerStatus, UserStatus } from "@prisma/client";
+import {
+  Prisma,
+  ProductStatus,
+  ReviewStatus,
+  SellerStatus,
+  UserStatus,
+} from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
 import { ProductQueryDto } from "./dto/product-query.dto";
 import { CouponsService } from "../coupons/coupons.service";
@@ -41,16 +47,21 @@ export class ProductsService {
     };
 
     if (query.q) {
-      where.AND = [
-        ...(where.AND ?? []),
-        {
-          OR: [
+      const searchFields = query.compact
+        ? [
+            { title: { contains: query.q } },
+            { shortDescription: { contains: query.q } },
+            { seller: { shopName: { contains: query.q } } },
+          ]
+        : [
             { title: { contains: query.q } },
             { shortDescription: { contains: query.q } },
             { description: { contains: query.q } },
             { seller: { shopName: { contains: query.q } } },
-          ],
-        },
+          ];
+      where.AND = [
+        ...(where.AND ?? []),
+        { OR: searchFields },
       ];
     }
 
@@ -71,19 +82,26 @@ export class ProductsService {
     }
 
     const orderBy = this.orderBy(query.sort);
+    const findManyArgs: Prisma.ProductFindManyArgs = {
+      where,
+      ...(query.compact
+        ? { select: this.productSearchSelect() }
+        : { include: this.productInclude() }),
+      orderBy,
+      skip,
+      take: limit,
+    };
     const [items, total] = await Promise.all([
-      this.prisma.product.findMany({
-        where,
-        include: this.productInclude(),
-        orderBy,
-        skip,
-        take: limit,
-      }),
+      this.prisma.product.findMany(findManyArgs),
       this.prisma.product.count({ where }),
     ]);
 
     return this.paginate(
-      items.map((item) => this.serializeProduct(item)),
+      items.map((item) =>
+        query.compact
+          ? this.serializeCompactProduct(item)
+          : this.serializePublicProduct(item),
+      ),
       total,
       page,
       limit,
@@ -134,7 +152,7 @@ export class ProductsService {
       where: { ...couponWhere, productId: product.id },
     });
     return {
-      ...this.serializeProduct({ ...product, couponsTotal }),
+      ...this.serializePublicProduct({ ...product, couponsTotal }),
       reviews: product.reviews.map((review) => this.serializeReview(review)),
     };
   }
@@ -213,6 +231,27 @@ export class ProductsService {
     };
   }
 
+  private productSearchSelect() {
+    return {
+      id: true,
+      title: true,
+      slug: true,
+      shortDescription: true,
+      price: true,
+      category: { select: { id: true, name: true, slug: true } },
+      seller: { select: { id: true, shopName: true, slug: true } },
+      images: {
+        orderBy: [
+          { isThumbnail: "desc" as const },
+          { sortOrder: "asc" as const },
+          { id: "asc" as const },
+        ],
+        take: 1,
+        select: { url: true },
+      },
+    };
+  }
+
   private publicCouponWhere(now: Date, productId?: string) {
     return {
       ...(productId ? { productId } : {}),
@@ -253,7 +292,20 @@ export class ProductsService {
     };
   }
 
-  private serializeProduct(product: any) {
+  private serializeCompactProduct(product: any) {
+    return {
+      id: product.id,
+      title: product.title,
+      slug: product.slug,
+      shortDescription: product.shortDescription,
+      price: Number(product.price),
+      image: product.images?.[0]?.url ?? "/placeholder-product.png",
+      category: product.category,
+      seller: product.seller,
+    };
+  }
+
+  private serializePublicProduct(product: any) {
     const images = (product.images ?? []).map((image: any) => ({
       id: image.id,
       url: image.url,

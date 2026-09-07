@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { Search } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { cleanSearchQuery } from '@/lib/quick-search-routes';
 
 export function HeroSearch() {
   const router = useRouter();
@@ -12,7 +13,8 @@ export function HeroSearch() {
 
   function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    router.push(keyword ? `/products?q=${encodeURIComponent(keyword)}` : '/products');
+    const query = cleanSearchQuery(keyword);
+    router.push(query ? `/products?q=${encodeURIComponent(query)}` : '/products');
   }
 
   return (

@@ -118,6 +118,28 @@ export interface PaginatedProducts {
   hasPrev: boolean;
 }
 
+/** Minimal public product shape used by the quick-search modal. */
+export interface ProductSearchResult {
+  id: string;
+  title: string;
+  slug: string;
+  shortDescription?: string | null;
+  price: number;
+  image?: string | null;
+  category?: Pick<Category, "id" | "name" | "slug"> | null;
+  seller?: Pick<SellerSummary, "id" | "shopName" | "slug"> | null;
+}
+
+export interface PaginatedProductSearchResults {
+  items: ProductSearchResult[];
+  total: number;
+  page: number;
+  limit: number;
+  totalPages: number;
+  hasNext: boolean;
+  hasPrev: boolean;
+}
+
 export interface SellerPublicProfile {
   id: string;
   shopName: string;

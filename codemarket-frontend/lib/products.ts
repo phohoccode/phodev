@@ -1,5 +1,6 @@
 import type {
   Category,
+  PaginatedProductSearchResults,
   PaginatedProducts,
   Product,
   ProductFilters,
@@ -21,6 +22,23 @@ export const productsApi = {
   },
   categories(signal?: AbortSignal) {
     return apiRequest<Category[]>("/products/categories", { signal });
+  },
+  quickSearch(
+    keyword: string,
+    limit = 6,
+    signal?: AbortSignal,
+  ) {
+    const params = new URLSearchParams({
+      q: keyword.trim(),
+      compact: "true",
+      page: "1",
+      limit: String(limit),
+      sort: "latest",
+    });
+    return apiRequest<PaginatedProductSearchResults>(
+      `/products?${params.toString()}`,
+      { signal },
+    );
   },
   detail(slug: string) {
     return apiRequest<Product>(`/products/${slug}`);

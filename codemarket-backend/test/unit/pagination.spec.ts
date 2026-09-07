@@ -51,6 +51,57 @@ describe('pagination/scalability regressions', () => {
     }));
   });
 
+  it('uses a bounded compact projection for quick product search', async () => {
+    const prisma = {
+      product: {
+        findMany: jest.fn().mockResolvedValue([
+          {
+            id: 'product-1',
+            title: 'Next Dashboard',
+            slug: 'next-dashboard',
+            shortDescription: 'A dashboard',
+            price: 120_000,
+            category: { id: 'category-1', name: 'UI Kits', slug: 'ui-templates' },
+            seller: { id: 'seller-1', shopName: 'PHODEV', slug: 'phodev' },
+            images: [{ url: '/uploads/next-dashboard.png' }],
+          },
+        ]),
+        count: jest.fn().mockResolvedValue(1),
+      },
+    } as any;
+    const service = new ProductsService(prisma, {} as any);
+
+    const result = await service.findAll({
+      q: 'next',
+      compact: true,
+      page: 1,
+      limit: 6,
+    } as any);
+
+    const args = prisma.product.findMany.mock.calls[0][0];
+    expect(args).toEqual(expect.objectContaining({ skip: 0, take: 6 }));
+    expect(args.select).toEqual(
+      expect.objectContaining({
+        id: true,
+        title: true,
+        slug: true,
+        price: true,
+      }),
+    );
+    expect(args).not.toHaveProperty('include');
+    expect(JSON.stringify(args.where)).not.toContain('description');
+    expect(result.items[0]).toEqual({
+      id: 'product-1',
+      title: 'Next Dashboard',
+      slug: 'next-dashboard',
+      shortDescription: 'A dashboard',
+      price: 120_000,
+      image: '/uploads/next-dashboard.png',
+      category: { id: 'category-1', name: 'UI Kits', slug: 'ui-templates' },
+      seller: { id: 'seller-1', shopName: 'PHODEV', slug: 'phodev' },
+    });
+  });
+
   it('preserves the legacy downloads/page response while paging SQL product groups', async () => {
     const prisma = {
       $queryRaw: jest

@@ -31,7 +31,10 @@ export default function AdminSellerTransactionsPage() {
   async function load() {
     setLoading(true);
     try {
-      const result = await adminApi.pendingSellerTransactions({ page, limit: 20 });
+      const result = await adminApi.pendingSellerTransactions({
+        page,
+        limit: 20,
+      });
       setItems(result.items);
       setPage(result.page);
       setTotalPages(result.totalPages);
@@ -103,15 +106,6 @@ export default function AdminSellerTransactionsPage() {
       />
 
       <section className="neo-card bg-white p-5">
-        {loading && items.length === 0 ? (
-          <AdminLoadingState label="ĐANG TẢI GIAO DỊCH..." />
-        ) : null}
-        {loading && items.length > 0 ? (
-          <p className="mb-3 text-sm font-black uppercase text-muted" role="status">
-            Đang cập nhật giao dịch...
-          </p>
-        ) : null}
-
         <div className="overflow-x-auto">
           <table className="w-full min-w-[1180px] border-collapse text-left">
             <thead>
@@ -146,6 +140,27 @@ export default function AdminSellerTransactionsPage() {
               </tr>
             </thead>
             <tbody>
+              {loading && items.length === 0 ? (
+                <tr>
+                  <td colSpan={11} className="p-3">
+                    <AdminLoadingState label="ĐANG TẢI GIAO DỊCH..." />
+                  </td>
+                </tr>
+              ) : null}
+
+              {loading && items.length > 0 ? (
+                <tr>
+                  <td colSpan={11} className="p-3">
+                    <p
+                      className="text-sm font-black uppercase text-muted"
+                      role="status"
+                    >
+                      Đang cập nhật giao dịch...
+                    </p>
+                  </td>
+                </tr>
+              ) : null}
+
               {items.map((item) => (
                 <tr key={item.id} className="border-b-2 border-black align-top">
                   <td
@@ -154,6 +169,7 @@ export default function AdminSellerTransactionsPage() {
                   >
                     {item.id}
                   </td>
+
                   <td className="max-w-[240px] p-3 font-bold">
                     <span className="line-clamp-2 break-words">
                       {item.product?.title ??
@@ -161,6 +177,7 @@ export default function AdminSellerTransactionsPage() {
                         "-"}
                     </span>
                   </td>
+
                   <td className="max-w-[220px] p-3 font-semibold">
                     <span
                       className="block truncate"
@@ -171,32 +188,43 @@ export default function AdminSellerTransactionsPage() {
                         "-"}
                     </span>
                   </td>
+
                   <td
                     className="max-w-[200px] truncate p-3 font-semibold"
                     title={item.seller?.shopName}
                   >
                     {item.seller?.shopName ?? "-"}
                   </td>
+
                   <td className="p-3 text-right font-black tabular-nums">
                     {formatCurrency(item.order?.total ?? item.grossAmount)}
                   </td>
+
                   <td className="p-3 text-right font-black tabular-nums">
                     {formatCurrency(item.platformFee)}
                   </td>
+
                   <td className="p-3 text-right font-black tabular-nums">
                     {item.platformFeeRate ?? 0}%
                   </td>
+
                   <td className="p-3 text-right font-black tabular-nums">
                     {formatCurrency(item.netAmount)}
                   </td>
+
                   <td className="p-3">
-                    <StatusBadge value={item.status} domain="seller_transaction" />
+                    <StatusBadge
+                      value={item.status}
+                      domain="seller_transaction"
+                    />
                   </td>
+
                   <td className="p-3 font-semibold">
                     {item.order?.paidAt
                       ? new Date(item.order.paidAt).toLocaleDateString("vi-VN")
                       : "-"}
                   </td>
+
                   <td className="p-3">
                     <div className="flex justify-end gap-2">
                       <Button
@@ -209,9 +237,13 @@ export default function AdminSellerTransactionsPage() {
                           })
                         }
                       >
-                        <CheckCircle2 aria-hidden="true" className="h-4 w-4 shrink-0" />
+                        <CheckCircle2
+                          aria-hidden="true"
+                          className="h-4 w-4 shrink-0"
+                        />
                         {actionId === item.id ? "Đang xử lý..." : "Duyệt tiền"}
                       </Button>
+
                       {item.status === "pending" ? (
                         <Button
                           variant="secondary"
@@ -223,7 +255,10 @@ export default function AdminSellerTransactionsPage() {
                             })
                           }
                         >
-                          <CirclePause aria-hidden="true" className="h-4 w-4 shrink-0" />
+                          <CirclePause
+                            aria-hidden="true"
+                            className="h-4 w-4 shrink-0"
+                          />
                           Giữ tiền
                         </Button>
                       ) : null}
@@ -240,7 +275,14 @@ export default function AdminSellerTransactionsPage() {
             Không có giao dịch chờ duyệt.
           </div>
         ) : null}
-        {!loading ? <Pagination page={page} totalPages={totalPages} disabled={loading} onPageChange={setPage} /> : null}
+        {!loading ? (
+          <Pagination
+            page={page}
+            totalPages={totalPages}
+            disabled={loading}
+            onPageChange={setPage}
+          />
+        ) : null}
       </section>
 
       <ConfirmDialog
@@ -292,7 +334,10 @@ export default function AdminSellerTransactionsPage() {
               },
               {
                 label: "Trạng thái hiện tại",
-                value: getStatusLabel("seller_transaction", pendingAction.transaction.status),
+                value: getStatusLabel(
+                  "seller_transaction",
+                  pendingAction.transaction.status,
+                ),
               },
               {
                 label: "Sau thao tác",
