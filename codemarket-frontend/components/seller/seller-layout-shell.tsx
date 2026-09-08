@@ -3,7 +3,6 @@
   import { useCallback, useEffect, useState, type ReactNode } from "react";
   import { usePathname } from "next/navigation";
   import {
-    BarChart3,
     Boxes,
     CircleHelp,
     CreditCard,
@@ -44,7 +43,6 @@
       label: "Tài chính",
       icon: Wallet,
       items: [
-        { href: "/seller/revenue", label: "Doanh thu", icon: BarChart3 },
         { href: "/seller/wallet", label: "Ví & giao dịch", icon: Wallet },
         { href: "/seller/payouts", label: "Rút tiền", icon: CreditCard },
         { href: "/seller/payout-method", label: "Ngân hàng", icon: Landmark },

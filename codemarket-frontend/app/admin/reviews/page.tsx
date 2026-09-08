@@ -140,7 +140,7 @@ export default function AdminReviewsPage() {
       <div className="grid gap-4">
         {items.map((r) => (
             <article key={r.id} className="neo-card bg-white p-5">
-              <div className="flex flex-col justify-between gap-3 border-b-2 border-black pb-3 sm:flex-row">
+              <div className="flex flex-col items-start justify-between gap-3 border-b-2 border-black pb-3 sm:flex-row">
                 <div className="min-w-0">
                   <p
                     className="line-clamp-2 break-words font-black"

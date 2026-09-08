@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
 import {
+  ArrowRight,
   Banknote,
   Boxes,
   CreditCard,
@@ -18,6 +20,8 @@ import { useAdminActionCounts } from "@/components/admin/admin-action-counts-con
 import { AdminErrorState } from "@/components/admin/admin-error-state";
 import { AdminLoadingState } from "@/components/admin/admin-loading-state";
 import { AdminStatCard } from "@/components/admin/admin-stat-card";
+import { CompactProductRanking } from "@/components/product-ranking/compact-product-ranking";
+import { buttonClassName } from "@/components/ui/button";
 import { Toast } from "@/components/ui/toast";
 import { adminApi } from "@/lib/admin";
 import { formatCurrency } from "@/lib/utils";
@@ -28,6 +32,7 @@ export default function AdminOverviewPage() {
   const [reportLoading, setReportLoading] = useState(true);
   const [reportError, setReportError] = useState(false);
   const [message, setMessage] = useState("");
+  const [reportReloadKey, setReportReloadKey] = useState(0);
   const {
     counts,
     loading: actionCountsLoading,
@@ -36,20 +41,17 @@ export default function AdminOverviewPage() {
   } = useAdminActionCounts();
 
   useEffect(() => {
+    setReportLoading(true);
     setReportError(false);
     adminApi
       .reports()
       .then(setReport)
-      .catch((error) => {
+      .catch(() => {
         setReportError(true);
-        setMessage(
-          error instanceof Error
-            ? error.message
-            : "Không thể tải báo cáo quản trị",
-        );
+        setMessage("Không thể tải báo cáo quản trị.");
       })
       .finally(() => setReportLoading(false));
-  }, []);
+  }, [reportReloadKey]);
 
   return (
     <div>
@@ -142,14 +144,6 @@ export default function AdminOverviewPage() {
         ) : null}
       </section>
 
-      {reportLoading ? (
-        <AdminLoadingState label="ĐANG TẢI BÁO CÁO QUẢN TRỊ..." />
-      ) : null}
-      {!reportLoading && reportError ? (
-        <AdminErrorState
-          message="Không thể tải báo cáo quản trị. Vui lòng thử lại trang."
-        />
-      ) : null}
       <div className="grid gap-4 md:grid-cols-5">
         <AdminStatCard
           label="Người dùng"
@@ -213,26 +207,46 @@ export default function AdminOverviewPage() {
         />
       </div>
       <div className="mt-6 neo-card bg-white p-5">
-        <h2 className="border-b-2 border-black pb-3 neo-card-title">
-          Sản phẩm bán chạy
-        </h2>
-        <div className="mt-4 grid gap-3">
-          {(report?.topProducts ?? []).map((product) => (
-            <div
-              key={product.id}
-              className="border-2 border-black bg-paper p-3 shadow-brutal-sm"
-            >
-              <p className="font-black text-black">{product.title}</p>
-              <p className="text-sm font-semibold text-muted">
-                {product.salesCount} lượt bán
-              </p>
-            </div>
-          ))}
-          {!reportLoading && !reportError && report?.topProducts.length === 0 ? (
-            <p className="font-semibold text-muted">
-              Chưa có dữ liệu sản phẩm bán chạy.
+        <div className="flex flex-col justify-between gap-3 border-b-2 border-black pb-3 sm:flex-row sm:items-start">
+          <div>
+            <h2 className="neo-card-title">Sản phẩm bán chạy</h2>
+            <p className="mt-1 text-sm font-semibold text-muted">
+              Xếp theo số lượng đã bán, toàn thời gian.
             </p>
-          ) : null}
+          </div>
+          <Link
+            href="/admin/products"
+            className={buttonClassName("secondary", "h-10 w-full sm:w-auto")}
+          >
+            <span>Xem tất cả</span>
+            <ArrowRight aria-hidden="true" className="h-4 w-4 shrink-0" />
+          </Link>
+        </div>
+        <div className="mt-4">
+          <CompactProductRanking
+            items={(report?.topProducts ?? []).map((product) => ({
+              id: product.id,
+              title: product.title,
+              slug: product.slug,
+              thumbnail: product.thumbnail,
+              soldCount: product.salesCount,
+              secondaryText: product.seller?.shopName
+                ? "bởi " + product.seller.shopName
+                : null,
+              availability: product.status,
+              isAvailable: true,
+              href: "/admin/products/" + product.id,
+            }))}
+            loading={reportLoading}
+            error={reportError}
+            onRetry={() => setReportReloadKey((current) => current + 1)}
+            emptyTitle="Chưa có dữ liệu sản phẩm bán chạy."
+            emptyDescription="Sản phẩm sẽ xuất hiện sau khi có đơn hàng đã thanh toán."
+            ariaLabel="Sản phẩm bán chạy trên marketplace"
+            errorMessage="Không thể tải dữ liệu sản phẩm bán chạy."
+            showRevenue={false}
+            skeletonCount={5}
+          />
         </div>
       </div>
       <Toast message={message} type="error" />

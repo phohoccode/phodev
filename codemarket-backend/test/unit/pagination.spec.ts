@@ -315,7 +315,15 @@ describe('pagination/scalability regressions', () => {
       sellerProfile: { count: jest.fn().mockResolvedValue(2) },
       product: {
         count: jest.fn().mockResolvedValue(8),
-        findMany: jest.fn().mockResolvedValue([{ id: 'product-1', title: 'Product', slug: 'product', salesCount: 5 }]),
+        findMany: jest.fn().mockResolvedValue([{
+          id: 'product-1',
+          title: 'Product',
+          slug: 'product',
+          salesCount: 5,
+          status: 'approved',
+          images: [{ url: '/product.png' }],
+          seller: { id: 'seller-1', shopName: 'PHOHOCCODE', slug: 'phohoccode' },
+        }]),
       },
       order: { count: jest.fn().mockResolvedValue(12), aggregate: jest.fn().mockResolvedValue({ _sum: { total: 900 } }) },
       $queryRaw: jest.fn().mockResolvedValue([{ month: '2026-01', revenue: '900' }]),
@@ -328,10 +336,23 @@ describe('pagination/scalability regressions', () => {
       products: 8,
       orders: 12,
       totalRevenue: 900,
+      topProducts: [{
+        id: 'product-1',
+        thumbnail: '/product.png',
+        seller: { id: 'seller-1', shopName: 'PHOHOCCODE', slug: 'phohoccode' },
+      }],
       monthlyRevenue: [{ month: '2026-01', revenue: 900 }],
     });
     expect(prisma.order.aggregate).toHaveBeenCalled();
     expect(prisma.order.findMany).toBeUndefined();
+    expect(prisma.product.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      orderBy: [{ salesCount: 'desc' }, { id: 'desc' }],
+      take: 5,
+      select: expect.objectContaining({
+        images: expect.objectContaining({ take: 1, select: { url: true } }),
+        seller: { select: { id: true, shopName: true, slug: true } },
+      }),
+    }));
   });
 
   it('ranks seller revenue products deterministically and selects thumbnails only', async () => {

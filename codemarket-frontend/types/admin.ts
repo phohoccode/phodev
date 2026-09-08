@@ -146,6 +146,13 @@ export interface AdminReport {
     title: string;
     slug: string;
     salesCount: number;
+    status: AdminProduct["status"];
+    thumbnail?: string | null;
+    seller: {
+      id: string;
+      shopName: string;
+      slug: string;
+    };
   }>;
   monthlyRevenue: Array<{ month: string; revenue: number }>;
 }

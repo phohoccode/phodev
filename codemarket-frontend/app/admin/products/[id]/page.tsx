@@ -29,7 +29,9 @@ export default function AdminProductFilesPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [history, setHistory] = useState<AdminProductFile[]>([]);
-  const [historyNextCursor, setHistoryNextCursor] = useState<string | null>(null);
+  const [historyNextCursor, setHistoryNextCursor] = useState<string | null>(
+    null,
+  );
   const [historyHasMore, setHistoryHasMore] = useState(false);
   const [historyLoading, setHistoryLoading] = useState(true);
   const [historyLoadingMore, setHistoryLoadingMore] = useState(false);
@@ -183,14 +185,14 @@ export default function AdminProductFilesPage() {
               className={buttonClassName("secondary")}
             >
               <ExternalLink aria-hidden="true" className="h-4 w-4" />
-              Xem người bán
+              Trang người bán
             </Link>
             {data.product.status === "approved" && !data.product.deletedAt ? (
               <Link
                 href={`/products/${data.product.slug}`}
                 className={buttonClassName("secondary")}
               >
-                Trang công khai
+                Xem sản phẩm
               </Link>
             ) : null}
           </div>
@@ -227,11 +229,14 @@ export default function AdminProductFilesPage() {
       <section className="neo-card bg-white p-5">
         <h2 className="text-xl font-black uppercase">Lịch sử phiên bản</h2>
         <p className="mt-1 text-sm font-semibold text-muted">
-          Các phiên bản trước được giữ lại làm lịch sử kiểm tra bất biến; quản trị
-          viên chỉ có thể tải xuống để kiểm tra.
+          Các phiên bản trước được giữ lại làm lịch sử kiểm tra bất biến; quản
+          trị viên chỉ có thể tải xuống để kiểm tra.
         </p>
         {historyLoading ? (
-          <p className="mt-4 border-2 border-black bg-paper p-4 font-bold" role="status">
+          <p
+            className="mt-4 border-2 border-black bg-paper p-4 font-bold"
+            role="status"
+          >
             Đang tải lịch sử phiên bản...
           </p>
         ) : null}
@@ -244,7 +249,7 @@ export default function AdminProductFilesPage() {
               className="mt-3"
               onClick={() =>
                 void loadHistory(
-                  history.length ? historyNextCursor ?? undefined : undefined,
+                  history.length ? (historyNextCursor ?? undefined) : undefined,
                   history.length === 0,
                 )
               }
@@ -304,9 +309,9 @@ function ProductFileCard({
           <div className="flex flex-wrap items-center gap-2">
             <h3 className="font-black">v{file.version ?? "Bản cũ"}</h3>
             <StatusBadge
-                value={file.isCurrent ? "current" : "historical"}
-                domain="file_state"
-                label={file.isCurrent ? "Đang sử dụng" : "Lịch sử"}
+              value={file.isCurrent ? "current" : "historical"}
+              domain="file_state"
+              label={file.isCurrent ? "Đang sử dụng" : "Lịch sử"}
             />
           </div>
           <p
@@ -354,7 +359,10 @@ function ProductFileCard({
           onClick={onDownload}
         >
           {downloading ? (
-            <Loader2 aria-hidden="true" className="h-4 w-4 shrink-0 animate-spin" />
+            <Loader2
+              aria-hidden="true"
+              className="h-4 w-4 shrink-0 animate-spin"
+            />
           ) : (
             <Download aria-hidden="true" className="h-4 w-4 shrink-0" />
           )}

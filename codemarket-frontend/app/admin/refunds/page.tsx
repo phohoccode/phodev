@@ -99,7 +99,7 @@ export default function AdminRefundsPage() {
       <div className="grid gap-4">
         {items.map((refund) => (
           <article key={refund.id} className="neo-card bg-white p-5">
-            <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start">
+            <div className="flex flex-col justify-between gap-3 sm:flex-row items-start">
               <div className="min-w-0">
                 <p className="font-black uppercase text-black">
                   {refund.order.orderNumber} · {refund.orderItem.productTitle}

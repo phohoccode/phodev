@@ -1,8 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { ErrorState } from "@/components/common/error-state";
 import {
   Banknote,
   Package,
@@ -11,6 +10,8 @@ import {
   ShoppingBag,
 } from "lucide-react";
 import { buttonClassName } from "@/components/ui/button";
+import { CompactProductRanking } from "@/components/product-ranking/compact-product-ranking";
+import { SellerRevenueChart } from "@/components/seller/revenue/seller-revenue-chart";
 import { Toast } from "@/components/ui/toast";
 import { SellerStatCard } from "@/components/seller/seller-stat-card";
 import { sellerApi } from "@/lib/seller";
@@ -21,38 +22,55 @@ import type { SellerRevenue } from "@/types/seller";
 export default function SellerOverviewPage() {
   const [productTotal, setProductTotal] = useState(0);
   const [revenue, setRevenue] = useState<SellerRevenue | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [loadError, setLoadError] = useState("");
+  const [productLoading, setProductLoading] = useState(true);
+  const [revenueLoading, setRevenueLoading] = useState(true);
+  const [revenueRefreshing, setRevenueRefreshing] = useState(false);
+  const [productError, setProductError] = useState("");
+  const [revenueError, setRevenueError] = useState("");
   const [message, setMessage] = useState("");
+  const hasLoadedRevenueRef = useRef(false);
 
   useEffect(() => {
-    async function load() {
-      setLoadError("");
+    async function loadProductTotal() {
+      setProductLoading(true);
+      setProductError("");
       try {
-        const [productData, revenueData] = await Promise.all([
-          sellerApi.getProductsPage({ page: 1, limit: 1 }),
-          sellerApi.getRevenue(),
-        ]);
+        const productData = await sellerApi.getProductsPage({ page: 1, limit: 1 });
         setProductTotal(productData.total);
-        setRevenue(revenueData);
-      } catch (error) {
-        setLoadError(
-          error instanceof Error
-            ? error.message
-            : VI.MESSAGES.CANNOT_LOAD_MARKETPLACE,
-        );
-        setMessage(
-          error instanceof Error
-            ? error.message
-            : VI.MESSAGES.CANNOT_LOAD_MARKETPLACE,
-        );
+      } catch {
+        const safeMessage = "Không thể tải tổng số sản phẩm.";
+        setProductError(safeMessage);
+        setMessage(safeMessage);
       } finally {
-        setLoading(false);
+        setProductLoading(false);
       }
     }
 
-    void load();
+    void loadProductTotal();
   }, []);
+
+  const loadRevenue = useCallback(async () => {
+    const initialLoad = !hasLoadedRevenueRef.current;
+    if (initialLoad) setRevenueLoading(true);
+    else setRevenueRefreshing(true);
+    setRevenueError("");
+
+    try {
+      setRevenue(await sellerApi.getRevenue());
+      hasLoadedRevenueRef.current = true;
+    } catch {
+      const safeMessage = "Không thể tải dữ liệu doanh thu. Vui lòng thử lại.";
+      setRevenueError(safeMessage);
+      setMessage(safeMessage);
+    } finally {
+      if (initialLoad) setRevenueLoading(false);
+      else setRevenueRefreshing(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadRevenue();
+  }, [loadRevenue]);
 
   return (
     <div>
@@ -65,26 +83,21 @@ export default function SellerOverviewPage() {
         </h1>
       </div>
 
-      {loading ? (
-        <div className="neo-card mb-6 bg-white p-6 font-black uppercase">
-          {VI.DASHBOARD.LOADING_SELLER_DASHBOARD}
-        </div>
-      ) : null}
-      {!loading && loadError ? (
-        <ErrorState message="Không thể tải bảng điều khiển người bán. Vui lòng thử lại." />
-      ) : null}
-
-      <div className="grid gap-4 md:grid-cols-4">
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <SellerStatCard
           label={VI.NAV.PRODUCTS}
-          value={loading ? "Đang tải..." : loadError ? "—" : productTotal}
+          value={productLoading ? "Đang tải..." : productError ? "—" : productTotal}
           tone="yellow"
           icon={Package}
         />
         <SellerStatCard
           label={VI.SELLER.SALES}
           value={
-            loading ? "Đang tải..." : loadError ? "—" : revenue?.totalSales ?? 0
+            revenueLoading && !revenue
+              ? "Đang tải..."
+              : revenueError && !revenue
+                ? "—"
+                : revenue?.totalSales ?? 0
           }
           tone="blue"
           icon={ShoppingBag}
@@ -92,9 +105,9 @@ export default function SellerOverviewPage() {
         <SellerStatCard
           label={VI.SELLER.TOTAL_REVENUE}
           value={
-            loading
+            revenueLoading && !revenue
               ? "Đang tải..."
-              : loadError
+              : revenueError && !revenue
                 ? "—"
                 : formatCurrency(revenue?.totalRevenue ?? 0)
           }
@@ -104,9 +117,9 @@ export default function SellerOverviewPage() {
         <SellerStatCard
           label={VI.SELLER.ORDER_PENDING}
           value={
-            loading
+            revenueLoading && !revenue
               ? "Đang tải..."
-              : loadError
+              : revenueError && !revenue
                 ? "—"
                 : revenue?.orderItemCount ?? 0
           }
@@ -115,47 +128,53 @@ export default function SellerOverviewPage() {
         />
       </div>
 
-      <div className="mt-6 grid gap-6 lg:grid-cols-2">
+      <div id="revenue" className="mt-6 scroll-mt-24">
+        <SellerRevenueChart
+          monthlyRevenue={revenue?.monthlyRevenue ?? []}
+          loading={revenueLoading && !revenue}
+          refreshing={revenueRefreshing}
+          error={revenueError || undefined}
+          onRetry={() => void loadRevenue()}
+        />
+      </div>
+
+      <div className="mt-6">
         <div className="neo-card bg-white p-5">
-          <h2 className="border-b-2 border-black pb-3 neo-card-title">
-            {VI.SELLER.TOP_PRODUCTS}
-          </h2>
-          <div className="mt-4 grid gap-3">
-            {(revenue?.topProducts ?? []).map((product) => (
-              <div
-                key={product.productId}
-                className="border-2 border-black bg-paper p-3 shadow-brutal-sm"
-              >
-                <p className="font-black text-black">{product.title}</p>
-                <p className="text-sm font-semibold text-muted">
-                  {product.sales} lượt bán - {formatCurrency(product.revenue)}
-                </p>
-              </div>
-            ))}
-            {!loading && !loadError && !revenue?.topProducts.length ? (
-              <p className="font-semibold text-muted">
-                {VI.SELLER.NO_PAID_SALES_YET}
+          <div className="flex flex-col justify-between gap-3 border-b-2 border-black pb-3 sm:flex-row sm:items-start">
+            <div>
+              <h2 className="neo-card-title">{VI.SELLER.TOP_PRODUCTS}</h2>
+              <p className="mt-1 text-sm font-semibold text-muted">
+                Xếp theo doanh thu, toàn thời gian.
               </p>
-            ) : null}
+            </div>
           </div>
-        </div>
-        <div className="neo-card bg-white p-5">
-          <h2 className="border-b-2 border-black pb-3 neo-card-title">
-            {VI.SELLER.NEXT_ACTION}
-          </h2>
-          <p className="mt-4 text-sm font-semibold leading-6 text-muted">
-            {VI.SELLER.CREATE_OR_UPDATE_PRODUCTS}
-          </p>
-          <Link
-            href="/seller/products/create"
-            className={buttonClassName(
-              "pink",
-              "mt-5 inline-flex items-center gap-2",
-            )}
-          >
-            <Plus aria-hidden="true" className="h-5 w-5" />
-            Đăng sản phẩm mới
-          </Link>
+          <div className="mt-4">
+            <CompactProductRanking
+              items={(revenue?.topProducts ?? []).slice(0, 3).map((product) => ({
+                id: product.productId,
+                title: product.title,
+                slug: product.slug,
+                thumbnail: product.thumbnail,
+                soldCount: product.sales,
+                revenue: product.revenue,
+                availability: product.isAvailable === false
+                  ? "unavailable"
+                  : product.status,
+                isAvailable: product.isAvailable,
+                href: product.isAvailable === false
+                  ? null
+                  : "/seller/products/" + product.productId + "/edit",
+              }))}
+              loading={revenueLoading && !revenue}
+              refreshing={revenueRefreshing}
+              error={Boolean(revenueError)}
+              onRetry={() => void loadRevenue()}
+              emptyTitle="Chưa có sản phẩm phát sinh doanh thu."
+              emptyDescription="Dữ liệu sẽ xuất hiện khi sản phẩm của bạn có đơn hàng đã thanh toán."
+              ariaLabel="Sản phẩm hàng đầu của gian hàng"
+              errorMessage="Không thể tải dữ liệu sản phẩm của gian hàng."
+            />
+          </div>
         </div>
       </div>
       <Toast message={message} type="error" />

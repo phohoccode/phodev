@@ -1291,7 +1291,25 @@ export class AdminService {
         `,
       this.prisma.product.findMany({
         where: { deletedAt: null },
-        select: { id: true, title: true, slug: true, salesCount: true },
+        select: {
+          id: true,
+          title: true,
+          slug: true,
+          salesCount: true,
+          status: true,
+          images: {
+            orderBy: [
+              { isThumbnail: 'desc' },
+              { sortOrder: 'asc' },
+              { id: 'asc' },
+            ],
+            take: 1,
+            select: { url: true },
+          },
+          seller: {
+            select: { id: true, shopName: true, slug: true },
+          },
+        },
         orderBy: [{ salesCount: "desc" }, { id: "desc" }],
         take: 5,
       }),
@@ -1302,7 +1320,15 @@ export class AdminService {
       products,
       orders,
       totalRevenue: Number(paidSummary._sum.total ?? 0),
-      topProducts,
+      topProducts: topProducts.map((product) => ({
+        id: product.id,
+        title: product.title,
+        slug: product.slug,
+        salesCount: product.salesCount,
+        status: product.status,
+        thumbnail: product.images?.[0]?.url ?? null,
+        seller: product.seller,
+      })),
       monthlyRevenue: monthlyRevenue.map((item) => ({
         month: item.month,
         revenue: Number(item.revenue),

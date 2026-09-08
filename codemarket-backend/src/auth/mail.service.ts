@@ -127,7 +127,7 @@ export class MailService {
   }
 
   async sendSellerSaleSuccessEmail(payload: SellerSaleSuccessEmailPayload) {
-    const revenueUrl = payload.revenueUrl ?? `${this.frontendUrl()}/seller/revenue`;
+    const revenueUrl = payload.revenueUrl ?? `${this.frontendUrl()}/seller`;
     await this.send({
       to: payload.to,
       subject: `Bạn có đơn hàng mới trên ${this.appName()}`,

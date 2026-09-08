@@ -210,9 +210,9 @@ export const quickSearchRoutes: readonly QuickSearchRoute[] = [
   {
     id: "seller-finance",
     label: "Tài chính người bán",
-    description: "Xem doanh thu và giao dịch",
-    href: "/seller/revenue",
-    keywords: ["seller finance", "revenue", "doanh thu", "tài chính"],
+    description: "Xem ví và lịch sử giao dịch",
+    href: "/seller/wallet",
+    keywords: ["seller finance", "ví", "giao dịch", "tài chính"],
     icon: WalletCards,
     audience: "seller",
     priority: 76,

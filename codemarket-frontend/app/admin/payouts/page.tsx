@@ -110,7 +110,7 @@ export default function AdminPayoutsPage() {
       <div className="grid gap-4">
         {items.map((item) => (
           <article key={item.id} className="neo-card min-w-0 bg-white p-5">
-            <div className="flex min-w-0 flex-col justify-between gap-3 sm:flex-row sm:items-start">
+            <div className="flex min-w-0 flex-col justify-between gap-3 sm:flex-row items-start">
               <div className="min-w-0">
                 <p className="text-2xl font-black tabular-nums text-black">
                   {formatCurrency(item.amount)}
