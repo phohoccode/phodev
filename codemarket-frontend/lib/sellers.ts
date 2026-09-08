@@ -1,18 +1,40 @@
-import type { PaginatedProducts, SellerPublicProfile } from '@/types/product';
-import { apiRequest } from './api';
+import type {
+  PaginatedProducts,
+  SellerFollowState,
+  SellerPublicProfile,
+} from "@/types/product";
+import { apiRequest } from "./api";
 
 function qs(params: Record<string, string | number | undefined>) {
   const search = new URLSearchParams();
   Object.entries(params).forEach(([key, value]) => {
-    if (value !== undefined && value !== '' && value !== 'all') search.set(key, String(value));
+    if (value !== undefined && value !== "" && value !== "all")
+      search.set(key, String(value));
   });
   const value = search.toString();
-  return value ? `?${value}` : '';
+  return value ? `?${value}` : "";
 }
 
 export const sellersApi = {
   profile(slug: string) {
     return apiRequest<SellerPublicProfile>(`/sellers/${slug}`);
+  },
+  followState(sellerId: string) {
+    return apiRequest<SellerFollowState>(
+      `/sellers/${encodeURIComponent(sellerId)}/follow`,
+    );
+  },
+  follow(sellerId: string) {
+    return apiRequest<SellerFollowState>(
+      `/sellers/${encodeURIComponent(sellerId)}/follow`,
+      { method: "POST" },
+    );
+  },
+  unfollow(sellerId: string) {
+    return apiRequest<SellerFollowState>(
+      `/sellers/${encodeURIComponent(sellerId)}/follow`,
+      { method: "DELETE" },
+    );
   },
   products(
     slug: string,
@@ -25,6 +47,8 @@ export const sellersApi = {
       sortOrder?: string;
     } = {},
   ) {
-    return apiRequest<PaginatedProducts>(`/sellers/${slug}/products${qs(params)}`);
+    return apiRequest<PaginatedProducts>(
+      `/sellers/${slug}/products${qs(params)}`,
+    );
   },
 };

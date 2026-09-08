@@ -1,0 +1,292 @@
+import { type INestApplication } from "@nestjs/common";
+import { ConfigService } from "@nestjs/config";
+import { JwtModule, JwtService } from "@nestjs/jwt";
+import { PassportModule } from "@nestjs/passport";
+import { Test } from "@nestjs/testing";
+import { RoleName, SellerStatus } from "@prisma/client";
+import { JwtStrategy } from "../../src/auth/strategies/jwt.strategy";
+import { JwtAuthGuard } from "../../src/common/guards/jwt-auth.guard";
+import { PrismaService } from "../../src/prisma/prisma.service";
+import { SellerRankingService } from "../../src/sellers/seller-ranking.service";
+import { SellersController } from "../../src/sellers/sellers.controller";
+import { SellersService } from "../../src/sellers/sellers.service";
+
+describe("Shop follow foundation (MySQL integration)", () => {
+  const jwtSecret = "shop-follow-integration-secret";
+  const prisma = new PrismaService();
+  let app: INestApplication;
+  let baseUrl: string;
+  let jwtService: JwtService;
+  let buyerAId: string;
+  let buyerBId: string;
+  let targetOwnerId: string;
+  let targetSellerId: string;
+  let otherSellerOwnerId: string;
+  let sequence = 0;
+
+  beforeAll(async () => {
+    await prisma.$connect();
+    const moduleRef = await Test.createTestingModule({
+      imports: [
+        PassportModule.register({ defaultStrategy: "jwt" }),
+        JwtModule.register({ secret: jwtSecret }),
+      ],
+      controllers: [SellersController],
+      providers: [
+        SellersService,
+        JwtStrategy,
+        JwtAuthGuard,
+        { provide: PrismaService, useValue: prisma },
+        {
+          provide: SellerRankingService,
+          useValue: { getRanking: jest.fn() },
+        },
+        {
+          provide: ConfigService,
+          useValue: {
+            get: (key: string) =>
+              key === "JWT_ACCESS_SECRET" ? jwtSecret : undefined,
+          },
+        },
+      ],
+    }).compile();
+
+    app = moduleRef.createNestApplication();
+    app.setGlobalPrefix("api");
+    await app.listen(0);
+    baseUrl = await app.getUrl();
+    jwtService = moduleRef.get(JwtService);
+  });
+
+  beforeEach(async () => {
+    await removeFixtures();
+    sequence = 0;
+    await seedActors();
+  });
+
+  afterAll(async () => {
+    await removeFixtures();
+    await app.close();
+  });
+
+  async function removeFixtures() {
+    await prisma.shopFollow.deleteMany();
+    await prisma.sellerProfile.deleteMany({
+      where: { slug: { startsWith: "shop-follow-test-" } },
+    });
+    await prisma.user.deleteMany({
+      where: { email: { endsWith: "@shop-follow.test" } },
+    });
+  }
+
+  async function createUser(roleName: RoleName) {
+    sequence += 1;
+    const role = await prisma.role.upsert({
+      where: { name: roleName },
+      update: {},
+      create: { name: roleName },
+    });
+    return prisma.user.create({
+      data: {
+        email: `${roleName}-${sequence}@shop-follow.test`,
+        username: `shop-follow-${roleName}-${sequence}`,
+        emailVerified: true,
+        roleId: role.id,
+      },
+    });
+  }
+
+  async function seedActors() {
+    const buyerA = await createUser(RoleName.user);
+    const buyerB = await createUser(RoleName.user);
+    const targetOwner = await createUser(RoleName.seller);
+    const otherSellerOwner = await createUser(RoleName.seller);
+    const targetSeller = await prisma.sellerProfile.create({
+      data: {
+        userId: targetOwner.id,
+        shopName: "Shop Follow Target",
+        slug: "shop-follow-test-target",
+        status: SellerStatus.approved,
+      },
+    });
+    await prisma.sellerProfile.create({
+      data: {
+        userId: otherSellerOwner.id,
+        shopName: "Shop Follow Other",
+        slug: "shop-follow-test-other",
+        status: SellerStatus.approved,
+      },
+    });
+
+    buyerAId = buyerA.id;
+    buyerBId = buyerB.id;
+    targetOwnerId = targetOwner.id;
+    targetSellerId = targetSeller.id;
+    otherSellerOwnerId = otherSellerOwner.id;
+  }
+
+  function tokenFor(userId: string) {
+    return jwtService.sign({ sub: userId });
+  }
+
+  function request(path: string, userId?: string, init: RequestInit = {}) {
+    return fetch(`${baseUrl}/api${path}`, {
+      ...init,
+      headers: {
+        ...(userId ? { Authorization: `Bearer ${tokenFor(userId)}` } : {}),
+        ...init.headers,
+      },
+    });
+  }
+
+  it("keeps the storefront public and returns only the follower count", async () => {
+    const response = await request("/sellers/shop-follow-test-target");
+    const body = (await response.json()) as Record<string, unknown>;
+
+    expect(response.status).toBe(200);
+    expect(body.followerCount).toBe(0);
+    expect(body).not.toHaveProperty("followers");
+    expect(body).not.toHaveProperty("email");
+    expect(body).not.toHaveProperty("userId");
+  });
+
+  it("rejects anonymous follow and unfollow requests", async () => {
+    const [follow, unfollow] = await Promise.all([
+      request(`/sellers/${targetSellerId}/follow`, undefined, {
+        method: "POST",
+      }),
+      request(`/sellers/${targetSellerId}/follow`, undefined, {
+        method: "DELETE",
+      }),
+    ]);
+
+    expect(follow.status).toBe(401);
+    expect(unfollow.status).toBe(401);
+  });
+
+  it("persists status, deduplicates concurrent follows, and keeps counts authoritative", async () => {
+    const initial = await request(
+      `/sellers/${targetSellerId}/follow`,
+      buyerAId,
+    );
+    expect(await initial.json()).toMatchObject({
+      following: false,
+      followerCount: 0,
+    });
+
+    const first = await request(`/sellers/${targetSellerId}/follow`, buyerAId, {
+      method: "POST",
+    });
+    expect(await first.json()).toMatchObject({
+      following: true,
+      followerCount: 1,
+    });
+
+    const duplicate = await request(
+      `/sellers/${targetSellerId}/follow`,
+      buyerAId,
+      { method: "POST" },
+    );
+    expect(await duplicate.json()).toMatchObject({
+      following: true,
+      followerCount: 1,
+    });
+
+    const concurrent = await Promise.all([
+      request(`/sellers/${targetSellerId}/follow`, buyerBId, {
+        method: "POST",
+      }),
+      request(`/sellers/${targetSellerId}/follow`, buyerBId, {
+        method: "POST",
+      }),
+    ]);
+    expect(concurrent.every((response) => response.status === 201)).toBe(true);
+    expect(
+      await prisma.shopFollow.count({ where: { sellerId: targetSellerId } }),
+    ).toBe(2);
+
+    const sellerFollowingAnother = await request(
+      `/sellers/${targetSellerId}/follow`,
+      otherSellerOwnerId,
+      { method: "POST" },
+    );
+    expect(sellerFollowingAnother.status).toBe(201);
+    expect(await sellerFollowingAnother.json()).toMatchObject({
+      following: true,
+      followerCount: 3,
+    });
+
+    const firstUnfollow = await request(
+      `/sellers/${targetSellerId}/follow`,
+      buyerAId,
+      { method: "DELETE" },
+    );
+    expect(await firstUnfollow.json()).toMatchObject({
+      following: false,
+      followerCount: 2,
+    });
+
+    const duplicateUnfollow = await request(
+      `/sellers/${targetSellerId}/follow`,
+      buyerAId,
+      { method: "DELETE" },
+    );
+    expect(await duplicateUnfollow.json()).toMatchObject({
+      following: false,
+      followerCount: 2,
+    });
+  });
+
+  it("blocks self-follow without creating a row", async () => {
+    const response = await request(
+      `/sellers/${targetSellerId}/follow`,
+      targetOwnerId,
+      { method: "POST" },
+    );
+    const body = (await response.json()) as { code?: string };
+
+    expect(response.status).toBe(400);
+    expect(body.code).toBe("CANNOT_FOLLOW_OWN_SHOP");
+    expect(await prisma.shopFollow.count()).toBe(0);
+  });
+
+  it.each([
+    SellerStatus.pending,
+    SellerStatus.rejected,
+    SellerStatus.suspended,
+  ])("does not allow following a %s seller", async (status) => {
+    await prisma.sellerProfile.update({
+      where: { id: targetSellerId },
+      data: { status },
+    });
+
+    const response = await request(
+      `/sellers/${targetSellerId}/follow`,
+      buyerAId,
+      { method: "POST" },
+    );
+    expect(response.status).toBe(404);
+    expect(await prisma.shopFollow.count()).toBe(0);
+  });
+
+  it("returns 404 for a missing seller", async () => {
+    const response = await request("/sellers/missing-seller/follow", buyerAId, {
+      method: "POST",
+    });
+    expect(response.status).toBe(404);
+  });
+
+  it("cascades follows when a follower or seller is hard-deleted", async () => {
+    await prisma.shopFollow.create({
+      data: { followerId: buyerAId, sellerId: targetSellerId },
+    });
+    await prisma.user.delete({ where: { id: buyerAId } });
+    expect(await prisma.shopFollow.count()).toBe(0);
+
+    await prisma.shopFollow.create({
+      data: { followerId: buyerBId, sellerId: targetSellerId },
+    });
+    await prisma.sellerProfile.delete({ where: { id: targetSellerId } });
+    expect(await prisma.shopFollow.count()).toBe(0);
+  });
+});

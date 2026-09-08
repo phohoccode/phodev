@@ -151,7 +151,13 @@ export interface SellerPublicProfile {
   averageRating: number | null;
   reviewCount: number;
   totalSales: number;
+  followerCount: number;
   joinedAt: string;
+}
+
+export interface SellerFollowState {
+  following: boolean;
+  followerCount: number;
 }
 
 export interface ProductFilters {

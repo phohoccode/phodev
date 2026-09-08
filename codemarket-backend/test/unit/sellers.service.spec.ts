@@ -19,6 +19,9 @@ describe("SellersService public profile stats", () => {
           _sum: { salesCount: 5 },
         }),
       },
+      shopFollow: {
+        count: jest.fn().mockResolvedValue(7),
+      },
       $queryRaw: jest.fn().mockResolvedValue([]),
     } as any;
 
@@ -29,6 +32,7 @@ describe("SellersService public profile stats", () => {
       totalSales: 5,
       averageRating: null,
       reviewCount: 0,
+      followerCount: 7,
     });
     expect(prisma.product.aggregate).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -59,9 +63,14 @@ describe("SellersService public profile stats", () => {
           _sum: { salesCount: 5 },
         }),
       },
+      shopFollow: {
+        count: jest.fn().mockResolvedValue(0),
+      },
       $queryRaw: jest
         .fn()
-        .mockResolvedValue([{ sellerId: "seller-pho", ratingSum: 32, reviewCount: 10 }]),
+        .mockResolvedValue([
+          { sellerId: "seller-pho", ratingSum: 32, reviewCount: 10 },
+        ]),
     } as any;
 
     const result = await new SellersService(prisma).findPublicProfile("pho");

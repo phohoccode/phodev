@@ -171,7 +171,7 @@ export function DisputeDetailPage({ admin = false }: { admin?: boolean }) {
       className={
         admin
           ? "min-w-0 max-w-full"
-          : "mx-auto min-w-0 max-w-[90rem] px-3 py-4 sm:px-6 sm:py-6 lg:px-8 lg:py-8"
+          : "mx-auto min-w-0 max-w-[90rem]"
       }
     >
       <div className="neo-panel mb-6 min-w-0 max-w-full bg-paper p-6">

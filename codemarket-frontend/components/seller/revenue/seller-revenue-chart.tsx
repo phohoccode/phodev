@@ -30,18 +30,19 @@ export function SellerRevenueChart({
       className="neo-card bg-white p-5"
       aria-labelledby="seller-revenue-chart-title"
     >
-      <div className="flex min-w-0 flex-col justify-between gap-2 border-b-2 border-black pb-3 sm:flex-row sm:items-start">
+      <div className="flex min-w-0 flex-col justify-between gap-2 border-b-2 border-black pb-3 sm:flex-row items-start">
         <div className="min-w-0">
           <h2 id="seller-revenue-chart-title" className="neo-card-title">
             Doanh thu theo tháng
           </h2>
           <p className="mt-1 text-sm font-semibold text-muted">
-            Doanh thu từ các đơn hàng đã thanh toán trong khoảng dữ liệu báo cáo.
+            Doanh thu từ các đơn hàng đã thanh toán trong khoảng dữ liệu báo
+            cáo.
           </p>
         </div>
         {chartData.length ? (
           <span className="neo-badge shrink-0 bg-paper">
-            {chartData.length} tháng trong báo cáo
+            {chartData.length} tháng gần nhất
           </span>
         ) : null}
       </div>

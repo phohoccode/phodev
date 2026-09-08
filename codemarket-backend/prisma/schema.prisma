@@ -374,6 +374,7 @@ model User {
   emailDeliveries            UserEmailDelivery[]
   notificationPreferences    UserNotificationPreference[]
   identities                 UserIdentity[]
+  followedShops              ShopFollow[]                 @relation("ShopFollowFollower")
   walletAdjustmentsPerformed SellerWalletAdjustment[]     @relation("WalletAdjustmentPerformer")
 
   createdAt  DateTime  @default(now()) @map("created_at")
@@ -424,12 +425,27 @@ model SellerProfile {
   conversations     Conversation[]
   quickReplies      QuickReply[]
   refunds           Refund[]
+  followers         ShopFollow[]
 
   createdAt DateTime  @default(now()) @map("created_at")
   updatedAt DateTime  @updatedAt @map("updated_at")
   deletedAt DateTime? @map("deleted_at")
 
   @@map("seller_profiles")
+}
+
+model ShopFollow {
+  id         String   @id @default(cuid())
+  followerId String   @map("follower_id")
+  sellerId   String   @map("seller_id")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  follower User          @relation("ShopFollowFollower", fields: [followerId], references: [id], onDelete: Cascade)
+  seller   SellerProfile @relation(fields: [sellerId], references: [id], onDelete: Cascade)
+
+  @@unique([followerId, sellerId])
+  @@index([sellerId, createdAt])
+  @@map("shop_follows")
 }
 
 model Category {

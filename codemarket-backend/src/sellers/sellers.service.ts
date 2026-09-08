@@ -1,11 +1,28 @@
-import { Injectable, NotFoundException } from "@nestjs/common";
-import { ProductStatus, SellerStatus, UserStatus } from "@prisma/client";
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from "@nestjs/common";
+import {
+  Prisma,
+  ProductStatus,
+  SellerStatus,
+  UserStatus,
+} from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
 import { SellerProductsQueryDto } from "./dto/seller-products-query.dto";
 import {
   aggregateSellerReputation,
   toSellerReputationStats,
 } from "./seller-reputation";
+
+const PUBLIC_SELLER_VISIBILITY = {
+  deletedAt: null,
+  status: SellerStatus.approved,
+  user: { status: UserStatus.active },
+} satisfies Prisma.SellerProfileWhereInput;
+
+const SELLER_NOT_FOUND_MESSAGE = "Không tìm thấy người bán.";
 
 @Injectable()
 export class SellersService {
@@ -15,24 +32,36 @@ export class SellersService {
     const seller = await this.prisma.sellerProfile.findFirst({
       where: {
         slug,
-        deletedAt: null,
-        status: SellerStatus.approved,
-        user: { status: UserStatus.active },
+        ...PUBLIC_SELLER_VISIBILITY,
       },
-      select: { id: true, shopName: true, slug: true, bio: true, avatarUrl: true, createdAt: true },
+      select: {
+        id: true,
+        shopName: true,
+        slug: true,
+        bio: true,
+        avatarUrl: true,
+        createdAt: true,
+      },
     });
 
-    if (!seller) throw new NotFoundException("Không tìm thấy người bán.");
+    if (!seller) throw new NotFoundException(SELLER_NOT_FOUND_MESSAGE);
 
-    const productWhere = { sellerId: seller.id, status: ProductStatus.approved, deletedAt: null };
-    const [productAggregate, reputationRows] = await Promise.all([
-      this.prisma.product.aggregate({
-        where: productWhere,
-        _count: { _all: true },
-        _sum: { salesCount: true },
-      }),
-      aggregateSellerReputation(this.prisma, [seller.id]),
-    ]);
+    const productWhere = {
+      sellerId: seller.id,
+      status: ProductStatus.approved,
+      deletedAt: null,
+    };
+    const [productAggregate, reputationRows, followerCount] = await Promise.all(
+      [
+        this.prisma.product.aggregate({
+          where: productWhere,
+          _count: { _all: true },
+          _sum: { salesCount: true },
+        }),
+        aggregateSellerReputation(this.prisma, [seller.id]),
+        this.prisma.shopFollow.count({ where: { sellerId: seller.id } }),
+      ],
+    );
     const totalProducts = productAggregate._count._all;
     const totalSales = productAggregate._sum.salesCount ?? 0;
     // Public reputation is lifetime and review-weighted, shared with ranking.
@@ -49,7 +78,65 @@ export class SellersService {
       averageRating: reputation.averageRating,
       reviewCount: reputation.reviewCount,
       totalSales,
+      followerCount,
       joinedAt: seller.createdAt,
+    };
+  }
+
+  async getFollowState(userId: string, sellerId: string) {
+    await this.findFollowableSeller(sellerId);
+    const [follow, followerCount] = await Promise.all([
+      this.prisma.shopFollow.findUnique({
+        where: { followerId_sellerId: { followerId: userId, sellerId } },
+        select: { id: true },
+      }),
+      this.prisma.shopFollow.count({ where: { sellerId } }),
+    ]);
+
+    return { following: Boolean(follow), followerCount };
+  }
+
+  async follow(userId: string, sellerId: string) {
+    const seller = await this.findFollowableSeller(sellerId);
+    this.assertNotOwnShop(userId, seller.userId);
+
+    try {
+      await this.prisma.shopFollow.create({
+        data: { followerId: userId, sellerId },
+        select: { id: true },
+      });
+    } catch (error) {
+      if (
+        !(
+          error instanceof Prisma.PrismaClientKnownRequestError &&
+          error.code === "P2002"
+        )
+      ) {
+        throw error;
+      }
+    }
+
+    return {
+      following: true,
+      followerCount: await this.prisma.shopFollow.count({
+        where: { sellerId },
+      }),
+    };
+  }
+
+  async unfollow(userId: string, sellerId: string) {
+    const seller = await this.findFollowableSeller(sellerId);
+    this.assertNotOwnShop(userId, seller.userId);
+
+    await this.prisma.shopFollow.deleteMany({
+      where: { followerId: userId, sellerId },
+    });
+
+    return {
+      following: false,
+      followerCount: await this.prisma.shopFollow.count({
+        where: { sellerId },
+      }),
     };
   }
 
@@ -57,14 +144,12 @@ export class SellersService {
     const seller = await this.prisma.sellerProfile.findFirst({
       where: {
         slug,
-        deletedAt: null,
-        status: SellerStatus.approved,
-        user: { status: UserStatus.active },
+        ...PUBLIC_SELLER_VISIBILITY,
       },
       select: { id: true },
     });
 
-    if (!seller) throw new NotFoundException("Không tìm thấy người bán.");
+    if (!seller) throw new NotFoundException(SELLER_NOT_FOUND_MESSAGE);
 
     const page = query.page ?? 1;
     const limit = query.limit ?? 12;
@@ -112,14 +197,35 @@ export class SellersService {
     };
   }
 
+  private async findFollowableSeller(sellerId: string) {
+    const seller = await this.prisma.sellerProfile.findFirst({
+      where: { id: sellerId, ...PUBLIC_SELLER_VISIBILITY },
+      select: { id: true, userId: true },
+    });
+    if (!seller) throw new NotFoundException(SELLER_NOT_FOUND_MESSAGE);
+    return seller;
+  }
+
+  private assertNotOwnShop(userId: string, sellerOwnerId: string) {
+    if (userId === sellerOwnerId) {
+      throw new BadRequestException({
+        code: "CANNOT_FOLLOW_OWN_SHOP",
+        message: "Bạn không thể theo dõi gian hàng của chính mình.",
+      });
+    }
+  }
+
   private orderBy(sort = "latest", order?: "asc" | "desc"): any {
     if (sort === "price_asc") return [{ price: "asc" }, { id: "asc" }];
     if (sort === "price_desc") return [{ price: "desc" }, { id: "desc" }];
     const direction = order ?? "desc";
     const tieDirection = direction === "asc" ? "asc" : "desc";
-    if (sort === "best_selling") return [{ salesCount: direction }, { id: tieDirection }];
-    if (sort === "highest_rating") return [{ averageRating: direction }, { id: tieDirection }];
-    if (sort === "most_reviewed") return [{ reviewCount: direction }, { id: tieDirection }];
+    if (sort === "best_selling")
+      return [{ salesCount: direction }, { id: tieDirection }];
+    if (sort === "highest_rating")
+      return [{ averageRating: direction }, { id: tieDirection }];
+    if (sort === "most_reviewed")
+      return [{ reviewCount: direction }, { id: tieDirection }];
     return [{ createdAt: direction }, { id: tieDirection }];
   }
 

@@ -5,6 +5,7 @@ import { cache } from "react";
 import { ProductGrid } from "@/components/product/product-grid";
 import { Button } from "@/components/ui/button";
 import { ShopAvatar } from "@/components/seller/shop-avatar";
+import { SellerFollowPanel } from "@/components/seller/seller-follow-panel";
 import { apiRequestOrNullOnNotFound } from "@/lib/api";
 import { mediaUrl } from "@/lib/constants";
 import { productsApi } from "@/lib/products";
@@ -111,18 +112,15 @@ export default async function SellerPublicPage({
               ) : null}
             </div>
           </div>
-          <div className="grid grid-cols-3 gap-2 text-center">
-            <Stat label="Sản phẩm" value={seller.totalProducts} />
-            <Stat
-              label="Đánh giá"
-              value={
-                seller.averageRating === null
-                  ? "Chưa có"
-                  : seller.averageRating.toFixed(1)
-              }
-            />
-            <Stat label="Đã bán" value={seller.totalSales} />
-          </div>
+          <SellerFollowPanel
+            sellerId={seller.id}
+            sellerSlug={seller.slug}
+            shopName={seller.shopName}
+            totalProducts={seller.totalProducts}
+            averageRating={seller.averageRating}
+            totalSales={seller.totalSales}
+            initialFollowerCount={seller.followerCount}
+          />
         </div>
       </section>
 
@@ -155,17 +153,6 @@ export default async function SellerPublicPage({
         )}
       </section>
     </main>
-  );
-}
-
-function Stat({ label, value }: { label: string; value: string | number }) {
-  return (
-    <div className="min-w-0 border-2 border-black bg-white p-3 shadow-brutal-sm">
-      <p className="truncate text-xs font-black uppercase text-muted">
-        {label}
-      </p>
-      <p className="text-lg font-black text-black tabular-nums sm:text-xl">{value}</p>
-    </div>
   );
 }
 
