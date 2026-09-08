@@ -51,6 +51,7 @@ import { UserNotificationService } from "../notifications/user-notification.serv
 import { SellerRankingService } from "../sellers/seller-ranking.service";
 import { StorageService } from "../storage/storage.service";
 import type { RealtimeNotification } from "../notifications/user-notification-realtime.service";
+import { ShopActivityEventService } from "../notifications/shop-activity-event.service";
 import {
   ACTIONABLE_CHAT_REPORT_STATUSES,
   ACTIONABLE_DISPUTE_STATUSES,
@@ -83,6 +84,8 @@ export class AdminService {
     private readonly sellerRankingService?: SellerRankingService,
     @Optional()
     private readonly storageService?: StorageService,
+    @Optional()
+    private readonly shopActivityEvents?: ShopActivityEventService,
   ) {}
 
   async users(query: AdminQueryDto) {
@@ -154,19 +157,35 @@ export class AdminService {
       );
     }
 
-    const user = await this.prisma.user.update({
-      where: { id },
-      data: { status: dto.status },
-      select: {
-        id: true,
-        email: true,
-        username: true,
-        fullName: true,
-        status: true,
-        createdAt: true,
-        role: { select: { id: true, name: true } },
-        sellerProfile: { select: { id: true, shopName: true, status: true } },
-      },
+    const statusChangedAt = new Date();
+    const user = await this.prisma.$transaction(async (tx) => {
+      const updated = await tx.user.update({
+        where: { id },
+        data: { status: dto.status },
+        select: {
+          id: true,
+          email: true,
+          username: true,
+          fullName: true,
+          status: true,
+          createdAt: true,
+          role: { select: { id: true, name: true } },
+          sellerProfile: {
+            select: { id: true, shopName: true, status: true },
+          },
+        },
+      });
+      if (
+        dto.status === UserStatus.active &&
+        updated.sellerProfile?.status === SellerStatus.approved
+      ) {
+        await this.shopActivityEvents?.captureSellerProductsFirstPublic(
+          tx,
+          updated.sellerProfile.id,
+          statusChangedAt,
+        );
+      }
+      return updated;
     });
 
     if (dto.status === UserStatus.blocked) {
@@ -266,6 +285,14 @@ export class AdminService {
       if (transition.count !== 1) {
         throw new ConflictException(
           "Trạng thái người bán đã thay đổi. Vui lòng tải lại và thử lại.",
+        );
+      }
+
+      if (dto.status === SellerStatus.approved) {
+        await this.shopActivityEvents?.captureSellerProductsFirstPublic(
+          tx,
+          id,
+          new Date(),
         );
       }
 
@@ -753,24 +780,34 @@ export class AdminService {
     }
 
     const approvedAt = new Date();
-    const [, product] = await this.prisma.$transaction([
-      this.prisma.productFile.updateMany({
+    const currentProductFileId = current.currentProductFile.id;
+    const product = await this.prisma.$transaction(async (tx) => {
+      await tx.productFile.updateMany({
         where: {
-          id: current.currentProductFile.id,
+          id: currentProductFileId,
           publishedAt: null,
         },
         data: { publishedAt: approvedAt },
-      }),
-      this.prisma.product.update({
+      });
+      await tx.product.update({
         where: { id },
         data: {
           status: ProductStatus.approved,
           rejectReason: null,
           approvedAt,
-          publishedAt: approvedAt,
         },
-      }),
-    ]);
+      });
+      await tx.product.updateMany({
+        where: { id, publishedAt: null },
+        data: { publishedAt: approvedAt },
+      });
+      await this.shopActivityEvents?.captureProductFirstPublic(
+        tx,
+        id,
+        approvedAt,
+      );
+      return tx.product.findUniqueOrThrow({ where: { id } });
+    });
     this.sellerRankingService?.invalidateCache();
     await this.audit(actorId, "admin.product.approve", "product", id);
     if (current.status !== ProductStatus.approved) {
@@ -828,13 +865,24 @@ export class AdminService {
   }
 
   async showProduct(actorId: string, id: string) {
-    const transition = await this.prisma.product.updateMany({
-      where: {
-        id,
-        deletedAt: null,
-        status: { in: [ProductStatus.hidden, ProductStatus.admin_hidden] },
-      },
-      data: { status: ProductStatus.approved },
+    const occurredAt = new Date();
+    const transition = await this.prisma.$transaction(async (tx) => {
+      const result = await tx.product.updateMany({
+        where: {
+          id,
+          deletedAt: null,
+          status: { in: [ProductStatus.hidden, ProductStatus.admin_hidden] },
+        },
+        data: { status: ProductStatus.approved },
+      });
+      if (result.count === 1) {
+        await this.shopActivityEvents?.captureProductFirstPublic(
+          tx,
+          id,
+          occurredAt,
+        );
+      }
+      return result;
     });
 
     if (transition.count !== 1) {

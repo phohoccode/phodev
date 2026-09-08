@@ -10,6 +10,8 @@ import { UserEmailDeliveryService } from "./user-email-delivery.service";
 import { UserEmailDeliveryWorker } from "./user-email-delivery.worker";
 import { NotificationPreferenceService } from "./notification-preference.service";
 import { NotificationPreferenceController } from "./notification-preference.controller";
+import { ShopActivityEventService } from "./shop-activity-event.service";
+import { ShopActivityFanoutWorker } from "./shop-activity-fanout.worker";
 
 @Module({
   imports: [MailModule],
@@ -22,6 +24,8 @@ import { NotificationPreferenceController } from "./notification-preference.cont
     UserEmailDeliveryService,
     UserEmailDeliveryWorker,
     NotificationPreferenceService,
+    ShopActivityEventService,
+    ShopActivityFanoutWorker,
   ],
   controllers: [UserNotificationController, NotificationPreferenceController],
   exports: [
@@ -31,6 +35,7 @@ import { NotificationPreferenceController } from "./notification-preference.cont
     UserNotificationRealtimeService,
     UserEmailDeliveryService,
     NotificationPreferenceService,
+    ShopActivityEventService,
   ],
 })
 export class NotificationsModule {}

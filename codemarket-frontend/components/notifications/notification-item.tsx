@@ -9,6 +9,7 @@ import {
   RotateCcw,
   ShieldCheck,
   Store,
+  Tags,
   Wallet,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -21,23 +22,29 @@ const icons = {
   product: Package,
   payout: Wallet,
   seller: Store,
+  voucher: Tags,
 } as const;
 
 function NotificationIcon({ type }: { type: string }) {
   const key = type.toLowerCase();
-  const Icon = key.startsWith("order_")
-    ? icons.order
-    : key.startsWith("refund_")
-      ? icons.refund
-      : key.startsWith("dispute_")
-        ? icons.dispute
-        : key.startsWith("product_")
-          ? icons.product
-          : key.startsWith("payout_")
-            ? icons.payout
-            : key.startsWith("seller_") || key === "new_sale"
-              ? icons.seller
-              : Bell;
+  const Icon =
+    key === "shop_new_product"
+      ? icons.product
+      : key === "shop_new_voucher"
+        ? icons.voucher
+        : key.startsWith("order_")
+          ? icons.order
+          : key.startsWith("refund_")
+            ? icons.refund
+            : key.startsWith("dispute_")
+              ? icons.dispute
+              : key.startsWith("product_")
+                ? icons.product
+                : key.startsWith("payout_")
+                  ? icons.payout
+                  : key.startsWith("seller_") || key === "new_sale"
+                    ? icons.seller
+                    : Bell;
   return <Icon aria-hidden="true" className="h-5 w-5" />;
 }
 

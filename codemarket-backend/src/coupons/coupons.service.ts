@@ -18,6 +18,7 @@ import { PrismaClientKnownRequestError } from "@prisma/client/runtime/library";
 import { PrismaService } from "../prisma/prisma.service";
 import { UserNotificationService } from "../notifications/user-notification.service";
 import type { RealtimeNotification } from "../notifications/user-notification-realtime.service";
+import { ShopActivityEventService } from "../notifications/shop-activity-event.service";
 import { normalizeCouponCode } from "./coupon-code.util";
 import { CreateProductCouponDto } from "./dto/create-product-coupon.dto";
 import { UpdateProductCouponDto } from "./dto/update-product-coupon.dto";
@@ -71,6 +72,8 @@ export class CouponsService {
     private readonly prisma: PrismaService,
     @Optional()
     private readonly userNotificationService?: UserNotificationService,
+    @Optional()
+    private readonly shopActivityEvents?: ShopActivityEventService,
   ) {}
 
   async listSellerCoupons(userId: string, productId: string) {
@@ -123,8 +126,18 @@ export class CouponsService {
     const data = this.prepareCouponData(dto, Number(product.price));
 
     try {
-      const coupon = await this.prisma.coupon.create({
-        data: { ...data, productId },
+      const coupon = await this.prisma.$transaction(async (tx) => {
+        const created = await tx.coupon.create({
+          data: { ...data, productId },
+        });
+        const activatedAt = new Date();
+        await this.shopActivityEvents?.captureVoucherFirstActive(
+          tx,
+          created.id,
+          activatedAt,
+          activatedAt,
+        );
+        return created;
       });
       return this.serializeCoupon(coupon);
     } catch (error) {
@@ -199,9 +212,19 @@ export class CouponsService {
     }
 
     try {
-      const coupon = await this.prisma.coupon.update({
-        where: { id: couponId },
-        data,
+      const coupon = await this.prisma.$transaction(async (tx) => {
+        const updated = await tx.coupon.update({
+          where: { id: couponId },
+          data,
+        });
+        const activatedAt = new Date();
+        await this.shopActivityEvents?.captureVoucherFirstActive(
+          tx,
+          updated.id,
+          activatedAt,
+          activatedAt,
+        );
+        return updated;
       });
       return this.serializeCoupon(coupon);
     } catch (error) {

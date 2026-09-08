@@ -1,0 +1,392 @@
+import {
+  ShopActivityEventStatus,
+  ShopActivityEventType,
+  UserNotificationType,
+} from "@prisma/client";
+import { ShopActivityEventService } from "../../src/notifications/shop-activity-event.service";
+import { ShopActivityFanoutWorker } from "../../src/notifications/shop-activity-fanout.worker";
+
+const publicProduct = {
+  id: "product-1",
+  sellerId: "seller-1",
+  title: "Starter Kit",
+  slug: "starter-kit",
+  seller: { shopName: "Pho Dev" },
+};
+
+describe("ShopActivityEventService", () => {
+  it("creates exactly one durable event for a first-public product", async () => {
+    const tx = {
+      product: {
+        findFirst: jest.fn().mockResolvedValue(publicProduct),
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+      },
+      shopActivityEvent: {
+        createMany: jest.fn().mockResolvedValue({ count: 1 }),
+      },
+    };
+    const service = new ShopActivityEventService({} as never);
+    const occurredAt = new Date("2026-09-08T08:00:00.000Z");
+
+    await expect(
+      service.captureProductFirstPublic(tx as never, "product-1", occurredAt),
+    ).resolves.toBe(true);
+
+    expect(tx.product.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ firstPublishedAt: null }),
+        data: { firstPublishedAt: occurredAt },
+      }),
+    );
+    expect(tx.shopActivityEvent.createMany).toHaveBeenCalledWith({
+      data: [
+        expect.objectContaining({
+          type: ShopActivityEventType.SHOP_NEW_PRODUCT,
+          sellerId: "seller-1",
+          productId: "product-1",
+          idempotencyKey: "SHOP_NEW_PRODUCT:product-1",
+          occurredAt,
+        }),
+      ],
+      skipDuplicates: true,
+    });
+  });
+
+  it("does not create a second product event when the durable marker loses the race", async () => {
+    const tx = {
+      product: {
+        findFirst: jest.fn().mockResolvedValue(publicProduct),
+        updateMany: jest.fn().mockResolvedValue({ count: 0 }),
+      },
+      shopActivityEvent: { createMany: jest.fn() },
+    };
+    const service = new ShopActivityEventService({} as never);
+
+    await expect(
+      service.captureProductFirstPublic(tx as never, "product-1", new Date()),
+    ).resolves.toBe(false);
+    expect(tx.shopActivityEvent.createMany).not.toHaveBeenCalled();
+  });
+
+  it("captures products revealed by seller activation with three bounded DB calls", async () => {
+    const products = [
+      publicProduct,
+      { ...publicProduct, id: "product-2", slug: "starter-kit-2" },
+    ];
+    const tx = {
+      product: {
+        findMany: jest.fn().mockResolvedValue(products),
+        updateMany: jest.fn().mockResolvedValue({ count: 2 }),
+      },
+      shopActivityEvent: {
+        createMany: jest.fn().mockResolvedValue({ count: 2 }),
+      },
+    };
+    const service = new ShopActivityEventService({} as never);
+
+    await expect(
+      service.captureSellerProductsFirstPublic(
+        tx as never,
+        "seller-1",
+        new Date(),
+      ),
+    ).resolves.toBe(2);
+
+    expect(tx.product.findMany).toHaveBeenCalledTimes(1);
+    expect(tx.product.updateMany).toHaveBeenCalledTimes(1);
+    expect(tx.shopActivityEvent.createMany).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps a scheduled voucher event-free before startsAt", async () => {
+    const tx = {
+      coupon: { findFirst: jest.fn().mockResolvedValue(null) },
+      shopActivityEvent: { createMany: jest.fn() },
+    };
+    const service = new ShopActivityEventService({} as never);
+    const observedAt = new Date("2026-09-08T08:00:00.000Z");
+
+    await expect(
+      service.captureVoucherFirstActive(tx as never, "voucher-1", observedAt),
+    ).resolves.toBe(false);
+    expect(tx.coupon.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          firstActiveAt: null,
+          isActive: true,
+          isPublic: true,
+        }),
+      }),
+    );
+    expect(tx.shopActivityEvent.createMany).not.toHaveBeenCalled();
+  });
+
+  it("creates one voucher event at first activation and not on reactivation", async () => {
+    const voucher = {
+      id: "voucher-1",
+      code: "NEW20",
+      startsAt: new Date("2026-09-08T08:00:00.000Z"),
+      createdAt: new Date("2026-09-07T08:00:00.000Z"),
+      product: {
+        id: "product-1",
+        sellerId: "seller-1",
+        slug: "starter-kit",
+        firstPublishedAt: new Date("2026-09-01T08:00:00.000Z"),
+        seller: { shopName: "Pho Dev" },
+      },
+    };
+    const tx = {
+      coupon: {
+        findFirst: jest.fn().mockResolvedValue(voucher),
+        updateMany: jest
+          .fn()
+          .mockResolvedValueOnce({ count: 1 })
+          .mockResolvedValueOnce({ count: 0 }),
+      },
+      shopActivityEvent: {
+        createMany: jest.fn().mockResolvedValue({ count: 1 }),
+      },
+    };
+    const service = new ShopActivityEventService({} as never);
+    const observedAt = new Date("2026-09-08T08:00:05.000Z");
+
+    await expect(
+      service.captureVoucherFirstActive(tx as never, "voucher-1", observedAt),
+    ).resolves.toBe(true);
+    await expect(
+      service.captureVoucherFirstActive(tx as never, "voucher-1", observedAt),
+    ).resolves.toBe(false);
+
+    expect(tx.shopActivityEvent.createMany).toHaveBeenCalledTimes(1);
+    expect(tx.shopActivityEvent.createMany).toHaveBeenCalledWith({
+      data: [
+        expect.objectContaining({
+          type: ShopActivityEventType.SHOP_NEW_VOUCHER,
+          voucherId: "voucher-1",
+          occurredAt: voucher.startsAt,
+          idempotencyKey: "SHOP_NEW_VOUCHER:voucher-1",
+        }),
+      ],
+      skipDuplicates: true,
+    });
+  });
+});
+
+describe("ShopActivityFanoutWorker", () => {
+  const event = {
+    id: "event-1",
+    type: ShopActivityEventType.SHOP_NEW_PRODUCT,
+    sellerId: "seller-1",
+    productId: "product-1",
+    voucherId: null,
+    sellerName: "Pho Dev",
+    entityTitle: "Starter Kit",
+    entitySlug: "starter-kit",
+    occurredAt: new Date("2026-09-08T08:00:00.000Z"),
+    status: ShopActivityEventStatus.PROCESSING,
+    lastProcessedFollowId: null,
+    attempts: 1,
+    maxAttempts: 8,
+    seller: { userId: "owner-1" },
+  };
+
+  it("queries current eligible followers in a bounded seller-scoped batch", async () => {
+    const createdAt = new Date("2026-09-08T08:01:00.000Z");
+    const tx = {
+      userEmailDelivery: { createMany: jest.fn() },
+      userNotification: {
+        createMany: jest.fn().mockResolvedValue({ count: 2 }),
+        findMany: jest.fn(({ where }: any) =>
+          where.id.in.map((id: string, index: number) => ({
+            id,
+            userId: `follower-${index + 1}`,
+            createdAt,
+          })),
+        ),
+      },
+      shopActivityEvent: {
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+      },
+    };
+    const prisma = {
+      shopActivityEvent: {
+        findMany: jest
+          .fn()
+          .mockResolvedValue([
+            { id: event.id, status: ShopActivityEventStatus.PENDING },
+          ]),
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+        findUnique: jest.fn().mockResolvedValue(event),
+      },
+      shopFollow: {
+        findMany: jest
+          .fn()
+          .mockResolvedValueOnce([
+            { id: "follow-1", followerId: "follower-1" },
+            { id: "follow-2", followerId: "follower-2" },
+          ])
+          .mockResolvedValueOnce([{ id: "follow-3", followerId: "follower-3" }])
+          .mockResolvedValueOnce([]),
+      },
+      $transaction: jest.fn((callback: any) => callback(tx)),
+    };
+    const events = { captureDueFirstPublicTransitions: jest.fn() };
+    const notifications = { emitRealtime: jest.fn() };
+    const config = { get: jest.fn().mockReturnValue(undefined) };
+    const worker = new ShopActivityFanoutWorker(
+      prisma as never,
+      config as never,
+      events as never,
+      notifications as never,
+    );
+
+    await expect(worker.processOnce()).resolves.toBe(1);
+
+    expect(prisma.shopFollow.findMany).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({
+        where: {
+          sellerId: "seller-1",
+          followerId: { not: "owner-1" },
+          createdAt: { lte: event.occurredAt },
+        },
+        orderBy: { id: "asc" },
+        take: 200,
+      }),
+    );
+    expect(tx.userNotification.createMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.arrayContaining([
+          expect.objectContaining({
+            userId: "follower-1",
+            type: UserNotificationType.SHOP_NEW_PRODUCT,
+            href: "/products/starter-kit",
+            dedupeKey: "shop-activity:event-1:follower-1",
+          }),
+        ]),
+        skipDuplicates: true,
+      }),
+    );
+    expect(prisma.shopFollow.findMany).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({
+        where: expect.objectContaining({ id: { gt: "follow-2" } }),
+      }),
+    );
+    expect(notifications.emitRealtime).toHaveBeenCalledTimes(2);
+    expect(tx.userEmailDelivery.createMany).not.toHaveBeenCalled();
+  });
+
+  it("succeeds cleanly when a shop has no eligible followers", async () => {
+    const prisma = {
+      shopActivityEvent: {
+        findMany: jest
+          .fn()
+          .mockResolvedValue([
+            { id: event.id, status: ShopActivityEventStatus.PENDING },
+          ]),
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+        findUnique: jest.fn().mockResolvedValue(event),
+      },
+      shopFollow: { findMany: jest.fn().mockResolvedValue([]) },
+    };
+    const notifications = { emitRealtime: jest.fn() };
+    const worker = new ShopActivityFanoutWorker(
+      prisma as never,
+      { get: jest.fn() } as never,
+      { captureDueFirstPublicTransitions: jest.fn() } as never,
+      notifications as never,
+    );
+
+    await expect(worker.processOnce()).resolves.toBe(1);
+
+    expect(prisma.shopActivityEvent.updateMany).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          status: ShopActivityEventStatus.SUCCEEDED,
+        }),
+      }),
+    );
+    expect(notifications.emitRealtime).not.toHaveBeenCalled();
+  });
+
+  it("releases a failed event for a bounded-backoff retry", async () => {
+    const tx = {
+      userNotification: {
+        createMany: jest.fn().mockRejectedValue(new Error("database busy")),
+      },
+    };
+    const prisma = {
+      shopActivityEvent: {
+        findMany: jest
+          .fn()
+          .mockResolvedValue([
+            { id: event.id, status: ShopActivityEventStatus.PENDING },
+          ]),
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+        findUnique: jest.fn().mockResolvedValue(event),
+      },
+      shopFollow: {
+        findMany: jest
+          .fn()
+          .mockResolvedValue([{ id: "follow-1", followerId: "follower-1" }]),
+      },
+      $transaction: jest.fn((callback: any) => callback(tx)),
+    };
+    const worker = new ShopActivityFanoutWorker(
+      prisma as never,
+      { get: jest.fn() } as never,
+      { captureDueFirstPublicTransitions: jest.fn() } as never,
+      { emitRealtime: jest.fn() } as never,
+    );
+
+    await expect(worker.processOnce()).resolves.toBe(1);
+
+    expect(prisma.shopActivityEvent.updateMany).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          status: ShopActivityEventStatus.PENDING,
+          lastError: "database busy",
+          lockedAt: null,
+          lockedBy: null,
+          nextAttemptAt: expect.any(Date),
+        }),
+      }),
+    );
+  });
+
+  it("keeps recipient rows idempotent when a batch is retried", async () => {
+    const rows: any[] = [];
+    const tx = {
+      userNotification: {
+        createMany: jest.fn(({ data }: any) => {
+          for (const row of data) {
+            if (!rows.some((item) => item.dedupeKey === row.dedupeKey)) {
+              rows.push({ ...row, createdAt: new Date() });
+            }
+          }
+          return { count: rows.length };
+        }),
+        findMany: jest.fn(({ where }: any) =>
+          rows.filter((row) => where.id.in.includes(row.id)),
+        ),
+      },
+      shopActivityEvent: {
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+      },
+    };
+    const prisma = { $transaction: jest.fn((callback: any) => callback(tx)) };
+    const worker = new ShopActivityFanoutWorker(
+      prisma as never,
+      { get: jest.fn() } as never,
+      {} as never,
+      {} as never,
+    );
+    const followers = [{ id: "follow-1", followerId: "follower-1" }];
+
+    await (worker as any).persistBatch(event, followers);
+    await (worker as any).persistBatch(event, followers);
+
+    expect(rows).toHaveLength(1);
+    expect(rows[0].dedupeKey).toBe("shop-activity:event-1:follower-1");
+  });
+});

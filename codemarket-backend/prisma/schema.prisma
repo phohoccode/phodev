@@ -232,6 +232,8 @@ enum UserNotificationPreferenceCategory {
 }
 
 enum UserNotificationType {
+  SHOP_NEW_PRODUCT
+  SHOP_NEW_VOUCHER
   PAYOUT_ISSUE_UPDATED
   ORDER_PAID
   ORDER_CANCELLED
@@ -256,6 +258,18 @@ enum UserNotificationType {
   PAYOUT_REJECTED
   PAYOUT_PAID
   WALLET_ADJUSTED
+}
+
+enum ShopActivityEventType {
+  SHOP_NEW_PRODUCT
+  SHOP_NEW_VOUCHER
+}
+
+enum ShopActivityEventStatus {
+  PENDING
+  PROCESSING
+  SUCCEEDED
+  FAILED
 }
 
 enum SellerWalletAdjustmentDirection {
@@ -412,20 +426,21 @@ model SellerProfile {
   avatarBucket     String?      @map("avatar_bucket")
   status           SellerStatus @default(pending)
 
-  user              User                     @relation(fields: [userId], references: [id])
-  products          Product[]
-  orderItems        OrderItem[]
-  reports           ProductReport[]
-  disputes          Dispute[]
-  wallet            SellerWallet?
-  transactions      SellerTransaction[]
-  walletAdjustments SellerWalletAdjustment[]
-  payoutRequests    PayoutRequest[]
-  payoutMethod      SellerPayoutMethod?
-  conversations     Conversation[]
-  quickReplies      QuickReply[]
-  refunds           Refund[]
-  followers         ShopFollow[]
+  user               User                     @relation(fields: [userId], references: [id])
+  products           Product[]
+  orderItems         OrderItem[]
+  reports            ProductReport[]
+  disputes           Dispute[]
+  wallet             SellerWallet?
+  transactions       SellerTransaction[]
+  walletAdjustments  SellerWalletAdjustment[]
+  payoutRequests     PayoutRequest[]
+  payoutMethod       SellerPayoutMethod?
+  conversations      Conversation[]
+  quickReplies       QuickReply[]
+  refunds            Refund[]
+  followers          ShopFollow[]
+  shopActivityEvents ShopActivityEvent[]
 
   createdAt DateTime  @default(now()) @map("created_at")
   updatedAt DateTime  @updatedAt @map("updated_at")
@@ -445,6 +460,7 @@ model ShopFollow {
 
   @@unique([followerId, sellerId])
   @@index([sellerId, createdAt])
+  @@index([sellerId, id])
   @@map("shop_follows")
 }
 
@@ -489,6 +505,7 @@ model Product {
   reviewCount          Int           @default(0) @map("review_count")
   approvedAt           DateTime?     @map("approved_at")
   publishedAt          DateTime?     @map("published_at")
+  firstPublishedAt     DateTime?     @map("first_published_at")
   currentProductFileId String?       @unique @map("current_product_file_id")
 
   seller             SellerProfile           @relation(fields: [sellerId], references: [id])
@@ -747,6 +764,7 @@ model Coupon {
   endsAt         DateTime?  @map("ends_at")
   isActive       Boolean    @default(true) @map("is_active")
   isPublic       Boolean    @default(true) @map("is_public")
+  firstActiveAt  DateTime?  @map("first_active_at")
 
   product     Product?           @relation(fields: [productId], references: [id], onDelete: Cascade)
   orders      Order[]
@@ -762,6 +780,39 @@ model Coupon {
   @@unique([productId, code])
   @@index([productId, isActive])
   @@map("coupons")
+}
+
+model ShopActivityEvent {
+  id                    String                  @id @default(cuid())
+  type                  ShopActivityEventType
+  sellerId              String                  @map("seller_id")
+  productId             String?                 @map("product_id") @db.VarChar(191)
+  voucherId             String?                 @map("voucher_id") @db.VarChar(191)
+  sellerName            String                  @map("seller_name") @db.VarChar(255)
+  entityTitle           String                  @map("entity_title") @db.VarChar(255)
+  entitySlug            String                  @map("entity_slug") @db.VarChar(191)
+  occurredAt            DateTime                @map("occurred_at")
+  idempotencyKey        String                  @unique @map("idempotency_key") @db.VarChar(191)
+  status                ShopActivityEventStatus @default(PENDING)
+  lastProcessedFollowId String?                 @map("last_processed_follow_id") @db.VarChar(191)
+  processedCount        Int                     @default(0) @map("processed_count")
+  attempts              Int                     @default(0)
+  maxAttempts           Int                     @default(8) @map("max_attempts")
+  nextAttemptAt         DateTime                @default(now()) @map("next_attempt_at")
+  lockedAt              DateTime?               @map("locked_at")
+  lockedBy              String?                 @map("locked_by") @db.VarChar(191)
+  lastError             String?                 @map("last_error") @db.VarChar(1000)
+  completedAt           DateTime?               @map("completed_at")
+
+  seller SellerProfile @relation(fields: [sellerId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@index([status, nextAttemptAt, createdAt], map: "shop_activity_status_next_created_idx")
+  @@index([status, lockedAt], map: "shop_activity_status_locked_idx")
+  @@index([sellerId, occurredAt], map: "shop_activity_seller_occurred_idx")
+  @@map("shop_activity_events")
 }
 
 model CouponRedemption {
