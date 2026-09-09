@@ -12,6 +12,8 @@ import { NotificationPreferenceService } from "./notification-preference.service
 import { NotificationPreferenceController } from "./notification-preference.controller";
 import { ShopActivityEventService } from "./shop-activity-event.service";
 import { ShopActivityFanoutWorker } from "./shop-activity-fanout.worker";
+import { ShopFollowEmailUnsubscribeService } from "./shop-follow-email-unsubscribe.service";
+import { ShopFollowEmailController } from "./shop-follow-email.controller";
 
 @Module({
   imports: [MailModule],
@@ -26,8 +28,13 @@ import { ShopActivityFanoutWorker } from "./shop-activity-fanout.worker";
     NotificationPreferenceService,
     ShopActivityEventService,
     ShopActivityFanoutWorker,
+    ShopFollowEmailUnsubscribeService,
   ],
-  controllers: [UserNotificationController, NotificationPreferenceController],
+  controllers: [
+    UserNotificationController,
+    NotificationPreferenceController,
+    ShopFollowEmailController,
+  ],
   exports: [
     AdminNotificationService,
     ProductReportNotificationService,
@@ -36,6 +43,7 @@ import { ShopActivityFanoutWorker } from "./shop-activity-fanout.worker";
     UserEmailDeliveryService,
     NotificationPreferenceService,
     ShopActivityEventService,
+    ShopFollowEmailUnsubscribeService,
   ],
 })
 export class NotificationsModule {}

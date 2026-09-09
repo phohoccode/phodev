@@ -79,3 +79,82 @@ describe("SellersService public profile stats", () => {
     expect(result.reviewCount).toBe(10);
   });
 });
+
+describe("SellersService shop follow email preference", () => {
+  it("opts a new follow into the clearly disclosed email channel", async () => {
+    const prisma = {
+      sellerProfile: {
+        findFirst: jest
+          .fn()
+          .mockResolvedValue({ id: "seller-1", userId: "owner-1" }),
+      },
+      shopFollow: {
+        create: jest.fn().mockResolvedValue({ id: "follow-1" }),
+        findUnique: jest.fn().mockResolvedValue({ emailEnabled: true }),
+        count: jest.fn().mockResolvedValue(1),
+      },
+    };
+    const service = new SellersService(prisma as never);
+
+    await expect(service.follow("user-1", "seller-1")).resolves.toMatchObject({
+      following: true,
+      emailEnabled: true,
+    });
+    expect(prisma.shopFollow.create).toHaveBeenCalledWith({
+      data: {
+        followerId: "user-1",
+        sellerId: "seller-1",
+        emailEnabled: true,
+      },
+      select: { id: true },
+    });
+  });
+
+  it("updates only the authenticated user's existing follow", async () => {
+    const prisma = {
+      sellerProfile: {
+        findFirst: jest
+          .fn()
+          .mockResolvedValue({ id: "seller-1", userId: "owner-1" }),
+      },
+      shopFollow: {
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+        count: jest.fn().mockResolvedValue(5),
+      },
+    };
+    const service = new SellersService(prisma as never);
+
+    await expect(
+      service.updateFollowEmailPreference("user-1", "seller-1", false),
+    ).resolves.toEqual({
+      following: true,
+      emailEnabled: false,
+      followerCount: 5,
+    });
+    expect(prisma.shopFollow.updateMany).toHaveBeenCalledWith({
+      where: { followerId: "user-1", sellerId: "seller-1" },
+      data: { emailEnabled: false },
+    });
+  });
+
+  it("does not create a follow while changing an email preference", async () => {
+    const prisma = {
+      sellerProfile: {
+        findFirst: jest
+          .fn()
+          .mockResolvedValue({ id: "seller-1", userId: "owner-1" }),
+      },
+      shopFollow: {
+        updateMany: jest.fn().mockResolvedValue({ count: 0 }),
+        count: jest.fn(),
+        create: jest.fn(),
+      },
+    };
+    const service = new SellersService(prisma as never);
+
+    await expect(
+      service.updateFollowEmailPreference("user-1", "seller-1", true),
+    ).rejects.toMatchObject({ status: 404 });
+    expect(prisma.shopFollow.create).not.toHaveBeenCalled();
+  });
+});

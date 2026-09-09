@@ -7,6 +7,8 @@ import { RoleName, SellerStatus } from "@prisma/client";
 import { JwtStrategy } from "../../src/auth/strategies/jwt.strategy";
 import { JwtAuthGuard } from "../../src/common/guards/jwt-auth.guard";
 import { PrismaService } from "../../src/prisma/prisma.service";
+import { ShopFollowEmailController } from "../../src/notifications/shop-follow-email.controller";
+import { ShopFollowEmailUnsubscribeService } from "../../src/notifications/shop-follow-email-unsubscribe.service";
 import { SellerRankingService } from "../../src/sellers/seller-ranking.service";
 import { SellersController } from "../../src/sellers/sellers.controller";
 import { SellersService } from "../../src/sellers/sellers.service";
@@ -17,6 +19,7 @@ describe("Shop follow foundation (MySQL integration)", () => {
   let app: INestApplication;
   let baseUrl: string;
   let jwtService: JwtService;
+  let unsubscribeService: ShopFollowEmailUnsubscribeService;
   let buyerAId: string;
   let buyerBId: string;
   let targetOwnerId: string;
@@ -31,9 +34,10 @@ describe("Shop follow foundation (MySQL integration)", () => {
         PassportModule.register({ defaultStrategy: "jwt" }),
         JwtModule.register({ secret: jwtSecret }),
       ],
-      controllers: [SellersController],
+      controllers: [SellersController, ShopFollowEmailController],
       providers: [
         SellersService,
+        ShopFollowEmailUnsubscribeService,
         JwtStrategy,
         JwtAuthGuard,
         { provide: PrismaService, useValue: prisma },
@@ -56,6 +60,7 @@ describe("Shop follow foundation (MySQL integration)", () => {
     await app.listen(0);
     baseUrl = await app.getUrl();
     jwtService = moduleRef.get(JwtService);
+    unsubscribeService = moduleRef.get(ShopFollowEmailUnsubscribeService);
   });
 
   beforeEach(async () => {
@@ -179,7 +184,33 @@ describe("Shop follow foundation (MySQL integration)", () => {
     });
     expect(await first.json()).toMatchObject({
       following: true,
+      emailEnabled: true,
       followerCount: 1,
+    });
+
+    const emailOff = await request(
+      `/sellers/${targetSellerId}/follow`,
+      buyerAId,
+      {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ emailEnabled: false }),
+      },
+    );
+    expect(emailOff.status).toBe(200);
+    expect(await emailOff.json()).toMatchObject({
+      following: true,
+      emailEnabled: false,
+      followerCount: 1,
+    });
+
+    const persistedPreference = await request(
+      `/sellers/${targetSellerId}/follow`,
+      buyerAId,
+    );
+    expect(await persistedPreference.json()).toMatchObject({
+      following: true,
+      emailEnabled: false,
     });
 
     const duplicate = await request(
@@ -189,6 +220,7 @@ describe("Shop follow foundation (MySQL integration)", () => {
     );
     expect(await duplicate.json()).toMatchObject({
       following: true,
+      emailEnabled: false,
       followerCount: 1,
     });
 
@@ -237,6 +269,30 @@ describe("Shop follow foundation (MySQL integration)", () => {
     });
   });
 
+  it("does not create a follow from an email preference update", async () => {
+    const response = await request(
+      `/sellers/${targetSellerId}/follow`,
+      buyerAId,
+      {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ emailEnabled: true }),
+      },
+    );
+
+    expect(response.status).toBe(404);
+    expect(
+      await prisma.shopFollow.findUnique({
+        where: {
+          followerId_sellerId: {
+            followerId: buyerAId,
+            sellerId: targetSellerId,
+          },
+        },
+      }),
+    ).toBeNull();
+  });
+
   it("blocks self-follow without creating a row", async () => {
     const response = await request(
       `/sellers/${targetSellerId}/follow`,
@@ -248,6 +304,91 @@ describe("Shop follow foundation (MySQL integration)", () => {
     expect(response.status).toBe(400);
     expect(body.code).toBe("CANNOT_FOLLOW_OWN_SHOP");
     expect(await prisma.shopFollow.count()).toBe(0);
+  });
+
+  it("requires POST confirmation and preserves the follow when unsubscribing", async () => {
+    await request("/sellers/" + targetSellerId + "/follow", buyerAId, {
+      method: "POST",
+    });
+    const token = unsubscribeService.createToken(buyerAId, targetSellerId);
+
+    const preview = await request(
+      "/shop-follow-email/unsubscribe?token=" + encodeURIComponent(token),
+    );
+    expect(preview.status).toBe(200);
+    expect(await preview.json()).toMatchObject({
+      valid: true,
+      emailEnabled: true,
+      shopName: "Shop Follow Target",
+    });
+    expect(
+      await prisma.shopFollow.findUnique({
+        where: {
+          followerId_sellerId: {
+            followerId: buyerAId,
+            sellerId: targetSellerId,
+          },
+        },
+      }),
+    ).toMatchObject({ emailEnabled: true });
+
+    const confirmed = await request(
+      "/shop-follow-email/unsubscribe",
+      undefined,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ token }),
+      },
+    );
+    expect(confirmed.status).toBe(201);
+    expect(await confirmed.json()).toMatchObject({ success: true });
+    expect(
+      await prisma.shopFollow.findUnique({
+        where: {
+          followerId_sellerId: {
+            followerId: buyerAId,
+            sellerId: targetSellerId,
+          },
+        },
+      }),
+    ).toMatchObject({ emailEnabled: false });
+
+    const replay = await request("/shop-follow-email/unsubscribe", undefined, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ token }),
+    });
+    expect(replay.status).toBe(201);
+    expect(await replay.json()).toMatchObject({ success: true });
+    expect(
+      await prisma.shopFollow.count({
+        where: { followerId: buyerAId, sellerId: targetSellerId },
+      }),
+    ).toBe(1);
+  });
+
+  it("rejects a tampered unsubscribe token without changing the preference", async () => {
+    await request("/sellers/" + targetSellerId + "/follow", buyerAId, {
+      method: "POST",
+    });
+    const token = unsubscribeService.createToken(buyerAId, targetSellerId);
+    const response = await request(
+      "/shop-follow-email/unsubscribe?token=" + encodeURIComponent(token + "x"),
+    );
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ valid: false });
+    expect(
+      await prisma.shopFollow.findUnique({
+        where: {
+          followerId_sellerId: {
+            followerId: buyerAId,
+            sellerId: targetSellerId,
+          },
+        },
+      }),
+    ).toMatchObject({ emailEnabled: true });
   });
 
   it.each([

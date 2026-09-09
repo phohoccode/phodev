@@ -194,6 +194,8 @@ enum AdminNotificationDeliveryStatus {
 }
 
 enum UserEmailDeliveryType {
+  SHOP_NEW_PRODUCT
+  SHOP_NEW_VOUCHER
   PAYOUT_ISSUE_UPDATED
   ORDER_PAID
   ORDER_CANCELLED
@@ -450,10 +452,11 @@ model SellerProfile {
 }
 
 model ShopFollow {
-  id         String   @id @default(cuid())
-  followerId String   @map("follower_id")
-  sellerId   String   @map("seller_id")
-  createdAt  DateTime @default(now()) @map("created_at")
+  id           String   @id @default(cuid())
+  followerId   String   @map("follower_id")
+  sellerId     String   @map("seller_id")
+  emailEnabled Boolean  @default(false) @map("email_enabled")
+  createdAt    DateTime @default(now()) @map("created_at")
 
   follower User          @relation("ShopFollowFollower", fields: [followerId], references: [id], onDelete: Cascade)
   seller   SellerProfile @relation(fields: [sellerId], references: [id], onDelete: Cascade)
@@ -792,6 +795,7 @@ model ShopActivityEvent {
   entityTitle           String                  @map("entity_title") @db.VarChar(255)
   entitySlug            String                  @map("entity_slug") @db.VarChar(191)
   occurredAt            DateTime                @map("occurred_at")
+  emailFanoutEnabled    Boolean                 @default(false) @map("email_fanout_enabled")
   idempotencyKey        String                  @unique @map("idempotency_key") @db.VarChar(191)
   status                ShopActivityEventStatus @default(PENDING)
   lastProcessedFollowId String?                 @map("last_processed_follow_id") @db.VarChar(191)

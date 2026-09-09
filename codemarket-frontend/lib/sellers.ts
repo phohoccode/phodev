@@ -36,6 +36,15 @@ export const sellersApi = {
       { method: "DELETE" },
     );
   },
+  updateFollowEmail(sellerId: string, emailEnabled: boolean) {
+    return apiRequest<SellerFollowState>(
+      `/sellers/${encodeURIComponent(sellerId)}/follow`,
+      {
+        method: "PATCH",
+        body: JSON.stringify({ emailEnabled }),
+      },
+    );
+  },
   products(
     slug: string,
     params: {
@@ -50,5 +59,26 @@ export const sellersApi = {
     return apiRequest<PaginatedProducts>(
       `/sellers/${slug}/products${qs(params)}`,
     );
+  },
+};
+
+export const shopFollowEmailApi = {
+  previewUnsubscribe(token: string) {
+    return apiRequest<
+      | { valid: false }
+      | { valid: true; shopName: string; emailEnabled: boolean }
+    >(`/shop-follow-email/unsubscribe?token=${encodeURIComponent(token)}`, {
+      skipMaintenanceRedirect: true,
+    });
+  },
+  unsubscribe(token: string) {
+    return apiRequest<
+      | { success: false; code: "TOKEN_INVALID" }
+      | { success: true; shopName: string; message: string }
+    >("/shop-follow-email/unsubscribe", {
+      method: "POST",
+      body: JSON.stringify({ token }),
+      skipMaintenanceRedirect: true,
+    });
   },
 };

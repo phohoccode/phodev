@@ -3,7 +3,9 @@ import {
   Delete,
   Get,
   Param,
+  Patch,
   Post,
+  Body,
   Query,
   UseGuards,
 } from "@nestjs/common";
@@ -14,6 +16,7 @@ import { SellerProductsQueryDto } from "./dto/seller-products-query.dto";
 import { SellersService } from "./sellers.service";
 import { SellerRankingQueryDto } from "./dto/seller-ranking-query.dto";
 import { SellerRankingService } from "./seller-ranking.service";
+import { UpdateShopFollowEmailDto } from "./dto/update-shop-follow-email.dto";
 
 @ApiTags("Sellers")
 @Controller("sellers")
@@ -56,6 +59,21 @@ export class SellersController {
     @Param("sellerId") sellerId: string,
   ) {
     return this.sellersService.unfollow(userId, sellerId);
+  }
+
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard)
+  @Patch(":sellerId/follow")
+  updateFollowEmailPreference(
+    @CurrentUser("id") userId: string,
+    @Param("sellerId") sellerId: string,
+    @Body() dto: UpdateShopFollowEmailDto,
+  ) {
+    return this.sellersService.updateFollowEmailPreference(
+      userId,
+      sellerId,
+      dto.emailEnabled,
+    );
   }
 
   @Get(":slug")

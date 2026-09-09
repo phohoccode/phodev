@@ -1,7 +1,9 @@
 import {
   ShopActivityEventStatus,
   ShopActivityEventType,
+  UserEmailDeliveryType,
   UserNotificationType,
+  UserStatus,
 } from "@prisma/client";
 import { ShopActivityEventService } from "../../src/notifications/shop-activity-event.service";
 import { ShopActivityFanoutWorker } from "../../src/notifications/shop-activity-fanout.worker";
@@ -13,6 +15,18 @@ const publicProduct = {
   slug: "starter-kit",
   seller: { shopName: "Pho Dev" },
 };
+
+const follower = (id: string, followerId: string, emailEnabled = true) => ({
+  id,
+  followerId,
+  emailEnabled,
+  follower: {
+    email: `${followerId}@example.com`,
+    emailVerified: true,
+    status: UserStatus.active,
+    deletedAt: null,
+  },
+});
 
 describe("ShopActivityEventService", () => {
   it("creates exactly one durable event for a first-public product", async () => {
@@ -182,6 +196,7 @@ describe("ShopActivityFanoutWorker", () => {
     entityTitle: "Starter Kit",
     entitySlug: "starter-kit",
     occurredAt: new Date("2026-09-08T08:00:00.000Z"),
+    emailFanoutEnabled: true,
     status: ShopActivityEventStatus.PROCESSING,
     lastProcessedFollowId: null,
     attempts: 1,
@@ -192,7 +207,9 @@ describe("ShopActivityFanoutWorker", () => {
   it("queries current eligible followers in a bounded seller-scoped batch", async () => {
     const createdAt = new Date("2026-09-08T08:01:00.000Z");
     const tx = {
-      userEmailDelivery: { createMany: jest.fn() },
+      userEmailDelivery: {
+        createMany: jest.fn(({ data }: any) => ({ count: data.length })),
+      },
       userNotification: {
         createMany: jest.fn().mockResolvedValue({ count: 2 }),
         findMany: jest.fn(({ where }: any) =>
@@ -221,10 +238,10 @@ describe("ShopActivityFanoutWorker", () => {
         findMany: jest
           .fn()
           .mockResolvedValueOnce([
-            { id: "follow-1", followerId: "follower-1" },
-            { id: "follow-2", followerId: "follower-2" },
+            follower("follow-1", "follower-1"),
+            follower("follow-2", "follower-2", false),
           ])
-          .mockResolvedValueOnce([{ id: "follow-3", followerId: "follower-3" }])
+          .mockResolvedValueOnce([follower("follow-3", "follower-3")])
           .mockResolvedValueOnce([]),
       },
       $transaction: jest.fn((callback: any) => callback(tx)),
@@ -273,7 +290,23 @@ describe("ShopActivityFanoutWorker", () => {
       }),
     );
     expect(notifications.emitRealtime).toHaveBeenCalledTimes(2);
-    expect(tx.userEmailDelivery.createMany).not.toHaveBeenCalled();
+    expect(tx.userEmailDelivery.createMany).toHaveBeenCalledTimes(2);
+    expect(tx.userEmailDelivery.createMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.arrayContaining([
+          expect.objectContaining({
+            userId: "follower-1",
+            type: UserEmailDeliveryType.SHOP_NEW_PRODUCT,
+            idempotencyKey: "SHOP_NEW_PRODUCT:event-1:follower-1",
+          }),
+        ]),
+        skipDuplicates: true,
+      }),
+    );
+    const queuedUsers = tx.userEmailDelivery.createMany.mock.calls.flatMap(
+      ([call]) => call.data.map((row: { userId: string }) => row.userId),
+    );
+    expect(queuedUsers).toEqual(["follower-1", "follower-3"]);
   });
 
   it("succeeds cleanly when a shop has no eligible followers", async () => {
@@ -328,7 +361,7 @@ describe("ShopActivityFanoutWorker", () => {
       shopFollow: {
         findMany: jest
           .fn()
-          .mockResolvedValue([{ id: "follow-1", followerId: "follower-1" }]),
+          .mockResolvedValue([follower("follow-1", "follower-1")]),
       },
       $transaction: jest.fn((callback: any) => callback(tx)),
     };
@@ -356,7 +389,22 @@ describe("ShopActivityFanoutWorker", () => {
 
   it("keeps recipient rows idempotent when a batch is retried", async () => {
     const rows: any[] = [];
+    const emailRows: any[] = [];
     const tx = {
+      userEmailDelivery: {
+        createMany: jest.fn(({ data }: any) => {
+          for (const row of data) {
+            if (
+              !emailRows.some(
+                (item) => item.idempotencyKey === row.idempotencyKey,
+              )
+            ) {
+              emailRows.push(row);
+            }
+          }
+          return { count: emailRows.length };
+        }),
+      },
       userNotification: {
         createMany: jest.fn(({ data }: any) => {
           for (const row of data) {
@@ -381,12 +429,43 @@ describe("ShopActivityFanoutWorker", () => {
       {} as never,
       {} as never,
     );
-    const followers = [{ id: "follow-1", followerId: "follower-1" }];
+    const followers = [follower("follow-1", "follower-1")];
 
     await (worker as any).persistBatch(event, followers);
     await (worker as any).persistBatch(event, followers);
 
     expect(rows).toHaveLength(1);
     expect(rows[0].dedupeKey).toBe("shop-activity:event-1:follower-1");
+    expect(emailRows).toHaveLength(1);
+    expect(emailRows[0].idempotencyKey).toBe(
+      "SHOP_NEW_PRODUCT:event-1:follower-1",
+    );
+  });
+
+  it("never enqueues email for pre-Phase-3 events", async () => {
+    const tx = {
+      userEmailDelivery: { createMany: jest.fn() },
+      userNotification: {
+        createMany: jest.fn().mockResolvedValue({ count: 1 }),
+        findMany: jest.fn().mockResolvedValue([]),
+      },
+      shopActivityEvent: {
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+      },
+    };
+    const worker = new ShopActivityFanoutWorker(
+      { $transaction: jest.fn((callback: any) => callback(tx)) } as never,
+      { get: jest.fn() } as never,
+      {} as never,
+      {} as never,
+    );
+
+    await (worker as any).persistBatch(
+      { ...event, emailFanoutEnabled: false },
+      [follower("follow-1", "follower-1")],
+    );
+
+    expect(tx.userNotification.createMany).toHaveBeenCalledTimes(1);
+    expect(tx.userEmailDelivery.createMany).not.toHaveBeenCalled();
   });
 });

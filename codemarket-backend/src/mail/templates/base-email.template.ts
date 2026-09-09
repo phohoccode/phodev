@@ -8,6 +8,8 @@ export type BaseEmailTemplateParams = {
   ctaLabel: string;
   ctaUrl: string;
   note?: string;
+  footerReason?: string;
+  secondaryLink?: { label: string; url: string };
   appName?: string;
 };
 
@@ -29,10 +31,21 @@ export function renderBaseEmailTemplate(params: BaseEmailTemplateParams) {
   const safeHeading = escapeHtml(params.heading);
   const safeIntro = escapeHtml(params.intro);
   const safeBody = escapeHtml(params.body).replace(/\r?\n/g, "<br>");
-  const bodyContent = params.bodyHtml ?? `<p style="margin:0 0 22px 0;font-family:${fontFamily};font-size:16px;line-height:1.6;color:#2b2b2b;">${safeBody}</p>`;
+  const bodyContent =
+    params.bodyHtml ??
+    `<p style="margin:0 0 22px 0;font-family:${fontFamily};font-size:16px;line-height:1.6;color:#2b2b2b;">${safeBody}</p>`;
   const safeCtaLabel = escapeHtml(params.ctaLabel);
   const safeCtaUrl = escapeHtml(params.ctaUrl);
   const safeNote = params.note ? escapeHtml(params.note) : "";
+  const safeFooterReason = params.footerReason
+    ? escapeHtml(params.footerReason)
+    : "";
+  const safeSecondaryLabel = params.secondaryLink
+    ? escapeHtml(params.secondaryLink.label)
+    : "";
+  const safeSecondaryUrl = params.secondaryLink
+    ? escapeHtml(params.secondaryLink.url)
+    : "";
   const safeAppName = escapeHtml(appName);
 
   return `<!doctype html>
@@ -74,6 +87,8 @@ export function renderBaseEmailTemplate(params: BaseEmailTemplateParams) {
                 <p style="margin:0;word-break:break-all;font-family:${fontFamily};font-size:13px;line-height:1.5;color:#111111;">
                   <a href="${safeCtaUrl}" style="color:#111111;text-decoration:underline;font-family:${fontFamily};">${safeCtaUrl}</a>
                 </p>
+                ${safeFooterReason ? `<p style="margin:22px 0 8px 0;border-top:2px solid #111111;padding-top:18px;font-family:${fontFamily};font-size:13px;line-height:1.5;color:#555555;">${safeFooterReason}</p>` : ""}
+                ${safeSecondaryUrl ? `<p style="margin:0;font-family:${fontFamily};font-size:13px;line-height:1.5;"><a href="${safeSecondaryUrl}" style="color:#111111;text-decoration:underline;font-weight:800;">${safeSecondaryLabel}</a></p>` : ""}
               </td>
             </tr>
             <tr>

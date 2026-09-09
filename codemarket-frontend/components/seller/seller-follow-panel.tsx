@@ -2,10 +2,11 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Loader2, RotateCcw, UserCheck, UserPlus } from "lucide-react";
+import { Loader2, Mail, RotateCcw, UserCheck, UserPlus } from "lucide-react";
 import { useAuth } from "@/components/auth/auth-provider";
 import { Button } from "@/components/ui/button";
 import { Toast } from "@/components/ui/toast";
+import { Switch } from "@/components/ui/switch";
 import { sellersApi } from "@/lib/sellers";
 
 type SellerFollowPanelProps = {
@@ -32,9 +33,11 @@ export function SellerFollowPanel({
   const router = useRouter();
   const { user, loading: authLoading } = useAuth();
   const [following, setFollowing] = useState(false);
+  const [emailEnabled, setEmailEnabled] = useState(false);
   const [followerCount, setFollowerCount] = useState(initialFollowerCount);
   const [status, setStatus] = useState<FollowStateStatus>("loading");
   const [pending, setPending] = useState(false);
+  const [emailPending, setEmailPending] = useState(false);
   const [toast, setToast] = useState("");
   const [toastType, setToastType] = useState<"success" | "error">("success");
   const userId = user?.id;
@@ -47,6 +50,7 @@ export function SellerFollowPanel({
     try {
       const result = await sellersApi.followState(sellerId);
       setFollowing(result.following);
+      setEmailEnabled(result.emailEnabled);
       setFollowerCount(result.followerCount);
       setStatus("ready");
     } catch {
@@ -58,6 +62,7 @@ export function SellerFollowPanel({
     if (authLoading) return;
     if (!userId || isOwnShop) {
       setFollowing(false);
+      setEmailEnabled(false);
       setStatus("ready");
       return;
     }
@@ -69,6 +74,7 @@ export function SellerFollowPanel({
       .then((result) => {
         if (!active) return;
         setFollowing(result.following);
+        setEmailEnabled(result.emailEnabled);
         setFollowerCount(result.followerCount);
         setStatus("ready");
       })
@@ -102,10 +108,11 @@ export function SellerFollowPanel({
         ? await sellersApi.unfollow(sellerId)
         : await sellersApi.follow(sellerId);
       setFollowing(result.following);
+      setEmailEnabled(result.emailEnabled);
       setFollowerCount(result.followerCount);
       showToast(
         result.following
-          ? `Đã theo dõi ${shopName}.`
+          ? `Đã theo dõi ${shopName}. Bạn sẽ nhận thông báo về sản phẩm và ưu đãi mới.`
           : `Đã bỏ theo dõi ${shopName}.`,
         "success",
       );
@@ -116,6 +123,25 @@ export function SellerFollowPanel({
       );
     } finally {
       setPending(false);
+    }
+  }
+
+  async function toggleEmail(nextEnabled: boolean) {
+    if (emailPending || !following) return;
+    setEmailPending(true);
+    try {
+      const result = await sellersApi.updateFollowEmail(sellerId, nextEnabled);
+      setEmailEnabled(result.emailEnabled);
+      showToast(
+        result.emailEnabled
+          ? `Đã bật email từ ${shopName}.`
+          : `Đã tắt email từ ${shopName}.`,
+        "success",
+      );
+    } catch {
+      showToast("Không thể cập nhật cài đặt email. Vui lòng thử lại.", "error");
+    } finally {
+      setEmailPending(false);
     }
   }
 
@@ -135,7 +161,7 @@ export function SellerFollowPanel({
         </div>
 
         {!isOwnShop ? (
-          <div className="mt-3 flex justify-stretch sm:justify-end">
+          <div className="mt-3 flex flex-col items-stretch gap-2 sm:items-end">
             {authLoading || status === "loading" ? (
               <div
                 aria-label="Đang tải trạng thái theo dõi"
@@ -177,6 +203,28 @@ export function SellerFollowPanel({
                     : "Theo dõi"}
               </Button>
             )}
+            {status === "ready" && following ? (
+              <div className="flex w-full items-center justify-between gap-3 border-2 border-black bg-white px-3 py-2 shadow-brutal-sm sm:w-auto">
+                <div className="flex min-w-0 items-center gap-2">
+                  <Mail aria-hidden="true" className="h-4 w-4 shrink-0" />
+                  <span className="text-xs font-black">
+                    Nhận email về sản phẩm & ưu đãi
+                  </span>
+                </div>
+                <Switch
+                  aria-label="Nhận email về sản phẩm và ưu đãi mới"
+                  checked={emailEnabled}
+                  disabled={emailPending}
+                  onCheckedChange={toggleEmail}
+                />
+              </div>
+            ) : null}
+            {status === "ready" && !following ? (
+              <p className="max-w-sm text-left text-xs font-bold text-muted sm:text-right">
+                Theo dõi để nhận thông báo trên web và email về sản phẩm, ưu đãi
+                mới. Bạn có thể tắt email bất kỳ lúc nào.
+              </p>
+            ) : null}
           </div>
         ) : null}
       </div>

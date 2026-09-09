@@ -88,12 +88,16 @@ export class SellersService {
     const [follow, followerCount] = await Promise.all([
       this.prisma.shopFollow.findUnique({
         where: { followerId_sellerId: { followerId: userId, sellerId } },
-        select: { id: true },
+        select: { id: true, emailEnabled: true },
       }),
       this.prisma.shopFollow.count({ where: { sellerId } }),
     ]);
 
-    return { following: Boolean(follow), followerCount };
+    return {
+      following: Boolean(follow),
+      emailEnabled: follow?.emailEnabled ?? false,
+      followerCount,
+    };
   }
 
   async follow(userId: string, sellerId: string) {
@@ -102,7 +106,7 @@ export class SellersService {
 
     try {
       await this.prisma.shopFollow.create({
-        data: { followerId: userId, sellerId },
+        data: { followerId: userId, sellerId, emailEnabled: true },
         select: { id: true },
       });
     } catch (error) {
@@ -116,8 +120,13 @@ export class SellersService {
       }
     }
 
+    const follow = await this.prisma.shopFollow.findUnique({
+      where: { followerId_sellerId: { followerId: userId, sellerId } },
+      select: { emailEnabled: true },
+    });
     return {
       following: true,
+      emailEnabled: follow?.emailEnabled ?? true,
       followerCount: await this.prisma.shopFollow.count({
         where: { sellerId },
       }),
@@ -134,6 +143,32 @@ export class SellersService {
 
     return {
       following: false,
+      emailEnabled: false,
+      followerCount: await this.prisma.shopFollow.count({
+        where: { sellerId },
+      }),
+    };
+  }
+
+  async updateFollowEmailPreference(
+    userId: string,
+    sellerId: string,
+    emailEnabled: boolean,
+  ) {
+    const seller = await this.findFollowableSeller(sellerId);
+    this.assertNotOwnShop(userId, seller.userId);
+
+    const updated = await this.prisma.shopFollow.updateMany({
+      where: { followerId: userId, sellerId },
+      data: { emailEnabled },
+    });
+    if (updated.count !== 1) {
+      throw new NotFoundException("Bạn chưa theo dõi gian hàng này.");
+    }
+
+    return {
+      following: true,
+      emailEnabled,
       followerCount: await this.prisma.shopFollow.count({
         where: { sellerId },
       }),

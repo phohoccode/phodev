@@ -69,9 +69,26 @@ export function NotificationPreferences() {
         ) : null}
         {loading ? (
           <div
-            className="mt-6 h-24 animate-pulse border-2 border-black bg-white"
-            aria-label="Đang tải"
-          />
+            className="mt-6 space-y-3"
+            aria-label="Đang tải cài đặt thông báo"
+            aria-busy="true"
+          >
+            {Array.from({ length: 5 }).map((_, index) => (
+              <div
+                key={index}
+                className="flex min-h-[84px] items-center justify-between gap-4 border-2 border-black bg-white p-4"
+              >
+                <div className="min-w-0 flex-1">
+                  <div className="h-5 w-40 animate-pulse bg-black/10" />
+                  <div className="mt-2 h-4 w-full max-w-sm animate-pulse bg-black/10" />
+                </div>
+
+                <div className="shrink-0">
+                  <div className="h-7 w-14 animate-pulse border-2 border-black bg-black/10" />
+                </div>
+              </div>
+            ))}
+          </div>
         ) : (
           <div className="mt-6 space-y-3">
             {preferences.map((preference) => (

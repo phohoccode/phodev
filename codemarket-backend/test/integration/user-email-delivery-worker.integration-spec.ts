@@ -32,6 +32,7 @@ describe("UserEmailDeliveryWorker reliability", () => {
     payload: { title: "New sale", message: "A sale", href: "/seller/orders" },
     user: {
       email: "seller@example.com",
+      emailVerified: true,
       fullName: "Seller",
       username: "seller",
       deletedAt: null,
@@ -53,19 +54,27 @@ describe("UserEmailDeliveryWorker reliability", () => {
     });
     const prisma: any = {
       userEmailDelivery: {
-        findMany: jest
-          .fn()
-          .mockResolvedValue([{ id: state.id, status: state.status }]),
+        findMany: jest.fn((args: any) =>
+          args.include
+            ? Promise.resolve([state])
+            : Promise.resolve([{ id: state.id, status: state.status }]),
+        ),
         updateMany: jest.fn().mockResolvedValue({ count: 1 }),
-        findUnique: jest.fn().mockResolvedValue(state),
       },
     };
     const mail = {
       isConfigured: jest.fn().mockReturnValue(true),
       sendNotificationEmail: jest.fn().mockResolvedValue(undefined),
+      sendShopFollowEmail: jest.fn().mockResolvedValue(undefined),
     };
+    const unsubscribe = { createToken: jest.fn().mockReturnValue("token") };
     return {
-      worker: new UserEmailDeliveryWorker(prisma, config as any, mail as any),
+      worker: new UserEmailDeliveryWorker(
+        prisma,
+        config as any,
+        mail as any,
+        unsubscribe as any,
+      ),
       prisma,
       mail,
       state,
@@ -122,18 +131,22 @@ describe("UserEmailDeliveryWorker reliability", () => {
       status: UserEmailDeliveryStatus.PROCESSING,
       lockedAt: stale,
     });
-    (prisma.userEmailDelivery.findUnique as jest.Mock).mockResolvedValueOnce(
-      delivery({
-        status: UserEmailDeliveryStatus.PROCESSING,
-        lockedAt: stale,
-        user: {
-          email: "",
-          fullName: null,
-          username: null,
-          deletedAt: null,
-          status: UserStatus.active,
-        },
-      }),
+    const unavailable = delivery({
+      status: UserEmailDeliveryStatus.PROCESSING,
+      lockedAt: stale,
+      user: {
+        email: "",
+        emailVerified: false,
+        fullName: null,
+        username: null,
+        deletedAt: null,
+        status: UserStatus.active,
+      },
+    });
+    prisma.userEmailDelivery.findMany.mockImplementation((args: any) =>
+      args.include
+        ? Promise.resolve([unavailable])
+        : Promise.resolve([{ id: unavailable.id, status: unavailable.status }]),
     );
     await worker.processOnce();
     expect(prisma.userEmailDelivery.updateMany).toHaveBeenCalledWith(

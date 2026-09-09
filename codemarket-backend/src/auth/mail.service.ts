@@ -1,24 +1,24 @@
-import { Injectable, Logger } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
-import { createTransport } from 'nodemailer';
+import { Injectable, Logger } from "@nestjs/common";
+import { ConfigService } from "@nestjs/config";
+import { createTransport } from "nodemailer";
 import {
   renderResetPasswordTemplate,
   renderResetPasswordText,
-} from '../mail/templates/reset-password.template';
+} from "../mail/templates/reset-password.template";
 import {
   renderVerifyEmailTemplate,
   renderVerifyEmailText,
-} from '../mail/templates/verify-email.template';
+} from "../mail/templates/verify-email.template";
 import {
   type SellerSaleSuccessItem,
   renderSellerSaleSuccessTemplate,
   renderSellerSaleSuccessText,
-} from '../mail/templates/seller-sale-success.template';
+} from "../mail/templates/seller-sale-success.template";
 import {
   renderSellerPayoutPaidTemplate,
   renderSellerPayoutPaidText,
-} from '../mail/templates/seller-payout-paid.template';
-import { renderBaseEmailTemplate } from '../mail/templates/base-email.template';
+} from "../mail/templates/seller-payout-paid.template";
+import { renderBaseEmailTemplate } from "../mail/templates/base-email.template";
 
 type MailPayload = {
   to: string;
@@ -74,6 +74,16 @@ type NotificationEmailPayload = {
   note?: string;
 };
 
+type ShopFollowEmailPayload = {
+  to: string;
+  name?: string | null;
+  type: "SHOP_NEW_PRODUCT" | "SHOP_NEW_VOUCHER";
+  shopName: string;
+  entityTitle: string;
+  href: string;
+  unsubscribeToken: string;
+};
+
 @Injectable()
 export class MailService {
   private readonly logger = new Logger(MailService.name);
@@ -82,9 +92,9 @@ export class MailService {
 
   isConfigured() {
     return Boolean(
-      this.configService.get<string>('SMTP_HOST')?.trim() &&
-        this.configService.get<string>('SMTP_USER')?.trim() &&
-        this.configService.get<string>('SMTP_PASS')?.trim(),
+      this.configService.get<string>("SMTP_HOST")?.trim() &&
+      this.configService.get<string>("SMTP_USER")?.trim() &&
+      this.configService.get<string>("SMTP_PASS")?.trim(),
     );
   }
 
@@ -151,7 +161,8 @@ export class MailService {
   }
 
   async sendSellerPayoutPaidEmail(payload: SellerPayoutPaidEmailPayload) {
-    const payoutUrl = payload.payoutUrl ?? `${this.frontendUrl()}/seller/payouts`;
+    const payoutUrl =
+      payload.payoutUrl ?? `${this.frontendUrl()}/seller/payouts`;
     await this.send({
       to: payload.to,
       subject: "Yêu cầu rút tiền đã được chuyển khoản thành công",
@@ -182,20 +193,20 @@ export class MailService {
 
   async sendNotificationEmail(payload: NotificationEmailPayload) {
     const ctaUrl = payload.ctaUrl ?? this.frontendUrl();
-    const ctaLabel = payload.ctaLabel ?? 'Xem chi tiết';
-    const greeting = payload.name ? `Xin chào ${payload.name},` : 'Xin chào,';
+    const ctaLabel = payload.ctaLabel ?? "Xem chi tiết";
+    const greeting = payload.name ? `Xin chào ${payload.name},` : "Xin chào,";
     await this.send({
       to: payload.to,
       subject: payload.subject,
       text: [
         payload.heading,
-        '',
+        "",
         greeting,
         payload.intro,
         payload.body,
-        '',
+        "",
         `${ctaLabel}: ${ctaUrl}`,
-      ].join('\n'),
+      ].join("\n"),
       html: renderBaseEmailTemplate({
         title: payload.subject,
         preheader: payload.intro,
@@ -210,31 +221,89 @@ export class MailService {
     });
   }
 
+  async sendShopFollowEmail(payload: ShopFollowEmailPayload) {
+    const isProduct = payload.type === "SHOP_NEW_PRODUCT";
+    const subjectShop =
+      payload.shopName
+        .replace(/[\r\n]+/g, " ")
+        .trim()
+        .slice(0, 60) || "Gian hàng";
+    const subject = isProduct
+      ? `${subjectShop} vừa đăng sản phẩm mới`
+      : `${subjectShop} vừa có ưu đãi mới`;
+    const heading = subject;
+    const intro = payload.name ? `Xin chào ${payload.name},` : "Xin chào,";
+    const body = isProduct
+      ? `Sản phẩm mới: ${payload.entityTitle}`
+      : `Voucher mới: ${payload.entityTitle}`;
+    const ctaLabel = isProduct ? "Xem sản phẩm" : "Xem ưu đãi";
+    const ctaUrl = this.absoluteFrontendUrl(payload.href);
+    const unsubscribeUrl = `${this.frontendUrl()}/unsubscribe/shop-follow?token=${encodeURIComponent(payload.unsubscribeToken)}`;
+    const footerReason = `Bạn nhận email này vì đang theo dõi ${payload.shopName} trên ${this.appName()}.`;
+
+    await this.send({
+      to: payload.to,
+      subject,
+      text: [
+        heading,
+        "",
+        intro,
+        body,
+        "",
+        `${ctaLabel}: ${ctaUrl}`,
+        "",
+        footerReason,
+        `Tắt email từ gian hàng này: ${unsubscribeUrl}`,
+      ].join("\n"),
+      html: renderBaseEmailTemplate({
+        title: subject,
+        preheader: isProduct
+          ? `Khám phá sản phẩm mới từ ${payload.shopName}.`
+          : `Khám phá ưu đãi mới từ ${payload.shopName}.`,
+        heading,
+        intro,
+        body,
+        ctaLabel,
+        ctaUrl,
+        footerReason,
+        secondaryLink: {
+          label: "Tắt email từ gian hàng này",
+          url: unsubscribeUrl,
+        },
+        appName: this.appName(),
+      }),
+    });
+  }
+
   private async send(payload: MailPayload) {
     if (!this.isConfigured()) {
-      if (this.configService.get<string>('NODE_ENV') !== 'production') {
-        this.logger.debug(`[mail:dev] ${payload.subject} -> ${payload.to}`);
+      if (this.configService.get<string>("NODE_ENV") !== "production") {
+        this.logger.debug({
+          event: "mail_dev_skipped",
+          subject: payload.subject,
+          reason: "MAIL_NOT_CONFIGURED",
+        });
       }
       return;
     }
 
-    const port = Number(this.configService.get<string>('SMTP_PORT') ?? 587);
+    const port = Number(this.configService.get<string>("SMTP_PORT") ?? 587);
     const transporter = createTransport({
-      host: this.configService.get<string>('SMTP_HOST'),
+      host: this.configService.get<string>("SMTP_HOST"),
       port,
       secure: port === 465,
       connectionTimeout: 10_000,
       greetingTimeout: 10_000,
       socketTimeout: 20_000,
       auth: {
-        user: this.configService.get<string>('SMTP_USER'),
-        pass: this.configService.get<string>('SMTP_PASS'),
+        user: this.configService.get<string>("SMTP_USER"),
+        pass: this.configService.get<string>("SMTP_PASS"),
       },
     });
 
     await transporter.sendMail({
       from:
-        this.configService.get<string>('MAIL_FROM') ??
+        this.configService.get<string>("MAIL_FROM") ??
         `${this.appName()} <no-reply@phodev.store>`,
       to: payload.to,
       subject: payload.subject,
@@ -244,11 +313,16 @@ export class MailService {
   }
 
   private appName() {
-    return this.configService.get<string>('APP_NAME') ?? 'PHODEV.STORE';
+    return this.configService.get<string>("APP_NAME") ?? "PHODEV.STORE";
   }
 
   private frontendUrl() {
-    const configured = this.configService.get<string>('FRONTEND_URL')?.trim();
-    return (configured || 'http://localhost:3000').replace(/\/+$/, '');
+    const configured = this.configService.get<string>("FRONTEND_URL")?.trim();
+    return (configured || "http://localhost:3000").replace(/\/+$/, "");
+  }
+
+  private absoluteFrontendUrl(path: string) {
+    if (!path.startsWith("/")) return this.frontendUrl();
+    return `${this.frontendUrl()}${path}`;
   }
 }

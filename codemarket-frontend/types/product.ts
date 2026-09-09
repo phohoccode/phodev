@@ -44,11 +44,7 @@ export interface Product {
 
 export type CouponType = "fixed" | "percent";
 export type CouponStatus =
-  | "ACTIVE"
-  | "PAUSED"
-  | "SCHEDULED"
-  | "EXPIRED"
-  | "SOLD_OUT";
+  "ACTIVE" | "PAUSED" | "SCHEDULED" | "EXPIRED" | "SOLD_OUT";
 
 export interface ProductCoupon {
   id: string;
@@ -157,6 +153,7 @@ export interface SellerPublicProfile {
 
 export interface SellerFollowState {
   following: boolean;
+  emailEnabled: boolean;
   followerCount: number;
 }
 

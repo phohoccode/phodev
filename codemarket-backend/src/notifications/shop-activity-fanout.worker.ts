@@ -10,8 +10,11 @@ import { ConfigService } from "@nestjs/config";
 import {
   ShopActivityEventStatus,
   ShopActivityEventType,
+  UserEmailDeliveryStatus,
+  UserEmailDeliveryType,
   UserNotificationPriority,
   UserNotificationType,
+  UserStatus,
 } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
 import { ShopActivityEventService } from "./shop-activity-event.service";
@@ -138,15 +141,27 @@ export class ShopActivityFanoutWorker implements OnModuleInit, OnModuleDestroy {
           },
           orderBy: { id: "asc" },
           take: this.followerBatchSize(),
-          select: { id: true, followerId: true },
+          select: {
+            id: true,
+            followerId: true,
+            emailEnabled: true,
+            follower: {
+              select: {
+                email: true,
+                emailVerified: true,
+                status: true,
+                deletedAt: true,
+              },
+            },
+          },
         });
         if (!followers.length) {
           await this.finish(event.id);
           break;
         }
 
-        const inserted = await this.persistBatch(event, followers);
-        this.notifications.emitRealtime(inserted);
+        const persisted = await this.persistBatch(event, followers);
+        this.notifications.emitRealtime(persisted.notifications);
         cursor = followers.at(-1)!.id;
         this.logger.log({
           event: "shop_activity_fanout_batch_completed",
@@ -156,7 +171,8 @@ export class ShopActivityFanoutWorker implements OnModuleInit, OnModuleDestroy {
           productId: event.productId,
           voucherId: event.voucherId,
           batchSize: followers.length,
-          notificationsCreated: inserted.length,
+          notificationsCreated: persisted.notifications.length,
+          emailDeliveriesCreated: persisted.emailDeliveriesCreated,
           cursor,
           attempt: event.attempts,
         });
@@ -184,8 +200,20 @@ export class ShopActivityFanoutWorker implements OnModuleInit, OnModuleDestroy {
       sellerName: string;
       entityTitle: string;
       entitySlug: string;
+      occurredAt: Date;
+      emailFanoutEnabled: boolean;
     },
-    followers: Array<{ id: string; followerId: string }>,
+    followers: Array<{
+      id: string;
+      followerId: string;
+      emailEnabled: boolean;
+      follower: {
+        email: string;
+        emailVerified: boolean;
+        status: UserStatus;
+        deletedAt: Date | null;
+      };
+    }>,
   ) {
     const content = this.notificationContent(event);
     const candidates = followers.map((follow) => ({
@@ -216,6 +244,51 @@ export class ShopActivityFanoutWorker implements OnModuleInit, OnModuleDestroy {
         skipDuplicates: true,
       });
 
+      const emailRows = event.emailFanoutEnabled
+        ? followers
+            .filter(
+              (follow) =>
+                follow.emailEnabled &&
+                follow.follower.emailVerified &&
+                follow.follower.status === UserStatus.active &&
+                !follow.follower.deletedAt &&
+                this.hasUsableEmail(follow.follower.email),
+            )
+            .map((follow) => ({
+              userId: follow.followerId,
+              type: event.type as unknown as UserEmailDeliveryType,
+              entityType:
+                event.type === ShopActivityEventType.SHOP_NEW_PRODUCT
+                  ? "PRODUCT"
+                  : "VOUCHER",
+              entityId:
+                event.type === ShopActivityEventType.SHOP_NEW_PRODUCT
+                  ? event.productId
+                  : event.voucherId,
+              payload: {
+                version: 1,
+                eventId: event.id,
+                occurredAt: event.occurredAt.toISOString(),
+                sellerId: event.sellerId,
+                sellerName: event.sellerName,
+                entityTitle: event.entityTitle,
+                entitySlug: event.entitySlug,
+                productId: event.productId,
+                voucherId: event.voucherId,
+                href: `/products/${event.entitySlug}`,
+              },
+              idempotencyKey:
+                `${event.type}:${event.id}:${follow.followerId}`.slice(0, 191),
+              status: UserEmailDeliveryStatus.PENDING,
+            }))
+        : [];
+      const emailResult = emailRows.length
+        ? await tx.userEmailDelivery.createMany({
+            data: emailRows,
+            skipDuplicates: true,
+          })
+        : { count: 0 };
+
       const progress = await tx.shopActivityEvent.updateMany({
         where: {
           id: event.id,
@@ -230,11 +303,20 @@ export class ShopActivityFanoutWorker implements OnModuleInit, OnModuleDestroy {
       });
       if (progress.count !== 1) throw new ShopActivityLeaseLostError();
 
-      return tx.userNotification.findMany({
+      const notifications = await tx.userNotification.findMany({
         where: { id: { in: candidates.map((candidate) => candidate.id) } },
         select: { id: true, userId: true, createdAt: true },
       });
+      return {
+        notifications,
+        emailDeliveriesCreated: emailResult.count,
+      };
     });
+  }
+
+  private hasUsableEmail(value: string) {
+    const email = value.trim();
+    return email.length <= 320 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
   }
 
   private notificationContent(event: {
