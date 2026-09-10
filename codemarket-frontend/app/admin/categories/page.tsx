@@ -8,6 +8,7 @@ import { AdminLoadingState } from "@/components/admin/admin-loading-state";
 import { AdminPagination, pageMeta } from "@/components/admin/admin-pagination";
 import { AdminPageHeader } from "@/components/admin/admin-page-header";
 import { StatusBadge } from "@/components/admin/status-badge";
+import { ActionMenu } from "@/components/ui/action-menu";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
@@ -196,55 +197,69 @@ export default function AdminCategoriesPage() {
               </tr>
             ) : null}
             {items.map((c) => (
-                <tr
-                  key={c.id}
-                  className="border-b-2 border-black last:border-b-0"
-                >
-                  <td className="p-3 font-black">{c.name}</td>
-                  <td className="p-3 font-semibold">{c.slug}</td>
-                  <td className="p-3">
-                    <StatusBadge value={c.isActive ? "active" : "hidden"} domain="category" />
-                  </td>
-                  <td className="p-3">
-                    <div className="flex flex-wrap gap-2">
-                      <Button
-                        type="button"
-                        variant="secondary"
-                        className="h-10"
-                        disabled={actionId === c.id}
-                        onClick={() => setEditTarget(c)}
-                      >
-                        <Pencil aria-hidden="true" className="h-4 w-4 shrink-0" />
-                        Sửa
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="yellow"
-                        className="h-10"
-                        disabled={actionId === c.id}
-                        onClick={() => setVisibilityTarget(c)}
-                      >
-                        {c.isActive ? (
-                          <EyeOff aria-hidden="true" className="h-4 w-4 shrink-0" />
-                        ) : (
-                          <Eye aria-hidden="true" className="h-4 w-4 shrink-0" />
-                        )}
-                        {c.isActive ? "Ẩn" : "Hiện"}
-                      </Button>
-                      <Button
-                        type="button"
-                        variant="pink"
-                        className="h-10"
-                        disabled={actionId === c.id}
-                        onClick={() => setDeleteTarget(c)}
-                      >
-                        <Trash2 aria-hidden="true" className="h-4 w-4 shrink-0" />
-                        Xóa
-                      </Button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
+              <tr
+                key={c.id}
+                className="border-b-2 border-black last:border-b-0"
+              >
+                <td className="p-3 font-black">{c.name}</td>
+                <td className="p-3 font-semibold">{c.slug}</td>
+                <td className="p-3">
+                  <StatusBadge
+                    value={c.isActive ? "active" : "hidden"}
+                    domain="category"
+                  />
+                </td>
+                <td className="p-3">
+                  <div className="flex items-center gap-2">
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      className="h-10"
+                      disabled={actionId === c.id}
+                      onClick={() => setEditTarget(c)}
+                    >
+                      <Pencil aria-hidden="true" className="h-4 w-4 shrink-0" />
+                      Sửa
+                    </Button>
+                    <ActionMenu
+                      label={`Thao tác với danh mục ${c.name}`}
+                      disabled={actionId === c.id}
+                      items={[
+                        {
+                          key: "visibility",
+                          label: c.isActive ? "Ẩn danh mục" : "Hiện danh mục",
+                          icon: c.isActive ? (
+                            <EyeOff
+                              className="h-4 w-4 shrink-0"
+                              aria-hidden="true"
+                            />
+                          ) : (
+                            <Eye
+                              className="h-4 w-4 shrink-0"
+                              aria-hidden="true"
+                            />
+                          ),
+                          onSelect: () => setVisibilityTarget(c),
+                        },
+                        {
+                          key: "delete",
+                          label: "Xóa danh mục",
+                          icon: (
+                            <Trash2
+                              className="h-4 w-4 shrink-0"
+                              aria-hidden="true"
+                            />
+                          ),
+                          destructive: true,
+                          separatorBefore: true,
+                          onSelect: () => setDeleteTarget(c),
+                        },
+                      ]}
+                    />
+                  </div>
+                </td>
+              </tr>
+            ))}
             {!loading && loadError && items.length === 0 ? (
               <tr>
                 <td colSpan={4} className="p-4">

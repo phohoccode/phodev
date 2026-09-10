@@ -8,6 +8,7 @@ import { EyeOff, Search, ShieldCheck, XCircle } from "lucide-react";
 import { StatusBadge } from "@/components/admin/status-badge";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
+import { ActionMenu } from "@/components/ui/action-menu";
 import { Toast } from "@/components/ui/toast";
 import { productReportApi } from "@/lib/marketplace";
 import { formatStatus } from "@/lib/utils";
@@ -103,7 +104,10 @@ export default function AdminProductReportDetailPage() {
           <StatusBadge value={report.status} domain="product_report" />
           <StatusBadge
             value={report.reason}
-            presentation={{ label: formatStatus(report.reason), variant: "neutral" }}
+            presentation={{
+              label: formatStatus(report.reason),
+              variant: "neutral",
+            }}
           />
           <Link
             className="font-black underline decoration-4 underline-offset-4"
@@ -118,7 +122,9 @@ export default function AdminProductReportDetailPage() {
           <p className="break-words">Mô tả: {report.description || "-"}</p>
         </div>
         <label className="mt-5 grid gap-2">
-          <span className="text-sm font-black uppercase">Ghi chú quản trị viên</span>
+          <span className="text-sm font-black uppercase">
+            Ghi chú quản trị viên
+          </span>
           <textarea
             disabled={
               report.status === "rejected" || report.status === "resolved"
@@ -136,9 +142,9 @@ export default function AdminProductReportDetailPage() {
               variant="secondary"
               disabled={saving}
               onClick={() => update("reviewing")}
-              >
-                <Search aria-hidden="true" className="h-4 w-4 shrink-0" />
-                Đang xem xét
+            >
+              <Search aria-hidden="true" className="h-4 w-4 shrink-0" />
+              Đang xem xét
             </Button>
           )}
           {report.status === "reviewing" && (
@@ -152,27 +158,30 @@ export default function AdminProductReportDetailPage() {
                 <ShieldCheck aria-hidden="true" className="h-4 w-4 shrink-0" />
                 Xử lý xong
               </Button>
-              <Button
-                type="button"
-                variant="secondary"
-                disabled={saving}
-                onClick={() => setConfirmStatus("rejected")}
-              >
-                <XCircle aria-hidden="true" className="h-4 w-4 shrink-0" />
-                Từ chối
-              </Button>
-              <Button
-                type="button"
-                variant="pink"
-                disabled={saving || report.product.status === "hidden"}
-                onClick={() => {
-                  if (report.product.status === "hidden") return;
-                  setConfirmHide(true);
-                }}
-              >
-                <EyeOff aria-hidden="true" className="h-4 w-4 shrink-0" />
-                Ẩn sản phẩm
-              </Button>
+              <ActionMenu
+                label={`Thao tác khác cho báo cáo ${report.product.title}`}
+                items={[
+                  {
+                    key: "reject",
+                    label: "Từ chối báo cáo",
+                    icon: <XCircle aria-hidden="true" className="h-4 w-4" />,
+                    destructive: true,
+                    separatorBefore: true,
+                    onSelect: () => setConfirmStatus("rejected"),
+                  },
+                  {
+                    key: "hide",
+                    label: "Ẩn sản phẩm",
+                    icon: <EyeOff aria-hidden="true" className="h-4 w-4" />,
+                    destructive: true,
+                    disabled: saving || report.product.status === "hidden",
+                    onSelect: () => {
+                      if (report.product.status === "hidden") return;
+                      setConfirmHide(true);
+                    },
+                  },
+                ]}
+              />
             </>
           )}
         </div>
@@ -219,7 +228,10 @@ export default function AdminProductReportDetailPage() {
         <div className="border-2 border-black bg-paper p-3 text-sm font-bold shadow-brutal-sm">
           <p>Sản phẩm: {report.product.title}</p>
           <p>Người bán: {report.seller.shopName}</p>
-          <p>Trạng thái hiện tại: {getStatusLabel("product_report", report.status)}</p>
+          <p>
+            Trạng thái hiện tại:{" "}
+            {getStatusLabel("product_report", report.status)}
+          </p>
         </div>
       </ConfirmDialog>
       <Toast message={message} type={toastType} />

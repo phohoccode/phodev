@@ -26,6 +26,7 @@ import { AdminErrorState } from "@/components/admin/admin-error-state";
 import { AdminPageHeader } from "@/components/admin/admin-page-header";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { Button, buttonClassName } from "@/components/ui/button";
+import { ActionMenu } from "@/components/ui/action-menu";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { ConfirmationSummary } from "@/components/ui/confirmation-summary";
 import { FileUploadField } from "@/components/ui/FileUploadField";
@@ -174,9 +175,7 @@ function PayoutTimeline({ payout }: { payout: PayoutRequest }) {
     entries.push({
       label: payout.approvedAt ? "Đã duyệt" : "Chờ duyệt",
       date: payout.approvedAt,
-      detail: payout.approvedAt
-        ? undefined
-        : "Đang chờ quản trị viên xem xét.",
+      detail: payout.approvedAt ? undefined : "Đang chờ quản trị viên xem xét.",
       tone: payout.approvedAt ? "complete" : "current",
     });
     entries.push({
@@ -198,7 +197,10 @@ function PayoutTimeline({ payout }: { payout: PayoutRequest }) {
   return (
     <ol className="grid gap-0" aria-label="Tiến trình yêu cầu rút tiền">
       {entries.map((entry, index) => (
-        <li key={`${entry.label}-${index}`} className="relative flex gap-3 pb-5 last:pb-0">
+        <li
+          key={`${entry.label}-${index}`}
+          className="relative flex gap-3 pb-5 last:pb-0"
+        >
           {index < entries.length - 1 ? (
             <span
               aria-hidden="true"
@@ -245,7 +247,10 @@ function PayoutTimeline({ payout }: { payout: PayoutRequest }) {
 }
 
 function StateCallout({ payout }: { payout: PayoutRequest }) {
-  const copy: Record<PayoutRequestStatus, { label: string; className: string }> = {
+  const copy: Record<
+    PayoutRequestStatus,
+    { label: string; className: string }
+  > = {
     pending: {
       label: "Đang chờ quản trị viên xem xét.",
       className: "bg-acid/50",
@@ -270,7 +275,9 @@ function StateCallout({ payout }: { payout: PayoutRequest }) {
   const current = copy[payout.status];
 
   return (
-    <p className={`mt-4 border-2 border-black p-3 text-sm font-bold leading-6 shadow-brutal-sm ${current.className}`}>
+    <p
+      className={`mt-4 border-2 border-black p-3 text-sm font-bold leading-6 shadow-brutal-sm ${current.className}`}
+    >
       {current.label}
     </p>
   );
@@ -278,19 +285,19 @@ function StateCallout({ payout }: { payout: PayoutRequest }) {
 
 function PayoutDetailSkeleton() {
   return (
-    <div className="grid min-w-0 gap-5" role="status" aria-busy="true" aria-label="Đang tải yêu cầu rút tiền">
+    <div
+      className="grid min-w-0 gap-5"
+      role="status"
+      aria-busy="true"
+      aria-label="Đang tải yêu cầu rút tiền"
+    >
       <div className="neo-panel grid min-w-0 gap-4 bg-paper p-5 sm:p-6">
         <div className="h-4 w-36 animate-pulse bg-black/15" />
         <div className="h-10 w-64 max-w-full animate-pulse bg-black/15" />
         <div className="h-4 w-48 max-w-full animate-pulse bg-black/15" />
       </div>
       <div className="grid min-w-0 gap-5 xl:grid-cols-2">
-        {[
-          "h-48",
-          "h-56",
-          "h-52",
-          "h-44",
-        ].map((height) => (
+        {["h-48", "h-56", "h-52", "h-44"].map((height) => (
           <div
             key={height}
             className={`neo-card ${height} animate-pulse bg-white p-5`}
@@ -333,7 +340,8 @@ export function PayoutDetail({ admin = false }: { admin?: boolean }) {
   const toastTimeout = useRef<number | null>(null);
 
   function showToast(message: string, type: ToastType) {
-    if (toastTimeout.current !== null) window.clearTimeout(toastTimeout.current);
+    if (toastTimeout.current !== null)
+      window.clearTimeout(toastTimeout.current);
     setToast({ message, type });
     toastTimeout.current = window.setTimeout(() => {
       setToast({ message: "", type: "info" });
@@ -351,8 +359,8 @@ export function PayoutDetail({ admin = false }: { admin?: boolean }) {
         loadFailure instanceof ApiError && loadFailure.status === 404
           ? "Không tìm thấy yêu cầu rút tiền."
           : loadFailure instanceof Error
-          ? loadFailure.message
-          : "Không thể tải yêu cầu rút tiền.",
+            ? loadFailure.message
+            : "Không thể tải yêu cầu rút tiền.",
       );
     } finally {
       setLoading(false);
@@ -362,7 +370,8 @@ export function PayoutDetail({ admin = false }: { admin?: boolean }) {
   useEffect(() => {
     void load();
     return () => {
-      if (toastTimeout.current !== null) window.clearTimeout(toastTimeout.current);
+      if (toastTimeout.current !== null)
+        window.clearTimeout(toastTimeout.current);
     };
   }, [base]);
 
@@ -399,9 +408,7 @@ export function PayoutDetail({ admin = false }: { admin?: boolean }) {
         ? "Vui lòng nhập mã tham chiếu giao dịch."
         : "";
     const nextProofError =
-      action === "paid" && !proof
-        ? "Vui lòng chọn chứng từ chuyển khoản."
-        : "";
+      action === "paid" && !proof ? "Vui lòng chọn chứng từ chuyển khoản." : "";
     const nextNoteError =
       ["reject", "issue", "resolve"].includes(action) && !note.trim()
         ? "Vui lòng nhập nội dung trước khi xác nhận."
@@ -478,7 +485,9 @@ export function PayoutDetail({ admin = false }: { admin?: boolean }) {
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (failure) {
       showToast(
-        failure instanceof Error ? failure.message : "Không thể tải chứng từ xuống.",
+        failure instanceof Error
+          ? failure.message
+          : "Không thể tải chứng từ xuống.",
         "error",
       );
     } finally {
@@ -546,8 +555,15 @@ export function PayoutDetail({ admin = false }: { admin?: boolean }) {
           />
         ) : (
           <section className="neo-card bg-punch p-5">
-            <p className="font-black">{loadError || "Không tìm thấy yêu cầu rút tiền."}</p>
-            <Button type="button" variant="yellow" className="mt-4" onClick={() => void load()}>
+            <p className="font-black">
+              {loadError || "Không tìm thấy yêu cầu rút tiền."}
+            </p>
+            <Button
+              type="button"
+              variant="yellow"
+              className="mt-4"
+              onClick={() => void load()}
+            >
               Thử lại
             </Button>
           </section>
@@ -578,7 +594,9 @@ export function PayoutDetail({ admin = false }: { admin?: boolean }) {
         <AdminPageHeader
           title="Yêu cầu rút tiền"
           className="mb-0"
-          actions={<StatusBadge value={payout.status} domain="payout" size="md" />}
+          actions={
+            <StatusBadge value={payout.status} domain="payout" size="md" />
+          }
           description={
             <div className="grid min-w-0 gap-3">
               <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
@@ -590,8 +608,13 @@ export function PayoutDetail({ admin = false }: { admin?: boolean }) {
                     href={`/admin/sellers/${payout.seller.id}`}
                     className="inline-flex max-w-full items-center gap-2 break-words font-black underline decoration-2 underline-offset-4"
                   >
-                    <UserRound aria-hidden="true" className="h-4 w-4 shrink-0" />
-                    <span className="break-words">{payout.seller.shopName}</span>
+                    <UserRound
+                      aria-hidden="true"
+                      className="h-4 w-4 shrink-0"
+                    />
+                    <span className="break-words">
+                      {payout.seller.shopName}
+                    </span>
                   </Link>
                 ) : null}
               </div>
@@ -646,14 +669,18 @@ export function PayoutDetail({ admin = false }: { admin?: boolean }) {
             <DetailRow label="Ngân hàng" value={payout.bankName} />
             <DetailRow
               label="Số tài khoản"
-              value={<span className="break-all">{payout.bankAccountNumber}</span>}
+              value={
+                <span className="break-all">{payout.bankAccountNumber}</span>
+              }
               action={
                 <Button
                   type="button"
                   variant="secondary"
                   className="!h-9 !px-2 !text-xs"
                   aria-label="Sao chép số tài khoản"
-                  onClick={() => void copyValue(payout.bankAccountNumber, "số tài khoản")}
+                  onClick={() =>
+                    void copyValue(payout.bankAccountNumber, "số tài khoản")
+                  }
                 >
                   <Copy aria-hidden="true" className="h-3.5 w-3.5" />
                   Sao chép
@@ -694,7 +721,9 @@ export function PayoutDetail({ admin = false }: { admin?: boolean }) {
                       variant="secondary"
                       className="!h-9 !px-2 !text-xs"
                       aria-label="Sao chép mã tham chiếu"
-                      onClick={() => void copyValue(payout.payoutReference!, "mã tham chiếu")}
+                      onClick={() =>
+                        void copyValue(payout.payoutReference!, "mã tham chiếu")
+                      }
                     >
                       <Copy aria-hidden="true" className="h-3.5 w-3.5" />
                       Sao chép
@@ -734,11 +763,18 @@ export function PayoutDetail({ admin = false }: { admin?: boolean }) {
                     )}
                   </span>
                   <div className="min-w-0 flex-1">
-                    <p className="break-words font-black [overflow-wrap:anywhere]" title={paymentProof.originalName}>
+                    <p
+                      className="break-words font-black [overflow-wrap:anywhere]"
+                      title={paymentProof.originalName}
+                    >
                       {paymentProof.originalName}
                     </p>
                     <p className="mt-1 text-sm font-semibold text-muted">
-                      {proofTypeLabel(paymentProof.mimeType, paymentProof.originalName)} • {formatFileSize(paymentProof.size)}
+                      {proofTypeLabel(
+                        paymentProof.mimeType,
+                        paymentProof.originalName,
+                      )}{" "}
+                      • {formatFileSize(paymentProof.size)}
                     </p>
                   </div>
                 </div>
@@ -751,7 +787,10 @@ export function PayoutDetail({ admin = false }: { admin?: boolean }) {
                       onClick={() => void previewPaymentProof()}
                     >
                       {proofPreviewLoading ? (
-                        <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />
+                        <Loader2
+                          aria-hidden="true"
+                          className="h-4 w-4 animate-spin"
+                        />
                       ) : (
                         <Eye aria-hidden="true" className="h-4 w-4" />
                       )}
@@ -766,7 +805,10 @@ export function PayoutDetail({ admin = false }: { admin?: boolean }) {
                     onClick={() => void download()}
                   >
                     {downloading ? (
-                      <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />
+                      <Loader2
+                        aria-hidden="true"
+                        className="h-4 w-4 animate-spin"
+                      />
                     ) : (
                       <Download aria-hidden="true" className="h-4 w-4" />
                     )}
@@ -798,11 +840,13 @@ export function PayoutDetail({ admin = false }: { admin?: boolean }) {
                       payout.issue.status === "OPEN"
                         ? "Đang đối soát"
                         : "Đã đối soát",
-                    variant: payout.issue.status === "OPEN" ? "warning" : "success",
+                    variant:
+                      payout.issue.status === "OPEN" ? "warning" : "success",
                   }}
                 />
                 <span className="text-sm font-semibold text-muted">
-                  Gửi lúc {formatPayoutDate(payout.issue.createdAt) || EMPTY_VALUE}
+                  Gửi lúc{" "}
+                  {formatPayoutDate(payout.issue.createdAt) || EMPTY_VALUE}
                 </span>
               </div>
               <div className="border-2 border-black/15 bg-paper p-3">
@@ -856,12 +900,6 @@ export function PayoutDetail({ admin = false }: { admin?: boolean }) {
                   Duyệt yêu cầu
                 </Button>
               ) : null}
-              {admin && ["pending", "approved"].includes(payout.status) ? (
-                <Button type="button" variant="pink" onClick={() => open("reject")}>
-                  <XCircle aria-hidden="true" className="h-4 w-4" />
-                  Từ chối
-                </Button>
-              ) : null}
               {admin && payout.status === "approved" ? (
                 <Button type="button" onClick={() => open("paid")}>
                   <ReceiptText aria-hidden="true" className="h-4 w-4" />
@@ -869,10 +907,28 @@ export function PayoutDetail({ admin = false }: { admin?: boolean }) {
                 </Button>
               ) : null}
               {!admin && payout.status === "paid" && !payout.issue ? (
-                <Button type="button" variant="pink" onClick={() => open("issue")}>
+                <Button
+                  type="button"
+                  variant="pink"
+                  onClick={() => open("issue")}
+                >
                   <TriangleAlert aria-hidden="true" className="h-4 w-4" />
                   Tôi chưa nhận được tiền
                 </Button>
+              ) : null}
+              {admin && ["pending", "approved"].includes(payout.status) ? (
+                <ActionMenu
+                  label={`Thao tác khác cho yêu cầu rút tiền ${payout.id}`}
+                  items={[
+                    {
+                      key: "reject",
+                      label: "Từ chối yêu cầu",
+                      icon: <XCircle aria-hidden="true" className="h-4 w-4" />,
+                      destructive: true,
+                      onSelect: () => open("reject"),
+                    },
+                  ]}
+                />
               ) : null}
             </div>
           </SectionCard>
@@ -935,7 +991,9 @@ export function PayoutDetail({ admin = false }: { admin?: boolean }) {
                 value={reference}
                 placeholder="Nhập mã giao dịch/chuyển khoản"
                 aria-invalid={Boolean(referenceError)}
-                aria-describedby={referenceError ? "payout-reference-error" : undefined}
+                aria-describedby={
+                  referenceError ? "payout-reference-error" : undefined
+                }
                 onKeyDown={(event) => {
                   if (event.key === "Enter" && !event.nativeEvent.isComposing) {
                     event.preventDefault();
@@ -948,7 +1006,11 @@ export function PayoutDetail({ admin = false }: { admin?: boolean }) {
                 }}
               />
               {referenceError ? (
-                <p id="payout-reference-error" role="alert" className="text-sm font-bold text-red-700">
+                <p
+                  id="payout-reference-error"
+                  role="alert"
+                  className="text-sm font-bold text-red-700"
+                >
                   {referenceError}
                 </p>
               ) : null}
@@ -971,8 +1033,9 @@ export function PayoutDetail({ admin = false }: { admin?: boolean }) {
               helperText="JPG, JPEG, PNG, WEBP hoặc PDF • tối đa 10 MB"
             />
             <p className="text-sm text-muted">
-              Người bán sẽ xem được chứng từ. Chỉ tải biên lai của giao dịch này;
-              che thông tin tài khoản người chuyển và thông tin không liên quan.
+              Người bán sẽ xem được chứng từ. Chỉ tải biên lai của giao dịch
+              này; che thông tin tài khoản người chuyển và thông tin không liên
+              quan.
             </p>
             {preview ? (
               <img
@@ -1015,7 +1078,11 @@ export function PayoutDetail({ admin = false }: { admin?: boolean }) {
               }}
             />
             {noteError ? (
-              <p id="payout-note-error" role="alert" className="text-sm font-bold text-red-700">
+              <p
+                id="payout-note-error"
+                role="alert"
+                className="text-sm font-bold text-red-700"
+              >
                 {noteError}
               </p>
             ) : null}

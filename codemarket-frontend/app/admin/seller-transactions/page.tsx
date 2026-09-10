@@ -6,6 +6,7 @@ import { AdminLoadingState } from "@/components/admin/admin-loading-state";
 import { AdminPageHeader } from "@/components/admin/admin-page-header";
 import { StatusBadge } from "@/components/admin/status-badge";
 import { Button } from "@/components/ui/button";
+import { ActionMenu } from "@/components/ui/action-menu";
 import { Pagination } from "@/components/ui/pagination";
 import { ConfirmationSummary } from "@/components/ui/confirmation-summary";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -245,22 +246,27 @@ export default function AdminSellerTransactionsPage() {
                       </Button>
 
                       {item.status === "pending" ? (
-                        <Button
-                          variant="secondary"
-                          disabled={actionId === item.id}
-                          onClick={() =>
-                            setPendingAction({
-                              type: "hold",
-                              transaction: item,
-                            })
-                          }
-                        >
-                          <CirclePause
-                            aria-hidden="true"
-                            className="h-4 w-4 shrink-0"
-                          />
-                          Giữ tiền
-                        </Button>
+                        <ActionMenu
+                          label={`Thao tác khác cho giao dịch ${item.id}`}
+                          items={[
+                            {
+                              key: "hold",
+                              label: "Giữ tiền",
+                              icon: (
+                                <CirclePause
+                                  aria-hidden="true"
+                                  className="h-4 w-4"
+                                />
+                              ),
+                              disabled: actionId === item.id,
+                              onSelect: () =>
+                                setPendingAction({
+                                  type: "hold",
+                                  transaction: item,
+                                }),
+                            },
+                          ]}
+                        />
                       ) : null}
                     </div>
                   </td>

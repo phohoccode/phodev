@@ -7,6 +7,7 @@ import { AdminErrorState } from "@/components/admin/admin-error-state";
 import { AdminPageHeader } from "@/components/admin/admin-page-header";
 import { AdminPagination, pageMeta } from "@/components/admin/admin-pagination";
 import { StatusBadge } from "@/components/admin/status-badge";
+import { ActionMenu } from "@/components/ui/action-menu";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
@@ -110,7 +111,10 @@ export default function AdminReviewsPage() {
             />
             <Button type="button" disabled={loading} onClick={() => load(1)}>
               {loading ? (
-                <Loader2 aria-hidden="true" className="h-4 w-4 shrink-0 animate-spin" />
+                <Loader2
+                  aria-hidden="true"
+                  className="h-4 w-4 shrink-0 animate-spin"
+                />
               ) : (
                 <Search aria-hidden="true" className="h-4 w-4 shrink-0" />
               )}
@@ -139,64 +143,70 @@ export default function AdminReviewsPage() {
 
       <div className="grid gap-4">
         {items.map((r) => (
-            <article key={r.id} className="neo-card bg-white p-5">
-              <div className="flex flex-col items-start justify-between gap-3 border-b-2 border-black pb-3 sm:flex-row">
-                <div className="min-w-0">
-                  <p
-                    className="line-clamp-2 break-words font-black"
-                    title={r.product.title}
-                  >
-                    {r.product.title}
-                  </p>
-                  <p className="break-all text-sm font-semibold text-muted">
-                    {r.user.email} - {r.rating}/5
-                  </p>
-                </div>
-                <StatusBadge value={r.status} domain="review" />
-              </div>
-              <p className="mt-3 break-words font-semibold">
-                {r.content ?? "-"}
-              </p>
-              <div className="mt-4 flex flex-wrap gap-2">
-                <Button
-                  type="button"
-                  variant={r.status === "visible" ? "secondary" : "primary"}
-                  disabled={actionId === r.id}
-                  onClick={() => handleToggleReviewStatus(r)}
+          <article key={r.id} className="neo-card bg-white p-5">
+            <div className="flex flex-col items-start justify-between gap-3 border-b-2 border-black pb-3 sm:flex-row">
+              <div className="min-w-0">
+                <p
+                  className="line-clamp-2 break-words font-black"
+                  title={r.product.title}
                 >
-                  {r.status === "visible" ? (
-                    <EyeOff aria-hidden="true" className="h-4 w-4 shrink-0" />
-                  ) : (
-                    <Eye aria-hidden="true" className="h-4 w-4 shrink-0" />
-                  )}
-                  {r.status === "visible" ? "Ẩn" : "Hiện"}
-                </Button>
-                <Button
-                  type="button"
-                  variant="pink"
-                  disabled={actionId === r.id}
-                  onClick={() =>
-                    setPendingAction({
-                      id: r.id,
-                      title: "Xóa đánh giá",
-                      description: "Bạn có chắc muốn xóa đánh giá này không?",
-                      confirmText: "Xóa",
-                      variant: "danger",
-                      fn: () => adminApi.deleteReview(r.id),
-                      ok: "Đã xóa",
-                    })
-                  }
-                >
-                  <Trash2 aria-hidden="true" className="h-4 w-4 shrink-0" />
-                  Xóa
-                </Button>
+                  {r.product.title}
+                </p>
+                <p className="break-all text-sm font-semibold text-muted">
+                  {r.user.email} - {r.rating}/5
+                </p>
               </div>
-            </article>
-          ))}
+              <StatusBadge value={r.status} domain="review" />
+            </div>
+            <p className="mt-3 break-words font-semibold">{r.content ?? "-"}</p>
+            <div className="mt-4 flex items-center gap-2">
+              <Button
+                type="button"
+                variant={r.status === "visible" ? "secondary" : "primary"}
+                disabled={actionId === r.id}
+                onClick={() => handleToggleReviewStatus(r)}
+              >
+                {r.status === "visible" ? (
+                  <EyeOff aria-hidden="true" className="h-4 w-4 shrink-0" />
+                ) : (
+                  <Eye aria-hidden="true" className="h-4 w-4 shrink-0" />
+                )}
+                {r.status === "visible" ? "Ẩn" : "Hiện"}
+              </Button>
+              <ActionMenu
+                label={`Thao tác với đánh giá của ${r.user.email}`}
+                disabled={actionId === r.id}
+                items={[
+                  {
+                    key: "delete",
+                    label: "Xóa đánh giá",
+                    icon: (
+                      <Trash2 aria-hidden="true" className="h-4 w-4 shrink-0" />
+                    ),
+                    destructive: true,
+                    onSelect: () =>
+                      setPendingAction({
+                        id: r.id,
+                        title: "Xóa đánh giá",
+                        description: "Bạn có chắc muốn xóa đánh giá này không?",
+                        confirmText: "Xóa",
+                        variant: "danger",
+                        fn: () => adminApi.deleteReview(r.id),
+                        ok: "Đã xóa",
+                      }),
+                  },
+                ]}
+              />
+            </div>
+          </article>
+        ))}
       </div>
 
       {loading && items.length > 0 ? (
-        <p className="mt-3 text-sm font-black uppercase text-muted" role="status">
+        <p
+          className="mt-3 text-sm font-black uppercase text-muted"
+          role="status"
+        >
           Đang cập nhật đánh giá...
         </p>
       ) : null}

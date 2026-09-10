@@ -92,7 +92,7 @@ export default async function SellerPublicPage({
   return (
     <main className="mx-auto max-w-7xl px-3 py-4 sm:px-6 sm:py-6 lg:px-8 lg:py-8">
       <section className="neo-panel bg-paper p-6">
-        <div className="flex flex-col gap-5 md:flex-row md:items-center md:justify-between">
+        <div className="flex flex-col gap-5 md:flex-row md:items-start md:justify-between">
           <div className="flex min-w-0 items-start gap-4">
             <ShopAvatar
               shopName={seller.shopName}

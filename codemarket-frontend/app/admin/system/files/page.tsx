@@ -9,6 +9,7 @@ import { AdminPageHeader } from "@/components/admin/admin-page-header";
 import { AdminPagination, pageMeta } from "@/components/admin/admin-pagination";
 import { StatusBadge } from "@/components/admin/status-badge";
 import { Button, buttonClassName } from "@/components/ui/button";
+import { ActionMenu } from "@/components/ui/action-menu";
 import { Input } from "@/components/ui/input";
 import { Toast } from "@/components/ui/toast";
 import { adminApi } from "@/lib/admin";
@@ -258,89 +259,107 @@ export default function AdminProductFilesInventoryPage() {
               </tr>
             ) : null}
             {items.map((file) => (
-                  <tr
-                    key={file.id}
-                    className="border-b-2 border-black last:border-b-0"
+              <tr
+                key={file.id}
+                className="border-b-2 border-black last:border-b-0"
+              >
+                <td className="min-w-0 p-3">
+                  <p className="break-all font-black" title={file.originalName}>
+                    {file.originalName}
+                  </p>
+                  <p className="mt-1 break-all text-xs font-semibold text-muted">
+                    {file.mimeType}
+                  </p>
+                </td>
+                <td className="min-w-0 p-3">
+                  <Link
+                    href={`/admin/products/${file.product.id}`}
+                    className="line-clamp-2 break-words font-black hover:underline"
                   >
-                    <td className="min-w-0 p-3">
-                      <p
-                        className="break-all font-black"
-                        title={file.originalName}
-                      >
-                        {file.originalName}
-                      </p>
-                      <p className="mt-1 break-all text-xs font-semibold text-muted">
-                        {file.mimeType}
-                      </p>
-                    </td>
-                    <td className="min-w-0 p-3">
-                      <Link
-                        href={`/admin/products/${file.product.id}`}
-                        className="line-clamp-2 break-words font-black hover:underline"
-                      >
-                        {file.product.title}
-                      </Link>
-                      <div className="mt-1 flex flex-wrap gap-1">
-                        <StatusBadge value={file.product.status} domain="product" />
-                        {file.product.deletedAt ? (
-                          <StatusBadge value="inactive" presentation={{ label: "Đã xóa mềm", variant: "neutral" }} />
-                        ) : null}
-                      </div>
-                    </td>
-                    <td className="min-w-0 p-3">
-                      <Link
-                        href={`/admin/sellers/${file.product.seller.id}`}
-                        className="break-words font-bold hover:underline"
-                      >
-                        {file.product.seller.shopName}
-                      </Link>
-                    </td>
-                    <td className="p-3 font-black">
-                      {file.version ? `v${file.version}` : "Bản cũ"}
-                    </td>
-                    <td className="p-3 font-bold tabular-nums">
-                      {formatFileSize(file.size)}
-                    </td>
-                    <td className="p-3">
+                    {file.product.title}
+                  </Link>
+                  <div className="mt-1 flex flex-wrap gap-1">
+                    <StatusBadge value={file.product.status} domain="product" />
+                    {file.product.deletedAt ? (
                       <StatusBadge
-                        value={file.isCurrent ? "current" : "historical"}
-                        domain="file_state"
-                        label={file.isCurrent ? "Hiện tại" : "Lịch sử"}
+                        value="inactive"
+                        presentation={{
+                          label: "Đã xóa mềm",
+                          variant: "neutral",
+                        }}
                       />
-                    </td>
-                    <td className="p-3 text-sm font-bold">
-                      {formatDateTime(file.createdAt)}
-                    </td>
-                    <td className="p-3">
-                      <div className="flex flex-wrap gap-2">
-                        <Link
-                          href={`/admin/products/${file.product.id}`}
-                          className={buttonClassName("secondary", "h-10")}
-                        >
-                          Xem sản phẩm
-                        </Link>
-                        <Button
-                          type="button"
-                          variant="yellow"
-                          className="h-10"
-                          disabled={downloadingId === file.id}
-                          onClick={() => void download(file)}
-                        >
-                          {downloadingId === file.id ? (
-                            <Loader2 aria-hidden="true" className="h-4 w-4 shrink-0 animate-spin" />
-                          ) : (
-                            <Download aria-hidden="true" className="h-4 w-4 shrink-0" />
-                          )}
-                          {downloadingId === file.id ? "Đang tải" : "Tải xuống"}
-                        </Button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
+                    ) : null}
+                  </div>
+                </td>
+                <td className="min-w-0 p-3">
+                  <Link
+                    href={`/admin/sellers/${file.product.seller.id}`}
+                    className="break-words font-bold hover:underline"
+                  >
+                    {file.product.seller.shopName}
+                  </Link>
+                </td>
+                <td className="p-3 font-black">
+                  {file.version ? `v${file.version}` : "Bản cũ"}
+                </td>
+                <td className="p-3 font-bold tabular-nums">
+                  {formatFileSize(file.size)}
+                </td>
+                <td className="p-3">
+                  <StatusBadge
+                    value={file.isCurrent ? "current" : "historical"}
+                    domain="file_state"
+                    label={file.isCurrent ? "Hiện tại" : "Lịch sử"}
+                  />
+                </td>
+                <td className="p-3 text-sm font-bold">
+                  {formatDateTime(file.createdAt)}
+                </td>
+                <td className="p-3">
+                  <div className="flex flex-wrap gap-2">
+                    <Link
+                      href={`/admin/products/${file.product.id}`}
+                      className={buttonClassName("secondary", "h-10")}
+                    >
+                      Xem sản phẩm
+                    </Link>
+                    <ActionMenu
+                      label={`Thao tác khác cho tệp ${file.originalName}`}
+                      items={[
+                        {
+                          key: "download",
+                          label:
+                            downloadingId === file.id
+                              ? "Đang tải"
+                              : "Tải xuống",
+                          icon:
+                            downloadingId === file.id ? (
+                              <Loader2
+                                aria-hidden="true"
+                                className="h-4 w-4 animate-spin"
+                              />
+                            ) : (
+                              <Download
+                                aria-hidden="true"
+                                className="h-4 w-4"
+                              />
+                            ),
+                          disabled: downloadingId === file.id,
+                          onSelect: () => void download(file),
+                        },
+                      ]}
+                    />
+                  </div>
+                </td>
+              </tr>
+            ))}
           </tbody>
         </table>
         {loading && items.length > 0 ? (
-          <p className="mt-3 text-sm font-black uppercase text-muted" role="status">
+          <p
+            className="mt-3 text-sm font-black uppercase text-muted"
+            role="status"
+          >
             Đang cập nhật danh sách tệp...
           </p>
         ) : null}

@@ -2,8 +2,9 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Eye, EyeOff, Plus, Send, Trash2 } from "lucide-react";
+import { Eye, EyeOff, Pencil, Plus, Send, Trash2 } from "lucide-react";
 import { ErrorState } from "@/components/common/error-state";
+import { ActionMenu } from "@/components/ui/action-menu";
 import { Button, buttonClassName } from "@/components/ui/button";
 import { Pagination } from "@/components/ui/pagination";
 import { Toast } from "@/components/ui/toast";
@@ -41,7 +42,10 @@ export default function SellerProductsPage() {
     try {
       setLoading(true);
       setLoadError("");
-      const result = await sellerApi.getProductsPage({ page: nextPage, limit: 20 });
+      const result = await sellerApi.getProductsPage({
+        page: nextPage,
+        limit: 20,
+      });
       setProducts(result.items);
       setPage(result.page);
       setTotalPages(result.totalPages);
@@ -96,9 +100,7 @@ export default function SellerProductsPage() {
           <p className="text-sm font-black uppercase text-black">
             {VI.SELLER.SELLER_DASHBOARD}
           </p>
-          <h1 className="mt-2 neo-page-title">
-            {VI.NAV.PRODUCTS}
-          </h1>
+          <h1 className="mt-2 neo-page-title">{VI.NAV.PRODUCTS}</h1>
         </div>
         <Link
           href="/seller/products/create"
@@ -149,124 +151,146 @@ export default function SellerProductsPage() {
               </tr>
             ) : null}
             {products.map((product) => (
-                <tr
-                  key={product.id}
-                  className="border-b-2 border-black last:border-b-0"
-                >
-                  <td className="min-w-0 p-3">
-                    <Link
-                      href={`/seller/products/${product.id}/edit`}
-                      className="line-clamp-2 hover:underline break-words font-black uppercase text-black"
-                      title={`Chỉnh sửa sản phẩm ${product.title}`}
-                    >
-                      {product.title}
-                    </Link>
-                    <p
-                      className="truncate text-sm font-semibold text-muted"
-                      title={product.category?.name}
-                    >
-                      {product.category?.name}
-                    </p>
-                    {product.status === "admin_hidden" ? (
-                      <p className="mt-1 text-xs font-black text-punch">
-                        Quản trị viên đã ẩn sản phẩm. Bạn có thể chỉnh sửa nhưng
-                        không thể tự gửi duyệt hoặc hiển thị lại.
-                      </p>
-                    ) : null}
-                  </td>
-                  <td className="p-3">
-                    <StatusBadge
-                      value={product.status}
-                      domain="product"
-                    />
-                  </td>
-                  <td
-                    className="p-3 font-black tabular-nums"
-                    title={formatCurrency(product.price)}
+              <tr
+                key={product.id}
+                className="border-b-2 border-black last:border-b-0"
+              >
+                <td className="min-w-0 p-3">
+                  <Link
+                    href={`/seller/products/${product.id}/edit`}
+                    className="line-clamp-2 hover:underline break-words font-black uppercase text-black"
+                    title={`Chỉnh sửa sản phẩm ${product.title}`}
                   >
-                    {formatCurrency(product.price)}
-                  </td>
-                  <td className="p-3 font-black">{product.salesCount}</td>
-                  <td className="p-3 font-black">
-                    {product.averageRating.toFixed(1)} ({product.reviewCount})
-                  </td>
-                  <td className="p-3">
-                    <div className="flex flex-wrap gap-2">
-                      {(product.status === "draft" ||
-                        product.status === "rejected") && (
-                        <Button
-                          type="button"
-                          title="Gửi sản phẩm cho quản trị viên phê duyệt"
-                          aria-label={`Gửi sản phẩm ${product.title} cho quản trị viên phê duyệt`}
-                          variant="secondary"
-                          className="h-10"
-                          disabled={actionId === product.id}
-                          onClick={() =>
-                            runAction(
-                              product.id,
-                              () => sellerApi.submitProduct(product.id),
-                              "Đã gửi sản phẩm để duyệt.",
-                            )
-                          }
-                        >
-                          <Send aria-hidden="true" className="h-4 w-4 shrink-0" />
-                        </Button>
-                      )}
-                      {(product.status === "pending" ||
-                        product.status === "approved" ||
-                        product.status === "hidden") && (
-                        <Button
-                          type="button"
-                          variant={
-                            product.status === "hidden" ? "secondary" : "yellow"
-                          }
-                          className="h-10"
-                          aria-label={`${product.status === "hidden" ? "Hiển thị" : "Ẩn"} sản phẩm ${product.title}`}
-                          disabled={actionId === product.id}
-                          onClick={() =>
-                            runAction(
-                              product.id,
-                              () =>
-                                product.status === "hidden"
-                                  ? sellerApi.showProduct(product.id)
-                                  : sellerApi.hideProduct(product.id),
-                              product.status === "hidden"
-                                ? "Đã hiển thị sản phẩm."
-                                : "Đã ẩn sản phẩm.",
-                            )
-                          }
-                        >
-                          {product.status === "hidden" ? (
-                            <Eye aria-hidden="true" className="h-4 w-4 shrink-0" />
-                          ) : (
-                            <EyeOff aria-hidden="true" className="h-4 w-4 shrink-0" />
-                          )}
-                        </Button>
-                      )}
+                    {product.title}
+                  </Link>
+                  <p
+                    className="truncate text-sm font-semibold text-muted"
+                    title={product.category?.name}
+                  >
+                    {product.category?.name}
+                  </p>
+                  {product.status === "admin_hidden" ? (
+                    <p className="mt-1 text-xs font-black text-punch">
+                      Quản trị viên đã ẩn sản phẩm. Bạn có thể chỉnh sửa nhưng
+                      không thể tự gửi duyệt hoặc hiển thị lại.
+                    </p>
+                  ) : null}
+                </td>
+                <td className="p-3">
+                  <StatusBadge value={product.status} domain="product" />
+                </td>
+                <td
+                  className="p-3 font-black tabular-nums"
+                  title={formatCurrency(product.price)}
+                >
+                  {formatCurrency(product.price)}
+                </td>
+                <td className="p-3 font-black">{product.salesCount}</td>
+                <td className="p-3 font-black">
+                  {product.averageRating.toFixed(1)} ({product.reviewCount})
+                </td>
+                <td className="p-3">
+                  <div className="flex items-center gap-2">
+                    {(product.status === "draft" ||
+                      product.status === "rejected") && (
                       <Button
                         type="button"
-                        variant="pink"
+                        title="Gửi sản phẩm cho quản trị viên phê duyệt"
+                        aria-label={`Gửi sản phẩm ${product.title} cho quản trị viên phê duyệt`}
+                        variant="secondary"
                         className="h-10"
-                        aria-label={`Xóa sản phẩm ${product.title}`}
                         disabled={actionId === product.id}
                         onClick={() =>
-                          setPendingAction({
-                            id: product.id,
-                            title: "Xóa sản phẩm này?",
-                            description: `Bạn có chắc chắn muốn xóa sản phẩm "${product.title}"? Hành động này không thể hoàn tác.`,
-                            confirmText: "Xóa",
-                            variant: "danger",
-                            fn: () => sellerApi.deleteProduct(product.id),
-                            ok: "Đã xóa sản phẩm.",
-                          })
+                          runAction(
+                            product.id,
+                            () => sellerApi.submitProduct(product.id),
+                            "Đã gửi sản phẩm để duyệt.",
+                          )
                         }
                       >
-                        <Trash2 aria-hidden="true" className="h-4 w-4 shrink-0" />
+                        <Send aria-hidden="true" className="h-4 w-4 shrink-0" />
+                        <span className="hidden sm:inline">Gửi duyệt</span>
                       </Button>
-                    </div>
-                  </td>
-                </tr>
-              ))}
+                    )}
+                    <ActionMenu
+                      label={`Thao tác với sản phẩm ${product.title}`}
+                      disabled={actionId === product.id}
+                      items={[
+                        {
+                          key: "edit",
+                          label: "Chỉnh sửa sản phẩm",
+                          href: `/seller/products/${product.id}/edit`,
+                          icon: (
+                            <Pencil
+                              aria-hidden="true"
+                              className="h-4 w-4 shrink-0"
+                            />
+                          ),
+                        },
+                        ...(product.status === "pending" ||
+                        product.status === "approved" ||
+                        product.status === "hidden"
+                          ? [
+                              {
+                                key: "visibility",
+                                label:
+                                  product.status === "hidden"
+                                    ? "Hiển thị sản phẩm"
+                                    : "Ẩn sản phẩm",
+                                icon:
+                                  product.status === "hidden" ? (
+                                    <Eye
+                                      className="h-4 w-4 shrink-0"
+                                      aria-hidden="true"
+                                    />
+                                  ) : (
+                                    <EyeOff
+                                      className="h-4 w-4 shrink-0"
+                                      aria-hidden="true"
+                                    />
+                                  ),
+                                onSelect: () =>
+                                  void runAction(
+                                    product.id,
+                                    () =>
+                                      product.status === "hidden"
+                                        ? sellerApi.showProduct(product.id)
+                                        : sellerApi.hideProduct(product.id),
+                                    product.status === "hidden"
+                                      ? "Đã hiển thị sản phẩm."
+                                      : "Đã ẩn sản phẩm.",
+                                  ),
+                              },
+                            ]
+                          : []),
+                        {
+                          key: "delete",
+                          label: "Xóa sản phẩm",
+                          icon: (
+                            <Trash2
+                              className="h-4 w-4 shrink-0"
+                              aria-hidden="true"
+                            />
+                          ),
+                          destructive: true,
+                          separatorBefore: true,
+                          onSelect: () =>
+                            setPendingAction({
+                              id: product.id,
+                              title: "Xóa sản phẩm này?",
+                              description: `Bạn có chắc chắn muốn xóa sản phẩm "${product.title}"? Hành động này không thể hoàn tác.`,
+                              confirmText: "Xóa",
+                              variant: "danger",
+                              fn: () => sellerApi.deleteProduct(product.id),
+                              ok: "Đã xóa sản phẩm.",
+                            }),
+                        },
+                      ]}
+                    />
+                  </div>
+                </td>
+              </tr>
+            ))}
             {!loading && loadError ? (
               <tr>
                 <td colSpan={6} className="p-4">
@@ -294,7 +318,10 @@ export default function SellerProductsPage() {
         onPageChange={(nextPage) => void loadProducts(nextPage)}
       />
       {loading && products.length > 0 ? (
-        <p className="mt-3 text-sm font-black uppercase text-muted" role="status">
+        <p
+          className="mt-3 text-sm font-black uppercase text-muted"
+          role="status"
+        >
           Đang cập nhật danh sách sản phẩm...
         </p>
       ) : null}

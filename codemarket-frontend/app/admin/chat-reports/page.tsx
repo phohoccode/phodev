@@ -225,7 +225,7 @@ export default function AdminChatReportsPage() {
 
       <section className="neo-card bg-white p-4">
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[1100px] table-fixed text-left">
+          <table className="w-full min-w-[1100px] text-left">
             <colgroup>
               <col className="w-[160px]" />
               <col className="w-[210px]" />

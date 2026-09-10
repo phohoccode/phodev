@@ -17,6 +17,7 @@ import { AdminLoadingState } from "@/components/admin/admin-loading-state";
 import { AdminPageHeader } from "@/components/admin/admin-page-header";
 import { AdminPagination, pageMeta } from "@/components/admin/admin-pagination";
 import { StatusBadge } from "@/components/admin/status-badge";
+import { ActionMenu } from "@/components/ui/action-menu";
 import { Button, buttonClassName } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
@@ -129,7 +130,10 @@ export default function AdminProductsPage() {
               onClick={() => load(1)}
             >
               {loading ? (
-                <Loader2 aria-hidden="true" className="h-4 w-4 shrink-0 animate-spin" />
+                <Loader2
+                  aria-hidden="true"
+                  className="h-4 w-4 shrink-0 animate-spin"
+                />
               ) : (
                 <Search aria-hidden="true" className="h-4 w-4 shrink-0" />
               )}
@@ -170,148 +174,176 @@ export default function AdminProductsPage() {
               </tr>
             ) : null}
             {items.map((p) => (
-                <tr
-                  key={p.id}
-                  className="border-b-2 border-black last:border-b-0"
-                >
-                  <td className="min-w-0 p-3">
-                    <p
-                      className="line-clamp-2 break-words font-black"
-                      title={p.title}
-                    >
-                      {p.title}
-                    </p>
-                    <p
-                      className="truncate text-sm font-semibold text-muted"
-                      title={p.category?.name}
-                    >
-                      {p.category?.name}
-                    </p>
-                  </td>
-                  <td className="min-w-0 p-3 font-semibold">
-                    <Link
-                      href={`/admin/sellers/${p.seller.id}`}
-                      className="block truncate"
-                      title={p.seller?.shopName ?? "-"}
-                    >
-                      {p.seller?.shopName ?? "-"}
-                    </Link>
-                  </td>
-                  <td
-                    className="p-3 font-black tabular-nums"
-                    title={formatCurrency(p.price)}
+              <tr
+                key={p.id}
+                className="border-b-2 border-black last:border-b-0"
+              >
+                <td className="min-w-0 p-3">
+                  <p
+                    className="line-clamp-2 break-words font-black"
+                    title={p.title}
                   >
-                    {formatCurrency(p.price)}
-                  </td>
-                  <td className="p-3 font-black">
-                    {p.averageRating.toFixed(1)} ({p.reviewCount})
-                  </td>
-                  <td className="p-3">
+                    {p.title}
+                  </p>
+                  <p
+                    className="truncate text-sm font-semibold text-muted"
+                    title={p.category?.name}
+                  >
+                    {p.category?.name}
+                  </p>
+                </td>
+                <td className="min-w-0 p-3 font-semibold">
+                  <Link
+                    href={`/admin/sellers/${p.seller.id}`}
+                    className="block truncate"
+                    title={p.seller?.shopName ?? "-"}
+                  >
+                    {p.seller?.shopName ?? "-"}
+                  </Link>
+                </td>
+                <td
+                  className="p-3 font-black tabular-nums"
+                  title={formatCurrency(p.price)}
+                >
+                  {formatCurrency(p.price)}
+                </td>
+                <td className="p-3 font-black">
+                  {p.averageRating.toFixed(1)} ({p.reviewCount})
+                </td>
+                <td className="p-3">
                   <StatusBadge value={p.status} domain="product" />
-                  </td>
-                  <td className="min-w-0 p-3 align-top">
-                    {p.currentVersion?.version ? (
-                      <p className="break-words font-black">
-                        v{p.currentVersion.version}
-                      </p>
+                </td>
+                <td className="min-w-0 p-3 align-top">
+                  {p.currentVersion?.version ? (
+                    <p className="break-words font-black">
+                      v{p.currentVersion.version}
+                    </p>
+                  ) : (
+                    <span className="font-bold text-muted">Chưa có</span>
+                  )}
+                </td>
+                <td className="p-3">
+                  <div className="flex items-center gap-2">
+                    {p.status === "pending" ? (
+                      <Button
+                        type="button"
+                        variant="yellow"
+                        className="h-10"
+                        disabled={actionId === p.id}
+                        onClick={() =>
+                          setPendingAction({
+                            id: p.id,
+                            title: "Duyệt sản phẩm",
+                            description: `Xác nhận duyệt sản phẩm "${p.title}"?`,
+                            confirmText: "Duyệt",
+                            fn: () => adminApi.approveProduct(p.id),
+                            ok: "Đã duyệt",
+                          })
+                        }
+                      >
+                        <CheckCircle2
+                          aria-hidden="true"
+                          className="h-4 w-4 shrink-0"
+                        />
+                        Duyệt
+                      </Button>
                     ) : (
-                      <span className="font-bold text-muted">Chưa có</span>
-                    )}
-                  </td>
-                  <td className="p-3">
-                    <div className="flex gap-2 flex-wrap">
                       <Link
                         href={`/admin/products/${p.id}`}
                         className={buttonClassName("secondary", "h-10")}
                       >
-                        <FileArchive aria-hidden="true" className="h-4 w-4 shrink-0" />
+                        <FileArchive
+                          aria-hidden="true"
+                          className="h-4 w-4 shrink-0"
+                        />
                         Tệp sản phẩm
                       </Link>
-                      {p.status === "pending" && (
-                        <>
-                          <Button
-                            type="button"
-                            variant="yellow"
-                            className="h-10"
-                            disabled={actionId === p.id}
-                            onClick={() =>
-                              setPendingAction({
-                                id: p.id,
-                                title: "Duyệt sản phẩm",
-                                description: `Xác nhận duyệt sản phẩm "${p.title}"?`,
-                                confirmText: "Duyệt",
-                                fn: () => adminApi.approveProduct(p.id),
-                                ok: "Đã duyệt",
-                              })
-                            }
-                          >
-                            <CheckCircle2 aria-hidden="true" className="h-4 w-4 shrink-0" />
-                            Duyệt
-                          </Button>
-                          <Button
-                            type="button"
-                            variant="secondary"
-                            className="h-10"
-                            disabled={actionId === p.id}
-                            onClick={() =>
-                              setPendingAction({
-                                id: p.id,
-                                title: "Từ chối sản phẩm",
-                                description: `Sản phẩm "${p.title}" sẽ bị từ chối.`,
-                                confirmText: "Từ chối",
-                                variant: "danger",
-                                fn: () =>
-                                  adminApi.rejectProduct(
-                                    p.id,
-                                    "Bị từ chối bởi quản trị viên",
+                    )}
+                    {p.status !== "draft" ? (
+                      <ActionMenu
+                        label={`Thao tác với sản phẩm ${p.title}`}
+                        disabled={actionId === p.id}
+                        items={[
+                          ...(p.status === "pending"
+                            ? [
+                                {
+                                  key: "files",
+                                  label: "Tệp sản phẩm",
+                                  icon: (
+                                    <FileArchive
+                                      className="h-4 w-4 shrink-0"
+                                      aria-hidden="true"
+                                    />
                                   ),
-                                ok: "Đã từ chối",
-                              })
-                            }
-                          >
-                            <XCircle aria-hidden="true" className="h-4 w-4 shrink-0" />
-                            Từ chối
-                          </Button>
-                        </>
-                      )}
-
-                      {p.status !== "draft" ? (
-                        <>
-                          <Button
-                            type="button"
-                            variant={
-                              p.status === "hidden" ||
-                              p.status === "admin_hidden"
-                                ? "primary"
-                                : "secondary"
-                            }
-                            className="h-10"
-                            disabled={actionId === p.id}
-                            onClick={() =>
-                              handleToggleProductVisibility(
-                                p.id,
-                                p.title,
-                                p.status,
-                              )
-                            }
-                          >
-                            {p.status === "hidden" ||
-                            p.status === "admin_hidden" ? (
-                              <Eye aria-hidden="true" className="h-4 w-4 shrink-0" />
-                            ) : (
-                              <EyeOff aria-hidden="true" className="h-4 w-4 shrink-0" />
-                            )}
-                            {p.status === "hidden" ||
-                            p.status === "admin_hidden"
-                              ? "Khôi phục"
-                              : "Ẩn"}
-                          </Button>
-                          <Button
-                            type="button"
-                            variant="pink"
-                            className="h-10"
-                            disabled={actionId === p.id}
-                            onClick={() =>
+                                  href: `/admin/products/${p.id}`,
+                                },
+                                {
+                                  key: "reject",
+                                  label: "Từ chối sản phẩm",
+                                  icon: (
+                                    <XCircle
+                                      className="h-4 w-4 shrink-0"
+                                      aria-hidden="true"
+                                    />
+                                  ),
+                                  destructive: true,
+                                  onSelect: () =>
+                                    setPendingAction({
+                                      id: p.id,
+                                      title: "Từ chối sản phẩm",
+                                      description: `Sản phẩm "${p.title}" sẽ bị từ chối.`,
+                                      confirmText: "Từ chối",
+                                      variant: "danger",
+                                      fn: () =>
+                                        adminApi.rejectProduct(
+                                          p.id,
+                                          "Bị từ chối bởi quản trị viên",
+                                        ),
+                                      ok: "Đã từ chối",
+                                    }),
+                                },
+                              ]
+                            : [
+                                {
+                                  key: "visibility",
+                                  label:
+                                    p.status === "hidden" ||
+                                    p.status === "admin_hidden"
+                                      ? "Hiện sản phẩm"
+                                      : "Ẩn sản phẩm",
+                                  icon:
+                                    p.status === "hidden" ||
+                                    p.status === "admin_hidden" ? (
+                                      <Eye
+                                        className="h-4 w-4 shrink-0"
+                                        aria-hidden="true"
+                                      />
+                                    ) : (
+                                      <EyeOff
+                                        className="h-4 w-4 shrink-0"
+                                        aria-hidden="true"
+                                      />
+                                    ),
+                                  onSelect: () =>
+                                    handleToggleProductVisibility(
+                                      p.id,
+                                      p.title,
+                                      p.status,
+                                    ),
+                                },
+                              ]),
+                          {
+                            key: "delete",
+                            label: "Xóa sản phẩm",
+                            icon: (
+                              <Trash2
+                                className="h-4 w-4 shrink-0"
+                                aria-hidden="true"
+                              />
+                            ),
+                            destructive: true,
+                            separatorBefore: true,
+                            onSelect: () =>
                               setPendingAction({
                                 id: p.id,
                                 title: "Xóa sản phẩm",
@@ -320,22 +352,15 @@ export default function AdminProductsPage() {
                                 variant: "danger",
                                 fn: () => adminApi.deleteProduct(p.id),
                                 ok: "Đã xóa",
-                              })
-                            }
-                          >
-                            <Trash2 aria-hidden="true" className="h-4 w-4 shrink-0" />
-                            Xóa
-                          </Button>
-                        </>
-                      ) : (
-                        <span className="text-sm text-muted-foreground">
-                          Chưa gửi duyệt
-                        </span>
-                      )}
-                    </div>
-                  </td>
-                </tr>
-              ))}
+                              }),
+                          },
+                        ]}
+                      />
+                    ) : null}
+                  </div>
+                </td>
+              </tr>
+            ))}
             {!loading && loadError && items.length === 0 ? (
               <tr>
                 <td colSpan={7} className="p-4">
@@ -359,7 +384,10 @@ export default function AdminProductsPage() {
           </tbody>
         </table>
         {loading && items.length > 0 ? (
-          <p className="mt-3 text-sm font-black uppercase text-muted" role="status">
+          <p
+            className="mt-3 text-sm font-black uppercase text-muted"
+            role="status"
+          >
             Đang cập nhật danh sách sản phẩm...
           </p>
         ) : null}
@@ -369,11 +397,7 @@ export default function AdminProductsPage() {
             onRetry={() => void load(meta.page)}
           />
         ) : null}
-        <AdminPagination
-          {...meta}
-          disabled={loading}
-          onPageChange={load}
-        />
+        <AdminPagination {...meta} disabled={loading} onPageChange={load} />
       </div>
 
       <ConfirmDialog

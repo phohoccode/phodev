@@ -9,6 +9,7 @@ import { AdminPageHeader } from "@/components/admin/admin-page-header";
 import { AdminPagination, pageMeta } from "@/components/admin/admin-pagination";
 import { StatusBadge } from "@/components/admin/status-badge";
 import { Button } from "@/components/ui/button";
+import { ActionMenu } from "@/components/ui/action-menu";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { ConfirmationSummary } from "@/components/ui/confirmation-summary";
 import { Toast } from "@/components/ui/toast";
@@ -130,7 +131,10 @@ export default function AdminOrdersPage() {
               onClick={() => load(1, { filtering: true })}
             >
               {filtering ? (
-                <Loader2 aria-hidden="true" className="h-4 w-4 shrink-0 animate-spin" />
+                <Loader2
+                  aria-hidden="true"
+                  className="h-4 w-4 shrink-0 animate-spin"
+                />
               ) : (
                 <Filter aria-hidden="true" className="h-4 w-4 shrink-0" />
               )}
@@ -191,17 +195,26 @@ export default function AdminOrdersPage() {
                     variant="yellow"
                     onClick={() => setSelectedOrder(order)}
                   >
-                    <CheckCircle2 aria-hidden="true" className="h-4 w-4 shrink-0" />
+                    <CheckCircle2
+                      aria-hidden="true"
+                      className="h-4 w-4 shrink-0"
+                    />
                     Duyệt thủ công
                   </Button>
-                  <Button
-                    type="button"
-                    variant="pink"
-                    onClick={() => setOrderToCancel(order)}
-                  >
-                    <XCircle aria-hidden="true" className="h-4 w-4 shrink-0" />
-                    Hủy đơn chưa thanh toán
-                  </Button>
+                  <ActionMenu
+                    label={`Thao tác khác cho đơn ${order.orderNumber}`}
+                    items={[
+                      {
+                        key: "cancel",
+                        label: "Hủy đơn chưa thanh toán",
+                        icon: (
+                          <XCircle aria-hidden="true" className="h-4 w-4" />
+                        ),
+                        destructive: true,
+                        onSelect: () => setOrderToCancel(order),
+                      },
+                    ]}
+                  />
                 </div>
               )}
             </article>
@@ -216,7 +229,10 @@ export default function AdminOrdersPage() {
         />
       ) : null}
       {isBusy && items.length > 0 ? (
-        <p className="mt-3 text-sm font-black uppercase text-muted" role="status">
+        <p
+          className="mt-3 text-sm font-black uppercase text-muted"
+          role="status"
+        >
           Đang cập nhật danh sách đơn hàng...
         </p>
       ) : null}

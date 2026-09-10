@@ -10,6 +10,7 @@ import { Button, buttonClassName } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { ConfirmationSummary } from "@/components/ui/confirmation-summary";
 import { Dialog } from "@/components/ui/dialog";
+import { ActionMenu } from "@/components/ui/action-menu";
 import { Toast } from "@/components/ui/toast";
 import { adminApi } from "@/lib/admin";
 import {
@@ -156,14 +157,8 @@ export default function AdminRefundDetailPage() {
     <div>
       <div className="neo-panel mb-6 bg-paper p-6">
         <div className="flex flex-wrap items-center gap-3">
-          <StatusBadge
-            value={refund.status}
-            domain="refund"
-          />
-          <StatusBadge
-            value={refund.walletStatus}
-            domain="refund_wallet"
-          />
+          <StatusBadge value={refund.status} domain="refund" />
+          <StatusBadge value={refund.walletStatus} domain="refund_wallet" />
         </div>
         <h1 className="mt-3 neo-page-title">{refund.order.orderNumber}</h1>
         <p className="mt-2 font-semibold text-muted">
@@ -250,7 +245,8 @@ export default function AdminRefundDetailPage() {
                   href={`/admin/disputes/${refund.dispute.id}`}
                   className="font-black text-black underline"
                 >
-                  {refund.dispute.id} · {getStatusLabel("dispute", refund.dispute.status)}
+                  {refund.dispute.id} ·{" "}
+                  {getStatusLabel("dispute", refund.dispute.status)}
                 </Link>
               ) : (
                 "Không có"
@@ -288,14 +284,16 @@ export default function AdminRefundDetailPage() {
           </dl>
           {!hasDestination && refund.status !== "COMPLETED" ? (
             <p className="mt-3 border-2 border-black bg-punch p-3 font-black text-black">
-              Người mua chưa cung cấp đủ thông tin nhận hoàn tiền. Không thể chấp
-              thuận hoặc xác nhận hoàn tất.
+              Người mua chưa cung cấp đủ thông tin nhận hoàn tiền. Không thể
+              chấp thuận hoặc xác nhận hoàn tất.
             </p>
           ) : null}
         </div>
 
         <label className="mt-5 grid gap-2">
-          <span className="text-sm font-black uppercase">Ghi chú quản trị viên</span>
+          <span className="text-sm font-black uppercase">
+            Ghi chú quản trị viên
+          </span>
           <textarea
             value={adminNote}
             onChange={(event) => setAdminNote(event.target.value)}
@@ -306,33 +304,43 @@ export default function AdminRefundDetailPage() {
         </label>
 
         <div className="mt-5 flex flex-wrap gap-2">
-          <Button
-            type="button"
-            variant="yellow"
-            disabled={saving || !canApprove || !hasDestination}
-            onClick={() => setAction("approve")}
-          >
-            <CheckCircle2 aria-hidden="true" className="h-4 w-4 shrink-0" />
-            Chấp thuận
-          </Button>
-          <Button
-            type="button"
-            variant="pink"
-            disabled={saving || !canReject || refund.source === "LATE_PAYMENT"}
-            onClick={() => setAction("reject")}
-          >
-            <XCircle aria-hidden="true" className="h-4 w-4 shrink-0" />
-            Từ chối
-          </Button>
-          <Button
-            type="button"
-            variant="secondary"
-            disabled={saving || !canComplete || !hasDestination}
-            onClick={() => setAction("complete")}
-          >
-            <ReceiptText aria-hidden="true" className="h-4 w-4 shrink-0" />
-            Xác nhận đã hoàn tiền
-          </Button>
+          {canApprove ? (
+            <Button
+              type="button"
+              variant="yellow"
+              disabled={saving || !hasDestination}
+              onClick={() => setAction("approve")}
+            >
+              <CheckCircle2 aria-hidden="true" className="h-4 w-4 shrink-0" />
+              Chấp thuận
+            </Button>
+          ) : null}
+          {canComplete ? (
+            <Button
+              type="button"
+              variant="secondary"
+              disabled={saving || !hasDestination}
+              onClick={() => setAction("complete")}
+            >
+              <ReceiptText aria-hidden="true" className="h-4 w-4 shrink-0" />
+              Xác nhận đã hoàn tiền
+            </Button>
+          ) : null}
+          {canReject ? (
+            <ActionMenu
+              label={`Thao tác khác cho yêu cầu ${refund.order.orderNumber}`}
+              items={[
+                {
+                  key: "reject",
+                  label: "Từ chối hoàn tiền",
+                  icon: <XCircle aria-hidden="true" className="h-4 w-4" />,
+                  destructive: true,
+                  disabled: saving || refund.source === "LATE_PAYMENT",
+                  onSelect: () => setAction("reject"),
+                },
+              ]}
+            />
+          ) : null}
           <Link href="/admin/refunds" className={buttonClassName("secondary")}>
             <ArrowLeft aria-hidden="true" className="h-4 w-4 shrink-0" />
             Quay lại danh sách

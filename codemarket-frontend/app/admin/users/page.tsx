@@ -1,11 +1,20 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Lock, Loader2, Search, Shield, Store, Unlock, User } from "lucide-react";
+import {
+  Lock,
+  Loader2,
+  Search,
+  Shield,
+  Store,
+  Unlock,
+  User,
+} from "lucide-react";
 import { AdminEmptyState } from "@/components/admin/admin-empty-state";
 import { AdminErrorState } from "@/components/admin/admin-error-state";
 import { AdminLoadingState } from "@/components/admin/admin-loading-state";
 import { AdminPageHeader } from "@/components/admin/admin-page-header";
+import { ActionMenu } from "@/components/ui/action-menu";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { ConfirmationSummary } from "@/components/ui/confirmation-summary";
@@ -115,7 +124,10 @@ export default function AdminUsersPage() {
               onClick={() => load(1)}
             >
               {loading ? (
-                <Loader2 aria-hidden="true" className="h-4 w-4 shrink-0 animate-spin" />
+                <Loader2
+                  aria-hidden="true"
+                  className="h-4 w-4 shrink-0 animate-spin"
+                />
               ) : (
                 <Search aria-hidden="true" className="h-4 w-4 shrink-0" />
               )}
@@ -151,97 +163,105 @@ export default function AdminUsersPage() {
               </tr>
             ) : null}
             {items.map((user) => (
-                <tr
-                  key={user.id}
-                  className="border-b-2 border-black last:border-b-0"
-                >
-                  <td className="min-w-0 p-3">
-                    <p className="break-all font-black" title={user.email}>
-                      {user.email}
-                    </p>
-                    <p
-                      className="truncate text-sm font-semibold text-muted"
-                      title={user.fullName ?? user.username ?? undefined}
+              <tr
+                key={user.id}
+                className="border-b-2 border-black last:border-b-0"
+              >
+                <td className="min-w-0 p-3">
+                  <p className="break-all font-black" title={user.email}>
+                    {user.email}
+                  </p>
+                  <p
+                    className="truncate text-sm font-semibold text-muted"
+                    title={user.fullName ?? user.username ?? undefined}
+                  >
+                    {user.fullName ?? user.username}
+                  </p>
+                </td>
+                <td className="p-3">
+                  <StatusBadge value={user.role.name} domain="role" />
+                </td>
+                <td className="p-3">
+                  <StatusBadge value={user.status} domain="user" />
+                </td>
+                <td className="min-w-0 p-3 font-semibold">
+                  <span
+                    className="block truncate"
+                    title={user.sellerProfile?.shopName ?? "-"}
+                  >
+                    {user.sellerProfile?.shopName ?? "-"}
+                  </span>
+                </td>
+                <td className="p-3">
+                  <div className="flex items-center gap-2">
+                    <Button
+                      type="button"
+                      variant="yellow"
+                      className="h-10"
+                      disabled={actionId === user.id}
+                      onClick={() => {
+                        if (handleCheckSelfAction(user.id)) return;
+                        setPendingAction({
+                          user,
+                          type: "status",
+                          next: user.status === "active" ? "blocked" : "active",
+                        });
+                      }}
                     >
-                      {user.fullName ?? user.username}
-                    </p>
-                  </td>
-                  <td className="p-3">
-                    <StatusBadge value={user.role.name} domain="role" />
-                  </td>
-                  <td className="p-3">
-                    <StatusBadge value={user.status} domain="user" />
-                  </td>
-                  <td className="min-w-0 p-3 font-semibold">
-                    <span
-                      className="block truncate"
-                      title={user.sellerProfile?.shopName ?? "-"}
-                    >
-                      {user.sellerProfile?.shopName ?? "-"}
-                    </span>
-                  </td>
-                  <td className="p-3">
-                    <div className="flex flex-wrap gap-2">
-                      <Button
-                        type="button"
-                        variant="yellow"
-                        className="h-10"
-                        disabled={actionId === user.id}
-                        onClick={() => {
-                          if (handleCheckSelfAction(user.id)) return;
-                          setPendingAction({
-                            user,
-                            type: "status",
-                            next:
-                              user.status === "active" ? "blocked" : "active",
-                          });
-                        }}
-                      >
-                        {user.status === "active" ? (
-                          <Lock aria-hidden="true" className="h-4 w-4 shrink-0" />
-                        ) : (
-                          <Unlock aria-hidden="true" className="h-4 w-4 shrink-0" />
-                        )}
-                        {user.status === "active" ? "Khóa" : "Mở khóa"}
-                      </Button>
-                      {(["user", "seller", "admin"] as UserRole[]).map(
-                        (role) => (
-                          <Button
-                            key={role}
-                            type="button"
-                            variant="secondary"
-                            className="h-10"
-                            disabled={
-                              actionId === user.id || user.role.name === role
-                            }
-                            onClick={() => {
-                              if (handleCheckSelfAction(user.id)) return;
-                              setPendingAction({
-                                user,
-                                type: "role",
-                                next: role,
-                              });
-                            }}
-                          >
-                            {role === "admin" ? (
-                              <Shield aria-hidden="true" className="h-4 w-4 shrink-0" />
-                            ) : role === "seller" ? (
-                              <Store aria-hidden="true" className="h-4 w-4 shrink-0" />
-                            ) : (
-                              <User aria-hidden="true" className="h-4 w-4 shrink-0" />
-                            )}
-                            {role === "admin"
-                              ? "Quản trị viên"
-                              : role === "seller"
-                                ? "Người bán"
-                                : "Người dùng"}
-                          </Button>
-                        ),
+                      {user.status === "active" ? (
+                        <Lock aria-hidden="true" className="h-4 w-4 shrink-0" />
+                      ) : (
+                        <Unlock
+                          aria-hidden="true"
+                          className="h-4 w-4 shrink-0"
+                        />
                       )}
-                    </div>
-                  </td>
-                </tr>
-              ))}
+                      {user.status === "active" ? "Khóa" : "Mở khóa"}
+                    </Button>
+                    <ActionMenu
+                      label={`Thao tác với người dùng ${user.email}`}
+                      disabled={actionId === user.id}
+                      items={(["user", "seller", "admin"] as UserRole[])
+                        .filter((role) => user.role.name !== role)
+                        .map((role) => ({
+                          key: `role-${role}`,
+                          label:
+                            role === "admin"
+                              ? "Đặt vai trò quản trị viên"
+                              : role === "seller"
+                                ? "Đặt vai trò người bán"
+                                : "Đặt vai trò người dùng",
+                          icon:
+                            role === "admin" ? (
+                              <Shield
+                                aria-hidden="true"
+                                className="h-4 w-4 shrink-0"
+                              />
+                            ) : role === "seller" ? (
+                              <Store
+                                aria-hidden="true"
+                                className="h-4 w-4 shrink-0"
+                              />
+                            ) : (
+                              <User
+                                aria-hidden="true"
+                                className="h-4 w-4 shrink-0"
+                              />
+                            ),
+                          onSelect: () => {
+                            if (handleCheckSelfAction(user.id)) return;
+                            setPendingAction({
+                              user,
+                              type: "role",
+                              next: role,
+                            });
+                          },
+                        }))}
+                    />
+                  </div>
+                </td>
+              </tr>
+            ))}
             {!loading && loadError && items.length === 0 ? (
               <tr>
                 <td colSpan={5} className="p-4">

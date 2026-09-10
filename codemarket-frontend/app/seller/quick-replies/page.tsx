@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { ArrowDown, ArrowUp, Pencil, Plus, Trash2 } from "lucide-react";
 import { AdminLoadingState } from "@/components/admin/admin-loading-state";
+import { ActionMenu } from "@/components/ui/action-menu";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { Toast } from "@/components/ui/toast";
@@ -179,7 +180,10 @@ export default function SellerQuickRepliesPage() {
             id="quick-content"
             value={form.content}
             onChange={(event) =>
-              setForm((current) => ({ ...current, content: event.target.value }))
+              setForm((current) => ({
+                ...current,
+                content: event.target.value,
+              }))
             }
             rows={4}
             className="resize-none border-2 border-black bg-paper px-3 py-2 text-sm font-semibold leading-6 shadow-brutal-sm outline-none focus:ring-4 focus:ring-acid"
@@ -189,12 +193,12 @@ export default function SellerQuickRepliesPage() {
         </div>
         <div className="flex flex-wrap gap-2">
           <Button type="submit" variant="yellow" disabled={saving}>
-            {editingId ? <Pencil className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
-            {saving
-              ? "Đang lưu..."
-              : editingId
-                ? "Cập nhật mẫu"
-                : "Thêm mẫu"}
+            {editingId ? (
+              <Pencil className="h-4 w-4" />
+            ) : (
+              <Plus className="h-4 w-4" />
+            )}
+            {saving ? "Đang lưu..." : editingId ? "Cập nhật mẫu" : "Thêm mẫu"}
           </Button>
           {editingId ? (
             <Button type="button" variant="ghost" onClick={resetForm}>
@@ -212,7 +216,12 @@ export default function SellerQuickRepliesPage() {
             Không thể tải tin nhắn mẫu.
           </p>
           <p className="mt-2 text-sm font-semibold text-muted">{error}</p>
-          <Button type="button" variant="yellow" className="mt-4" onClick={load}>
+          <Button
+            type="button"
+            variant="yellow"
+            className="mt-4"
+            onClick={load}
+          >
             Thử lại
           </Button>
         </div>
@@ -241,26 +250,6 @@ export default function SellerQuickRepliesPage() {
                 <div className="flex flex-wrap gap-2">
                   <Button
                     type="button"
-                    variant="ghost"
-                    className="h-10 px-3"
-                    disabled={index === 0}
-                    onClick={() => move(index, -1)}
-                    aria-label="Di chuyển lên"
-                  >
-                    <ArrowUp className="h-4 w-4" />
-                  </Button>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    className="h-10 px-3"
-                    disabled={index === sortedItems.length - 1}
-                    onClick={() => move(index, 1)}
-                    aria-label="Di chuyển xuống"
-                  >
-                    <ArrowDown className="h-4 w-4" />
-                  </Button>
-                  <Button
-                    type="button"
                     variant="secondary"
                     className="h-10 px-3"
                     onClick={() => edit(item)}
@@ -268,15 +257,37 @@ export default function SellerQuickRepliesPage() {
                     <Pencil className="h-4 w-4" />
                     Sửa
                   </Button>
-                  <Button
-                    type="button"
-                    variant="pink"
-                    className="h-10 px-3"
-                    onClick={() => setDeletingItem(item)}
-                  >
-                    <Trash2 className="h-4 w-4" />
-                    Xóa
-                  </Button>
+                  <ActionMenu
+                    label={`Thao tác với tin nhắn mẫu ${item.title}`}
+                    items={[
+                      {
+                        key: "move-up",
+                        label: "Di chuyển lên",
+                        icon: (
+                          <ArrowUp className="h-4 w-4" aria-hidden="true" />
+                        ),
+                        disabled: index === 0,
+                        onSelect: () => move(index, -1),
+                      },
+                      {
+                        key: "move-down",
+                        label: "Di chuyển xuống",
+                        icon: (
+                          <ArrowDown className="h-4 w-4" aria-hidden="true" />
+                        ),
+                        disabled: index === sortedItems.length - 1,
+                        onSelect: () => move(index, 1),
+                      },
+                      {
+                        key: "delete",
+                        label: "Xóa",
+                        icon: <Trash2 className="h-4 w-4" aria-hidden="true" />,
+                        destructive: true,
+                        separatorBefore: true,
+                        onSelect: () => setDeletingItem(item),
+                      },
+                    ]}
+                  />
                 </div>
               </div>
             </article>
@@ -290,8 +301,7 @@ export default function SellerQuickRepliesPage() {
         onClose={() => setDeletingItem(null)}
       >
         <p className="text-sm font-bold leading-6 text-black">
-          Bạn có chắc muốn xóa mẫu
-          {" "}
+          Bạn có chắc muốn xóa mẫu{" "}
           <span className="font-black">{deletingItem?.title}</span>?
         </p>
         <Button

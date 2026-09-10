@@ -16,6 +16,7 @@ import { AdminErrorState } from "@/components/admin/admin-error-state";
 import { AdminPageHeader } from "@/components/admin/admin-page-header";
 import { AdminPagination, pageMeta } from "@/components/admin/admin-pagination";
 import { StatusBadge } from "@/components/admin/status-badge";
+import { ActionMenu } from "@/components/ui/action-menu";
 import { Button } from "@/components/ui/button";
 import { Pagination } from "@/components/ui/pagination";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -97,12 +98,24 @@ const transitions: Record<
   ],
 };
 
+function moderationIcon(action: SellerModerationAction) {
+  if (action === "approve") {
+    return <CheckCircle2 aria-hidden="true" className="h-4 w-4 shrink-0" />;
+  }
+  if (action === "reject") {
+    return <XCircle aria-hidden="true" className="h-4 w-4 shrink-0" />;
+  }
+  if (action === "suspend") {
+    return <Ban aria-hidden="true" className="h-4 w-4 shrink-0" />;
+  }
+  if (action === "restore") {
+    return <Eye aria-hidden="true" className="h-4 w-4 shrink-0" />;
+  }
+  return <RotateCcw aria-hidden="true" className="h-4 w-4 shrink-0" />;
+}
+
 type SellerModerationAction =
-  | "approve"
-  | "reject"
-  | "suspend"
-  | "restore"
-  | "reopen";
+  "approve" | "reject" | "suspend" | "restore" | "reopen";
 
 type PendingSellerAction = {
   sellerId: string;
@@ -338,7 +351,10 @@ export default function AdminSellersPage() {
             </select>
             <Button type="submit" variant="pink" disabled={loading}>
               {loading ? (
-                <Loader2 aria-hidden="true" className="h-4 w-4 shrink-0 animate-spin" />
+                <Loader2
+                  aria-hidden="true"
+                  className="h-4 w-4 shrink-0 animate-spin"
+                />
               ) : (
                 <Search aria-hidden="true" className="h-4 w-4 shrink-0" />
               )}
@@ -389,92 +405,109 @@ export default function AdminSellersPage() {
               </tr>
             ) : null}
             {items.map((seller) => (
-                  <tr
-                    key={seller.id}
-                    className="border-b-2 border-black last:border-0"
+              <tr
+                key={seller.id}
+                className="border-b-2 border-black last:border-0"
+              >
+                <td className="p-3">
+                  <Link
+                    href={`/sellers/${seller.slug}`}
+                    className="block hover:underline"
                   >
-                    <td className="p-3">
-                      <Link
-                        href={`/sellers/${seller.slug}`}
-                        className="block hover:underline"
+                    <p className="font-black">{seller.shopName}</p>
+                    <p className="text-sm font-semibold text-muted">
+                      /{seller.slug}
+                    </p>
+                  </Link>
+                </td>
+                <td className="p-3">
+                  <p className="break-all font-bold">{seller.user.email}</p>
+                  <p className="text-sm font-semibold text-muted">
+                    {seller.user.fullName ?? seller.user.username ?? "-"}
+                  </p>
+                </td>
+                <td className="p-3">
+                  <StatusBadge value={seller.status} domain="seller" />
+                </td>
+                <td className="p-3 text-sm font-bold">
+                  {new Intl.DateTimeFormat("vi-VN", {
+                    dateStyle: "medium",
+                  }).format(new Date(seller.createdAt))}
+                </td>
+                <td className="p-3 text-sm font-bold">
+                  <p>{seller._count.products} sản phẩm</p>
+                  <p>{seller._count.orderItems} lượt bán</p>
+                </td>
+                <td className="p-3">
+                  <div className="flex items-center gap-2">
+                    {transitions[seller.status][0] ? (
+                      <Button
+                        type="button"
+                        variant={transitions[seller.status][0].variant}
+                        className="h-10"
+                        disabled={mutationLoading}
+                        onClick={() => {
+                          const transition = transitions[seller.status][0];
+                          if (!transition || mutationLoading) return;
+                          setPendingAction({
+                            sellerId: seller.id,
+                            shopName: seller.shopName,
+                            action: transition.action,
+                            nextStatus: transition.status,
+                          });
+                        }}
                       >
-                        <p className="font-black">{seller.shopName}</p>
-                        <p className="text-sm font-semibold text-muted">
-                          /{seller.slug}
-                        </p>
-                      </Link>
-                    </td>
-                    <td className="p-3">
-                      <p className="break-all font-bold">{seller.user.email}</p>
-                      <p className="text-sm font-semibold text-muted">
-                        {seller.user.fullName ?? seller.user.username ?? "-"}
-                      </p>
-                    </td>
-                    <td className="p-3">
-                      <StatusBadge
-                        value={seller.status}
-                        domain="seller"
-                      />
-                    </td>
-                    <td className="p-3 text-sm font-bold">
-                      {new Intl.DateTimeFormat("vi-VN", {
-                        dateStyle: "medium",
-                      }).format(new Date(seller.createdAt))}
-                    </td>
-                    <td className="p-3 text-sm font-bold">
-                      <p>{seller._count.products} sản phẩm</p>
-                      <p>{seller._count.orderItems} lượt bán</p>
-                    </td>
-                    <td className="p-3">
-                      <div className="flex flex-wrap gap-2">
-                        {transitions[seller.status].map((transition) => (
-                          <Button
-                            key={transition.status}
-                            type="button"
-                            variant={transition.variant}
-                            className="h-10"
-                            disabled={mutationLoading}
-                            onClick={() => {
-                              if (mutationLoading) return;
+                        {moderationIcon(transitions[seller.status][0].action)}
+                        {transitions[seller.status][0].label}
+                      </Button>
+                    ) : null}
+                    <ActionMenu
+                      label={`Thao tác với gian hàng ${seller.shopName}`}
+                      disabled={mutationLoading}
+                      items={[
+                        ...transitions[seller.status]
+                          .slice(1)
+                          .map((transition) => ({
+                            key: transition.action,
+                            label: transition.label,
+                            icon: moderationIcon(transition.action),
+                            destructive:
+                              transition.action === "reject" ||
+                              transition.action === "suspend",
+                            onSelect: () =>
                               setPendingAction({
                                 sellerId: seller.id,
                                 shopName: seller.shopName,
                                 action: transition.action,
                                 nextStatus: transition.status,
-                              });
-                            }}
-                          >
-                            {transition.action === "approve" ? (
-                              <CheckCircle2 aria-hidden="true" className="h-4 w-4 shrink-0" />
-                            ) : transition.action === "reject" ? (
-                              <XCircle aria-hidden="true" className="h-4 w-4 shrink-0" />
-                            ) : transition.action === "suspend" ? (
-                              <Ban aria-hidden="true" className="h-4 w-4 shrink-0" />
-                            ) : transition.action === "restore" ? (
-                              <Eye aria-hidden="true" className="h-4 w-4 shrink-0" />
-                            ) : (
-                              <RotateCcw aria-hidden="true" className="h-4 w-4 shrink-0" />
-                            )}
-                            {transition.label}
-                          </Button>
-                        ))}
-                        <Button
-                          type="button"
-                          variant="secondary"
-                          className="h-10"
-                          onClick={() => void openAdjustment(seller)}
-                        >
-                          <WalletCards aria-hidden="true" className="h-4 w-4 shrink-0" />
-                          Điều chỉnh số dư
-                        </Button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
+                              }),
+                          })),
+                        {
+                          key: "wallet-adjustment",
+                          label: "Điều chỉnh số dư",
+                          icon: (
+                            <WalletCards
+                              aria-hidden="true"
+                              className="h-4 w-4 shrink-0"
+                            />
+                          ),
+                          separatorBefore:
+                            transitions[seller.status].length > 1,
+                          onSelect: () => void openAdjustment(seller),
+                        },
+                      ]}
+                    />
+                  </div>
+                </td>
+              </tr>
+            ))}
           </tbody>
         </table>
         {loading && items.length > 0 ? (
-          <p className="mt-3 text-sm font-black uppercase text-muted" role="status">
+          <p
+            className="mt-3 text-sm font-black uppercase text-muted"
+            role="status"
+          >
             Đang cập nhật danh sách người bán...
           </p>
         ) : null}
@@ -631,7 +664,10 @@ export default function AdminSellersPage() {
                       page={adjustmentPage}
                       totalPages={adjustmentTotalPages}
                       disabled={adjustLoading}
-                      onPageChange={(nextPage) => adjustSeller && void openAdjustment(adjustSeller, nextPage)}
+                      onPageChange={(nextPage) =>
+                        adjustSeller &&
+                        void openAdjustment(adjustSeller, nextPage)
+                      }
                     />
                   </div>
                 </div>

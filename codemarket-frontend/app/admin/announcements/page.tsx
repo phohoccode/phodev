@@ -7,6 +7,7 @@ import { adminApi } from "@/lib/admin";
 import { cn } from "@/lib/utils";
 import type { Announcement, AnnouncementType } from "@/types/admin";
 import { Button } from "@/components/ui/button";
+import { ActionMenu } from "@/components/ui/action-menu";
 import { Pagination } from "@/components/ui/pagination";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
@@ -458,7 +459,7 @@ export default function AdminAnnouncementsPage() {
                       {formatDate(item.createdAt)}
                     </td>
                     <td className="p-3">
-                      <div className="flex gap-2">
+                      <div className="flex items-center gap-2">
                         <Button
                           type="button"
                           variant="secondary"
@@ -468,23 +469,31 @@ export default function AdminAnnouncementsPage() {
                           <Pencil className="h-4 w-4" />
                           Sửa
                         </Button>
-                        <Button
-                          type="button"
-                          variant={item.isActive ? "secondary" : "yellow"}
-                          className="h-10 px-3 text-xs"
-                          onClick={() => openToggleConfirm(item)}
-                        >
-                          {item.isActive ? "Tắt" : "Bật"}
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="pink"
-                          className="h-10 px-3 text-xs"
-                          onClick={() => openDeleteConfirm(item)}
-                        >
-                          <Trash2 className="h-4 w-4" />
-                          Xóa
-                        </Button>
+                        <ActionMenu
+                          label={`Thao tác với thông báo ${item.title}`}
+                          items={[
+                            {
+                              key: "toggle",
+                              label: item.isActive
+                                ? "Tắt thông báo"
+                                : "Bật thông báo",
+                              onSelect: () => openToggleConfirm(item),
+                            },
+                            {
+                              key: "delete",
+                              label: "Xóa thông báo",
+                              icon: (
+                                <Trash2
+                                  className="h-4 w-4"
+                                  aria-hidden="true"
+                                />
+                              ),
+                              destructive: true,
+                              separatorBefore: true,
+                              onSelect: () => openDeleteConfirm(item),
+                            },
+                          ]}
+                        />
                       </div>
                     </td>
                   </tr>
