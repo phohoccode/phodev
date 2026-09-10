@@ -19,6 +19,8 @@ const publicProduct = {
 const follower = (id: string, followerId: string, emailEnabled = true) => ({
   id,
   followerId,
+  notifyNewProducts: true,
+  notifyVouchers: true,
   emailEnabled,
   follower: {
     email: `${followerId}@example.com`,
@@ -265,6 +267,8 @@ describe("ShopActivityFanoutWorker", () => {
           sellerId: "seller-1",
           followerId: { not: "owner-1" },
           createdAt: { lte: event.occurredAt },
+          notifyNewProducts: true,
+          newProductsEnabledAt: { lte: event.occurredAt },
         },
         orderBy: { id: "asc" },
         take: 200,
@@ -340,6 +344,45 @@ describe("ShopActivityFanoutWorker", () => {
       }),
     );
     expect(notifications.emitRealtime).not.toHaveBeenCalled();
+  });
+
+  it("filters voucher followers by preference in the bounded DB query", async () => {
+    const voucherEvent = {
+      ...event,
+      type: ShopActivityEventType.SHOP_NEW_VOUCHER,
+      productId: null,
+      voucherId: "voucher-1",
+    };
+    const prisma = {
+      shopActivityEvent: {
+        findMany: jest
+          .fn()
+          .mockResolvedValue([
+            { id: voucherEvent.id, status: ShopActivityEventStatus.PENDING },
+          ]),
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+        findUnique: jest.fn().mockResolvedValue(voucherEvent),
+      },
+      shopFollow: { findMany: jest.fn().mockResolvedValue([]) },
+    };
+    const worker = new ShopActivityFanoutWorker(
+      prisma as never,
+      { get: jest.fn() } as never,
+      { captureDueFirstPublicTransitions: jest.fn() } as never,
+      { emitRealtime: jest.fn() } as never,
+    );
+
+    await worker.processOnce();
+
+    expect(prisma.shopFollow.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          notifyVouchers: true,
+          vouchersEnabledAt: { lte: voucherEvent.occurredAt },
+        }),
+        take: 200,
+      }),
+    );
   });
 
   it("releases a failed event for a bounded-backoff retry", async () => {

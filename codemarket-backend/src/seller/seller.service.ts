@@ -1047,7 +1047,7 @@ export class SellerService {
       sellerId: seller.id,
       order: { status: OrderStatus.paid, deletedAt: null },
     };
-    const [summary, grouped, monthly] = await Promise.all([
+    const [summary, grouped, monthly, followerCount] = await Promise.all([
       this.prisma.orderItem.aggregate({
         where,
         _sum: { totalPrice: true, quantity: true },
@@ -1070,6 +1070,7 @@ export class SellerService {
         GROUP BY DATE_FORMAT(COALESCE(o.paid_at, o.created_at), '%Y-%m')
         ORDER BY month ASC
       `,
+      this.prisma.shopFollow.count({ where: { sellerId: seller.id } }),
     ]);
     const topGroups = [...grouped]
       .sort((a, b) => {
@@ -1115,6 +1116,7 @@ export class SellerService {
       totalRevenue: Number(summary._sum.totalPrice ?? 0),
       totalSales: Number(summary._sum.quantity ?? 0),
       orderItemCount: summary._count._all,
+      followerCount,
       monthlyRevenue: monthly.map((item) => ({
         month: item.month,
         revenue: Number(item.revenue),

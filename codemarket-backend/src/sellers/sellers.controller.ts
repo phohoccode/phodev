@@ -16,7 +16,8 @@ import { SellerProductsQueryDto } from "./dto/seller-products-query.dto";
 import { SellersService } from "./sellers.service";
 import { SellerRankingQueryDto } from "./dto/seller-ranking-query.dto";
 import { SellerRankingService } from "./seller-ranking.service";
-import { UpdateShopFollowEmailDto } from "./dto/update-shop-follow-email.dto";
+import { UpdateShopFollowPreferencesDto } from "./dto/update-shop-follow-preferences.dto";
+import { FollowedShopsQueryDto } from "./dto/followed-shops-query.dto";
 
 @ApiTags("Sellers")
 @Controller("sellers")
@@ -29,6 +30,16 @@ export class SellersController {
   @Get("ranking")
   getRanking(@Query() query: SellerRankingQueryDto) {
     return this.sellerRankingService.getRanking(query);
+  }
+
+  @ApiBearerAuth()
+  @UseGuards(JwtAuthGuard)
+  @Get("following")
+  getFollowing(
+    @CurrentUser("id") userId: string,
+    @Query() query: FollowedShopsQueryDto,
+  ) {
+    return this.sellersService.getFollowing(userId, query);
   }
 
   @ApiBearerAuth()
@@ -64,16 +75,12 @@ export class SellersController {
   @ApiBearerAuth()
   @UseGuards(JwtAuthGuard)
   @Patch(":sellerId/follow")
-  updateFollowEmailPreference(
+  updateFollowPreferences(
     @CurrentUser("id") userId: string,
     @Param("sellerId") sellerId: string,
-    @Body() dto: UpdateShopFollowEmailDto,
+    @Body() dto: UpdateShopFollowPreferencesDto,
   ) {
-    return this.sellersService.updateFollowEmailPreference(
-      userId,
-      sellerId,
-      dto.emailEnabled,
-    );
+    return this.sellersService.updateFollowPreferences(userId, sellerId, dto);
   }
 
   @Get(":slug")

@@ -2,12 +2,16 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Loader2, Mail, RotateCcw, UserCheck, UserPlus } from "lucide-react";
+import { Loader2, RotateCcw, UserCheck, UserPlus } from "lucide-react";
 import { useAuth } from "@/components/auth/auth-provider";
 import { Button } from "@/components/ui/button";
 import { Toast } from "@/components/ui/toast";
-import { Switch } from "@/components/ui/switch";
 import { sellersApi } from "@/lib/sellers";
+import type {
+  ShopFollowPreferenceKey,
+  ShopFollowPreferences,
+} from "@/types/shop-follow";
+import { ShopFollowPreferenceControls } from "./shop-follow-preference-controls";
 
 type SellerFollowPanelProps = {
   sellerId: string;
@@ -21,6 +25,12 @@ type SellerFollowPanelProps = {
 
 type FollowStateStatus = "loading" | "ready" | "error";
 
+const EMPTY_PREFERENCES: ShopFollowPreferences = {
+  notifyNewProducts: false,
+  notifyVouchers: false,
+  emailEnabled: false,
+};
+
 export function SellerFollowPanel({
   sellerId,
   sellerSlug,
@@ -33,11 +43,14 @@ export function SellerFollowPanel({
   const router = useRouter();
   const { user, loading: authLoading } = useAuth();
   const [following, setFollowing] = useState(false);
-  const [emailEnabled, setEmailEnabled] = useState(false);
+  const [preferences, setPreferences] =
+    useState<ShopFollowPreferences>(EMPTY_PREFERENCES);
   const [followerCount, setFollowerCount] = useState(initialFollowerCount);
   const [status, setStatus] = useState<FollowStateStatus>("loading");
-  const [pending, setPending] = useState(false);
-  const [emailPending, setEmailPending] = useState(false);
+  const [followPending, setFollowPending] = useState(false);
+  const [pendingPreferences, setPendingPreferences] = useState<
+    ShopFollowPreferenceKey[]
+  >([]);
   const [toast, setToast] = useState("");
   const [toastType, setToastType] = useState<"success" | "error">("success");
   const userId = user?.id;
@@ -50,7 +63,7 @@ export function SellerFollowPanel({
     try {
       const result = await sellersApi.followState(sellerId);
       setFollowing(result.following);
-      setEmailEnabled(result.emailEnabled);
+      setPreferences(result.preferences);
       setFollowerCount(result.followerCount);
       setStatus("ready");
     } catch {
@@ -62,7 +75,7 @@ export function SellerFollowPanel({
     if (authLoading) return;
     if (!userId || isOwnShop) {
       setFollowing(false);
-      setEmailEnabled(false);
+      setPreferences(EMPTY_PREFERENCES);
       setStatus("ready");
       return;
     }
@@ -74,7 +87,7 @@ export function SellerFollowPanel({
       .then((result) => {
         if (!active) return;
         setFollowing(result.following);
-        setEmailEnabled(result.emailEnabled);
+        setPreferences(result.preferences);
         setFollowerCount(result.followerCount);
         setStatus("ready");
       })
@@ -100,19 +113,19 @@ export function SellerFollowPanel({
       );
       return;
     }
-    if (pending || status !== "ready" || isOwnShop) return;
+    if (followPending || status !== "ready" || isOwnShop) return;
 
-    setPending(true);
+    setFollowPending(true);
     try {
       const result = following
         ? await sellersApi.unfollow(sellerId)
         : await sellersApi.follow(sellerId);
       setFollowing(result.following);
-      setEmailEnabled(result.emailEnabled);
+      setPreferences(result.preferences);
       setFollowerCount(result.followerCount);
       showToast(
         result.following
-          ? `Đã theo dõi ${shopName}. Bạn sẽ nhận thông báo về sản phẩm và ưu đãi mới.`
+          ? `Đã theo dõi ${shopName}. Email được bật mặc định và có thể tắt bên dưới.`
           : `Đã bỏ theo dõi ${shopName}.`,
         "success",
       );
@@ -122,26 +135,43 @@ export function SellerFollowPanel({
         "error",
       );
     } finally {
-      setPending(false);
+      setFollowPending(false);
     }
   }
 
-  async function toggleEmail(nextEnabled: boolean) {
-    if (emailPending || !following) return;
-    setEmailPending(true);
+  async function updatePreference(
+    key: ShopFollowPreferenceKey,
+    value: boolean,
+  ) {
+    if (pendingPreferences.includes(key) || !following) return;
+    setPendingPreferences((current) => [...current, key]);
     try {
-      const result = await sellersApi.updateFollowEmail(sellerId, nextEnabled);
-      setEmailEnabled(result.emailEnabled);
+      const result = await sellersApi.updateFollowPreferences(sellerId, {
+        [key]: value,
+      });
+      setPreferences((current) => ({
+        ...current,
+        [key]: result.preferences[key],
+      }));
+      const label =
+        key === "notifyNewProducts"
+          ? "thông báo sản phẩm mới"
+          : key === "notifyVouchers"
+            ? "thông báo voucher"
+            : "email";
       showToast(
-        result.emailEnabled
-          ? `Đã bật email từ ${shopName}.`
-          : `Đã tắt email từ ${shopName}.`,
+        `Đã ${value ? "bật" : "tắt"} ${label} từ ${shopName}.`,
         "success",
       );
     } catch {
-      showToast("Không thể cập nhật cài đặt email. Vui lòng thử lại.", "error");
+      showToast(
+        "Không thể cập nhật cài đặt thông báo. Vui lòng thử lại.",
+        "error",
+      );
     } finally {
-      setEmailPending(false);
+      setPendingPreferences((current) =>
+        current.filter((pendingKey) => pendingKey !== key),
+      );
     }
   }
 
@@ -184,9 +214,9 @@ export function SellerFollowPanel({
                 variant={following ? "secondary" : "yellow"}
                 className="w-full sm:w-auto"
                 onClick={toggleFollow}
-                disabled={pending}
+                disabled={followPending || pendingPreferences.length > 0}
               >
-                {pending ? (
+                {followPending ? (
                   <Loader2
                     aria-hidden="true"
                     className="h-4 w-4 animate-spin"
@@ -196,7 +226,7 @@ export function SellerFollowPanel({
                 ) : (
                   <UserPlus aria-hidden="true" className="h-4 w-4" />
                 )}
-                {pending
+                {followPending
                   ? "Đang xử lý..."
                   : following
                     ? "Đang theo dõi"
@@ -204,25 +234,19 @@ export function SellerFollowPanel({
               </Button>
             )}
             {status === "ready" && following ? (
-              <div className="flex w-full items-center justify-between gap-3 border-2 border-black bg-white px-3 py-2 shadow-brutal-sm sm:w-auto">
-                <div className="flex min-w-0 items-center gap-2">
-                  <Mail aria-hidden="true" className="h-4 w-4 shrink-0" />
-                  <span className="text-xs font-black">
-                    Nhận email về sản phẩm & ưu đãi
-                  </span>
-                </div>
-                <Switch
-                  aria-label="Nhận email về sản phẩm và ưu đãi mới"
-                  checked={emailEnabled}
-                  disabled={emailPending}
-                  onCheckedChange={toggleEmail}
+              <div className="w-full border-2 border-black bg-white p-2 shadow-brutal-sm sm:max-w-xl">
+                <ShopFollowPreferenceControls
+                  idPrefix={`storefront-${sellerId}`}
+                  preferences={preferences}
+                  pendingKeys={pendingPreferences}
+                  onChange={updatePreference}
                 />
               </div>
             ) : null}
             {status === "ready" && !following ? (
               <p className="max-w-sm text-left text-xs font-bold text-muted sm:text-right">
                 Theo dõi để nhận thông báo trên web và email về sản phẩm, ưu đãi
-                mới. Bạn có thể tắt email bất kỳ lúc nào.
+                mới. Bạn có thể thay đổi từng loại bất kỳ lúc nào.
               </p>
             ) : null}
           </div>

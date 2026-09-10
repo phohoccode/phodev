@@ -193,6 +193,10 @@ describe("Shop follow email worker revalidation", () => {
           {
             followerId: "user-1",
             sellerId: "seller-1",
+            notifyNewProducts: true,
+            notifyVouchers: true,
+            newProductsEnabledAt: new Date("2026-09-09T07:00:00.000Z"),
+            vouchersEnabledAt: new Date("2026-09-09T07:00:00.000Z"),
             emailEnabled,
             createdAt: new Date("2026-09-09T07:00:00.000Z"),
           },
@@ -290,6 +294,62 @@ describe("Shop follow email worker revalidation", () => {
         data: expect.objectContaining({
           status: UserEmailDeliveryStatus.SKIPPED,
           lastError: "ENTITY_UNAVAILABLE",
+        }),
+      }),
+    );
+  });
+
+  it("skips a queued product email after product notifications are disabled", async () => {
+    const { worker, prisma, mail } = setup(true);
+    prisma.shopFollow.findMany.mockResolvedValue([
+      {
+        followerId: "user-1",
+        sellerId: "seller-1",
+        notifyNewProducts: false,
+        notifyVouchers: true,
+        newProductsEnabledAt: null,
+        vouchersEnabledAt: new Date("2026-09-09T07:00:00.000Z"),
+        emailEnabled: true,
+        createdAt: new Date("2026-09-09T07:00:00.000Z"),
+      },
+    ]);
+
+    await worker.processOnce();
+
+    expect(mail.sendShopFollowEmail).not.toHaveBeenCalled();
+    expect(prisma.userEmailDelivery.updateMany).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          status: UserEmailDeliveryStatus.SKIPPED,
+          lastError: "SHOP_PRODUCT_NOTIFICATIONS_DISABLED",
+        }),
+      }),
+    );
+  });
+
+  it("does not send an old product event after the preference is re-enabled", async () => {
+    const { worker, prisma, mail } = setup(true);
+    prisma.shopFollow.findMany.mockResolvedValue([
+      {
+        followerId: "user-1",
+        sellerId: "seller-1",
+        notifyNewProducts: true,
+        notifyVouchers: true,
+        newProductsEnabledAt: new Date("2026-09-09T09:00:00.000Z"),
+        vouchersEnabledAt: new Date("2026-09-09T07:00:00.000Z"),
+        emailEnabled: true,
+        createdAt: new Date("2026-09-09T07:00:00.000Z"),
+      },
+    ]);
+
+    await worker.processOnce();
+
+    expect(mail.sendShopFollowEmail).not.toHaveBeenCalled();
+    expect(prisma.userEmailDelivery.updateMany).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          status: UserEmailDeliveryStatus.SKIPPED,
+          lastError: "SHOP_PRODUCT_NOT_ENABLED_AT_EVENT",
         }),
       }),
     );

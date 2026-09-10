@@ -151,12 +151,6 @@ export interface SellerPublicProfile {
   joinedAt: string;
 }
 
-export interface SellerFollowState {
-  following: boolean;
-  emailEnabled: boolean;
-  followerCount: number;
-}
-
 export interface ProductFilters {
   keyword: string;
   category: string;

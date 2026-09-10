@@ -1,4 +1,4 @@
-import { type INestApplication } from "@nestjs/common";
+import { type INestApplication, ValidationPipe } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { JwtModule, JwtService } from "@nestjs/jwt";
 import { PassportModule } from "@nestjs/passport";
@@ -25,6 +25,7 @@ describe("Shop follow foundation (MySQL integration)", () => {
   let targetOwnerId: string;
   let targetSellerId: string;
   let otherSellerOwnerId: string;
+  let otherSellerId: string;
   let sequence = 0;
 
   beforeAll(async () => {
@@ -57,6 +58,13 @@ describe("Shop follow foundation (MySQL integration)", () => {
 
     app = moduleRef.createNestApplication();
     app.setGlobalPrefix("api");
+    app.useGlobalPipes(
+      new ValidationPipe({
+        transform: true,
+        whitelist: true,
+        forbidNonWhitelisted: true,
+      }),
+    );
     await app.listen(0);
     baseUrl = await app.getUrl();
     jwtService = moduleRef.get(JwtService);
@@ -114,7 +122,7 @@ describe("Shop follow foundation (MySQL integration)", () => {
         status: SellerStatus.approved,
       },
     });
-    await prisma.sellerProfile.create({
+    const otherSeller = await prisma.sellerProfile.create({
       data: {
         userId: otherSellerOwner.id,
         shopName: "Shop Follow Other",
@@ -128,6 +136,7 @@ describe("Shop follow foundation (MySQL integration)", () => {
     targetOwnerId = targetOwner.id;
     targetSellerId = targetSeller.id;
     otherSellerOwnerId = otherSellerOwner.id;
+    otherSellerId = otherSeller.id;
   }
 
   function tokenFor(userId: string) {
@@ -184,7 +193,11 @@ describe("Shop follow foundation (MySQL integration)", () => {
     });
     expect(await first.json()).toMatchObject({
       following: true,
-      emailEnabled: true,
+      preferences: {
+        notifyNewProducts: true,
+        notifyVouchers: true,
+        emailEnabled: true,
+      },
       followerCount: 1,
     });
 
@@ -200,7 +213,7 @@ describe("Shop follow foundation (MySQL integration)", () => {
     expect(emailOff.status).toBe(200);
     expect(await emailOff.json()).toMatchObject({
       following: true,
-      emailEnabled: false,
+      preferences: { emailEnabled: false },
       followerCount: 1,
     });
 
@@ -210,7 +223,7 @@ describe("Shop follow foundation (MySQL integration)", () => {
     );
     expect(await persistedPreference.json()).toMatchObject({
       following: true,
-      emailEnabled: false,
+      preferences: { emailEnabled: false },
     });
 
     const duplicate = await request(
@@ -220,7 +233,7 @@ describe("Shop follow foundation (MySQL integration)", () => {
     );
     expect(await duplicate.json()).toMatchObject({
       following: true,
-      emailEnabled: false,
+      preferences: { emailEnabled: false },
       followerCount: 1,
     });
 
@@ -291,6 +304,109 @@ describe("Shop follow foundation (MySQL integration)", () => {
         },
       }),
     ).toBeNull();
+  });
+
+  it("lists only the authenticated user's follows with deterministic cursor pagination", async () => {
+    await prisma.shopFollow.createMany({
+      data: [
+        {
+          followerId: buyerAId,
+          sellerId: targetSellerId,
+          notifyNewProducts: false,
+          notifyVouchers: true,
+          emailEnabled: true,
+        },
+        {
+          followerId: buyerAId,
+          sellerId: otherSellerId,
+          notifyNewProducts: true,
+          notifyVouchers: false,
+          emailEnabled: false,
+        },
+        { followerId: buyerBId, sellerId: targetSellerId },
+      ],
+    });
+
+    const first = await request("/sellers/following?limit=1", buyerAId);
+    const firstBody = (await first.json()) as any;
+    expect(first.status).toBe(200);
+    expect(firstBody.items).toHaveLength(1);
+    expect(firstBody.nextCursor).toEqual(expect.any(String));
+    expect(JSON.stringify(firstBody)).not.toContain("@shop-follow.test");
+    expect(firstBody.items[0]).not.toHaveProperty("followerId");
+
+    const second = await request(
+      `/sellers/following?limit=1&cursor=${encodeURIComponent(firstBody.nextCursor)}`,
+      buyerAId,
+    );
+    const secondBody = (await second.json()) as any;
+    expect(second.status).toBe(200);
+    expect(secondBody.items).toHaveLength(1);
+    expect(secondBody.items[0].seller.id).not.toBe(
+      firstBody.items[0].seller.id,
+    );
+    expect(secondBody.nextCursor).toBeNull();
+  });
+
+  it("partially updates event preferences and cannot mutate another user's follow", async () => {
+    await prisma.shopFollow.create({
+      data: { followerId: buyerAId, sellerId: targetSellerId },
+    });
+
+    const changed = await request(
+      `/sellers/${targetSellerId}/follow`,
+      buyerAId,
+      {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ notifyNewProducts: false }),
+      },
+    );
+    expect(changed.status).toBe(200);
+    expect(await changed.json()).toMatchObject({
+      preferences: {
+        notifyNewProducts: false,
+        notifyVouchers: true,
+        emailEnabled: false,
+      },
+    });
+
+    const otherUser = await request(
+      `/sellers/${targetSellerId}/follow`,
+      buyerBId,
+      {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ notifyVouchers: false }),
+      },
+    );
+    expect(otherUser.status).toBe(404);
+    expect(
+      await prisma.shopFollow.findUnique({
+        where: {
+          followerId_sellerId: {
+            followerId: buyerAId,
+            sellerId: targetSellerId,
+          },
+        },
+      }),
+    ).toMatchObject({ notifyNewProducts: false, notifyVouchers: true });
+  });
+
+  it("rejects unknown preference fields", async () => {
+    await prisma.shopFollow.create({
+      data: { followerId: buyerAId, sellerId: targetSellerId },
+    });
+    const response = await request(
+      `/sellers/${targetSellerId}/follow`,
+      buyerAId,
+      {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ followerId: buyerBId }),
+      },
+    );
+    expect(response.status).toBe(400);
   });
 
   it("blocks self-follow without creating a row", async () => {

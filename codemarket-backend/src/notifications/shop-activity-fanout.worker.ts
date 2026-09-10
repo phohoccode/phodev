@@ -137,6 +137,15 @@ export class ShopActivityFanoutWorker implements OnModuleInit, OnModuleDestroy {
             sellerId: event.sellerId,
             followerId: { not: event.seller.userId },
             createdAt: { lte: event.occurredAt },
+            ...(event.type === ShopActivityEventType.SHOP_NEW_PRODUCT
+              ? {
+                  notifyNewProducts: true,
+                  newProductsEnabledAt: { lte: event.occurredAt },
+                }
+              : {
+                  notifyVouchers: true,
+                  vouchersEnabledAt: { lte: event.occurredAt },
+                }),
             ...(cursor ? { id: { gt: cursor } } : {}),
           },
           orderBy: { id: "asc" },

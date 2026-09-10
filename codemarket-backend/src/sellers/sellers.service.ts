@@ -11,6 +11,8 @@ import {
 } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
 import { SellerProductsQueryDto } from "./dto/seller-products-query.dto";
+import { FollowedShopsQueryDto } from "./dto/followed-shops-query.dto";
+import { UpdateShopFollowPreferencesDto } from "./dto/update-shop-follow-preferences.dto";
 import {
   aggregateSellerReputation,
   toSellerReputationStats,
@@ -88,15 +90,97 @@ export class SellersService {
     const [follow, followerCount] = await Promise.all([
       this.prisma.shopFollow.findUnique({
         where: { followerId_sellerId: { followerId: userId, sellerId } },
-        select: { id: true, emailEnabled: true },
+        select: {
+          id: true,
+          notifyNewProducts: true,
+          notifyVouchers: true,
+          emailEnabled: true,
+        },
       }),
       this.prisma.shopFollow.count({ where: { sellerId } }),
     ]);
 
     return {
       following: Boolean(follow),
-      emailEnabled: follow?.emailEnabled ?? false,
+      preferences: this.followPreferences(follow),
       followerCount,
+    };
+  }
+
+  async getFollowing(userId: string, query: FollowedShopsQueryDto) {
+    const limit = query.limit ?? 20;
+    const cursor = query.cursor ? this.decodeFollowCursor(query.cursor) : null;
+    const search = query.q?.trim();
+    const rows = await this.prisma.shopFollow.findMany({
+      where: {
+        followerId: userId,
+        ...(search
+          ? {
+              seller: {
+                OR: [
+                  { shopName: { contains: search } },
+                  { slug: { contains: search } },
+                ],
+              },
+            }
+          : {}),
+        ...(cursor
+          ? {
+              OR: [
+                { createdAt: { lt: cursor.createdAt } },
+                { createdAt: cursor.createdAt, id: { lt: cursor.id } },
+              ],
+            }
+          : {}),
+      },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      take: limit + 1,
+      select: {
+        id: true,
+        createdAt: true,
+        notifyNewProducts: true,
+        notifyVouchers: true,
+        emailEnabled: true,
+        seller: {
+          select: {
+            id: true,
+            shopName: true,
+            slug: true,
+            avatarUrl: true,
+            status: true,
+            deletedAt: true,
+            user: { select: { status: true, deletedAt: true } },
+          },
+        },
+      },
+    });
+    const hasMore = rows.length > limit;
+    const page = rows.slice(0, limit);
+    const last = page.at(-1);
+
+    return {
+      items: page.map((follow) => ({
+        seller: {
+          id: follow.seller.id,
+          slug: follow.seller.slug,
+          displayName: follow.seller.shopName,
+          avatarUrl: follow.seller.avatarUrl,
+          available:
+            follow.seller.status === SellerStatus.approved &&
+            !follow.seller.deletedAt &&
+            follow.seller.user.status === UserStatus.active &&
+            !follow.seller.user.deletedAt,
+        },
+        followedAt: follow.createdAt,
+        preferences: this.followPreferences(follow),
+      })),
+      nextCursor:
+        hasMore && last
+          ? Buffer.from(
+              JSON.stringify({ at: last.createdAt.toISOString(), id: last.id }),
+              "utf8",
+            ).toString("base64url")
+          : null,
     };
   }
 
@@ -106,7 +190,13 @@ export class SellersService {
 
     try {
       await this.prisma.shopFollow.create({
-        data: { followerId: userId, sellerId, emailEnabled: true },
+        data: {
+          followerId: userId,
+          sellerId,
+          notifyNewProducts: true,
+          notifyVouchers: true,
+          emailEnabled: true,
+        },
         select: { id: true },
       });
     } catch (error) {
@@ -122,11 +212,21 @@ export class SellersService {
 
     const follow = await this.prisma.shopFollow.findUnique({
       where: { followerId_sellerId: { followerId: userId, sellerId } },
-      select: { emailEnabled: true },
+      select: {
+        notifyNewProducts: true,
+        notifyVouchers: true,
+        emailEnabled: true,
+      },
     });
     return {
       following: true,
-      emailEnabled: follow?.emailEnabled ?? true,
+      preferences: this.followPreferences(
+        follow ?? {
+          notifyNewProducts: true,
+          notifyVouchers: true,
+          emailEnabled: true,
+        },
+      ),
       followerCount: await this.prisma.shopFollow.count({
         where: { sellerId },
       }),
@@ -134,44 +234,106 @@ export class SellersService {
   }
 
   async unfollow(userId: string, sellerId: string) {
-    const seller = await this.findFollowableSeller(sellerId);
-    this.assertNotOwnShop(userId, seller.userId);
-
     await this.prisma.shopFollow.deleteMany({
       where: { followerId: userId, sellerId },
     });
 
     return {
       following: false,
-      emailEnabled: false,
+      preferences: this.followPreferences(null),
       followerCount: await this.prisma.shopFollow.count({
         where: { sellerId },
       }),
     };
   }
 
-  async updateFollowEmailPreference(
+  async updateFollowPreferences(
     userId: string,
     sellerId: string,
-    emailEnabled: boolean,
+    preferences: UpdateShopFollowPreferencesDto,
   ) {
-    const seller = await this.findFollowableSeller(sellerId);
-    this.assertNotOwnShop(userId, seller.userId);
-
-    const updated = await this.prisma.shopFollow.updateMany({
-      where: { followerId: userId, sellerId },
-      data: { emailEnabled },
+    if (
+      preferences.notifyNewProducts === undefined &&
+      preferences.notifyVouchers === undefined &&
+      preferences.emailEnabled === undefined
+    ) {
+      throw new BadRequestException(
+        "Cần chọn ít nhất một cài đặt để cập nhật.",
+      );
+    }
+    const existing = await this.prisma.shopFollow.findUnique({
+      where: { followerId_sellerId: { followerId: userId, sellerId } },
+      select: {
+        notifyNewProducts: true,
+        notifyVouchers: true,
+        newProductsEnabledAt: true,
+        vouchersEnabledAt: true,
+      },
     });
-    if (updated.count !== 1) {
+    if (!existing) {
       throw new NotFoundException("Bạn chưa theo dõi gian hàng này.");
     }
+    // A false -> true transition starts at now so pending older events cannot
+    // become eligible retroactively. Re-sending the same true value preserves it.
+    const enabledAt = new Date();
+    const data = {
+      ...(preferences.notifyNewProducts === undefined
+        ? {}
+        : {
+            notifyNewProducts: preferences.notifyNewProducts,
+            newProductsEnabledAt: preferences.notifyNewProducts
+              ? existing.notifyNewProducts
+                ? (existing.newProductsEnabledAt ?? enabledAt)
+                : enabledAt
+              : null,
+          }),
+      ...(preferences.notifyVouchers === undefined
+        ? {}
+        : {
+            notifyVouchers: preferences.notifyVouchers,
+            vouchersEnabledAt: preferences.notifyVouchers
+              ? existing.notifyVouchers
+                ? (existing.vouchersEnabledAt ?? enabledAt)
+                : enabledAt
+              : null,
+          }),
+      ...(preferences.emailEnabled === undefined
+        ? {}
+        : { emailEnabled: preferences.emailEnabled }),
+    };
+    try {
+      await this.prisma.shopFollow.update({
+        where: { followerId_sellerId: { followerId: userId, sellerId } },
+        data,
+      });
+    } catch (error) {
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === "P2025"
+      ) {
+        throw new NotFoundException("Bạn chưa theo dõi gian hàng này.");
+      }
+      throw error;
+    }
 
+    const [follow, followerCount] = await Promise.all([
+      this.prisma.shopFollow.findUnique({
+        where: { followerId_sellerId: { followerId: userId, sellerId } },
+        select: {
+          notifyNewProducts: true,
+          notifyVouchers: true,
+          emailEnabled: true,
+        },
+      }),
+      this.prisma.shopFollow.count({ where: { sellerId } }),
+    ]);
+    if (!follow) {
+      throw new NotFoundException("Bạn chưa theo dõi gian hàng này.");
+    }
     return {
       following: true,
-      emailEnabled,
-      followerCount: await this.prisma.shopFollow.count({
-        where: { sellerId },
-      }),
+      preferences: this.followPreferences(follow),
+      followerCount,
     };
   }
 
@@ -247,6 +409,39 @@ export class SellersService {
         code: "CANNOT_FOLLOW_OWN_SHOP",
         message: "Bạn không thể theo dõi gian hàng của chính mình.",
       });
+    }
+  }
+
+  private followPreferences(
+    follow: {
+      notifyNewProducts: boolean;
+      notifyVouchers: boolean;
+      emailEnabled: boolean;
+    } | null,
+  ) {
+    return {
+      notifyNewProducts: follow?.notifyNewProducts ?? false,
+      notifyVouchers: follow?.notifyVouchers ?? false,
+      emailEnabled: follow?.emailEnabled ?? false,
+    };
+  }
+
+  private decodeFollowCursor(value: string) {
+    try {
+      const parsed = JSON.parse(
+        Buffer.from(value, "base64url").toString("utf8"),
+      ) as { at?: unknown; id?: unknown };
+      const createdAt = new Date(String(parsed.at ?? ""));
+      if (
+        typeof parsed.id !== "string" ||
+        !parsed.id ||
+        Number.isNaN(createdAt.getTime())
+      ) {
+        throw new Error("invalid cursor");
+      }
+      return { createdAt, id: parsed.id };
+    } catch {
+      throw new BadRequestException("Cursor không hợp lệ.");
     }
   }
 

@@ -8,6 +8,7 @@ import {
   Plus,
   ReceiptText,
   ShoppingBag,
+  Users,
 } from "lucide-react";
 import { buttonClassName } from "@/components/ui/button";
 import { CompactProductRanking } from "@/components/product-ranking/compact-product-ranking";
@@ -74,13 +75,28 @@ export default function SellerOverviewPage() {
 
   return (
     <div>
-      <div className="neo-panel mb-6 bg-acid p-6">
-        <p className="text-sm font-black uppercase text-black">
-          Gian hàng của tôi
-        </p>
-        <h1 className="mt-2 neo-page-title">
-          {VI.SELLER.OVERVIEW}
-        </h1>
+      <div className="neo-panel mb-6 flex flex-col gap-4 bg-acid p-6 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <p className="text-sm font-black uppercase text-black">
+            Gian hàng của tôi
+          </p>
+          <h1 className="mt-2 neo-page-title">{VI.SELLER.OVERVIEW}</h1>
+        </div>
+        <div className="flex items-center gap-3 border-2 border-black bg-white px-4 py-3 shadow-brutal-sm">
+          <Users aria-hidden="true" className="h-5 w-5" />
+          <div>
+            <p className="text-xs font-black uppercase text-muted">
+              Người theo dõi
+            </p>
+            <p className="text-xl font-black tabular-nums">
+              {revenueLoading && !revenue
+                ? "Đang tải..."
+                : revenueError && !revenue
+                  ? "—"
+                  : (revenue?.followerCount ?? 0).toLocaleString("vi-VN")}
+            </p>
+          </div>
+        </div>
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">

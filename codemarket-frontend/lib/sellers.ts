@@ -1,8 +1,9 @@
+import type { PaginatedProducts, SellerPublicProfile } from "@/types/product";
 import type {
-  PaginatedProducts,
+  FollowedShopsPage,
   SellerFollowState,
-  SellerPublicProfile,
-} from "@/types/product";
+  ShopFollowPreferences,
+} from "@/types/shop-follow";
 import { apiRequest } from "./api";
 
 function qs(params: Record<string, string | number | undefined>) {
@@ -36,14 +37,20 @@ export const sellersApi = {
       { method: "DELETE" },
     );
   },
-  updateFollowEmail(sellerId: string, emailEnabled: boolean) {
+  updateFollowPreferences(
+    sellerId: string,
+    preferences: Partial<ShopFollowPreferences>,
+  ) {
     return apiRequest<SellerFollowState>(
       `/sellers/${encodeURIComponent(sellerId)}/follow`,
       {
         method: "PATCH",
-        body: JSON.stringify({ emailEnabled }),
+        body: JSON.stringify(preferences),
       },
     );
+  },
+  following(params: { cursor?: string; limit?: number; q?: string } = {}) {
+    return apiRequest<FollowedShopsPage>(`/sellers/following${qs(params)}`);
   },
   products(
     slug: string,

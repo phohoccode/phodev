@@ -452,16 +452,22 @@ model SellerProfile {
 }
 
 model ShopFollow {
-  id           String   @id @default(cuid())
-  followerId   String   @map("follower_id")
-  sellerId     String   @map("seller_id")
-  emailEnabled Boolean  @default(false) @map("email_enabled")
-  createdAt    DateTime @default(now()) @map("created_at")
+  id                   String    @id @default(cuid())
+  followerId           String    @map("follower_id")
+  sellerId             String    @map("seller_id")
+  notifyNewProducts    Boolean   @default(true) @map("notify_new_products")
+  notifyVouchers       Boolean   @default(true) @map("notify_vouchers")
+  newProductsEnabledAt DateTime? @default(now()) @map("new_products_enabled_at")
+  vouchersEnabledAt    DateTime? @default(now()) @map("vouchers_enabled_at")
+  emailEnabled         Boolean   @default(false) @map("email_enabled")
+  createdAt            DateTime  @default(now()) @map("created_at")
+  updatedAt            DateTime  @updatedAt @map("updated_at")
 
   follower User          @relation("ShopFollowFollower", fields: [followerId], references: [id], onDelete: Cascade)
   seller   SellerProfile @relation(fields: [sellerId], references: [id], onDelete: Cascade)
 
   @@unique([followerId, sellerId])
+  @@index([followerId, createdAt, id])
   @@index([sellerId, createdAt])
   @@index([sellerId, id])
   @@map("shop_follows")

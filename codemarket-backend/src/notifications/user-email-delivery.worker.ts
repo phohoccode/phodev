@@ -202,6 +202,10 @@ export class UserEmailDeliveryWorker implements OnModuleInit, OnModuleDestroy {
       select: {
         followerId: true,
         sellerId: true,
+        notifyNewProducts: true,
+        notifyVouchers: true,
+        newProductsEnabledAt: true,
+        vouchersEnabledAt: true,
         emailEnabled: true,
         createdAt: true,
       },
@@ -258,6 +262,28 @@ export class UserEmailDeliveryWorker implements OnModuleInit, OnModuleDestroy {
       let skipReason: string | undefined;
       if (!follow) skipReason = "SHOP_UNFOLLOWED";
       else if (!follow.emailEnabled) skipReason = "SHOP_EMAIL_DISABLED";
+      else if (
+        delivery.type === UserEmailDeliveryType.SHOP_NEW_PRODUCT &&
+        !follow.notifyNewProducts
+      )
+        skipReason = "SHOP_PRODUCT_NOTIFICATIONS_DISABLED";
+      else if (
+        delivery.type === UserEmailDeliveryType.SHOP_NEW_PRODUCT &&
+        (!follow.newProductsEnabledAt ||
+          follow.newProductsEnabledAt > new Date(payload.occurredAt))
+      )
+        skipReason = "SHOP_PRODUCT_NOT_ENABLED_AT_EVENT";
+      else if (
+        delivery.type === UserEmailDeliveryType.SHOP_NEW_VOUCHER &&
+        !follow.notifyVouchers
+      )
+        skipReason = "SHOP_VOUCHER_NOTIFICATIONS_DISABLED";
+      else if (
+        delivery.type === UserEmailDeliveryType.SHOP_NEW_VOUCHER &&
+        (!follow.vouchersEnabledAt ||
+          follow.vouchersEnabledAt > new Date(payload.occurredAt))
+      )
+        skipReason = "SHOP_VOUCHER_NOT_ENABLED_AT_EVENT";
       else if (follow.createdAt > new Date(payload.occurredAt))
         skipReason = "EVENT_STALE";
       else if (

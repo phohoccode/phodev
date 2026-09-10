@@ -80,7 +80,7 @@ describe("SellersService public profile stats", () => {
   });
 });
 
-describe("SellersService shop follow email preference", () => {
+describe("SellersService shop follow preferences", () => {
   it("opts a new follow into the clearly disclosed email channel", async () => {
     const prisma = {
       sellerProfile: {
@@ -90,7 +90,11 @@ describe("SellersService shop follow email preference", () => {
       },
       shopFollow: {
         create: jest.fn().mockResolvedValue({ id: "follow-1" }),
-        findUnique: jest.fn().mockResolvedValue({ emailEnabled: true }),
+        findUnique: jest.fn().mockResolvedValue({
+          notifyNewProducts: true,
+          notifyVouchers: true,
+          emailEnabled: true,
+        }),
         count: jest.fn().mockResolvedValue(1),
       },
     };
@@ -98,12 +102,18 @@ describe("SellersService shop follow email preference", () => {
 
     await expect(service.follow("user-1", "seller-1")).resolves.toMatchObject({
       following: true,
-      emailEnabled: true,
+      preferences: {
+        notifyNewProducts: true,
+        notifyVouchers: true,
+        emailEnabled: true,
+      },
     });
     expect(prisma.shopFollow.create).toHaveBeenCalledWith({
       data: {
         followerId: "user-1",
         sellerId: "seller-1",
+        notifyNewProducts: true,
+        notifyVouchers: true,
         emailEnabled: true,
       },
       select: { id: true },
@@ -118,22 +128,46 @@ describe("SellersService shop follow email preference", () => {
           .mockResolvedValue({ id: "seller-1", userId: "owner-1" }),
       },
       shopFollow: {
-        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+        findUnique: jest
+          .fn()
+          .mockResolvedValueOnce({
+            notifyNewProducts: true,
+            notifyVouchers: true,
+            newProductsEnabledAt: new Date("2026-09-01T00:00:00.000Z"),
+            vouchersEnabledAt: new Date("2026-09-01T00:00:00.000Z"),
+          })
+          .mockResolvedValueOnce({
+            notifyNewProducts: true,
+            notifyVouchers: false,
+            emailEnabled: true,
+          }),
+        update: jest.fn().mockResolvedValue({}),
         count: jest.fn().mockResolvedValue(5),
       },
     };
     const service = new SellersService(prisma as never);
 
     await expect(
-      service.updateFollowEmailPreference("user-1", "seller-1", false),
+      service.updateFollowPreferences("user-1", "seller-1", {
+        notifyVouchers: false,
+      }),
     ).resolves.toEqual({
       following: true,
-      emailEnabled: false,
+      preferences: {
+        notifyNewProducts: true,
+        notifyVouchers: false,
+        emailEnabled: true,
+      },
       followerCount: 5,
     });
-    expect(prisma.shopFollow.updateMany).toHaveBeenCalledWith({
-      where: { followerId: "user-1", sellerId: "seller-1" },
-      data: { emailEnabled: false },
+    expect(prisma.shopFollow.update).toHaveBeenCalledWith({
+      where: {
+        followerId_sellerId: {
+          followerId: "user-1",
+          sellerId: "seller-1",
+        },
+      },
+      data: { notifyVouchers: false, vouchersEnabledAt: null },
     });
   });
 
@@ -145,7 +179,8 @@ describe("SellersService shop follow email preference", () => {
           .mockResolvedValue({ id: "seller-1", userId: "owner-1" }),
       },
       shopFollow: {
-        updateMany: jest.fn().mockResolvedValue({ count: 0 }),
+        findUnique: jest.fn().mockResolvedValue(null),
+        update: jest.fn(),
         count: jest.fn(),
         create: jest.fn(),
       },
@@ -153,8 +188,11 @@ describe("SellersService shop follow email preference", () => {
     const service = new SellersService(prisma as never);
 
     await expect(
-      service.updateFollowEmailPreference("user-1", "seller-1", true),
+      service.updateFollowPreferences("user-1", "seller-1", {
+        emailEnabled: true,
+      }),
     ).rejects.toMatchObject({ status: 404 });
     expect(prisma.shopFollow.create).not.toHaveBeenCalled();
+    expect(prisma.shopFollow.update).not.toHaveBeenCalled();
   });
 });

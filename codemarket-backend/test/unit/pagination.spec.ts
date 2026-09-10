@@ -294,6 +294,7 @@ describe('pagination/scalability regressions', () => {
         findMany: jest.fn().mockResolvedValue([{ productId: 'product-1', productTitle: 'Snapshot', productSlug: 'snapshot' }]),
       },
       product: { findMany: jest.fn().mockResolvedValue([{ id: 'product-1', title: 'Live', slug: 'live' }]) },
+      shopFollow: { count: jest.fn().mockResolvedValue(7) },
       $queryRaw: jest.fn().mockResolvedValue([{ month: '2026-01', revenue: '300' }]),
     } as any;
     const service = new SellerService(prisma, {} as any, {} as any, {} as any);
@@ -302,6 +303,7 @@ describe('pagination/scalability regressions', () => {
       totalRevenue: 300,
       totalSales: 3,
       orderItemCount: 2,
+      followerCount: 7,
       monthlyRevenue: [{ month: '2026-01', revenue: 300 }],
       topProducts: [{ productId: 'product-1', title: 'Snapshot', revenue: 300 }],
     });
@@ -378,6 +380,7 @@ describe('pagination/scalability regressions', () => {
           { id: 'product-c', title: 'Same name', slug: 'same-name-c', status: 'approved', deletedAt: null, images: [] },
         ]),
       },
+      shopFollow: { count: jest.fn().mockResolvedValue(3) },
       $queryRaw: jest.fn().mockResolvedValue([]),
     } as any;
     const service = new SellerService(prisma, {} as any, {} as any, {} as any);

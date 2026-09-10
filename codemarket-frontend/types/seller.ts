@@ -76,6 +76,7 @@ export interface SellerRevenue {
   totalRevenue: number;
   totalSales: number;
   orderItemCount: number;
+  followerCount: number;
   monthlyRevenue: Array<{ month: string; revenue: number }>;
   topProducts: Array<{
     productId: string;
