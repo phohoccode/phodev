@@ -9,7 +9,6 @@ import {
   Compass,
   Download,
   Flag,
-  HeartHandshake,
   LayoutDashboard,
   LogOut,
   MessageCircle,
@@ -320,13 +319,6 @@ export function Header() {
                     >
                       <Settings className="h-4 w-4" />
                       Cài đặt thông báo
-                    </DropdownLink>
-                    <DropdownLink
-                      href="/dashboard/following"
-                      onClick={() => setAccountOpen(false)}
-                    >
-                      <HeartHandshake className="h-4 w-4" />
-                      Gian hàng đang theo dõi
                     </DropdownLink>
                     <DropdownLink
                       href="/notifications"

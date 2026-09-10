@@ -1,8 +1,17 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Loader2, RotateCcw, UserCheck, UserPlus } from "lucide-react";
+import {
+  ChevronDown,
+  Loader2,
+  RotateCcw,
+  Settings2,
+  UserCheck,
+  UserMinus,
+  UserPlus,
+} from "lucide-react";
 import { useAuth } from "@/components/auth/auth-provider";
 import { Button } from "@/components/ui/button";
 import { Toast } from "@/components/ui/toast";
@@ -48,11 +57,14 @@ export function SellerFollowPanel({
   const [followerCount, setFollowerCount] = useState(initialFollowerCount);
   const [status, setStatus] = useState<FollowStateStatus>("loading");
   const [followPending, setFollowPending] = useState(false);
+  const [menuOpen, setMenuOpen] = useState(false);
   const [pendingPreferences, setPendingPreferences] = useState<
     ShopFollowPreferenceKey[]
   >([]);
   const [toast, setToast] = useState("");
   const [toastType, setToastType] = useState<"success" | "error">("success");
+  const followTriggerRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLDivElement>(null);
   const userId = user?.id;
   const isOwnShop = Boolean(
     user?.sellerProfileId && user.sellerProfileId === sellerId,
@@ -100,6 +112,35 @@ export function SellerFollowPanel({
     };
   }, [authLoading, isOwnShop, sellerId, userId]);
 
+  useEffect(() => {
+    if (!menuOpen) return;
+
+    function handleOutsidePointer(event: PointerEvent) {
+      const target = event.target;
+      if (!(target instanceof Node)) return;
+      if (
+        !menuRef.current?.contains(target) &&
+        !followTriggerRef.current?.contains(target)
+      ) {
+        setMenuOpen(false);
+      }
+    }
+
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      setMenuOpen(false);
+      requestAnimationFrame(() => followTriggerRef.current?.focus());
+    }
+
+    document.addEventListener("pointerdown", handleOutsidePointer);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", handleOutsidePointer);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [menuOpen]);
+
   function showToast(message: string, type: "success" | "error") {
     setToastType(type);
     setToast(message);
@@ -117,18 +158,37 @@ export function SellerFollowPanel({
 
     setFollowPending(true);
     try {
-      const result = following
-        ? await sellersApi.unfollow(sellerId)
-        : await sellersApi.follow(sellerId);
+      const result = await sellersApi.follow(sellerId);
       setFollowing(result.following);
       setPreferences(result.preferences);
       setFollowerCount(result.followerCount);
+      setMenuOpen(false);
       showToast(
         result.following
-          ? `Đã theo dõi ${shopName}. Email được bật mặc định và có thể tắt bên dưới.`
+          ? `Đã theo dõi ${shopName}. Email được bật mặc định và có thể tắt trong menu.`
           : `Đã bỏ theo dõi ${shopName}.`,
         "success",
       );
+    } catch {
+      showToast(
+        "Không thể cập nhật trạng thái theo dõi. Vui lòng thử lại.",
+        "error",
+      );
+    } finally {
+      setFollowPending(false);
+    }
+  }
+
+  async function unfollow() {
+    if (followPending || status !== "ready" || isOwnShop || !following) return;
+    setFollowPending(true);
+    try {
+      const result = await sellersApi.unfollow(sellerId);
+      setFollowing(result.following);
+      setPreferences(result.preferences);
+      setFollowerCount(result.followerCount);
+      setMenuOpen(false);
+      showToast(`Đã bỏ theo dõi ${shopName}.`, "success");
     } catch {
       showToast(
         "Không thể cập nhật trạng thái theo dõi. Vui lòng thử lại.",
@@ -209,40 +269,100 @@ export function SellerFollowPanel({
                 Thử lại
               </Button>
             ) : (
-              <Button
-                type="button"
-                variant={following ? "secondary" : "yellow"}
-                className="w-full sm:w-auto"
-                onClick={toggleFollow}
-                disabled={followPending || pendingPreferences.length > 0}
-              >
-                {followPending ? (
-                  <Loader2
-                    aria-hidden="true"
-                    className="h-4 w-4 animate-spin"
-                  />
-                ) : following ? (
-                  <UserCheck aria-hidden="true" className="h-4 w-4" />
-                ) : (
-                  <UserPlus aria-hidden="true" className="h-4 w-4" />
-                )}
-                {followPending
-                  ? "Đang xử lý..."
-                  : following
-                    ? "Đang theo dõi"
-                    : "Theo dõi"}
-              </Button>
+              following ? (
+                <div className="relative w-full sm:w-auto">
+                  <Button
+                    ref={followTriggerRef}
+                    type="button"
+                    variant="secondary"
+                    className="w-full sm:w-auto"
+                    onClick={() => setMenuOpen((current) => !current)}
+                    disabled={followPending}
+                    aria-expanded={menuOpen}
+                    aria-haspopup="dialog"
+                    aria-controls={`seller-follow-menu-${sellerId}`}
+                  >
+                    {followPending ? (
+                      <Loader2
+                        aria-hidden="true"
+                        className="h-4 w-4 animate-spin"
+                      />
+                    ) : (
+                      <UserCheck aria-hidden="true" className="h-4 w-4" />
+                    )}
+                    Đang theo dõi
+                    <ChevronDown
+                      aria-hidden="true"
+                      className={`h-4 w-4 transition-transform ${
+                        menuOpen ? "rotate-180" : ""
+                      }`}
+                    />
+                  </Button>
+                  {menuOpen ? (
+                    <div
+                      ref={menuRef}
+                      id={`seller-follow-menu-${sellerId}`}
+                      className="absolute right-0 z-20 mt-2 w-[min(400px,calc(100vw-2rem))] max-w-[calc(100vw-2rem)] border-2 border-black bg-white p-4 text-left shadow-brutal-lg"
+                      role="dialog"
+                      aria-label="Cài đặt nhanh thông báo"
+                    >
+                      <ShopFollowPreferenceControls
+                        idPrefix={`storefront-${sellerId}`}
+                        variant="dropdown"
+                        showStateLabel={false}
+                        preferences={preferences}
+                        pendingKeys={pendingPreferences}
+                        onChange={updatePreference}
+                      />
+                      <div className="mt-3 grid gap-2 border-t border-black/20 pt-3">
+                        <Link
+                          href="/dashboard/settings/notifications"
+                          className="inline-flex min-h-10 w-full items-center gap-2 border-2 border-black bg-paper px-3 text-xs font-black uppercase shadow-brutal-sm transition hover:-translate-x-0.5 hover:-translate-y-0.5"
+                          onClick={() => setMenuOpen(false)}
+                        >
+                          <Settings2 aria-hidden="true" className="h-4 w-4" />
+                          Quản lý thông báo
+                        </Link>
+                        <button
+                          type="button"
+                          className="inline-flex min-h-10 w-full items-center justify-center gap-2 border-2 border-black bg-punch px-3 text-xs font-black uppercase shadow-brutal-sm transition hover:-translate-x-0.5 hover:-translate-y-0.5 disabled:cursor-not-allowed disabled:opacity-60"
+                          disabled={followPending || pendingPreferences.length > 0}
+                          onClick={() => void unfollow()}
+                        >
+                          {followPending ? (
+                            <Loader2
+                              aria-hidden="true"
+                              className="h-4 w-4 animate-spin"
+                            />
+                          ) : (
+                            <UserMinus aria-hidden="true" className="h-4 w-4" />
+                          )}
+                          {followPending ? "Đang xử lý..." : "Bỏ theo dõi"}
+                        </button>
+                      </div>
+                    </div>
+                  ) : null}
+                </div>
+              ) : (
+                <Button
+                  type="button"
+                  variant="yellow"
+                  className="w-full sm:w-auto"
+                  onClick={toggleFollow}
+                  disabled={followPending}
+                >
+                  {followPending ? (
+                    <Loader2
+                      aria-hidden="true"
+                      className="h-4 w-4 animate-spin"
+                    />
+                  ) : (
+                    <UserPlus aria-hidden="true" className="h-4 w-4" />
+                  )}
+                  {followPending ? "Đang xử lý..." : "Theo dõi"}
+                </Button>
+              )
             )}
-            {status === "ready" && following ? (
-              <div className="w-full border-2 border-black bg-white p-2 shadow-brutal-sm sm:max-w-xl">
-                <ShopFollowPreferenceControls
-                  idPrefix={`storefront-${sellerId}`}
-                  preferences={preferences}
-                  pendingKeys={pendingPreferences}
-                  onChange={updatePreference}
-                />
-              </div>
-            ) : null}
             {status === "ready" && !following ? (
               <p className="max-w-sm text-left text-xs font-bold text-muted sm:text-right">
                 Theo dõi để nhận thông báo trên web và email về sản phẩm, ưu đãi

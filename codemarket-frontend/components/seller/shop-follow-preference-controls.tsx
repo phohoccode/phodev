@@ -32,12 +32,18 @@ export function ShopFollowPreferenceControls({
   onChange,
   idPrefix,
   compact = false,
+  showDescriptions = true,
+  showStateLabel = true,
+  variant = "card",
 }: {
   preferences: ShopFollowPreferences;
   pendingKeys: readonly ShopFollowPreferenceKey[];
   onChange: (key: ShopFollowPreferenceKey, value: boolean) => void;
   idPrefix: string;
   compact?: boolean;
+  showDescriptions?: boolean;
+  showStateLabel?: boolean;
+  variant?: "card" | "dropdown";
 }) {
   const hasEnabledEvent =
     preferences.notifyNewProducts || preferences.notifyVouchers;
@@ -45,7 +51,15 @@ export function ShopFollowPreferenceControls({
   return (
     <fieldset className="min-w-0" aria-label="Cài đặt thông báo gian hàng">
       <legend className="sr-only">Cài đặt thông báo gian hàng</legend>
-      <div className={compact ? "grid gap-2 lg:grid-cols-3" : "space-y-2"}>
+      <div
+        className={
+          variant === "dropdown"
+            ? "space-y-0"
+            : compact
+              ? "grid gap-2 lg:grid-cols-3"
+              : "space-y-2"
+        }
+      >
         {SETTINGS.map((setting) => {
           const Icon = setting.icon;
           const controlId = `${idPrefix}-${setting.key}`;
@@ -53,21 +67,27 @@ export function ShopFollowPreferenceControls({
           return (
             <div
               key={setting.key}
-              className="flex min-w-0 items-center justify-between gap-3 border-2 border-black bg-paper px-3 py-2"
+              className={
+                variant === "dropdown"
+                  ? "flex min-w-0 items-start justify-between gap-4 border-b border-black/20 px-1 py-3 first:pt-0 last:border-b-0 last:pb-0"
+                  : "flex min-w-0 items-start justify-between gap-3 border-2 border-black bg-paper px-3 py-2"
+              }
               aria-busy={pending}
             >
               <label
                 htmlFor={controlId}
-                className="flex min-w-0 cursor-pointer gap-2"
+                className="flex min-w-0 flex-1 cursor-pointer gap-2 break-words"
               >
                 <Icon aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
                 <span className="min-w-0">
                   <span className="block text-sm font-black">
                     {setting.label}
                   </span>
-                  <span className="block text-xs font-semibold leading-5 text-muted">
-                    {setting.description}
-                  </span>
+                  {showDescriptions ? (
+                    <span className="block text-xs font-semibold leading-5 text-muted">
+                      {setting.description}
+                    </span>
+                  ) : null}
                 </span>
               </label>
               <Switch
@@ -75,6 +95,7 @@ export function ShopFollowPreferenceControls({
                 aria-label={setting.label}
                 checked={preferences[setting.key]}
                 disabled={pending}
+                showStateLabel={showStateLabel}
                 onCheckedChange={(value) => onChange(setting.key, value)}
               />
             </div>

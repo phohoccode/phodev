@@ -1,9 +1,6 @@
-import type { Metadata } from "next";
-import { FollowedShopsManager } from "@/components/seller/followed-shops-manager";
-import { noIndexMetadata } from "@/lib/seo";
+import { redirect } from "next/navigation";
 
-export const metadata: Metadata = noIndexMetadata("Gian hàng đang theo dõi");
-
+/** Preserve old bookmarks while consolidating follow notification settings. */
 export default function FollowingPage() {
-  return <FollowedShopsManager />;
+  redirect("/dashboard/settings/notifications");
 }

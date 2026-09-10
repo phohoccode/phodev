@@ -22,7 +22,11 @@ import type {
 
 type LoadStatus = "loading" | "ready" | "error";
 
-export function FollowedShopsManager() {
+export function FollowedShopsManager({
+  embedded = false,
+}: {
+  embedded?: boolean;
+}) {
   const [items, setItems] = useState<FollowedShopItem[]>([]);
   const [nextCursor, setNextCursor] = useState<string | null>(null);
   const [status, setStatus] = useState<LoadStatus>("loading");
@@ -170,17 +174,37 @@ export function FollowedShopsManager() {
   }
 
   return (
-    <div className="mx-auto max-w-[90rem] px-3 py-4 sm:px-6 sm:py-6 lg:px-8 lg:py-8">
-      <div className="neo-panel bg-acid p-5 sm:p-6">
-        <p className="text-sm font-black uppercase">Tài khoản</p>
-        <h1 className="mt-2 neo-page-title">Gian hàng đang theo dõi</h1>
+    <section
+      className={
+        embedded
+          ? "mt-10 border-t-4 border-black pt-8"
+          : "mx-auto max-w-[90rem] px-3 py-4 sm:px-6 sm:py-6 lg:px-8 lg:py-8"
+      }
+      aria-labelledby={embedded ? "followed-shops-heading" : undefined}
+    >
+      <div className={embedded ? "" : "neo-panel bg-acid p-5 sm:p-6"}>
+        <p className="text-sm font-black uppercase">
+          {embedded ? "Cài đặt theo dõi" : "Tài khoản"}
+        </p>
+        {embedded ? (
+          <h2
+            id="followed-shops-heading"
+            className="mt-2 text-2xl font-black sm:text-3xl"
+          >
+            Gian hàng đang theo dõi
+          </h2>
+        ) : (
+          <h1 className="mt-2 neo-page-title">Gian hàng đang theo dõi</h1>
+        )}
         <p className="mt-2 max-w-3xl text-sm font-semibold sm:text-base">
-          Theo dõi các gian hàng bạn quan tâm và chọn loại thông báo muốn nhận.
+          {embedded
+            ? "Chọn loại cập nhật bạn muốn nhận từ từng gian hàng."
+            : "Theo dõi các gian hàng bạn quan tâm và chọn loại thông báo muốn nhận."}
         </p>
       </div>
 
       <form
-        className="mt-5 flex flex-col gap-2 sm:flex-row"
+        className="mt-5 flex gap-2"
         role="search"
         onSubmit={submitSearch}
       >
@@ -339,7 +363,7 @@ export function FollowedShopsManager() {
         </div>
       ) : null}
       <Toast message={toast} type={toastType} />
-    </div>
+    </section>
   );
 }
 

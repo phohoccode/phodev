@@ -8,6 +8,7 @@ export interface SwitchProps
   > {
   checked: boolean;
   onCheckedChange: (checked: boolean) => void;
+  showStateLabel?: boolean;
   onLabel?: ReactNode;
   offLabel?: ReactNode;
 }
@@ -16,6 +17,7 @@ export function Switch({
   checked,
   onCheckedChange,
   disabled = false,
+  showStateLabel = true,
   className,
   onLabel = "Bật",
   offLabel = "Tắt",
@@ -50,9 +52,11 @@ export function Switch({
           )}
         />
       </span>
-      <span className="w-8 text-left sm:inline-block hidden">
-        {checked ? onLabel : offLabel}
-      </span>
+      {showStateLabel ? (
+        <span className="hidden w-8 text-left sm:inline-block">
+          {checked ? onLabel : offLabel}
+        </span>
+      ) : null}
     </button>
   );
 }
