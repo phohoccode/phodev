@@ -459,7 +459,7 @@ function CouponFields({
         </select>
       </label>
 
-      <label className="grid min-w-0 gap-2 sm:col-span-2">
+      <label className="grid min-w-0 gap-2 sm:col-span-3">
         <span className="neo-label">Đơn hàng tối thiểu (VNĐ)</span>
         <Input
           type="number"
@@ -477,7 +477,7 @@ function CouponFields({
       </label>
 
       {value.type === "percent" ? (
-        <label className="grid min-w-0 gap-2 sm:col-span-2">
+        <label className="grid min-w-0 gap-2 sm:col-span-3">
           <span className="neo-label">Giảm tối đa (VNĐ)</span>
           <Input
             type="number"

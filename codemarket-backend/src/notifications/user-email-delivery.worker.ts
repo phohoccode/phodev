@@ -9,6 +9,8 @@ import {
 import { ConfigService } from "@nestjs/config";
 import {
   Prisma,
+  SellerStatus,
+  ShopActivityEventType,
   UserEmailDeliveryStatus,
   UserEmailDeliveryType,
   UserStatus,
@@ -34,7 +36,7 @@ const DELIVERY_WITH_USER = {
 type DeliveryWithUser = Prisma.UserEmailDeliveryGetPayload<{
   include: typeof DELIVERY_WITH_USER;
 }>;
-type ShopEmailPayload = {
+type ShopSingleEmailPayload = {
   version: 1;
   eventId: string;
   occurredAt: string;
@@ -46,9 +48,46 @@ type ShopEmailPayload = {
   voucherId: string | null;
   href: string;
 };
+type ShopDigestEnvelope = {
+  version: 2;
+  sellerId: string;
+  sellerName: string;
+  windowStartedAt: string;
+  deliverAfter: string;
+};
+type ShopDigestEmailItem = {
+  type: "SHOP_NEW_PRODUCT" | "SHOP_NEW_VOUCHER";
+  title: string;
+  href: string;
+};
+type ShopDigestEmailPayload = ShopDigestEnvelope & {
+  sellerSlug: string;
+  items: ShopDigestEmailItem[];
+  totalCount: number;
+};
+type ShopEmailPayload = ShopSingleEmailPayload | ShopDigestEmailPayload;
 type ShopEligibility =
   | { payload: ShopEmailPayload; skipReason?: never }
   | { payload?: never; skipReason: string };
+type DigestFollowState = {
+  delivery: DeliveryWithUser;
+  envelope: ShopDigestEnvelope;
+  follow: {
+    notifyNewProducts: boolean;
+    notifyVouchers: boolean;
+    newProductsEnabledAt: Date | null;
+    vouchersEnabledAt: Date | null;
+    createdAt: Date;
+    seller: {
+      slug: string;
+      shopName: string;
+      status: SellerStatus;
+      deletedAt: Date | null;
+    };
+  };
+  eligibleCount: number;
+  items: ShopDigestEmailItem[];
+};
 
 @Injectable()
 export class UserEmailDeliveryWorker implements OnModuleInit, OnModuleDestroy {
@@ -100,7 +139,15 @@ export class UserEmailDeliveryWorker implements OnModuleInit, OnModuleDestroy {
       },
       orderBy: [{ createdAt: "asc" }, { id: "asc" }],
       take: this.integer("USER_EMAIL_DELIVERY_BATCH_SIZE", 10, 1, 100),
-      select: { id: true, status: true },
+      select: {
+        id: true,
+        status: true,
+        type: true,
+        attempts: true,
+        sendStartedAt: true,
+        sendAttemptId: true,
+        messageId: true,
+      },
     });
     const concurrency = this.integer(
       "USER_EMAIL_DELIVERY_WORKER_CONCURRENCY",
@@ -141,10 +188,52 @@ export class UserEmailDeliveryWorker implements OnModuleInit, OnModuleDestroy {
   }
 
   private async claim(
-    row: { id: string; status: UserEmailDeliveryStatus },
+    row: {
+      id: string;
+      status: UserEmailDeliveryStatus;
+      type: UserEmailDeliveryType;
+      attempts?: number;
+      sendStartedAt: Date | null;
+      sendAttemptId?: string | null;
+      messageId?: string | null;
+    },
     now: Date,
     stale: Date,
   ) {
+    if (
+      row.status === UserEmailDeliveryStatus.PROCESSING &&
+      row.sendStartedAt &&
+      this.isShopType(row.type)
+    ) {
+      const skipped = await this.prisma.userEmailDelivery.updateMany({
+        where: {
+          id: row.id,
+          status: UserEmailDeliveryStatus.PROCESSING,
+          sendStartedAt: { not: null },
+          OR: [{ lockedAt: null }, { lockedAt: { lte: stale } }],
+        },
+        data: {
+          status: UserEmailDeliveryStatus.SKIPPED,
+          lastError: "AMBIGUOUS_SEND_OUTCOME",
+          lockedAt: null,
+          lockedBy: null,
+        },
+      });
+      if (skipped.count === 1) {
+        this.logger.warn({
+          event: "shop_email_ambiguous_send_skipped",
+          deliveryId: row.id,
+          deliveryType: row.type,
+          attempt: row.attempts,
+          attemptId: row.sendAttemptId,
+          messageId: row.messageId,
+          sendStarted: true,
+          finalStatus: UserEmailDeliveryStatus.SKIPPED,
+        });
+      }
+      return null;
+    }
+
     const claim = await this.prisma.userEmailDelivery.updateMany({
       where: {
         id: row.id,
@@ -164,6 +253,8 @@ export class UserEmailDeliveryWorker implements OnModuleInit, OnModuleDestroy {
         attempts: { increment: 1 },
         lockedAt: now,
         lockedBy: this.workerId,
+        sendStartedAt: null,
+        sendAttemptId: null,
       },
     });
     return claim.count === 1 ? row.id : null;
@@ -173,9 +264,15 @@ export class UserEmailDeliveryWorker implements OnModuleInit, OnModuleDestroy {
     deliveries: DeliveryWithUser[],
     now: Date,
   ) {
-    const result = new Map<string, ShopEligibility>();
+    const result = await this.revalidateDigestDeliveries(
+      deliveries.filter(
+        (delivery) =>
+          delivery.type === UserEmailDeliveryType.SHOP_ACTIVITY_DIGEST,
+      ),
+      now,
+    );
     const parsed = deliveries
-      .filter((delivery) => this.isShopType(delivery.type))
+      .filter((delivery) => this.isLegacyShopType(delivery.type))
       .map((delivery) => ({
         delivery,
         payload: this.parseShopPayload(delivery),
@@ -187,8 +284,10 @@ export class UserEmailDeliveryWorker implements OnModuleInit, OnModuleDestroy {
     const valid = parsed.filter(
       (
         item,
-      ): item is { delivery: DeliveryWithUser; payload: ShopEmailPayload } =>
-        Boolean(item.payload),
+      ): item is {
+        delivery: DeliveryWithUser;
+        payload: ShopSingleEmailPayload;
+      } => Boolean(item.payload),
     );
     if (!valid.length) return result;
 
@@ -308,6 +407,245 @@ export class UserEmailDeliveryWorker implements OnModuleInit, OnModuleDestroy {
     return result;
   }
 
+  private async revalidateDigestDeliveries(
+    deliveries: DeliveryWithUser[],
+    now: Date,
+  ) {
+    const result = new Map<string, ShopEligibility>();
+    if (!deliveries.length) return result;
+
+    const parsed = deliveries.map((delivery) => ({
+      delivery,
+      envelope: this.parseDigestEnvelope(delivery),
+    }));
+    for (const item of parsed) {
+      if (!item.envelope)
+        result.set(item.delivery.id, { skipReason: "PAYLOAD_INVALID" });
+    }
+    const valid = parsed.filter(
+      (
+        item,
+      ): item is {
+        delivery: DeliveryWithUser;
+        envelope: ShopDigestEnvelope;
+      } => Boolean(item.envelope),
+    );
+    if (!valid.length) return result;
+
+    const follows = await this.prisma.shopFollow.findMany({
+      where: {
+        OR: valid.map(({ delivery, envelope }) => ({
+          followerId: delivery.userId,
+          sellerId: envelope.sellerId,
+        })),
+      },
+      select: {
+        followerId: true,
+        sellerId: true,
+        notifyNewProducts: true,
+        notifyVouchers: true,
+        newProductsEnabledAt: true,
+        vouchersEnabledAt: true,
+        emailEnabled: true,
+        createdAt: true,
+        seller: {
+          select: {
+            slug: true,
+            shopName: true,
+            status: true,
+            deletedAt: true,
+          },
+        },
+      },
+    });
+    const followByKey = new Map(
+      follows.map((follow) => [
+        `${follow.followerId}:${follow.sellerId}`,
+        follow,
+      ]),
+    );
+    const activeByDeliveryId = new Map<string, DigestFollowState>();
+    for (const { delivery, envelope } of valid) {
+      const follow = followByKey.get(`${delivery.userId}:${envelope.sellerId}`);
+      let skipReason: string | undefined;
+      if (!follow) skipReason = "SHOP_UNFOLLOWED";
+      else if (!follow.emailEnabled) skipReason = "SHOP_EMAIL_DISABLED";
+      else if (
+        delivery.user.deletedAt ||
+        delivery.user.status !== UserStatus.active ||
+        !delivery.user.emailVerified ||
+        !this.hasUsableEmail(delivery.user.email)
+      )
+        skipReason = "RECIPIENT_EMAIL_UNAVAILABLE";
+      else if (
+        follow.seller.deletedAt ||
+        follow.seller.status !== SellerStatus.approved
+      )
+        skipReason = "SHOP_UNAVAILABLE";
+
+      if (skipReason || !follow) {
+        result.set(delivery.id, { skipReason: skipReason! });
+        continue;
+      }
+      activeByDeliveryId.set(delivery.id, {
+        delivery,
+        envelope,
+        follow,
+        eligibleCount: 0,
+        items: [],
+      });
+    }
+    if (!activeByDeliveryId.size) return result;
+
+    const itemLimit = this.integer(
+      "SHOP_FOLLOW_EMAIL_DIGEST_ITEM_LIMIT",
+      8,
+      1,
+      20,
+    );
+    const batchSize = this.integer(
+      "SHOP_FOLLOW_EMAIL_DIGEST_REVALIDATION_BATCH_SIZE",
+      500,
+      50,
+      1_000,
+    );
+    let cursor: string | undefined;
+    while (true) {
+      const rows = await this.prisma.shopFollowEmailDigestItem.findMany({
+        where: {
+          deliveryId: { in: Array.from(activeByDeliveryId.keys()) },
+          ...(cursor ? { id: { gt: cursor } } : {}),
+        },
+        orderBy: { id: "asc" },
+        take: batchSize,
+        select: {
+          id: true,
+          deliveryId: true,
+          type: true,
+          sellerId: true,
+          productId: true,
+          voucherId: true,
+          entityTitle: true,
+          entitySlug: true,
+          occurredAt: true,
+        },
+      });
+      if (!rows.length) break;
+
+      const productIds = rows.flatMap((item) =>
+        item.type === ShopActivityEventType.SHOP_NEW_PRODUCT && item.productId
+          ? [item.productId]
+          : [],
+      );
+      const voucherIds = rows.flatMap((item) =>
+        item.type === ShopActivityEventType.SHOP_NEW_VOUCHER && item.voucherId
+          ? [item.voucherId]
+          : [],
+      );
+      const [products, vouchers] = await Promise.all([
+        productIds.length
+          ? this.prisma.product.findMany({
+              where: { ...productPublicWhere(), id: { in: productIds } },
+              select: { id: true, title: true, slug: true },
+            })
+          : [],
+        voucherIds.length
+          ? this.prisma.coupon.findMany({
+              where: {
+                id: { in: voucherIds },
+                deletedAt: null,
+                isActive: true,
+                isPublic: true,
+                AND: [
+                  { OR: [{ startsAt: null }, { startsAt: { lte: now } }] },
+                  { OR: [{ endsAt: null }, { endsAt: { gt: now } }] },
+                ],
+                product: productPublicWhere(),
+              },
+              select: {
+                id: true,
+                code: true,
+                name: true,
+                product: { select: { slug: true } },
+              },
+            })
+          : [],
+      ]);
+      const productById = new Map(
+        products.map((item) => [item.id, item] as const),
+      );
+      const voucherById = new Map(
+        vouchers.map((item) => [item.id, item] as const),
+      );
+
+      for (const item of rows) {
+        const state = activeByDeliveryId.get(item.deliveryId);
+        if (!state || item.sellerId !== state.envelope.sellerId) continue;
+        if (state.follow.createdAt > item.occurredAt) continue;
+
+        let presentation: ShopDigestEmailItem | undefined;
+        if (item.type === ShopActivityEventType.SHOP_NEW_PRODUCT) {
+          const product = item.productId
+            ? productById.get(item.productId)
+            : undefined;
+          if (
+            state.follow.notifyNewProducts &&
+            state.follow.newProductsEnabledAt &&
+            state.follow.newProductsEnabledAt <= item.occurredAt &&
+            product
+          ) {
+            presentation = {
+              type: "SHOP_NEW_PRODUCT",
+              title: product.title,
+              href: `/products/${product.slug}`,
+            };
+          }
+        } else {
+          const voucher = item.voucherId
+            ? voucherById.get(item.voucherId)
+            : undefined;
+          if (
+            state.follow.notifyVouchers &&
+            state.follow.vouchersEnabledAt &&
+            state.follow.vouchersEnabledAt <= item.occurredAt &&
+            voucher
+          ) {
+            presentation = {
+              type: "SHOP_NEW_VOUCHER",
+              title: voucher.name?.trim() || voucher.code,
+              href: `/products/${voucher.product.slug}`,
+            };
+          }
+        }
+        if (!presentation) continue;
+        state.eligibleCount += 1;
+        if (state.items.length < itemLimit) state.items.push(presentation);
+      }
+
+      cursor = rows.at(-1)!.id;
+      if (rows.length < batchSize) break;
+    }
+
+    for (const state of activeByDeliveryId.values()) {
+      if (!state.eligibleCount) {
+        result.set(state.delivery.id, {
+          skipReason: "NO_ELIGIBLE_DIGEST_ITEMS",
+        });
+        continue;
+      }
+      result.set(state.delivery.id, {
+        payload: {
+          ...state.envelope,
+          sellerName: state.follow.seller.shopName,
+          sellerSlug: state.follow.seller.slug,
+          items: state.items,
+          totalCount: state.eligibleCount,
+        },
+      });
+    }
+    return result;
+  }
+
   private async sendClaimed(
     delivery: DeliveryWithUser,
     shop?: ShopEligibility,
@@ -340,20 +678,70 @@ export class UserEmailDeliveryWorker implements OnModuleInit, OnModuleDestroy {
       );
     }
 
+    const messageId = delivery.messageId ?? this.stableMessageId(delivery.id);
+    const sendAttemptId = randomUUID();
+    let sendStarted = false;
+    const beforeSend = async () => {
+      const claimed = await this.prisma.userEmailDelivery.updateMany({
+        where: {
+          id: delivery.id,
+          status: UserEmailDeliveryStatus.PROCESSING,
+          lockedBy: this.workerId,
+          sendStartedAt: null,
+        },
+        data: {
+          sendStartedAt: new Date(),
+          sendAttemptId,
+          messageId,
+        },
+      });
+      if (claimed.count !== 1) throw new Error("EMAIL_DELIVERY_LEASE_LOST");
+      sendStarted = true;
+      this.logger.log({
+        event: "user_email_delivery_send_started",
+        deliveryId: delivery.id,
+        deliveryType: delivery.type,
+        attempt: delivery.attempts,
+        sendAttemptId,
+        messageId,
+      });
+    };
+
     try {
-      if (shop?.payload) {
-        await this.mail.sendShopFollowEmail({
-          to: delivery.user.email,
-          name: delivery.user.fullName ?? delivery.user.username,
-          type: delivery.type as "SHOP_NEW_PRODUCT" | "SHOP_NEW_VOUCHER",
-          shopName: shop.payload.sellerName,
-          entityTitle: shop.payload.entityTitle,
-          href: shop.payload.href,
-          unsubscribeToken: this.unsubscribe.createToken(
-            delivery.userId,
-            shop.payload.sellerId,
-          ),
-        });
+      let smtpResult;
+      if (shop?.payload && shop.payload.version === 2) {
+        smtpResult = await this.mail.sendShopFollowDigestEmail(
+          {
+            to: delivery.user.email,
+            name: delivery.user.fullName ?? delivery.user.username,
+            shopName: shop.payload.sellerName,
+            sellerSlug: shop.payload.sellerSlug,
+            items: shop.payload.items,
+            totalCount: shop.payload.totalCount,
+            unsubscribeToken: this.unsubscribe.createToken(
+              delivery.userId,
+              shop.payload.sellerId,
+            ),
+          },
+          { messageId, beforeSend },
+        );
+      } else if (shop?.payload) {
+        const payload = shop.payload as ShopSingleEmailPayload;
+        smtpResult = await this.mail.sendShopFollowEmail(
+          {
+            to: delivery.user.email,
+            name: delivery.user.fullName ?? delivery.user.username,
+            type: delivery.type as "SHOP_NEW_PRODUCT" | "SHOP_NEW_VOUCHER",
+            shopName: payload.sellerName,
+            entityTitle: payload.entityTitle,
+            href: payload.href,
+            unsubscribeToken: this.unsubscribe.createToken(
+              delivery.userId,
+              payload.sellerId,
+            ),
+          },
+          { messageId, beforeSend },
+        );
       } else {
         const payload = (delivery.payload ?? {}) as {
           title?: string;
@@ -367,17 +755,25 @@ export class UserEmailDeliveryWorker implements OnModuleInit, OnModuleDestroy {
             "PAYLOAD_INVALID",
           );
         }
-        await this.mail.sendNotificationEmail({
-          to: delivery.user.email,
-          name: delivery.user.fullName ?? delivery.user.username,
-          subject: payload.title,
-          heading: payload.title,
-          intro: "Cập nhật mới từ PHODEV.STORE.",
-          body: payload.message,
-          ctaUrl: payload.href ?? undefined,
+        smtpResult = await this.mail.sendNotificationEmail(
+          {
+            to: delivery.user.email,
+            name: delivery.user.fullName ?? delivery.user.username,
+            subject: payload.title,
+            heading: payload.title,
+            intro: "Cập nhật mới từ PHODEV.STORE.",
+            body: payload.message,
+            ctaUrl: payload.href ?? undefined,
+          },
+          { messageId, beforeSend },
+        );
+      }
+      if (!smtpResult.acceptedCount && smtpResult.rejectedCount) {
+        throw Object.assign(new Error("SMTP_RECIPIENT_REJECTED"), {
+          deliveryOutcome: "NOT_ACCEPTED" as const,
         });
       }
-      await this.prisma.userEmailDelivery.updateMany({
+      const completed = await this.prisma.userEmailDelivery.updateMany({
         where: {
           id: delivery.id,
           status: UserEmailDeliveryStatus.PROCESSING,
@@ -391,11 +787,29 @@ export class UserEmailDeliveryWorker implements OnModuleInit, OnModuleDestroy {
           lastError: null,
         },
       });
-      this.logResult(delivery, UserEmailDeliveryStatus.SENT);
+      if (completed.count !== 1) throw new Error("EMAIL_DELIVERY_LEASE_LOST");
+      this.logResult(delivery, UserEmailDeliveryStatus.SENT, undefined, {
+        sendStarted,
+        sendAttemptId,
+        messageId,
+        acceptedCount: smtpResult.acceptedCount,
+        rejectedCount: smtpResult.rejectedCount,
+      });
     } catch (error) {
       const max = this.integer("USER_EMAIL_DELIVERY_MAX_ATTEMPTS", 3, 1, 10);
       const reason = this.safeError(error);
-      if (delivery.attempts < max) {
+      if (
+        sendStarted &&
+        this.isShopType(delivery.type) &&
+        !this.isDefinitelyNotAccepted(error)
+      ) {
+        await this.finish(
+          delivery,
+          UserEmailDeliveryStatus.SKIPPED,
+          "AMBIGUOUS_SEND_OUTCOME",
+          { sendStarted, sendAttemptId, messageId },
+        );
+      } else if (delivery.attempts < max) {
         await this.prisma.userEmailDelivery.updateMany({
           where: {
             id: delivery.id,
@@ -410,11 +824,22 @@ export class UserEmailDeliveryWorker implements OnModuleInit, OnModuleDestroy {
             lastError: reason,
             lockedAt: null,
             lockedBy: null,
+            ...(this.isDefinitelyNotAccepted(error)
+              ? { sendStartedAt: null, sendAttemptId: null }
+              : {}),
           },
         });
-        this.logResult(delivery, UserEmailDeliveryStatus.PENDING, reason);
+        this.logResult(delivery, UserEmailDeliveryStatus.PENDING, reason, {
+          sendStarted,
+          sendAttemptId: sendStarted ? sendAttemptId : undefined,
+          messageId: sendStarted ? messageId : undefined,
+        });
       } else
-        await this.finish(delivery, UserEmailDeliveryStatus.FAILED, reason);
+        await this.finish(delivery, UserEmailDeliveryStatus.FAILED, reason, {
+          sendStarted,
+          sendAttemptId: sendStarted ? sendAttemptId : undefined,
+          messageId: sendStarted ? messageId : undefined,
+        });
     }
     return true;
   }
@@ -423,6 +848,11 @@ export class UserEmailDeliveryWorker implements OnModuleInit, OnModuleDestroy {
     delivery: DeliveryWithUser,
     status: UserEmailDeliveryStatus,
     reason: string,
+    metadata?: {
+      sendStarted?: boolean;
+      sendAttemptId?: string;
+      messageId?: string;
+    },
   ) {
     return this.prisma.userEmailDelivery
       .updateMany({
@@ -434,13 +864,13 @@ export class UserEmailDeliveryWorker implements OnModuleInit, OnModuleDestroy {
         data: { status, lastError: reason, lockedAt: null, lockedBy: null },
       })
       .then(() => {
-        this.logResult(delivery, status, reason);
+        this.logResult(delivery, status, reason, metadata);
         return true;
       });
   }
 
   private parseShopPayload(delivery: DeliveryWithUser) {
-    const payload = (delivery.payload ?? {}) as Partial<ShopEmailPayload>;
+    const payload = (delivery.payload ?? {}) as Partial<ShopSingleEmailPayload>;
     const occurredAt =
       typeof payload.occurredAt === "string"
         ? new Date(payload.occurredAt)
@@ -460,13 +890,47 @@ export class UserEmailDeliveryWorker implements OnModuleInit, OnModuleDestroy {
       Number.isNaN(occurredAt.getTime())
     )
       return null;
-    return payload as ShopEmailPayload;
+    return payload as ShopSingleEmailPayload;
+  }
+
+  private parseDigestEnvelope(delivery: DeliveryWithUser) {
+    const payload = (delivery.payload ?? {}) as Partial<ShopDigestEnvelope>;
+    const windowStartedAt =
+      typeof payload.windowStartedAt === "string"
+        ? new Date(payload.windowStartedAt)
+        : null;
+    const deliverAfter =
+      typeof payload.deliverAfter === "string"
+        ? new Date(payload.deliverAfter)
+        : null;
+    if (
+      payload.version !== 2 ||
+      typeof payload.sellerId !== "string" ||
+      !payload.sellerId ||
+      typeof payload.sellerName !== "string" ||
+      !windowStartedAt ||
+      Number.isNaN(windowStartedAt.getTime()) ||
+      !deliverAfter ||
+      Number.isNaN(deliverAfter.getTime()) ||
+      deliverAfter <= windowStartedAt ||
+      delivery.entityType !== "SELLER" ||
+      delivery.entityId !== payload.sellerId
+    )
+      return null;
+    return payload as ShopDigestEnvelope;
+  }
+
+  private isLegacyShopType(type: UserEmailDeliveryType) {
+    return (
+      type === UserEmailDeliveryType.SHOP_NEW_PRODUCT ||
+      type === UserEmailDeliveryType.SHOP_NEW_VOUCHER
+    );
   }
 
   private isShopType(type: UserEmailDeliveryType) {
     return (
-      type === UserEmailDeliveryType.SHOP_NEW_PRODUCT ||
-      type === UserEmailDeliveryType.SHOP_NEW_VOUCHER
+      this.isLegacyShopType(type) ||
+      type === UserEmailDeliveryType.SHOP_ACTIVITY_DIGEST
     );
   }
   private hasUsableEmail(value: string) {
@@ -477,8 +941,20 @@ export class UserEmailDeliveryWorker implements OnModuleInit, OnModuleDestroy {
     delivery: DeliveryWithUser,
     status: UserEmailDeliveryStatus,
     reason?: string,
+    metadata?: {
+      sendStarted?: boolean;
+      sendAttemptId?: string;
+      messageId?: string;
+      acceptedCount?: number;
+      rejectedCount?: number;
+    },
   ) {
-    const payload = (delivery.payload ?? {}) as Partial<ShopEmailPayload>;
+    const payload = (delivery.payload ?? {}) as {
+      eventId?: string;
+      sellerId?: string;
+      productId?: string | null;
+      voucherId?: string | null;
+    };
     this.logger.log({
       event: "user_email_delivery_result",
       deliveryId: delivery.id,
@@ -490,7 +966,39 @@ export class UserEmailDeliveryWorker implements OnModuleInit, OnModuleDestroy {
       attempt: delivery.attempts,
       status,
       skipReason: reason,
+      sendStarted: metadata?.sendStarted ?? Boolean(delivery.sendStartedAt),
+      sendAttemptId: metadata?.sendAttemptId ?? delivery.sendAttemptId,
+      messageId: metadata?.messageId ?? delivery.messageId,
+      acceptedCount: metadata?.acceptedCount,
+      rejectedCount: metadata?.rejectedCount,
+      smtpResult:
+        metadata?.acceptedCount !== undefined ||
+        metadata?.rejectedCount !== undefined
+          ? {
+              acceptedCount: metadata.acceptedCount,
+              rejectedCount: metadata.rejectedCount,
+            }
+          : undefined,
     });
+  }
+  private stableMessageId(deliveryId: string) {
+    const configured = this.config
+      .get<string>("MAIL_MESSAGE_ID_DOMAIN")
+      ?.trim()
+      .toLowerCase();
+    let domain = configured;
+    if (!domain) {
+      try {
+        domain = new URL(
+          this.config.get<string>("FRONTEND_URL") ?? "https://phodev.store",
+        ).hostname;
+      } catch {
+        domain = "phodev.store";
+      }
+    }
+    const safeDomain = domain.replace(/[^a-z0-9.-]/g, "") || "phodev.store";
+    const safeId = deliveryId.replace(/[^a-zA-Z0-9._-]/g, "");
+    return `<user-email-delivery.${safeId}@${safeDomain}>`;
   }
   private backoff(attempt: number) {
     const configured = this.config
@@ -509,6 +1017,14 @@ export class UserEmailDeliveryWorker implements OnModuleInit, OnModuleDestroy {
       )
       .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, "[EMAIL_REDACTED]")
       .slice(0, 1000);
+  }
+  private isDefinitelyNotAccepted(error: unknown) {
+    return (
+      typeof error === "object" &&
+      error !== null &&
+      "deliveryOutcome" in error &&
+      error.deliveryOutcome === "NOT_ACCEPTED"
+    );
   }
   private enabled() {
     const value = this.config.get<string>("USER_EMAIL_DELIVERY_WORKER_ENABLED");

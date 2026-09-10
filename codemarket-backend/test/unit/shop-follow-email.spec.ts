@@ -1,4 +1,6 @@
 import {
+  SellerStatus,
+  ShopActivityEventType,
   UserEmailDeliveryStatus,
   UserEmailDeliveryType,
   UserStatus,
@@ -127,6 +129,47 @@ describe("Shop follow email template", () => {
     expect(payload.html).toContain("Xem ưu đãi");
     expect(payload.html).toContain("Tắt email từ gian hàng này");
   });
+  it("renders a bounded mixed digest with escaped item content", async () => {
+    const mail = new MailService(config as never);
+    const send = jest.spyOn(mail as any, "send").mockResolvedValue(undefined);
+
+    await mail.sendShopFollowDigestEmail({
+      to: "buyer@example.com",
+      name: "Buyer",
+      shopName: "Pho Dev",
+      sellerSlug: "pho-dev",
+      items: [
+        {
+          type: "SHOP_NEW_PRODUCT",
+          title: "<script>Starter Kit</script>",
+          href: "/products/starter-kit",
+        },
+        {
+          type: "SHOP_NEW_VOUCHER",
+          title: "SAVE20",
+          href: "/products/starter-kit",
+        },
+      ],
+      totalCount: 5,
+      unsubscribeToken: "signed-token",
+    });
+
+    const payload = send.mock.calls[0][0] as {
+      subject: string;
+      text: string;
+      html: string;
+    };
+    expect(payload.subject).toBe("Pho Dev vừa có 5 cập nhật mới");
+    expect(payload.html).toContain("Sản phẩm mới");
+    expect(payload.html).toContain("Ưu đãi mới");
+    expect(payload.html).toContain("Và 3 cập nhật khác");
+    expect(payload.html).toContain("Quản lý cài đặt thông báo");
+    expect(payload.html).toContain("https://phodev.store/sellers/pho-dev");
+    expect(payload.html).toContain(
+      "https://phodev.store/dashboard/settings/notifications",
+    );
+    expect(payload.html).not.toContain("<script>Starter Kit</script>");
+  });
 });
 
 describe("Shop follow email worker revalidation", () => {
@@ -142,6 +185,9 @@ describe("Shop follow email worker revalidation", () => {
     nextAttemptAt: new Date(),
     lockedAt: new Date(),
     lockedBy: "worker",
+    sendStartedAt: null,
+    sendAttemptId: null,
+    messageId: null,
     lastError: null,
     sentAt: null,
     createdAt: new Date(),
@@ -183,6 +229,8 @@ describe("Shop follow email worker revalidation", () => {
                 {
                   id: selectedDelivery.id,
                   status: UserEmailDeliveryStatus.PENDING,
+                  type: selectedDelivery.type,
+                  sendStartedAt: selectedDelivery.sendStartedAt,
                 },
               ]),
         ),
@@ -212,10 +260,21 @@ describe("Shop follow email worker revalidation", () => {
           .fn()
           .mockResolvedValue(voucherAvailable ? [{ id: "voucher-1" }] : []),
       },
+      shopFollowEmailDigestItem: {
+        findMany: jest.fn().mockResolvedValue([]),
+      },
     };
     const mail = {
       isConfigured: jest.fn().mockReturnValue(true),
-      sendShopFollowEmail: jest.fn().mockResolvedValue(undefined),
+      sendShopFollowEmail: jest.fn(async (_payload: any, options: any) => {
+        await options.beforeSend();
+        return {
+          messageId: options.messageId,
+          acceptedCount: 1,
+          rejectedCount: 0,
+        };
+      }),
+      sendShopFollowDigestEmail: jest.fn(),
       sendNotificationEmail: jest.fn(),
     };
     const unsubscribe = {
@@ -233,6 +292,156 @@ describe("Shop follow email worker revalidation", () => {
     };
   }
 
+  function setupDigest(options?: {
+    followed?: boolean;
+    emailEnabled?: boolean;
+    notifyProducts?: boolean;
+    notifyVouchers?: boolean;
+    productAvailable?: boolean;
+    voucherAvailable?: boolean;
+    onlyProduct?: boolean;
+  }) {
+    const digestDelivery = {
+      ...shopDelivery,
+      id: "digest-1",
+      type: UserEmailDeliveryType.SHOP_ACTIVITY_DIGEST,
+      entityType: "SELLER",
+      entityId: "seller-1",
+      idempotencyKey: "shop-digest:user-1:seller-1:1788940800000",
+      payload: {
+        version: 2,
+        sellerId: "seller-1",
+        sellerName: "Pho Dev",
+        windowStartedAt: "2026-09-09T08:00:00.000Z",
+        deliverAfter: "2026-09-09T08:10:00.000Z",
+      },
+    };
+    const followed = options?.followed ?? true;
+    const prisma = {
+      userEmailDelivery: {
+        findMany: jest.fn((args: any) =>
+          args.include
+            ? Promise.resolve([digestDelivery])
+            : Promise.resolve([
+                {
+                  id: digestDelivery.id,
+                  status: UserEmailDeliveryStatus.PENDING,
+                  type: digestDelivery.type,
+                  sendStartedAt: null,
+                },
+              ]),
+        ),
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+      },
+      shopFollow: {
+        findMany: jest.fn().mockResolvedValue(
+          followed
+            ? [
+                {
+                  followerId: "user-1",
+                  sellerId: "seller-1",
+                  notifyNewProducts: options?.notifyProducts ?? true,
+                  notifyVouchers: options?.notifyVouchers ?? true,
+                  newProductsEnabledAt: new Date("2026-09-09T07:00:00.000Z"),
+                  vouchersEnabledAt: new Date("2026-09-09T07:00:00.000Z"),
+                  emailEnabled: options?.emailEnabled ?? true,
+                  createdAt: new Date("2026-09-09T07:00:00.000Z"),
+                  seller: {
+                    slug: "pho-dev",
+                    shopName: "Pho Dev",
+                    status: SellerStatus.approved,
+                    deletedAt: null,
+                  },
+                },
+              ]
+            : [],
+        ),
+      },
+      shopFollowEmailDigestItem: {
+        findMany: jest.fn().mockResolvedValue([
+          {
+            id: "item-1",
+            deliveryId: "digest-1",
+            type: ShopActivityEventType.SHOP_NEW_PRODUCT,
+            sellerId: "seller-1",
+            productId: "product-1",
+            voucherId: null,
+            entityTitle: "Starter Kit",
+            entitySlug: "starter-kit",
+            occurredAt: new Date("2026-09-09T08:01:00.000Z"),
+          },
+          ...(options?.onlyProduct
+            ? []
+            : [
+                {
+                  id: "item-2",
+                  deliveryId: "digest-1",
+                  type: ShopActivityEventType.SHOP_NEW_VOUCHER,
+                  sellerId: "seller-1",
+                  productId: null,
+                  voucherId: "voucher-1",
+                  entityTitle: "SAVE20",
+                  entitySlug: "starter-kit",
+                  occurredAt: new Date("2026-09-09T08:02:00.000Z"),
+                },
+              ]),
+        ]),
+      },
+      product: {
+        findMany: jest.fn().mockResolvedValue(
+          options?.productAvailable === false
+            ? []
+            : [
+                {
+                  id: "product-1",
+                  title: "Starter Kit",
+                  slug: "starter-kit",
+                },
+              ],
+        ),
+      },
+      coupon: {
+        findMany: jest.fn().mockResolvedValue(
+          options?.voucherAvailable === false
+            ? []
+            : [
+                {
+                  id: "voucher-1",
+                  code: "SAVE20",
+                  name: "Save 20%",
+                  product: { slug: "starter-kit" },
+                },
+              ],
+        ),
+      },
+    };
+    const mail = {
+      isConfigured: jest.fn().mockReturnValue(true),
+      sendShopFollowEmail: jest.fn(),
+      sendShopFollowDigestEmail: jest.fn(
+        async (_payload: any, sendOptions: any) => {
+          await sendOptions.beforeSend();
+          return {
+            messageId: sendOptions.messageId,
+            acceptedCount: 1,
+            rejectedCount: 0,
+          };
+        },
+      ),
+      sendNotificationEmail: jest.fn(),
+    };
+    return {
+      prisma,
+      mail,
+      worker: new UserEmailDeliveryWorker(
+        prisma as never,
+        config as never,
+        mail as never,
+        { createToken: jest.fn().mockReturnValue("signed-token") } as never,
+      ),
+    };
+  }
+
   it("batch-revalidates and sends an eligible product delivery", async () => {
     const { worker, prisma, mail } = setup(true);
     await expect(worker.processOnce()).resolves.toBe(1);
@@ -243,6 +452,19 @@ describe("Shop follow email worker revalidation", () => {
         type: "SHOP_NEW_PRODUCT",
         href: "/products/starter-kit",
         unsubscribeToken: "signed-token",
+      }),
+      expect.objectContaining({
+        messageId: "<user-email-delivery.delivery-shop-1@phodev.store>",
+        beforeSend: expect.any(Function),
+      }),
+    );
+    expect(prisma.userEmailDelivery.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          sendStartedAt: expect.any(Date),
+          sendAttemptId: expect.any(String),
+          messageId: "<user-email-delivery.delivery-shop-1@phodev.store>",
+        }),
       }),
     );
     expect(prisma.userEmailDelivery.updateMany).toHaveBeenLastCalledWith(
@@ -350,6 +572,243 @@ describe("Shop follow email worker revalidation", () => {
         data: expect.objectContaining({
           status: UserEmailDeliveryStatus.SKIPPED,
           lastError: "SHOP_PRODUCT_NOT_ENABLED_AT_EVENT",
+        }),
+      }),
+    );
+  });
+
+  it("sends one mixed Product and Voucher digest after batched revalidation", async () => {
+    const { worker, prisma, mail } = setupDigest();
+
+    await worker.processOnce();
+
+    expect(prisma.shopFollow.findMany).toHaveBeenCalledTimes(1);
+    expect(prisma.product.findMany).toHaveBeenCalledTimes(1);
+    expect(prisma.coupon.findMany).toHaveBeenCalledTimes(1);
+    expect(mail.sendShopFollowDigestEmail).toHaveBeenCalledTimes(1);
+    expect(mail.sendShopFollowDigestEmail).toHaveBeenCalledWith(
+      expect.objectContaining({
+        shopName: "Pho Dev",
+        sellerSlug: "pho-dev",
+        totalCount: 2,
+        items: [
+          expect.objectContaining({ type: "SHOP_NEW_PRODUCT" }),
+          expect.objectContaining({ type: "SHOP_NEW_VOUCHER" }),
+        ],
+      }),
+      expect.objectContaining({
+        messageId: "<user-email-delivery.digest-1@phodev.store>",
+      }),
+    );
+  });
+
+  it("sends one digest delivery for one eligible Product", async () => {
+    const { worker, mail } = setupDigest({ onlyProduct: true });
+
+    await worker.processOnce();
+
+    expect(mail.sendShopFollowDigestEmail).toHaveBeenCalledTimes(1);
+    expect(mail.sendShopFollowDigestEmail).toHaveBeenCalledWith(
+      expect.objectContaining({
+        totalCount: 1,
+        items: [expect.objectContaining({ type: "SHOP_NEW_PRODUCT" })],
+      }),
+      expect.any(Object),
+    );
+  });
+
+  it.each([
+    ["SHOP_UNFOLLOWED", { followed: false }],
+    ["SHOP_EMAIL_DISABLED", { emailEnabled: false }],
+  ])("skips a ready digest when %s", async (reason, options) => {
+    const { worker, prisma, mail } = setupDigest(options);
+
+    await worker.processOnce();
+
+    expect(mail.sendShopFollowDigestEmail).not.toHaveBeenCalled();
+    expect(prisma.userEmailDelivery.updateMany).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          status: UserEmailDeliveryStatus.SKIPPED,
+          lastError: reason,
+        }),
+      }),
+    );
+  });
+
+  it("removes a disabled Product category while retaining Voucher content", async () => {
+    const { worker, mail } = setupDigest({ notifyProducts: false });
+
+    await worker.processOnce();
+
+    expect(mail.sendShopFollowDigestEmail).toHaveBeenCalledWith(
+      expect.objectContaining({
+        totalCount: 1,
+        items: [expect.objectContaining({ type: "SHOP_NEW_VOUCHER" })],
+      }),
+      expect.any(Object),
+    );
+  });
+
+  it("does not invoke SMTP when all digest entities are invalid", async () => {
+    const { worker, prisma, mail } = setupDigest({
+      productAvailable: false,
+      voucherAvailable: false,
+    });
+
+    await worker.processOnce();
+
+    expect(mail.sendShopFollowDigestEmail).not.toHaveBeenCalled();
+    expect(prisma.userEmailDelivery.updateMany).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          status: UserEmailDeliveryStatus.SKIPPED,
+          lastError: "NO_ELIGIBLE_DIGEST_ITEMS",
+        }),
+      }),
+    );
+  });
+
+  it("allows a normal retry when rendering fails before SMTP starts", async () => {
+    const { worker, prisma, mail } = setup(true);
+    mail.sendShopFollowEmail.mockRejectedValueOnce(
+      new Error("template render failed"),
+    );
+
+    await worker.processOnce();
+
+    expect(prisma.userEmailDelivery.updateMany).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          status: UserEmailDeliveryStatus.PENDING,
+          lastError: "template render failed",
+        }),
+      }),
+    );
+    expect(
+      prisma.userEmailDelivery.updateMany.mock.calls.some(
+        ([call]: any[]) => call.data.sendStartedAt instanceof Date,
+      ),
+    ).toBe(false);
+  });
+
+  it("does not resend a stale Shop delivery whose SMTP attempt had started", async () => {
+    const staleDelivery = {
+      ...shopDelivery,
+      sendStartedAt: new Date("2026-09-09T08:01:00.000Z"),
+      sendAttemptId: "attempt-1",
+      messageId: "<user-email-delivery.delivery-shop-1@phodev.store>",
+    };
+    const { worker, prisma, mail } = setup(true, true, staleDelivery);
+    prisma.userEmailDelivery.findMany.mockImplementation((args: any) =>
+      args.include
+        ? Promise.resolve([staleDelivery])
+        : Promise.resolve([
+            {
+              id: staleDelivery.id,
+              status: UserEmailDeliveryStatus.PROCESSING,
+              type: staleDelivery.type,
+              sendStartedAt: staleDelivery.sendStartedAt,
+            },
+          ]),
+    );
+
+    await expect(worker.processOnce()).resolves.toBe(0);
+
+    expect(mail.sendShopFollowEmail).not.toHaveBeenCalled();
+    expect(prisma.userEmailDelivery.updateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          status: UserEmailDeliveryStatus.SKIPPED,
+          lastError: "AMBIGUOUS_SEND_OUTCOME",
+        }),
+      }),
+    );
+  });
+
+  it("reclaims and sends a stale Shop delivery when SMTP never started", async () => {
+    const { worker, prisma, mail } = setup(true);
+    prisma.userEmailDelivery.findMany.mockImplementation((args: any) =>
+      args.include
+        ? Promise.resolve([shopDelivery])
+        : Promise.resolve([
+            {
+              id: shopDelivery.id,
+              status: UserEmailDeliveryStatus.PROCESSING,
+              type: shopDelivery.type,
+              sendStartedAt: null,
+            },
+          ]),
+    );
+
+    await expect(worker.processOnce()).resolves.toBe(1);
+
+    expect(mail.sendShopFollowEmail).toHaveBeenCalledTimes(1);
+    expect(prisma.userEmailDelivery.updateMany).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          status: UserEmailDeliveryStatus.SENT,
+        }),
+      }),
+    );
+  });
+
+  it("uses the same Message-ID after a definite non-acceptance retry", async () => {
+    const { worker, mail } = setup(true);
+    const rejected = Object.assign(new Error("450 rejected"), {
+      deliveryOutcome: "NOT_ACCEPTED",
+    });
+    mail.sendShopFollowEmail
+      .mockImplementationOnce(async (_payload: any, options: any) => {
+        await options.beforeSend();
+        throw rejected;
+      })
+      .mockImplementationOnce(async (_payload: any, options: any) => {
+        await options.beforeSend();
+        return {
+          messageId: options.messageId,
+          acceptedCount: 1,
+          rejectedCount: 0,
+        };
+      });
+
+    await worker.processOnce();
+    await worker.processOnce();
+
+    const firstOptions = mail.sendShopFollowEmail.mock.calls[0][1];
+    const secondOptions = mail.sendShopFollowEmail.mock.calls[1][1];
+    expect(firstOptions.messageId).toBe(
+      "<user-email-delivery.delivery-shop-1@phodev.store>",
+    );
+    expect(secondOptions.messageId).toBe(firstOptions.messageId);
+  });
+
+  it("keeps transactional retry semantics after an ambiguous transport error", async () => {
+    const transactionalDelivery = {
+      ...shopDelivery,
+      type: UserEmailDeliveryType.ORDER_PAID,
+      entityType: "ORDER",
+      payload: {
+        title: "Order paid",
+        message: "Your order is ready",
+        href: "/account/orders/order-1",
+      },
+    };
+    const { worker, prisma, mail } = setup(true, true, transactionalDelivery);
+    mail.sendNotificationEmail.mockImplementation(
+      async (_payload: any, options: any) => {
+        await options.beforeSend();
+        throw new Error("connection closed");
+      },
+    );
+
+    await worker.processOnce();
+
+    expect(prisma.userEmailDelivery.updateMany).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          status: UserEmailDeliveryStatus.PENDING,
+          lastError: "connection closed",
         }),
       }),
     );

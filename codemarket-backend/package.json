@@ -20,7 +20,8 @@
     "test:integration": "npm run test:integration:prepare && jest --config jest.integration.config.js --runInBand",
     "cleanup:invalid-products": "ts-node prisma/cleanup-invalid-products.ts",
     "storage:orphan-audit": "ts-node -r tsconfig-paths/register scripts/audit-r2-orphans.ts",
-    "storage:orphan-cleanup": "npm run storage:orphan-audit -- --delete"
+    "storage:orphan-cleanup": "npm run storage:orphan-audit -- --delete",
+    "email:qa:shop-follow": "ts-node -r tsconfig-paths/register scripts/qa-shop-follow-email.ts"
   },
   "prisma": {
     "seed": "ts-node prisma/seed.ts"

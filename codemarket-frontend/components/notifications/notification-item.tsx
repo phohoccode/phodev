@@ -80,7 +80,7 @@ export function NotificationItem({
       type="button"
       onClick={() => onActivate(notification)}
       className={cn(
-        "flex w-full min-w-0 items-start gap-3 border-2 border-black p-3 text-left transition hover:-translate-x-0.5 hover:-translate-y-0.5 hover:bg-acid focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-acid",
+        "flex w-full min-w-0 items-start gap-3 border-2 border-black p-3 text-left transition hover:bg-acid focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-acid",
         unread ? "bg-paper" : "bg-white",
         compact ? "p-2.5" : "p-3 sm:p-4",
       )}

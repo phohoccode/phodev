@@ -208,8 +208,22 @@ describe("ShopActivityFanoutWorker", () => {
 
   it("queries current eligible followers in a bounded seller-scoped batch", async () => {
     const createdAt = new Date("2026-09-08T08:01:00.000Z");
+    const deliveryRows: any[] = [];
     const tx = {
       userEmailDelivery: {
+        createMany: jest.fn(({ data }: any) => {
+          deliveryRows.push(...data);
+          return { count: data.length };
+        }),
+        findMany: jest.fn(({ where }: any) =>
+          deliveryRows
+            .filter((row) =>
+              where.idempotencyKey.in.includes(row.idempotencyKey),
+            )
+            .map((row) => ({ id: row.id, userId: row.userId })),
+        ),
+      },
+      shopFollowEmailDigestItem: {
         createMany: jest.fn(({ data }: any) => ({ count: data.length })),
       },
       userNotification: {
@@ -300,8 +314,12 @@ describe("ShopActivityFanoutWorker", () => {
         data: expect.arrayContaining([
           expect.objectContaining({
             userId: "follower-1",
-            type: UserEmailDeliveryType.SHOP_NEW_PRODUCT,
-            idempotencyKey: "SHOP_NEW_PRODUCT:event-1:follower-1",
+            type: UserEmailDeliveryType.SHOP_ACTIVITY_DIGEST,
+            entityType: "SELLER",
+            entityId: "seller-1",
+            idempotencyKey: expect.stringMatching(
+              /^shop-digest:follower-1:seller-1:/,
+            ),
           }),
         ]),
         skipDuplicates: true,
@@ -433,6 +451,7 @@ describe("ShopActivityFanoutWorker", () => {
   it("keeps recipient rows idempotent when a batch is retried", async () => {
     const rows: any[] = [];
     const emailRows: any[] = [];
+    const digestItems: any[] = [];
     const tx = {
       userEmailDelivery: {
         createMany: jest.fn(({ data }: any) => {
@@ -445,7 +464,29 @@ describe("ShopActivityFanoutWorker", () => {
               emailRows.push(row);
             }
           }
-          return { count: emailRows.length };
+          return { count: data.length };
+        }),
+        findMany: jest.fn(({ where }: any) =>
+          emailRows
+            .filter((row) =>
+              where.idempotencyKey.in.includes(row.idempotencyKey),
+            )
+            .map((row) => ({ id: row.id, userId: row.userId })),
+        ),
+      },
+      shopFollowEmailDigestItem: {
+        createMany: jest.fn(({ data }: any) => {
+          for (const row of data) {
+            if (
+              !digestItems.some(
+                (item) =>
+                  item.userId === row.userId && item.eventId === row.eventId,
+              )
+            ) {
+              digestItems.push(row);
+            }
+          }
+          return { count: data.length };
         }),
       },
       userNotification: {
@@ -480,9 +521,130 @@ describe("ShopActivityFanoutWorker", () => {
     expect(rows).toHaveLength(1);
     expect(rows[0].dedupeKey).toBe("shop-activity:event-1:follower-1");
     expect(emailRows).toHaveLength(1);
-    expect(emailRows[0].idempotencyKey).toBe(
-      "SHOP_NEW_PRODUCT:event-1:follower-1",
+    expect(emailRows[0].idempotencyKey).toMatch(
+      /^shop-digest:follower-1:seller-1:/,
     );
+    expect(digestItems).toHaveLength(1);
+    expect(digestItems[0]).toMatchObject({
+      userId: "follower-1",
+      eventId: "event-1",
+      type: ShopActivityEventType.SHOP_NEW_PRODUCT,
+    });
+  });
+
+  it("uses deterministic adjacent digest buckets at the exact window boundary", () => {
+    const worker = new ShopActivityFanoutWorker(
+      {} as never,
+      { get: jest.fn().mockReturnValue(undefined) } as never,
+      {} as never,
+      {} as never,
+    );
+
+    const before = (worker as any).digestWindow(
+      new Date("2026-09-08T09:59:59.999Z"),
+    );
+    const boundary = (worker as any).digestWindow(
+      new Date("2026-09-08T10:00:00.000Z"),
+    );
+
+    expect(before.windowStartedAt.toISOString()).toBe(
+      "2026-09-08T09:50:00.000Z",
+    );
+    expect(before.deliverAfter.toISOString()).toBe("2026-09-08T10:00:00.000Z");
+    expect(boundary.windowStartedAt.toISOString()).toBe(
+      "2026-09-08T10:00:00.000Z",
+    );
+    expect(boundary.deliverAfter.toISOString()).toBe(
+      "2026-09-08T10:10:00.000Z",
+    );
+  });
+
+  it("coalesces five concurrent events into five web rows and one durable digest", async () => {
+    jest.useFakeTimers().setSystemTime(new Date("2026-09-08T09:55:00.000Z"));
+    const notifications: any[] = [];
+    const deliveries: any[] = [];
+    const digestItems: any[] = [];
+    const tx = {
+      userNotification: {
+        createMany: jest.fn(({ data }: any) => {
+          for (const row of data) {
+            if (!notifications.some((item) => item.dedupeKey === row.dedupeKey))
+              notifications.push({ ...row, createdAt: new Date() });
+          }
+          return { count: data.length };
+        }),
+        findMany: jest.fn(({ where }: any) =>
+          notifications.filter((row) => where.id.in.includes(row.id)),
+        ),
+      },
+      userEmailDelivery: {
+        createMany: jest.fn(({ data }: any) => {
+          for (const row of data) {
+            if (
+              !deliveries.some(
+                (item) => item.idempotencyKey === row.idempotencyKey,
+              )
+            )
+              deliveries.push(row);
+          }
+          return { count: data.length };
+        }),
+        findMany: jest.fn(({ where }: any) =>
+          deliveries
+            .filter((row) =>
+              where.idempotencyKey.in.includes(row.idempotencyKey),
+            )
+            .map((row) => ({ id: row.id, userId: row.userId })),
+        ),
+      },
+      shopFollowEmailDigestItem: {
+        createMany: jest.fn(({ data }: any) => {
+          for (const row of data) {
+            if (
+              !digestItems.some(
+                (item) =>
+                  item.userId === row.userId && item.eventId === row.eventId,
+              )
+            )
+              digestItems.push(row);
+          }
+          return { count: data.length };
+        }),
+      },
+      shopActivityEvent: {
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+      },
+    };
+    const worker = new ShopActivityFanoutWorker(
+      { $transaction: jest.fn((callback: any) => callback(tx)) } as never,
+      { get: jest.fn() } as never,
+      {} as never,
+      {} as never,
+    );
+    const followedByOneUser = [follower("follow-1", "follower-1")];
+
+    try {
+      await Promise.all(
+        Array.from({ length: 5 }, (_, index) =>
+          (worker as any).persistBatch(
+            {
+              ...event,
+              id: `event-${index + 1}`,
+              productId: `product-${index + 1}`,
+              entitySlug: `product-${index + 1}`,
+            },
+            followedByOneUser,
+          ),
+        ),
+      );
+    } finally {
+      jest.useRealTimers();
+    }
+
+    expect(notifications).toHaveLength(5);
+    expect(deliveries).toHaveLength(1);
+    expect(digestItems).toHaveLength(5);
+    expect(new Set(digestItems.map((item) => item.eventId)).size).toBe(5);
   });
 
   it("never enqueues email for pre-Phase-3 events", async () => {

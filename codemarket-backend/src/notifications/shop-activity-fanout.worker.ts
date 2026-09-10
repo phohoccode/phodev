@@ -182,6 +182,7 @@ export class ShopActivityFanoutWorker implements OnModuleInit, OnModuleDestroy {
           batchSize: followers.length,
           notificationsCreated: persisted.notifications.length,
           emailDeliveriesCreated: persisted.emailDeliveriesCreated,
+          digestItemsCreated: persisted.digestItemsCreated,
           cursor,
           attempt: event.attempts,
         });
@@ -253,50 +254,86 @@ export class ShopActivityFanoutWorker implements OnModuleInit, OnModuleDestroy {
         skipDuplicates: true,
       });
 
-      const emailRows = event.emailFanoutEnabled
-        ? followers
-            .filter(
-              (follow) =>
-                follow.emailEnabled &&
-                follow.follower.emailVerified &&
-                follow.follower.status === UserStatus.active &&
-                !follow.follower.deletedAt &&
-                this.hasUsableEmail(follow.follower.email),
-            )
-            .map((follow) => ({
-              userId: follow.followerId,
-              type: event.type as unknown as UserEmailDeliveryType,
-              entityType:
-                event.type === ShopActivityEventType.SHOP_NEW_PRODUCT
-                  ? "PRODUCT"
-                  : "VOUCHER",
-              entityId:
-                event.type === ShopActivityEventType.SHOP_NEW_PRODUCT
-                  ? event.productId
-                  : event.voucherId,
-              payload: {
-                version: 1,
-                eventId: event.id,
-                occurredAt: event.occurredAt.toISOString(),
-                sellerId: event.sellerId,
-                sellerName: event.sellerName,
-                entityTitle: event.entityTitle,
-                entitySlug: event.entitySlug,
-                productId: event.productId,
-                voucherId: event.voucherId,
-                href: `/products/${event.entitySlug}`,
-              },
-              idempotencyKey:
-                `${event.type}:${event.id}:${follow.followerId}`.slice(0, 191),
-              status: UserEmailDeliveryStatus.PENDING,
-            }))
+      const emailFollowers = event.emailFanoutEnabled
+        ? followers.filter(
+            (follow) =>
+              follow.emailEnabled &&
+              follow.follower.emailVerified &&
+              follow.follower.status === UserStatus.active &&
+              !follow.follower.deletedAt &&
+              this.hasUsableEmail(follow.follower.email),
+          )
         : [];
+      const digestWindow = this.digestWindow(new Date());
+      const emailRows = emailFollowers.map((follow) => ({
+        id: randomUUID(),
+        userId: follow.followerId,
+        type: UserEmailDeliveryType.SHOP_ACTIVITY_DIGEST,
+        entityType: "SELLER",
+        entityId: event.sellerId,
+        payload: {
+          version: 2,
+          sellerId: event.sellerId,
+          sellerName: event.sellerName,
+          windowStartedAt: digestWindow.windowStartedAt.toISOString(),
+          deliverAfter: digestWindow.deliverAfter.toISOString(),
+        },
+        idempotencyKey: this.digestIdempotencyKey(
+          follow.followerId,
+          event.sellerId,
+          digestWindow.windowStartedAt,
+        ),
+        status: UserEmailDeliveryStatus.PENDING,
+        nextAttemptAt: digestWindow.deliverAfter,
+      }));
       const emailResult = emailRows.length
         ? await tx.userEmailDelivery.createMany({
             data: emailRows,
             skipDuplicates: true,
           })
         : { count: 0 };
+      let digestItemsCreated = 0;
+      if (emailRows.length) {
+        const deliveries = await tx.userEmailDelivery.findMany({
+          where: {
+            idempotencyKey: {
+              in: emailRows.map((row) => row.idempotencyKey),
+            },
+            type: UserEmailDeliveryType.SHOP_ACTIVITY_DIGEST,
+            status: UserEmailDeliveryStatus.PENDING,
+          },
+          select: { id: true, userId: true },
+        });
+        const deliveryByUserId = new Map(
+          deliveries.map((delivery) => [delivery.userId, delivery.id]),
+        );
+        const digestItems = emailFollowers.flatMap((follow) => {
+          const deliveryId = deliveryByUserId.get(follow.followerId);
+          return deliveryId
+            ? [
+                {
+                  deliveryId,
+                  userId: follow.followerId,
+                  eventId: event.id,
+                  type: event.type,
+                  sellerId: event.sellerId,
+                  productId: event.productId,
+                  voucherId: event.voucherId,
+                  entityTitle: event.entityTitle,
+                  entitySlug: event.entitySlug,
+                  occurredAt: event.occurredAt,
+                },
+              ]
+            : [];
+        });
+        if (digestItems.length) {
+          const result = await tx.shopFollowEmailDigestItem.createMany({
+            data: digestItems,
+            skipDuplicates: true,
+          });
+          digestItemsCreated = result.count;
+        }
+      }
 
       const progress = await tx.shopActivityEvent.updateMany({
         where: {
@@ -319,6 +356,7 @@ export class ShopActivityFanoutWorker implements OnModuleInit, OnModuleDestroy {
       return {
         notifications,
         emailDeliveriesCreated: emailResult.count,
+        digestItemsCreated,
       };
     });
   }
@@ -326,6 +364,30 @@ export class ShopActivityFanoutWorker implements OnModuleInit, OnModuleDestroy {
   private hasUsableEmail(value: string) {
     const email = value.trim();
     return email.length <= 320 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+  }
+
+  private digestWindow(now: Date) {
+    const windowMs =
+      this.integerConfig("SHOP_FOLLOW_EMAIL_DIGEST_WINDOW_MINUTES", 10, 1, 60) *
+      60_000;
+    const windowStartedAt = new Date(
+      Math.floor(now.getTime() / windowMs) * windowMs,
+    );
+    return {
+      windowStartedAt,
+      deliverAfter: new Date(windowStartedAt.getTime() + windowMs),
+    };
+  }
+
+  private digestIdempotencyKey(
+    userId: string,
+    sellerId: string,
+    windowStartedAt: Date,
+  ) {
+    return `shop-digest:${userId}:${sellerId}:${windowStartedAt.getTime()}`.slice(
+      0,
+      191,
+    );
   }
 
   private notificationContent(event: {
