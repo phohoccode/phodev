@@ -10,6 +10,45 @@ import { PrismaService } from "../prisma/prisma.service";
 import { ProductQueryDto } from "./dto/product-query.dto";
 import { CouponsService } from "../coupons/coupons.service";
 import { OrderQueryDto } from "../orders/dto/order-query.dto";
+import type {
+  PublicProductAvailability,
+  PublicProductAvailabilityResult,
+  PublicProductLookupDetail,
+  PublicProductLookupSummary,
+} from "./public-product.types";
+
+const PUBLIC_PRODUCT_LOOKUP_SELECT = {
+  id: true,
+  slug: true,
+  title: true,
+  shortDescription: true,
+  price: true,
+  category: { select: { name: true, slug: true } },
+  seller: { select: { shopName: true, slug: true } },
+  currentProductFile: {
+    select: {
+      productId: true,
+      version: true,
+      publishedAt: true,
+      deletedAt: true,
+    },
+  },
+} satisfies Prisma.ProductSelect;
+
+const PUBLIC_PRODUCT_DETAIL_SELECT = {
+  ...PUBLIC_PRODUCT_LOOKUP_SELECT,
+  description: true,
+  demoUrl: true,
+  technologies: true,
+} satisfies Prisma.ProductSelect;
+
+type PublicProductLookupRecord = Prisma.ProductGetPayload<{
+  select: typeof PUBLIC_PRODUCT_LOOKUP_SELECT;
+}>;
+
+type PublicProductDetailRecord = Prisma.ProductGetPayload<{
+  select: typeof PUBLIC_PRODUCT_DETAIL_SELECT;
+}>;
 
 @Injectable()
 export class ProductsService {
@@ -29,7 +68,13 @@ export class ProductsService {
       status: status ?? ProductStatus.approved,
       ...(role === "admin" || role === "seller"
         ? {}
-        : { seller: { deletedAt: null, status: SellerStatus.approved, user: { status: UserStatus.active } } }),
+        : {
+            seller: {
+              deletedAt: null,
+              status: SellerStatus.approved,
+              user: { status: UserStatus.active },
+            },
+          }),
       ...(query.category && query.category !== "all"
         ? { category: { slug: query.category } }
         : {}),
@@ -59,10 +104,7 @@ export class ProductsService {
             { description: { contains: query.q } },
             { seller: { shopName: { contains: query.q } } },
           ];
-      where.AND = [
-        ...(where.AND ?? []),
-        { OR: searchFields },
-      ];
+      where.AND = [...(where.AND ?? []), { OR: searchFields }];
     }
 
     if (query.technology && query.technology !== "all") {
@@ -106,6 +148,64 @@ export class ProductsService {
       page,
       limit,
     );
+  }
+
+  async searchPublicProducts(
+    query: string,
+    limit: number,
+  ): Promise<PublicProductLookupSummary[]> {
+    const normalizedQuery = query.trim().replace(/\s+/g, " ");
+    const boundedLimit = Math.min(Math.max(Math.trunc(limit), 1), 10);
+    const products = await this.prisma.product.findMany({
+      where: {
+        ...this.publicProductWhere(),
+        OR: [
+          { title: { contains: normalizedQuery } },
+          { shortDescription: { contains: normalizedQuery } },
+          { description: { contains: normalizedQuery } },
+          { seller: { shopName: { contains: normalizedQuery } } },
+        ],
+      },
+      select: PUBLIC_PRODUCT_LOOKUP_SELECT,
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      take: boundedLimit,
+    });
+
+    return products.map((product) => this.serializePublicLookup(product));
+  }
+
+  async findPublicProductBySlug(
+    slug: string,
+  ): Promise<PublicProductLookupDetail | null> {
+    const product = await this.prisma.product.findFirst({
+      where: {
+        ...this.publicProductWhere(),
+        slug,
+      },
+      select: PUBLIC_PRODUCT_DETAIL_SELECT,
+    });
+
+    return product ? this.serializePublicLookupDetail(product) : null;
+  }
+
+  async getPublicProductAvailability(
+    slug: string,
+  ): Promise<PublicProductAvailabilityResult | null> {
+    const product = await this.prisma.product.findFirst({
+      where: {
+        ...this.publicProductWhere(),
+        slug,
+      },
+      select: PUBLIC_PRODUCT_LOOKUP_SELECT,
+    });
+
+    if (!product) return null;
+    return {
+      id: product.id,
+      slug: product.slug,
+      title: product.title,
+      availability: this.publicProductAvailability(product),
+    };
   }
 
   async findBySlug(slug: string) {
@@ -231,6 +331,64 @@ export class ProductsService {
     };
   }
 
+  private publicProductWhere(): Prisma.ProductWhereInput {
+    return {
+      deletedAt: null,
+      status: ProductStatus.approved,
+      seller: {
+        deletedAt: null,
+        status: SellerStatus.approved,
+        user: { status: UserStatus.active },
+      },
+    };
+  }
+
+  private serializePublicLookup(
+    product: PublicProductLookupRecord,
+  ): PublicProductLookupSummary {
+    return {
+      id: product.id,
+      slug: product.slug,
+      title: product.title,
+      shortDescription: product.shortDescription,
+      price: Number(product.price),
+      currency: "VND",
+      availability: this.publicProductAvailability(product),
+      category: product.category,
+      seller: product.seller,
+      currentVersion: product.currentProductFile?.version ?? null,
+    };
+  }
+
+  private serializePublicLookupDetail(
+    product: PublicProductDetailRecord,
+  ): PublicProductLookupDetail {
+    return {
+      ...this.serializePublicLookup(product),
+      description: product.description,
+      demoUrl: product.demoUrl,
+      technologies: Array.isArray(product.technologies)
+        ? product.technologies.filter(
+            (technology): technology is string =>
+              typeof technology === "string",
+          )
+        : [],
+    };
+  }
+
+  private publicProductAvailability(
+    product: PublicProductLookupRecord,
+  ): PublicProductAvailability {
+    const current = product.currentProductFile;
+    return current &&
+      current.productId === product.id &&
+      !current.deletedAt &&
+      Boolean(current.version) &&
+      Boolean(current.publishedAt)
+      ? "AVAILABLE"
+      : "UNAVAILABLE";
+  }
+
   private productSearchSelect() {
     return {
       id: true,
@@ -268,9 +426,12 @@ export class ProductsService {
   private orderBy(sort = "latest"): any {
     if (sort === "price_asc") return [{ price: "asc" }, { id: "asc" }];
     if (sort === "price_desc") return [{ price: "desc" }, { id: "desc" }];
-    if (sort === "best_selling") return [{ salesCount: "desc" }, { id: "desc" }];
-    if (sort === "highest_rating") return [{ averageRating: "desc" }, { id: "desc" }];
-    if (sort === "most_reviewed") return [{ reviewCount: "desc" }, { id: "desc" }];
+    if (sort === "best_selling")
+      return [{ salesCount: "desc" }, { id: "desc" }];
+    if (sort === "highest_rating")
+      return [{ averageRating: "desc" }, { id: "desc" }];
+    if (sort === "most_reviewed")
+      return [{ reviewCount: "desc" }, { id: "desc" }];
     return [{ createdAt: "desc" }, { id: "desc" }];
   }
 
@@ -352,9 +513,7 @@ export class ProductsService {
                 coupon.isPublic &&
                 !this.couponsService.availabilityError(coupon),
             )
-            .map((coupon: any) =>
-              this.couponsService.serializeCoupon(coupon),
-            )
+            .map((coupon: any) => this.couponsService.serializeCoupon(coupon))
         : undefined,
       ...(product.couponsTotal === undefined
         ? {}

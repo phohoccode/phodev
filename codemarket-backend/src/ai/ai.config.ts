@@ -6,6 +6,12 @@ export const DEFAULT_OPENAI_MAX_OUTPUT_TOKENS = 300;
 export const DEFAULT_OPENAI_TIMEOUT_MS = 8_000;
 export const DEFAULT_MESSENGER_AI_MAX_INPUT_CHARS = 4_000;
 export const DEFAULT_MESSENGER_AI_MAX_OUTPUT_CHARS = 2_000;
+export const DEFAULT_MESSENGER_AI_MAX_TOOL_ROUNDS = 4;
+export const DEFAULT_MESSENGER_AI_MAX_TOOL_CALLS = 6;
+export const DEFAULT_MESSENGER_AI_TOOL_TIMEOUT_MS = 3_000;
+export const DEFAULT_MESSENGER_AI_TOTAL_TIMEOUT_MS = 20_000;
+export const DEFAULT_AI_TOOL_MAX_SEARCH_RESULTS = 5;
+export const DEFAULT_AI_TOOL_MAX_RESULT_CHARS = 6_000;
 export const DEFAULT_MESSENGER_AI_FALLBACK_MESSAGE =
   "Hiện tại trợ lý tự động đang tạm thời không phản hồi được. Bạn vui lòng thử lại sau hoặc chờ nhân viên hỗ trợ.";
 
@@ -26,6 +32,13 @@ export type AiConfig = {
   timeoutMs: number;
   maxInputChars: number;
   maxOutputChars: number;
+  toolsEnabled: boolean;
+  maxToolRounds: number;
+  maxToolCalls: number;
+  toolTimeoutMs: number;
+  totalTimeoutMs: number;
+  maxSearchResults: number;
+  maxToolResultChars: number;
   fallbackMessage: string;
 };
 
@@ -60,6 +73,45 @@ export function getAiConfig(config: ConfigService): AiConfig {
       DEFAULT_MESSENGER_AI_MAX_OUTPUT_CHARS,
       1,
       10_000,
+    ),
+    toolsEnabled: booleanValue(
+      config.get<string>("MESSENGER_AI_TOOLS_ENABLED"),
+    ),
+    maxToolRounds: integerValue(
+      config.get<string>("MESSENGER_AI_MAX_TOOL_ROUNDS"),
+      DEFAULT_MESSENGER_AI_MAX_TOOL_ROUNDS,
+      1,
+      8,
+    ),
+    maxToolCalls: integerValue(
+      config.get<string>("MESSENGER_AI_MAX_TOOL_CALLS"),
+      DEFAULT_MESSENGER_AI_MAX_TOOL_CALLS,
+      1,
+      12,
+    ),
+    toolTimeoutMs: integerValue(
+      config.get<string>("MESSENGER_AI_TOOL_TIMEOUT_MS"),
+      DEFAULT_MESSENGER_AI_TOOL_TIMEOUT_MS,
+      100,
+      10_000,
+    ),
+    totalTimeoutMs: integerValue(
+      config.get<string>("MESSENGER_AI_TOTAL_TIMEOUT_MS"),
+      DEFAULT_MESSENGER_AI_TOTAL_TIMEOUT_MS,
+      1_000,
+      60_000,
+    ),
+    maxSearchResults: integerValue(
+      config.get<string>("AI_TOOL_MAX_SEARCH_RESULTS"),
+      DEFAULT_AI_TOOL_MAX_SEARCH_RESULTS,
+      1,
+      10,
+    ),
+    maxToolResultChars: integerValue(
+      config.get<string>("AI_TOOL_MAX_RESULT_CHARS"),
+      DEFAULT_AI_TOOL_MAX_RESULT_CHARS,
+      500,
+      12_000,
     ),
     fallbackMessage:
       clean(config.get<string>("MESSENGER_AI_FALLBACK_MESSAGE")) ??

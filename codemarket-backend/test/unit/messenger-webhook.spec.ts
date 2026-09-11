@@ -12,7 +12,7 @@ const APP_SECRET = "test-app-secret";
 const VERIFY_TOKEN = "test-verify-token";
 
 function config(overrides: Record<string, string> = {}) {
-  return new ConfigService({
+  const values: Record<string, string> = {
     META_APP_SECRET: APP_SECRET,
     META_WEBHOOK_VERIFY_TOKEN: VERIFY_TOKEN,
     META_PAGE_ACCESS_TOKEN: "test-page-access-token",
@@ -21,7 +21,8 @@ function config(overrides: Record<string, string> = {}) {
     META_MESSENGER_TEST_REPLY_ENABLED: "false",
     MESSENGER_AI_ENABLED: "false",
     ...overrides,
-  });
+  };
+  return { get: (key: string) => values[key] } as ConfigService;
 }
 
 function signature(rawBody: Buffer) {

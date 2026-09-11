@@ -3,9 +3,10 @@ import { Logger } from "@nestjs/common";
 import { AiService } from "../../src/ai/ai.service";
 import type { AiResponsesClient, AiSdkResponse } from "../../src/ai/ai.types";
 import { MESSENGER_SYSTEM_PROMPT } from "../../src/ai/prompts/messenger-system.prompt";
+import type { AiToolExecutor } from "../../src/ai/tools/ai-tool.executor";
 
 function config(overrides: Record<string, string> = {}) {
-  return new ConfigService({
+  const values: Record<string, string> = {
     OPENAI_API_KEY: "test-openai-key",
     OPENAI_MODEL: "gpt-5.6-luna",
     OPENAI_REASONING_EFFORT: "none",
@@ -15,7 +16,8 @@ function config(overrides: Record<string, string> = {}) {
     MESSENGER_AI_MAX_INPUT_CHARS: "4000",
     MESSENGER_AI_MAX_OUTPUT_CHARS: "2000",
     ...overrides,
-  });
+  };
+  return { get: (key: string) => values[key] } as ConfigService;
 }
 
 function responsesClient() {
@@ -25,6 +27,40 @@ function responsesClient() {
   >();
   const client: AiResponsesClient = { responses: { create } };
   return { client, create };
+}
+
+function toolExecutor() {
+  const execute = jest.fn().mockResolvedValue({
+    result: { ok: true, data: { availability: "AVAILABLE" } },
+    output: JSON.stringify({ ok: true, data: { availability: "AVAILABLE" } }),
+  });
+  const definitions = jest.fn(() => [
+    {
+      type: "function" as const,
+      name: "check_stock",
+      strict: true,
+      parameters: {
+        type: "object",
+        properties: { slug: { type: "string" } },
+        required: ["slug"],
+        additionalProperties: false,
+      },
+    },
+  ]);
+  return {
+    executor: { execute, definitions } as unknown as AiToolExecutor,
+    execute,
+    definitions,
+  };
+}
+
+function toolCall(callId: string, name: string, argumentsJson: string) {
+  return {
+    type: "function_call" as const,
+    call_id: callId,
+    name,
+    arguments: argumentsJson,
+  };
 }
 
 describe("AiService", () => {
@@ -219,5 +255,145 @@ describe("AiService", () => {
       reason: "rate_limit",
       fallbackText: "Vui lòng thử lại sau.",
     });
+  });
+
+  it("executes a function call and returns its output to Responses", async () => {
+    const { client, create } = responsesClient();
+    const tools = toolExecutor();
+    create
+      .mockResolvedValueOnce({
+        output: [toolCall("call-1", "check_stock", '{"slug":"starter"}')],
+      })
+      .mockResolvedValueOnce({
+        output: [],
+        output_text: "Sản phẩm đang khả dụng.",
+      });
+    const service = new AiService(
+      config({ MESSENGER_AI_TOOLS_ENABLED: "true" }),
+      client,
+      tools.executor,
+    );
+
+    await expect(
+      service.generateMessengerReply({ text: "Gói starter còn hàng không?" }),
+    ).resolves.toMatchObject({ ok: true, text: "Sản phẩm đang khả dụng." });
+
+    expect(tools.execute).toHaveBeenCalledWith(
+      expect.objectContaining({ name: "check_stock", call_id: "call-1" }),
+      expect.any(Number),
+    );
+    expect(create).toHaveBeenCalledTimes(2);
+    expect(create.mock.calls[1][0]).toEqual(
+      expect.objectContaining({
+        store: false,
+        parallel_tool_calls: false,
+        input: expect.arrayContaining([
+          expect.objectContaining({ role: "user" }),
+          expect.objectContaining({ type: "function_call", call_id: "call-1" }),
+          expect.objectContaining({
+            type: "function_call_output",
+            call_id: "call-1",
+          }),
+        ]),
+      }),
+    );
+  });
+
+  it("executes multiple tool calls sequentially", async () => {
+    const { client, create } = responsesClient();
+    const tools = toolExecutor();
+    create
+      .mockResolvedValueOnce({
+        output: [
+          toolCall("call-1", "get_product", '{"slug":"one"}'),
+          toolCall("call-2", "check_stock", '{"slug":"one"}'),
+        ],
+      })
+      .mockResolvedValueOnce({ output: [], output_text: "Đã kiểm tra." });
+    const service = new AiService(
+      config({ MESSENGER_AI_TOOLS_ENABLED: "true" }),
+      client,
+      tools.executor,
+    );
+
+    await service.generateMessengerReply({ text: "Kiểm tra sản phẩm" });
+
+    expect(tools.execute.mock.calls.map(([call]) => call.name)).toEqual([
+      "get_product",
+      "check_stock",
+    ]);
+    expect(create.mock.calls[0][0]).toEqual(
+      expect.objectContaining({ parallel_tool_calls: false }),
+    );
+  });
+
+  it("stops safely at the configured tool round limit", async () => {
+    const { client, create } = responsesClient();
+    const tools = toolExecutor();
+    create
+      .mockResolvedValueOnce({
+        output: [toolCall("call-1", "check_stock", '{"slug":"one"}')],
+      })
+      .mockResolvedValueOnce({
+        output: [toolCall("call-2", "check_stock", '{"slug":"two"}')],
+      });
+    const service = new AiService(
+      config({
+        MESSENGER_AI_TOOLS_ENABLED: "true",
+        MESSENGER_AI_MAX_TOOL_ROUNDS: "1",
+      }),
+      client,
+      tools.executor,
+    );
+
+    await expect(
+      service.generateMessengerReply({ text: "Kiểm tra" }),
+    ).resolves.toMatchObject({ ok: false, reason: "tool_round_limit" });
+    expect(tools.execute).toHaveBeenCalledTimes(1);
+  });
+
+  it("stops before executing a batch that exceeds the global tool-call limit", async () => {
+    const { client, create } = responsesClient();
+    const tools = toolExecutor();
+    create.mockResolvedValue({
+      output: [
+        toolCall("call-1", "get_product", '{"slug":"one"}'),
+        toolCall("call-2", "check_stock", '{"slug":"one"}'),
+      ],
+    });
+    const service = new AiService(
+      config({
+        MESSENGER_AI_TOOLS_ENABLED: "true",
+        MESSENGER_AI_MAX_TOOL_CALLS: "1",
+      }),
+      client,
+      tools.executor,
+    );
+
+    await expect(
+      service.generateMessengerReply({ text: "Kiểm tra" }),
+    ).resolves.toMatchObject({ ok: false, reason: "tool_call_limit" });
+    expect(tools.execute).not.toHaveBeenCalled();
+  });
+
+  it("does not expose tool definitions while the Phase 3 flag is disabled", async () => {
+    const { client, create } = responsesClient();
+    const tools = toolExecutor();
+    create.mockResolvedValue({ output_text: "Xin chào" });
+    const service = new AiService(config(), client, tools.executor);
+
+    await service.generateMessengerReply({ text: "Xin chào" });
+
+    expect(tools.definitions).not.toHaveBeenCalled();
+    expect(create.mock.calls[0][0]).not.toHaveProperty("tools");
+  });
+
+  it("keeps prompt boundaries explicit for public and private data", () => {
+    expect(MESSENGER_SYSTEM_PROMPT).toContain("search_products");
+    expect(MESSENGER_SYSTEM_PROMPT).toContain(
+      "không có quyền truy cập đơn hàng",
+    );
+    expect(MESSENGER_SYSTEM_PROMPT).toContain("không có bộ nhớ");
+    expect(MESSENGER_SYSTEM_PROMPT).toContain("không công cụ nào có quyền ghi");
   });
 });

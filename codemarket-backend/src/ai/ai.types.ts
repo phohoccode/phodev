@@ -19,6 +19,9 @@ export type AiFailureReason =
   | "authentication"
   | "server_error"
   | "connection"
+  | "tool_round_limit"
+  | "tool_call_limit"
+  | "overall_timeout"
   | "empty_response"
   | "unexpected";
 
@@ -37,6 +40,7 @@ export type AiMessengerResult =
 
 export type AiSdkResponse = {
   output_text?: unknown;
+  output?: OpenAI.Responses.ResponseOutputItem[];
   usage?: {
     input_tokens?: unknown;
     output_tokens?: unknown;

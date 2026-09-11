@@ -1,12 +1,13 @@
-import { Module } from '@nestjs/common';
-import { CouponsModule } from '../coupons/coupons.module';
-import { PrismaModule } from '../prisma/prisma.module';
-import { ProductsController } from './products.controller';
-import { ProductsService } from './products.service';
+import { Module } from "@nestjs/common";
+import { CouponsModule } from "../coupons/coupons.module";
+import { PrismaModule } from "../prisma/prisma.module";
+import { ProductsController } from "./products.controller";
+import { ProductsService } from "./products.service";
 
 @Module({
   imports: [PrismaModule, CouponsModule],
   controllers: [ProductsController],
   providers: [ProductsService],
+  exports: [ProductsService],
 })
 export class ProductsModule {}

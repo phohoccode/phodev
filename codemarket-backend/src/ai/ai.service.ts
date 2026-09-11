@@ -1,4 +1,4 @@
-import { Inject, Injectable, Logger } from "@nestjs/common";
+import { Inject, Injectable, Logger, Optional } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import {
   AuthenticationError,
@@ -6,6 +6,8 @@ import {
   APIConnectionTimeoutError,
   RateLimitError,
 } from "openai";
+import type OpenAI from "openai";
+import { toResponseInputItems } from "openai/lib/responses/ResponseInputItems";
 import { getAiConfig, type AiConfig } from "./ai.config";
 import {
   AI_RESPONSES_CLIENT,
@@ -20,6 +22,7 @@ import {
   MESSENGER_SYSTEM_PROMPT,
   MESSENGER_SYSTEM_PROMPT_VERSION,
 } from "./prompts/messenger-system.prompt";
+import { AiToolExecutor } from "./tools/ai-tool.executor";
 
 @Injectable()
 export class AiService {
@@ -29,6 +32,7 @@ export class AiService {
     private readonly configService: ConfigService,
     @Inject(AI_RESPONSES_CLIENT)
     private readonly client: AiResponsesClient | null,
+    @Optional() private readonly toolExecutor?: AiToolExecutor,
   ) {}
 
   async generateMessengerReply(
@@ -40,6 +44,9 @@ export class AiService {
     if (!config.apiKey || !this.client) {
       return this.failure("configuration", config, 0, true);
     }
+    if (config.toolsEnabled && !this.toolExecutor) {
+      return this.failure("configuration", config, 0, true);
+    }
 
     const text = request.text.trim();
     if (!text || codePointLength(text) > config.maxInputChars) {
@@ -47,35 +54,95 @@ export class AiService {
     }
 
     const startedAt = Date.now();
+    const deadline = startedAt + config.totalTimeoutMs;
     try {
-      const response = await this.client.responses.create(
-        {
-          model: config.model,
-          instructions: MESSENGER_SYSTEM_PROMPT,
-          input: text,
-          reasoning: { effort: config.reasoningEffort },
-          max_output_tokens: config.maxOutputTokens,
-          store: false,
-        },
-        {
-          timeout: config.timeoutMs,
-          maxRetries: 0,
-        },
+      let response = await this.createResponse(
+        text,
+        config,
+        remainingTime(deadline),
       );
+      const usage = new UsageAccumulator();
+      usage.add(response);
+      const input: OpenAI.Responses.ResponseInput = [
+        { role: "user", content: text },
+      ];
+      const toolsCalled: string[] = [];
+      let toolRounds = 0;
+      let toolCalls = 0;
+
+      if (config.toolsEnabled) {
+        while (true) {
+          const calls = functionCalls(response);
+          if (calls.length === 0) break;
+          if (toolRounds >= config.maxToolRounds) {
+            return this.failure(
+              "tool_round_limit",
+              config,
+              Date.now() - startedAt,
+              true,
+            );
+          }
+          if (toolCalls + calls.length > config.maxToolCalls) {
+            return this.failure(
+              "tool_call_limit",
+              config,
+              Date.now() - startedAt,
+              true,
+            );
+          }
+
+          toolRounds += 1;
+          input.push(...toResponseInputItems(response.output ?? []));
+          for (const call of calls) {
+            const remaining = remainingTime(deadline);
+            if (remaining <= 0) {
+              return this.failure(
+                "overall_timeout",
+                config,
+                Date.now() - startedAt,
+                true,
+              );
+            }
+            const execution = await this.toolExecutor!.execute(call, remaining);
+            toolCalls += 1;
+            toolsCalled.push(call.name);
+            input.push({
+              type: "function_call_output",
+              call_id: call.call_id,
+              output: execution.output,
+            });
+          }
+
+          const remaining = remainingTime(deadline);
+          if (remaining <= 0) {
+            return this.failure(
+              "overall_timeout",
+              config,
+              Date.now() - startedAt,
+              true,
+            );
+          }
+          response = await this.createResponse(input, config, remaining);
+          usage.add(response);
+        }
+      }
 
       const output = this.outputText(response, config.maxOutputChars);
       if (!output) {
         return this.failure("empty_response", config, Date.now() - startedAt);
       }
 
-      const usage = this.usage(response);
+      const totalUsage = usage.value();
       this.logger.log(
         JSON.stringify({
           event: "messenger_ai_completed",
           model: config.model,
           promptVersion: MESSENGER_SYSTEM_PROMPT_VERSION,
           durationMs: Date.now() - startedAt,
-          ...(usage ?? {}),
+          toolRounds,
+          toolCalls,
+          toolsCalled: [...new Set(toolsCalled)],
+          ...(totalUsage ?? {}),
         }),
       );
 
@@ -83,7 +150,7 @@ export class AiService {
         ok: true,
         text: output,
         model: config.model,
-        ...(usage ? { usage } : {}),
+        ...(totalUsage ? { usage: totalUsage } : {}),
       };
     } catch (error) {
       return this.failure(
@@ -95,6 +162,36 @@ export class AiService {
     }
   }
 
+  private createResponse(
+    input: string | OpenAI.Responses.ResponseInput,
+    config: AiConfig,
+    remainingMs: number,
+  ) {
+    if (remainingMs <= 0) {
+      throw new OverallTimeoutError();
+    }
+    return this.client!.responses.create(
+      {
+        model: config.model,
+        instructions: MESSENGER_SYSTEM_PROMPT,
+        input,
+        reasoning: { effort: config.reasoningEffort },
+        max_output_tokens: config.maxOutputTokens,
+        store: false,
+        ...(config.toolsEnabled
+          ? {
+              tools: this.toolExecutor!.definitions(),
+              parallel_tool_calls: false,
+            }
+          : {}),
+      },
+      {
+        timeout: Math.min(config.timeoutMs, remainingMs),
+        maxRetries: 0,
+      },
+    );
+  }
+
   private outputText(response: AiSdkResponse, maximumCharacters: number) {
     if (typeof response.output_text !== "string") return undefined;
     const normalized = response.output_text.trim();
@@ -102,23 +199,8 @@ export class AiService {
     return truncateCodePoints(normalized, maximumCharacters);
   }
 
-  private usage(response: AiSdkResponse): AiUsage | undefined {
-    const inputTokens = tokenCount(response.usage?.input_tokens);
-    const outputTokens = tokenCount(response.usage?.output_tokens);
-    const totalTokens = tokenCount(response.usage?.total_tokens);
-
-    if (
-      inputTokens === undefined ||
-      outputTokens === undefined ||
-      totalTokens === undefined
-    ) {
-      return undefined;
-    }
-
-    return { inputTokens, outputTokens, totalTokens };
-  }
-
   private failureReason(error: unknown): AiFailureReason {
+    if (error instanceof OverallTimeoutError) return "overall_timeout";
     if (
       error instanceof APIConnectionTimeoutError ||
       errorName(error).toLowerCase().includes("timeout")
@@ -164,6 +246,48 @@ export class AiService {
       ),
     };
   }
+}
+
+class OverallTimeoutError extends Error {}
+
+class UsageAccumulator {
+  private inputTokens = 0;
+  private outputTokens = 0;
+  private totalTokens = 0;
+  private seen = false;
+
+  add(response: AiSdkResponse) {
+    const input = tokenCount(response.usage?.input_tokens);
+    const output = tokenCount(response.usage?.output_tokens);
+    const total = tokenCount(response.usage?.total_tokens);
+    if (input === undefined || output === undefined || total === undefined)
+      return;
+    this.seen = true;
+    this.inputTokens += input;
+    this.outputTokens += output;
+    this.totalTokens += total;
+  }
+
+  value(): AiUsage | undefined {
+    return this.seen
+      ? {
+          inputTokens: this.inputTokens,
+          outputTokens: this.outputTokens,
+          totalTokens: this.totalTokens,
+        }
+      : undefined;
+  }
+}
+
+function functionCalls(response: AiSdkResponse) {
+  return (response.output ?? []).filter(
+    (item): item is OpenAI.Responses.ResponseFunctionToolCall =>
+      item.type === "function_call",
+  );
+}
+
+function remainingTime(deadline: number) {
+  return Math.max(0, deadline - Date.now());
 }
 
 function codePointLength(value: string) {
