@@ -26,6 +26,7 @@ import {
   SellerTransactionStatus,
   UserNotificationType,
   UserStatus,
+  MessengerConversationStatus,
 } from "@prisma/client";
 import { PrismaClientKnownRequestError } from "@prisma/client/runtime/library";
 import { MailService } from "../auth/mail.service";
@@ -1347,9 +1348,9 @@ export class AdminService {
           status: true,
           images: {
             orderBy: [
-              { isThumbnail: 'desc' },
-              { sortOrder: 'asc' },
-              { id: 'asc' },
+              { isThumbnail: "desc" },
+              { sortOrder: "asc" },
+              { id: "asc" },
             ],
             take: 1,
             select: { url: true },
@@ -1396,6 +1397,7 @@ export class AdminService {
       productReports,
       chatReports,
       pendingProducts,
+      messengerConversationsActionable,
     ] = await Promise.all([
       this.prisma.sellerProfile.count({
         where: { status: { in: [...ACTIONABLE_SELLER_STATUSES] } },
@@ -1446,8 +1448,13 @@ export class AdminService {
       this.prisma.product.count({
         where: { status: ProductStatus.pending, deletedAt: null },
       }),
+      this.prisma.messengerConversation.count({
+        where: { status: MessengerConversationStatus.HUMAN_REQUIRED },
+      }),
     ]);
-    const reconciliation = await this.prisma.payoutIssue.count({ where: { status: 'OPEN' } });
+    const reconciliation = await this.prisma.payoutIssue.count({
+      where: { status: "OPEN" },
+    });
     const payouts = pendingReview + approvedAwaitingPayment + reconciliation;
     const sellerTransactionsActionable =
       sellerTransactionsPending + sellerTransactionsHeld;
@@ -1466,6 +1473,7 @@ export class AdminService {
       productReports,
       chatReports,
       pendingProducts,
+      messengerConversationsActionable,
       total:
         sellersPending +
         refundsActionable +
@@ -1474,7 +1482,8 @@ export class AdminService {
         payouts +
         productReports +
         chatReports +
-        pendingProducts,
+        pendingProducts +
+        messengerConversationsActionable,
     };
   }
 

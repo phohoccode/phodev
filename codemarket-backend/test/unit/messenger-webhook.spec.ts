@@ -9,6 +9,7 @@ import { AiService } from "../../src/ai/ai.service";
 import type { AiMessengerResult } from "../../src/ai/ai.types";
 import { MessengerConversationService } from "../../src/messenger/messenger-conversation.service";
 import { MessengerAccountLinkService } from "../../src/messenger/messenger-account-link.service";
+import { MessengerHandoffService } from "../../src/messenger/messenger-handoff.service";
 
 const APP_SECRET = "test-app-secret";
 const VERIFY_TOKEN = "test-verify-token";
@@ -119,6 +120,13 @@ function createMessengerService(
     aiService,
     persistence.conversations,
     persistence.links,
+    {
+      canAiRespond: jest
+        .fn()
+        .mockImplementation(() =>
+          Promise.resolve(overrides.MESSENGER_AI_ENABLED === "true"),
+        ),
+    } as never,
   );
 }
 
@@ -160,6 +168,10 @@ describe("Messenger webhook", () => {
           {
             provide: MessengerAccountLinkService,
             useValue: persistence.links,
+          },
+          {
+            provide: MessengerHandoffService,
+            useValue: { canAiRespond: jest.fn().mockResolvedValue(false) },
           },
         ],
       }).compile();

@@ -2,6 +2,7 @@ import { Injectable } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import {
   MessengerLinkStatus,
+  MessengerConversationStatus,
   MessengerMessageDeliveryStatus,
   MessengerMessageDirection,
   MessengerMessageRole,
@@ -37,7 +38,7 @@ export class MessengerConversationService {
         : new Date();
     try {
       return await this.prisma.$transaction(async (tx) => {
-        const conversation = await tx.messengerConversation.upsert({
+        let conversation = await tx.messengerConversation.upsert({
           where: {
             pageId_psid: {
               pageId: message.recipientPageId,
@@ -51,6 +52,24 @@ export class MessengerConversationService {
           },
           update: { lastMessageAt: occurredAt },
         });
+        if (conversation.status === MessengerConversationStatus.CLOSED) {
+          conversation = await tx.messengerConversation.update({
+            where: { id: conversation.id },
+            data: {
+              status: MessengerConversationStatus.AI_ACTIVE,
+              assignedAdminId: null,
+              claimedAt: null,
+              humanEndedAt: null,
+            },
+          });
+          await tx.auditLog.create({
+            data: {
+              action: "messenger.conversation_reopened",
+              entityType: "messenger_conversation",
+              entityId: conversation.id,
+            },
+          });
+        }
         const persisted = await tx.messengerMessage.create({
           data: {
             conversationId: conversation.id,
@@ -152,14 +171,19 @@ export class MessengerConversationService {
     return budgeted;
   }
 
-  async createOutbound(conversationId: string, pageId: string, text: string) {
+  async createOutbound(
+    conversationId: string,
+    pageId: string,
+    text: string,
+    senderType: MessengerMessageSenderType = MessengerMessageSenderType.AI,
+  ) {
     return this.prisma.messengerMessage.create({
       data: {
         conversationId,
         pageId,
         direction: MessengerMessageDirection.OUTBOUND,
         role: MessengerMessageRole.ASSISTANT,
-        senderType: MessengerMessageSenderType.AI,
+        senderType,
         deliveryStatus: MessengerMessageDeliveryStatus.PENDING,
         text,
       },

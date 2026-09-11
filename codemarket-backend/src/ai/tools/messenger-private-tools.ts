@@ -1,6 +1,7 @@
 import { Injectable } from "@nestjs/common";
-import { OrderStatus } from "@prisma/client";
+import { MessengerHandoffReason, OrderStatus } from "@prisma/client";
 import { MessengerConversationService } from "../../messenger/messenger-conversation.service";
+import { MessengerHandoffService } from "../../messenger/messenger-handoff.service";
 import { OrdersService } from "../../orders/orders.service";
 import { PaymentsService } from "../../payments/payments.service";
 import { RefundsService } from "../../refunds/refunds.service";
@@ -35,6 +36,79 @@ export class RequestAccountLinkTool implements AiTool {
     return exactObject(input, [])
       ? { ok: true, data: { action: "REQUEST_ACCOUNT_LINK" } }
       : invalid();
+  }
+}
+
+@Injectable()
+export class RequestHumanSupportTool implements AiTool {
+  readonly name = "request_human_support" as const;
+  readonly scope = "HANDOFF" as const;
+  readonly definition = {
+    type: "function" as const,
+    name: this.name,
+    description:
+      "Chuyển hội thoại cho nhân viên khi khách yêu cầu người thật hoặc vấn đề nhạy cảm/cần xử lý thủ công.",
+    strict: true,
+    parameters: {
+      type: "object",
+      properties: {
+        reason: {
+          type: "string",
+          enum: Object.values(MessengerHandoffReason),
+        },
+        summary: {
+          type: ["string", "null"],
+          description:
+            "Tóm tắt hỗ trợ ngắn, không chứa bí mật hoặc dữ liệu thô.",
+        },
+      },
+      required: ["reason", "summary"],
+      additionalProperties: false,
+    },
+  } satisfies AiTool["definition"];
+
+  constructor(private readonly handoff: MessengerHandoffService) {}
+
+  async execute(
+    input: unknown,
+    context?: AiToolContext,
+  ): Promise<AiToolResult> {
+    const value = exactObject(input, ["reason", "summary"]);
+    const reason = optionalText(value?.reason, 50);
+    const summary = optionalText(value?.summary, 1000);
+    if (
+      !value ||
+      !reason ||
+      summary === undefined ||
+      !Object.values(MessengerHandoffReason).includes(
+        reason as MessengerHandoffReason,
+      ) ||
+      !context?.conversationId
+    ) {
+      return invalid();
+    }
+    try {
+      const result = await this.handoff.requestHumanHandoff(
+        context.conversationId,
+        {
+          reason: reason as MessengerHandoffReason,
+          ...(summary ? { summary } : {}),
+        },
+      );
+      return {
+        ok: true,
+        data: {
+          action: "REQUEST_HUMAN_SUPPORT",
+          status: result.status,
+          handoffVersion: result.handoffVersion,
+        },
+      };
+    } catch {
+      return toolError(
+        "UNAVAILABLE",
+        "Không thể chuyển hội thoại cho nhân viên lúc này.",
+      );
+    }
   }
 }
 

@@ -62,6 +62,9 @@ export class AiToolExecutor {
     remainingMs?: number,
     context?: AiToolContext,
   ) {
+    if (call.name === "request_human_support") {
+      return this.executeWithMaintenance(call, context);
+    }
     const configured = getAiConfig(this.config).toolTimeoutMs;
     const timeoutMs = Math.max(
       1,
@@ -84,7 +87,7 @@ export class AiToolExecutor {
     context?: AiToolContext,
   ) {
     const status = await this.maintenance.getStatus();
-    if (status.mode === "HARD") {
+    if (status.mode === "HARD" && call.name !== "request_human_support") {
       return toolError("UNAVAILABLE", "Dữ liệu tạm thời không khả dụng.");
     }
     return this.registry.execute(call.name, call.arguments, context);

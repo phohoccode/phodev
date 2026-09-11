@@ -71,7 +71,9 @@ export class AiService {
           ? [{ role: "user", content: initialInput }]
           : [...initialInput];
       const toolsCalled: string[] = [];
-      const requestedActions = new Set<"REQUEST_ACCOUNT_LINK">();
+      const requestedActions = new Set<
+        "REQUEST_ACCOUNT_LINK" | "REQUEST_HUMAN_SUPPORT"
+      >();
       let toolRounds = 0;
       let toolCalls = 0;
 
@@ -121,6 +123,12 @@ export class AiService {
             ) {
               requestedActions.add("REQUEST_ACCOUNT_LINK");
             }
+            if (
+              execution.result.ok &&
+              isRequestHumanSupport(execution.result.data)
+            ) {
+              requestedActions.add("REQUEST_HUMAN_SUPPORT");
+            }
             toolCalls += 1;
             toolsCalled.push(call.name);
             input.push({
@@ -128,6 +136,17 @@ export class AiService {
               call_id: call.call_id,
               output: execution.output,
             });
+          }
+
+          if (requestedActions.has("REQUEST_HUMAN_SUPPORT")) {
+            const totalUsage = usage.value();
+            return {
+              ok: true,
+              text: "Yêu cầu của bạn đã được chuyển tới nhân viên hỗ trợ. Vui lòng chờ phản hồi.",
+              model: config.model,
+              ...(totalUsage ? { usage: totalUsage } : {}),
+              requestedActions: [...requestedActions],
+            };
           }
 
           const remaining = remainingTime(deadline);
@@ -356,6 +375,15 @@ function isRequestAccountLink(value: unknown) {
     value !== null &&
     "action" in value &&
     value.action === "REQUEST_ACCOUNT_LINK"
+  );
+}
+
+function isRequestHumanSupport(value: unknown) {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "action" in value &&
+    value.action === "REQUEST_HUMAN_SUPPORT"
   );
 }
 

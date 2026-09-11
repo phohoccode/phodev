@@ -12,6 +12,7 @@ export const AI_TOOL_NAMES = [
   "get_order_status",
   "get_payment_status",
   "get_refund_status",
+  "request_human_support",
 ] as const;
 
 export type AiToolName = (typeof AI_TOOL_NAMES)[number];
@@ -34,7 +35,7 @@ export type AiToolResult =
 export interface AiTool {
   readonly name: AiToolName;
   readonly definition: OpenAI.Responses.FunctionTool;
-  readonly scope?: "PUBLIC" | "UNLINKED" | "PRIVATE";
+  readonly scope?: "PUBLIC" | "UNLINKED" | "PRIVATE" | "HANDOFF";
   execute(input: unknown, context?: AiToolContext): Promise<AiToolResult>;
 }
 

@@ -170,6 +170,7 @@ export interface AdminActionCounts {
   productReports: number;
   chatReports: number;
   pendingProducts: number;
+  messengerConversationsActionable: number;
   total: number;
 }
 

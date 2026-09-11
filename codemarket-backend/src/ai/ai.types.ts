@@ -49,7 +49,9 @@ export type AiMessengerResult =
       text: string;
       model: string;
       usage?: AiUsage;
-      requestedActions?: Array<"REQUEST_ACCOUNT_LINK">;
+      requestedActions?: Array<
+        "REQUEST_ACCOUNT_LINK" | "REQUEST_HUMAN_SUPPORT"
+      >;
     }
   | {
       ok: false;

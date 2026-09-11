@@ -30,6 +30,7 @@ import {
   GetPaymentStatusTool,
   GetRefundStatusTool,
   RequestAccountLinkTool,
+  RequestHumanSupportTool,
 } from "./tools/messenger-private-tools";
 
 @Module({
@@ -71,6 +72,7 @@ import {
     GetRefundPolicyTool,
     SearchKnowledgeTool,
     RequestAccountLinkTool,
+    RequestHumanSupportTool,
     GetMyOrdersTool,
     GetOrderStatusTool,
     GetPaymentStatusTool,

@@ -17,6 +17,7 @@ import {
   GetPaymentStatusTool,
   GetRefundStatusTool,
   RequestAccountLinkTool,
+  RequestHumanSupportTool,
 } from "./messenger-private-tools";
 
 @Injectable()
@@ -36,6 +37,7 @@ export class AiToolRegistry {
     @Optional() getOrderStatus?: GetOrderStatusTool,
     @Optional() getPaymentStatus?: GetPaymentStatusTool,
     @Optional() getRefundStatus?: GetRefundStatusTool,
+    @Optional() requestHumanSupport?: RequestHumanSupportTool,
   ) {
     const allowed: AiTool[] = [
       searchProducts,
@@ -49,6 +51,7 @@ export class AiToolRegistry {
       ...(getOrderStatus ? [getOrderStatus] : []),
       ...(getPaymentStatus ? [getPaymentStatus] : []),
       ...(getRefundStatus ? [getRefundStatus] : []),
+      ...(requestHumanSupport ? [requestHumanSupport] : []),
     ];
     this.tools = new Map(allowed.map((tool) => [tool.name, tool]));
   }
@@ -93,6 +96,7 @@ export class AiToolRegistry {
     if (!tool.scope || tool.scope === "PUBLIC") return true;
     if (!this.config || !context) return false;
     const config = getMessengerConfig(this.config);
+    if (tool.scope === "HANDOFF") return config.humanHandoffEnabled;
     if (tool.scope === "UNLINKED") {
       return (
         config.accountLinkingEnabled &&

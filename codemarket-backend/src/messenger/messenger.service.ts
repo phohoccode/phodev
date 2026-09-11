@@ -16,6 +16,12 @@ import {
 } from "./messenger.config";
 import { MessengerConversationService } from "./messenger-conversation.service";
 import { MessengerAccountLinkService } from "./messenger-account-link.service";
+import {
+  HANDOFF_CONFIRMATION,
+  MessengerHandoffService,
+} from "./messenger-handoff.service";
+import { MessengerMessageSenderType } from "@prisma/client";
+import type { AdminMessengerReplyDto } from "./dto/admin-messenger.dto";
 import type {
   MessengerTextMessage,
   MetaWebhookPayload,
@@ -38,6 +44,7 @@ export class MessengerService {
     >,
     private readonly conversations: MessengerConversationService,
     private readonly accountLinks: MessengerAccountLinkService,
+    private readonly handoff: MessengerHandoffService,
   ) {}
 
   verifyWebhook(mode?: string, token?: string) {
@@ -272,10 +279,13 @@ export class MessengerService {
         persisted.context.conversationId,
         fixedReply,
         true,
+        MessengerMessageSenderType.AI,
+        false,
       );
       return;
     }
-    if (!config.aiEnabled) return;
+    if (!(await this.handoff.canAiRespond(persisted.context.conversationId)))
+      return;
 
     const trusted =
       (await this.conversations.getTrustedContext(
@@ -296,6 +306,20 @@ export class MessengerService {
       },
     });
     let reply = result.ok ? result.text : result.fallbackText;
+    if (
+      result.ok &&
+      result.requestedActions?.includes("REQUEST_HUMAN_SUPPORT")
+    ) {
+      await this.sendAndTrack(
+        message,
+        trusted.conversationId,
+        HANDOFF_CONFIRMATION,
+        false,
+        MessengerMessageSenderType.SYSTEM,
+        false,
+      );
+      return;
+    }
     if (
       result.ok &&
       result.requestedActions?.includes("REQUEST_ACCOUNT_LINK") &&
@@ -328,13 +352,25 @@ export class MessengerService {
     conversationId: string,
     reply: string,
     testReply: boolean,
+    senderType: MessengerMessageSenderType = MessengerMessageSenderType.AI,
+    requireAiEligible = true,
   ) {
+    if (requireAiEligible && !(await this.handoff.canAiRespond(conversationId)))
+      return;
     const outbound = await this.conversations.createOutbound(
       conversationId,
       message.recipientPageId,
       reply,
+      senderType,
     );
     try {
+      if (
+        requireAiEligible &&
+        !(await this.handoff.canAiRespond(conversationId))
+      ) {
+        await this.conversations.markOutboundFailed(outbound.id);
+        return;
+      }
       const sendResult = await this.sendTextMessage(message.senderPsid, reply);
       await this.conversations.markOutboundSent(
         outbound.id,
@@ -349,6 +385,61 @@ export class MessengerService {
         message,
         error,
       );
+    }
+  }
+
+  async sendAdminMessage(
+    conversationId: string,
+    adminId: string,
+    dto: AdminMessengerReplyDto,
+  ) {
+    const outbound = await this.handoff.prepareAdminOutbound(
+      conversationId,
+      adminId,
+      dto.text,
+      dto.clientMessageId,
+    );
+    if (outbound.duplicate) {
+      const { psid: _psid, ...safeResult } = outbound;
+      return safeResult;
+    }
+    try {
+      if (
+        !(await this.handoff.canAdminSend(conversationId, adminId, outbound.id))
+      ) {
+        await this.conversations.markOutboundFailed(outbound.id);
+        throw new ForbiddenException(
+          "Conversation ownership changed before the message was sent",
+        );
+      }
+      const messageId = await this.sendTextMessage(
+        outbound.psid,
+        outbound.text!,
+      );
+      await this.conversations.markOutboundSent(
+        outbound.id,
+        typeof messageId === "string" ? messageId : undefined,
+      );
+      await this.handoff.auditMessageResult(
+        conversationId,
+        adminId,
+        outbound.id,
+        true,
+      );
+      const { psid: _psid, ...safeResult } = outbound;
+      return {
+        ...safeResult,
+        deliveryStatus: "SENT" as const,
+        messengerMessageId: messageId ?? null,
+      };
+    } catch (error) {
+      await this.conversations
+        .markOutboundFailed(outbound.id)
+        .catch(() => undefined);
+      await this.handoff
+        .auditMessageResult(conversationId, adminId, outbound.id, false)
+        .catch(() => undefined);
+      throw error;
     }
   }
 

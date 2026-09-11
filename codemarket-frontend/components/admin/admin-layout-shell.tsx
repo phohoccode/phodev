@@ -106,6 +106,7 @@ const baseNavItems: DashboardNavigationEntry[] = [
     label: "Vận hành",
     icon: Settings,
     items: [
+      { href: "/admin/messenger", label: "Messenger", icon: MessageSquare },
       { href: "/admin/system", label: "Hệ thống", icon: Settings },
       { href: "/admin/announcements", label: "Thông báo", icon: Megaphone },
       { href: "/admin/audit-logs", label: "Nhật ký", icon: ListChecks },
@@ -126,6 +127,7 @@ function AdminLayoutContent({ children }: { children: ReactNode }) {
         "/admin/chat-reports": counts.chatReports,
         "/admin/disputes": counts.disputes,
         "/admin/payouts": counts.payouts.totalActionable,
+        "/admin/messenger": counts.messengerConversationsActionable,
       }
     : {};
   const withBadge = (item: DashboardNavigationItem) => {
@@ -146,6 +148,7 @@ function AdminLayoutContent({ children }: { children: ReactNode }) {
         moderation: counts.productReports + counts.chatReports,
         finance:
           counts.sellerTransactionsActionable + counts.payouts.totalActionable,
+        operations: counts.messengerConversationsActionable,
       }
     : {};
   const navItems = baseNavItems.map((entry) => {

@@ -53,8 +53,23 @@ enum PaymentStatus {
 }
 
 enum MessengerConversationStatus {
-  ACTIVE
+  AI_ACTIVE
+  HUMAN_REQUIRED
+  HUMAN_ACTIVE
   PAUSED
+  CLOSED
+}
+
+enum MessengerHandoffReason {
+  CUSTOMER_REQUEST
+  PAYMENT_ISSUE
+  REFUND_ISSUE
+  DISPUTE
+  ACCOUNT_ISSUE
+  PRODUCT_ISSUE
+  AI_UNCERTAIN
+  ABUSE_OR_ESCALATION
+  OTHER
 }
 
 enum MessengerLinkStatus {
@@ -77,6 +92,7 @@ enum MessengerMessageRole {
 enum MessengerMessageSenderType {
   CUSTOMER
   AI
+  ADMIN
   SYSTEM
 }
 
@@ -394,42 +410,44 @@ model User {
   status          UserStatus @default(active)
   roleId          String     @map("role_id")
 
-  role                       Role                         @relation(fields: [roleId], references: [id])
-  sellerProfile              SellerProfile?
-  cart                       Cart?
-  orders                     Order[]
-  payments                   Payment[]
-  reviews                    Review[]
-  downloads                  Download[]
-  productReports             ProductReport[]              @relation("ProductReportReporter")
-  resolvedReports            ProductReport[]              @relation("ProductReportResolver")
-  buyerDisputes              Dispute[]                    @relation("BuyerDisputes")
-  disputeComments            DisputeComment[]
-  resolvedDisputes           Dispute[]                    @relation("DisputeResolver")
-  processedPayouts           PayoutRequest[]
-  uploadedPayoutProofs       PayoutPaymentProof[]
-  resolvedPayoutIssues       PayoutIssue[]
-  refreshTokens              RefreshToken[]
-  passwordResetTokens        PasswordResetToken[]
-  emailVerificationTokens    EmailVerificationToken[]
-  auditLogs                  AuditLog[]
-  createdAnnouncements       Announcement[]
-  buyerConversations         Conversation[]               @relation("ConversationBuyer")
-  sentMessages               Message[]                    @relation("MessageSender")
-  conversationReports        ConversationReport[]         @relation("ConversationReportReporter")
-  lockedConversations        Conversation[]               @relation("ConversationLockedByAdmin")
-  couponRedemptions          CouponRedemption[]
-  couponUserUsages           CouponUserUsage[]
-  requestedRefunds           Refund[]                     @relation("RefundBuyer")
-  processedRefunds           Refund[]                     @relation("RefundAdmin")
-  notifications              UserNotification[]
-  emailDeliveries            UserEmailDelivery[]
-  shopFollowEmailDigestItems ShopFollowEmailDigestItem[]
-  notificationPreferences    UserNotificationPreference[]
-  identities                 UserIdentity[]
-  followedShops              ShopFollow[]                 @relation("ShopFollowFollower")
-  walletAdjustmentsPerformed SellerWalletAdjustment[]     @relation("WalletAdjustmentPerformer")
-  messengerConversations     MessengerConversation[]
+  role                           Role                         @relation(fields: [roleId], references: [id])
+  sellerProfile                  SellerProfile?
+  cart                           Cart?
+  orders                         Order[]
+  payments                       Payment[]
+  reviews                        Review[]
+  downloads                      Download[]
+  productReports                 ProductReport[]              @relation("ProductReportReporter")
+  resolvedReports                ProductReport[]              @relation("ProductReportResolver")
+  buyerDisputes                  Dispute[]                    @relation("BuyerDisputes")
+  disputeComments                DisputeComment[]
+  resolvedDisputes               Dispute[]                    @relation("DisputeResolver")
+  processedPayouts               PayoutRequest[]
+  uploadedPayoutProofs           PayoutPaymentProof[]
+  resolvedPayoutIssues           PayoutIssue[]
+  refreshTokens                  RefreshToken[]
+  passwordResetTokens            PasswordResetToken[]
+  emailVerificationTokens        EmailVerificationToken[]
+  auditLogs                      AuditLog[]
+  createdAnnouncements           Announcement[]
+  buyerConversations             Conversation[]               @relation("ConversationBuyer")
+  sentMessages                   Message[]                    @relation("MessageSender")
+  conversationReports            ConversationReport[]         @relation("ConversationReportReporter")
+  lockedConversations            Conversation[]               @relation("ConversationLockedByAdmin")
+  couponRedemptions              CouponRedemption[]
+  couponUserUsages               CouponUserUsage[]
+  requestedRefunds               Refund[]                     @relation("RefundBuyer")
+  processedRefunds               Refund[]                     @relation("RefundAdmin")
+  notifications                  UserNotification[]
+  emailDeliveries                UserEmailDelivery[]
+  shopFollowEmailDigestItems     ShopFollowEmailDigestItem[]
+  notificationPreferences        UserNotificationPreference[]
+  identities                     UserIdentity[]
+  followedShops                  ShopFollow[]                 @relation("ShopFollowFollower")
+  walletAdjustmentsPerformed     SellerWalletAdjustment[]     @relation("WalletAdjustmentPerformer")
+  messengerConversations         MessengerConversation[]
+  assignedMessengerConversations MessengerConversation[]      @relation("MessengerConversationAssignee")
+  messengerPageSettingsUpdated   MessengerPageSetting[]       @relation("MessengerPageSettingUpdater")
 
   createdAt  DateTime  @default(now()) @map("created_at")
   updatedAt  DateTime  @updatedAt @map("updated_at")
@@ -777,7 +795,7 @@ model MessengerConversation {
   pageId                  String                      @map("page_id") @db.VarChar(191)
   psid                    String                      @db.VarChar(191)
   userId                  String?                     @map("user_id")
-  status                  MessengerConversationStatus @default(ACTIVE)
+  status                  MessengerConversationStatus @default(AI_ACTIVE)
   linkStatus              MessengerLinkStatus         @default(UNLINKED) @map("link_status")
   summary                 String?                     @db.Text
   summaryUpdatedAt        DateTime?                   @map("summary_updated_at")
@@ -787,10 +805,20 @@ model MessengerConversation {
   lastMessageAt           DateTime                    @default(now()) @map("last_message_at")
   linkedAt                DateTime?                   @map("linked_at")
   revokedAt               DateTime?                   @map("revoked_at")
+  assignedAdminId         String?                     @map("assigned_admin_id")
+  handoffReason           MessengerHandoffReason?     @map("handoff_reason")
+  handoffSummary          String?                     @map("handoff_summary") @db.Text
+  handoffVersion          Int                         @default(0) @map("handoff_version")
+  handoffRequestedAt      DateTime?                   @map("handoff_requested_at")
+  claimedAt               DateTime?                   @map("claimed_at")
+  firstHumanResponseAt    DateTime?                   @map("first_human_response_at")
+  humanEndedAt            DateTime?                   @map("human_ended_at")
+  adminLastReadAt         DateTime?                   @map("admin_last_read_at")
 
-  user       User?                       @relation(fields: [userId], references: [id], onDelete: SetNull)
-  messages   MessengerMessage[]
-  linkTokens MessengerAccountLinkToken[]
+  user          User?                       @relation(fields: [userId], references: [id], onDelete: SetNull)
+  assignedAdmin User?                       @relation("MessengerConversationAssignee", fields: [assignedAdminId], references: [id], onDelete: SetNull)
+  messages      MessengerMessage[]
+  linkTokens    MessengerAccountLinkToken[]
 
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
@@ -798,6 +826,9 @@ model MessengerConversation {
   @@unique([pageId, psid])
   @@index([userId, linkStatus])
   @@index([status, lastMessageAt])
+  @@index([status, handoffRequestedAt])
+  @@index([assignedAdminId, status, lastMessageAt])
+  @@index([pageId, status, lastMessageAt])
   @@map("messenger_conversations")
 }
 
@@ -813,6 +844,7 @@ model MessengerMessage {
   text               String?                        @db.Text
   deliveryStatus     MessengerMessageDeliveryStatus @map("delivery_status")
   occurredAt         DateTime?                      @map("occurred_at")
+  clientMessageId    String?                        @map("client_message_id") @db.VarChar(64)
 
   conversation MessengerConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
 
@@ -820,9 +852,24 @@ model MessengerMessage {
   updatedAt DateTime @updatedAt @map("updated_at")
 
   @@unique([pageId, messengerMessageId])
+  @@unique([conversationId, clientMessageId])
   @@index([conversationId, createdAt, id])
   @@index([deliveryStatus, createdAt])
   @@map("messenger_messages")
+}
+
+model MessengerPageSetting {
+  pageId      String   @id @map("page_id") @db.VarChar(191)
+  aiEnabled   Boolean  @default(true) @map("ai_enabled")
+  paused      Boolean  @default(false)
+  pauseReason String?  @map("pause_reason") @db.VarChar(500)
+  updatedById String?  @map("updated_by_id")
+  updatedBy   User?    @relation("MessengerPageSettingUpdater", fields: [updatedById], references: [id], onDelete: SetNull)
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@index([paused, aiEnabled])
+  @@map("messenger_page_settings")
 }
 
 model MessengerAccountLinkToken {

@@ -15,6 +15,8 @@ export type MessengerConfig = {
   memoryEnabled: boolean;
   accountLinkingEnabled: boolean;
   privateToolsEnabled: boolean;
+  humanHandoffEnabled: boolean;
+  adminReplyEnabled: boolean;
   contextRecentMessages: number;
   contextMaxChars: number;
   summaryTriggerMessages: number;
@@ -59,6 +61,11 @@ export function getMessengerConfig(config: ConfigService): MessengerConfig {
       config,
       "MESSENGER_PRIVATE_TOOLS_ENABLED",
     ),
+    humanHandoffEnabled: booleanValue(
+      config,
+      "MESSENGER_HUMAN_HANDOFF_ENABLED",
+    ),
+    adminReplyEnabled: booleanValue(config, "MESSENGER_ADMIN_REPLY_ENABLED"),
     contextRecentMessages: integerValue(
       config,
       "MESSENGER_CONTEXT_RECENT_MESSAGES",
