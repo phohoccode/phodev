@@ -15,6 +15,8 @@ import {
   GetWarrantyPolicyTool,
 } from "../../src/ai/tools/policy-tools";
 import type { MaintenanceService } from "../../src/maintenance/maintenance.service";
+import { SearchKnowledgeTool } from "../../src/ai/tools/search-knowledge.tool";
+import type { KnowledgeService } from "../../src/knowledge/knowledge.service";
 
 function config(overrides: Record<string, string> = {}) {
   const values: Record<string, string> = {
@@ -22,6 +24,8 @@ function config(overrides: Record<string, string> = {}) {
     AI_TOOL_MAX_SEARCH_RESULTS: "5",
     AI_TOOL_MAX_RESULT_CHARS: "6000",
     MESSENGER_AI_TOOL_TIMEOUT_MS: "3000",
+    MESSENGER_AI_KNOWLEDGE_ENABLED: "false",
+    KNOWLEDGE_MAX_RESULTS: "4",
     ...overrides,
   };
   return { get: (key: string) => values[key] } as ConfigService;
@@ -42,16 +46,24 @@ function productServiceMock() {
   >;
 }
 
-function registry() {
+function registry(
+  overrides: Record<string, string> = {},
+  knowledge?: Pick<KnowledgeService, "searchKnowledge">,
+) {
   const products = productServiceMock();
-  const settings = config();
+  const settings = config(overrides);
   const policies = new PublicPolicyService();
+  const searchKnowledge = knowledge
+    ? new SearchKnowledgeTool(knowledge as KnowledgeService, settings)
+    : undefined;
   const value = new AiToolRegistry(
     new SearchProductsTool(products as unknown as ProductsService, settings),
     new GetProductTool(products as unknown as ProductsService, settings),
     new CheckStockTool(products as unknown as ProductsService),
     new GetWarrantyPolicyTool(policies),
     new GetRefundPolicyTool(policies),
+    searchKnowledge,
+    settings,
   );
   return { registry: value, products };
 }
@@ -75,6 +87,38 @@ describe("Messenger AI public tools", () => {
         expect.objectContaining({ additionalProperties: false }),
       );
     }
+  });
+
+  it("exposes search_knowledge only when the Phase 4 flag is enabled", async () => {
+    const searchKnowledge = jest.fn().mockResolvedValue({
+      available: true,
+      queryMatched: false,
+      matches: [],
+      count: 0,
+      contextChars: 0,
+      documentIds: [],
+    });
+    const disabled = registry({}, { searchKnowledge }).registry;
+    const enabled = registry(
+      { MESSENGER_AI_KNOWLEDGE_ENABLED: "true" },
+      { searchKnowledge },
+    ).registry;
+
+    expect(disabled.definitions().map((item) => item.name)).not.toContain(
+      "search_knowledge",
+    );
+    await expect(
+      disabled.execute(
+        "search_knowledge",
+        '{"query":"cách mua","category":null,"limit":null}',
+      ),
+    ).resolves.toMatchObject({
+      ok: false,
+      error: { code: "UNKNOWN_TOOL" },
+    });
+    expect(enabled.definitions().map((item) => item.name)).toContain(
+      "search_knowledge",
+    );
   });
 
   it("rejects unknown tools, malformed JSON, and extra arguments", async () => {

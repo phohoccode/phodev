@@ -2,6 +2,7 @@ import { Module } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import OpenAI from "openai";
 import { MaintenanceModule } from "../maintenance/maintenance.module";
+import { KnowledgeModule } from "../knowledge/knowledge.module";
 import { PublicPolicyModule } from "../policies/public-policy.module";
 import { ProductsModule } from "../products/products.module";
 import { getAiConfig } from "./ai.config";
@@ -18,9 +19,15 @@ import {
   GetProductTool,
   SearchProductsTool,
 } from "./tools/product-tools";
+import { SearchKnowledgeTool } from "./tools/search-knowledge.tool";
 
 @Module({
-  imports: [ProductsModule, PublicPolicyModule, MaintenanceModule],
+  imports: [
+    ProductsModule,
+    PublicPolicyModule,
+    MaintenanceModule,
+    KnowledgeModule,
+  ],
   providers: [
     {
       provide: AI_RESPONSES_CLIENT,
@@ -47,6 +54,7 @@ import {
     CheckStockTool,
     GetWarrantyPolicyTool,
     GetRefundPolicyTool,
+    SearchKnowledgeTool,
     AiToolRegistry,
     AiToolExecutor,
     AiService,

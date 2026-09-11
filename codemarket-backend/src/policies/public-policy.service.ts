@@ -12,6 +12,16 @@ const MAX_SECTION_CONTENT_CHARS = 600;
 
 @Injectable()
 export class PublicPolicyService {
+  listPolicies() {
+    return Object.values(PUBLIC_POLICIES).map((policy) => ({
+      ...policy,
+      sections: policy.sections.map((section) => ({
+        ...section,
+        keywords: [...section.keywords],
+      })),
+    }));
+  }
+
   getPolicy(
     kind: PublicPolicyKind,
     query?: string,
