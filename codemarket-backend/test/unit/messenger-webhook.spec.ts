@@ -5,6 +5,8 @@ import { createHmac } from "crypto";
 import { MessengerController } from "../../src/messenger/messenger.controller";
 import { MessengerService } from "../../src/messenger/messenger.service";
 import { sanitizeRequestUrl } from "../../src/common/http/sanitize-request-url.util";
+import { AiService } from "../../src/ai/ai.service";
+import type { AiMessengerResult } from "../../src/ai/ai.types";
 
 const APP_SECRET = "test-app-secret";
 const VERIFY_TOKEN = "test-verify-token";
@@ -17,6 +19,7 @@ function config(overrides: Record<string, string> = {}) {
     META_PAGE_ID: "page-1",
     META_GRAPH_API_VERSION: "v26.0",
     META_MESSENGER_TEST_REPLY_ENABLED: "false",
+    MESSENGER_AI_ENABLED: "false",
     ...overrides,
   });
 }
@@ -52,6 +55,24 @@ function flushImmediate() {
   return new Promise<void>((resolve) => setImmediate(resolve));
 }
 
+async function flushDispatch() {
+  await flushImmediate();
+  await flushImmediate();
+}
+
+type AiReplyGenerator = Pick<AiService, "generateMessengerReply">;
+
+function aiServiceMock(): jest.Mocked<AiReplyGenerator> {
+  return { generateMessengerReply: jest.fn() };
+}
+
+function createMessengerService(
+  overrides: Record<string, string> = {},
+  aiService: AiReplyGenerator = aiServiceMock(),
+) {
+  return new MessengerService(config(overrides), aiService);
+}
+
 describe("Messenger webhook", () => {
   it("redacts the verify token from request URLs used by logging", () => {
     const sanitized = sanitizeRequestUrl(
@@ -67,11 +88,13 @@ describe("Messenger webhook", () => {
     let baseUrl: string;
 
     beforeAll(async () => {
+      const aiService = aiServiceMock();
       const moduleRef = await Test.createTestingModule({
         controllers: [MessengerController],
         providers: [
           MessengerService,
           { provide: ConfigService, useValue: config() },
+          { provide: AiService, useValue: aiService },
         ],
       }).compile();
 
@@ -169,7 +192,7 @@ describe("Messenger webhook", () => {
     let service: MessengerService;
 
     beforeEach(() => {
-      service = new MessengerService(config());
+      service = createMessengerService();
     });
 
     it("extracts PSID, page id, MID, text, and timestamp", () => {
@@ -232,9 +255,9 @@ describe("Messenger webhook", () => {
     });
 
     it("keeps Send API failures outside the webhook acknowledgement path", async () => {
-      service = new MessengerService(
-        config({ META_MESSENGER_TEST_REPLY_ENABLED: "true" }),
-      );
+      service = createMessengerService({
+        META_MESSENGER_TEST_REPLY_ENABLED: "true",
+      });
       jest
         .spyOn(service, "sendTextMessage")
         .mockRejectedValue(new Error("provider unavailable"));
@@ -254,7 +277,7 @@ describe("Messenger webhook", () => {
     });
 
     it("can verify and receive while the Page access token is absent", () => {
-      service = new MessengerService(config({ META_PAGE_ACCESS_TOKEN: "" }));
+      service = createMessengerService({ META_PAGE_ACCESS_TOKEN: "" });
       const payload = pagePayload([textEvent("mid-no-page-token")]);
       const rawBody = Buffer.from(JSON.stringify(payload));
 
@@ -267,6 +290,170 @@ describe("Messenger webhook", () => {
     });
   });
 
+  describe("AI integration", () => {
+    it("calls AI with only text and sends its successful reply to the PSID", async () => {
+      const aiService = aiServiceMock();
+      aiService.generateMessengerReply.mockResolvedValue({
+        ok: true,
+        text: "Xin chào bạn!",
+        model: "gpt-5.6-luna",
+      });
+      const service = createMessengerService(
+        { MESSENGER_AI_ENABLED: "true" },
+        aiService,
+      );
+      const send = jest.spyOn(service, "sendTextMessage").mockResolvedValue();
+      const payload = pagePayload([textEvent("mid-ai", "Xin chào")]);
+      const rawBody = Buffer.from(JSON.stringify(payload));
+
+      service.acceptWebhook(rawBody, signature(rawBody), payload);
+      await flushDispatch();
+
+      expect(aiService.generateMessengerReply).toHaveBeenCalledWith({
+        text: "Xin chào",
+      });
+      expect(send).toHaveBeenCalledWith("user-1", "Xin chào bạn!");
+    });
+
+    it("sends the safe fallback when AI returns a failure", async () => {
+      const aiService = aiServiceMock();
+      aiService.generateMessengerReply.mockResolvedValue({
+        ok: false,
+        reason: "timeout",
+        fallbackText: "Vui lòng thử lại sau.",
+      });
+      const service = createMessengerService(
+        { MESSENGER_AI_ENABLED: "true" },
+        aiService,
+      );
+      const send = jest.spyOn(service, "sendTextMessage").mockResolvedValue();
+      const payload = pagePayload([textEvent("mid-fallback", "Hỗ trợ tôi")]);
+      const rawBody = Buffer.from(JSON.stringify(payload));
+
+      service.acceptWebhook(rawBody, signature(rawBody), payload);
+      await flushDispatch();
+
+      expect(send).toHaveBeenCalledWith("user-1", "Vui lòng thử lại sau.");
+    });
+
+    it("does not call AI for echoes, receipts, or attachment-only events", async () => {
+      const aiService = aiServiceMock();
+      const service = createMessengerService(
+        { MESSENGER_AI_ENABLED: "true" },
+        aiService,
+      );
+      const events = [
+        textEvent("mid-echo-ai", "hello", {
+          message: { mid: "mid-echo-ai", text: "hello", is_echo: true },
+        }),
+        { sender: { id: "user-1" }, delivery: { mids: ["mid-delivery"] } },
+        { sender: { id: "user-1" }, read: { watermark: 123 } },
+        {
+          sender: { id: "user-1" },
+          recipient: { id: "page-1" },
+          message: { mid: "mid-attachment", attachments: [{ type: "image" }] },
+        },
+      ];
+      const payload = pagePayload(events);
+      const rawBody = Buffer.from(JSON.stringify(payload));
+
+      service.acceptWebhook(rawBody, signature(rawBody), payload);
+      await flushDispatch();
+
+      expect(aiService.generateMessengerReply).not.toHaveBeenCalled();
+    });
+
+    it("keeps the Phase 1 test reply and does not call AI", async () => {
+      const aiService = aiServiceMock();
+      const service = createMessengerService(
+        {
+          META_MESSENGER_TEST_REPLY_ENABLED: "true",
+          MESSENGER_AI_ENABLED: "true",
+        },
+        aiService,
+      );
+      const send = jest.spyOn(service, "sendTextMessage").mockResolvedValue();
+      const payload = pagePayload([textEvent("mid-test-precedence")]);
+      const rawBody = Buffer.from(JSON.stringify(payload));
+
+      service.acceptWebhook(rawBody, signature(rawBody), payload);
+      await flushDispatch();
+
+      expect(aiService.generateMessengerReply).not.toHaveBeenCalled();
+      expect(send).toHaveBeenCalledTimes(1);
+      expect(send).toHaveBeenCalledWith(
+        "user-1",
+        "CodeMarket đã nhận được tin nhắn của bạn.",
+      );
+    });
+
+    it("does not call AI or send when both automated reply flags are disabled", async () => {
+      const aiService = aiServiceMock();
+      const service = createMessengerService({}, aiService);
+      const send = jest.spyOn(service, "sendTextMessage").mockResolvedValue();
+      const payload = pagePayload([textEvent("mid-disabled", "Xin chào")]);
+      const rawBody = Buffer.from(JSON.stringify(payload));
+
+      service.acceptWebhook(rawBody, signature(rawBody), payload);
+      await flushDispatch();
+
+      expect(aiService.generateMessengerReply).not.toHaveBeenCalled();
+      expect(send).not.toHaveBeenCalled();
+    });
+
+    it("does not duplicate an AI request or reply for a repeated MID", async () => {
+      const aiService = aiServiceMock();
+      aiService.generateMessengerReply.mockResolvedValue({
+        ok: true,
+        text: "Một phản hồi",
+        model: "gpt-5.6-luna",
+      });
+      const service = createMessengerService(
+        { MESSENGER_AI_ENABLED: "true" },
+        aiService,
+      );
+      const send = jest.spyOn(service, "sendTextMessage").mockResolvedValue();
+      const payload = pagePayload([textEvent("mid-ai-duplicate", "Xin chào")]);
+      const rawBody = Buffer.from(JSON.stringify(payload));
+
+      service.acceptWebhook(rawBody, signature(rawBody), payload);
+      service.acceptWebhook(rawBody, signature(rawBody), payload);
+      await flushDispatch();
+
+      expect(aiService.generateMessengerReply).toHaveBeenCalledTimes(1);
+      expect(send).toHaveBeenCalledTimes(1);
+    });
+
+    it("acknowledgement dispatch does not wait for AI completion", async () => {
+      let resolveAi!: (result: AiMessengerResult) => void;
+      const pendingAi = new Promise<AiMessengerResult>((resolve) => {
+        resolveAi = resolve;
+      });
+      const aiService = aiServiceMock();
+      aiService.generateMessengerReply.mockReturnValue(pendingAi);
+      const service = createMessengerService(
+        { MESSENGER_AI_ENABLED: "true" },
+        aiService,
+      );
+      const send = jest.spyOn(service, "sendTextMessage").mockResolvedValue();
+      const payload = pagePayload([textEvent("mid-pending", "Xin chào")]);
+      const rawBody = Buffer.from(JSON.stringify(payload));
+
+      expect(
+        service.acceptWebhook(rawBody, signature(rawBody), payload),
+      ).toBeUndefined();
+      expect(aiService.generateMessengerReply).not.toHaveBeenCalled();
+
+      await flushImmediate();
+      expect(aiService.generateMessengerReply).toHaveBeenCalledTimes(1);
+      expect(send).not.toHaveBeenCalled();
+
+      resolveAi({ ok: true, text: "Đã xong", model: "gpt-5.6-luna" });
+      await flushDispatch();
+      expect(send).toHaveBeenCalledWith("user-1", "Đã xong");
+    });
+  });
+
   describe("Send API", () => {
     afterEach(() => {
       jest.restoreAllMocks();
@@ -276,7 +463,7 @@ describe("Messenger webhook", () => {
       const fetchMock = jest
         .spyOn(global, "fetch")
         .mockResolvedValue(new Response("{}", { status: 200 }));
-      const service = new MessengerService(config());
+      const service = createMessengerService();
 
       await service.sendTextMessage("user-1", "test reply");
 
@@ -297,7 +484,7 @@ describe("Messenger webhook", () => {
         .mockResolvedValue(
           new Response("sensitive provider detail", { status: 500 }),
         );
-      const service = new MessengerService(config());
+      const service = createMessengerService();
 
       await expect(
         service.sendTextMessage("user-1", "test reply"),

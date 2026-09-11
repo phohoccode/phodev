@@ -2,12 +2,14 @@ import {
   BadGatewayException,
   BadRequestException,
   ForbiddenException,
+  Inject,
   Injectable,
   Logger,
   ServiceUnavailableException,
 } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { createHash, createHmac, timingSafeEqual } from "crypto";
+import { AiService } from "../ai/ai.service";
 import {
   getMessengerConfig,
   MESSENGER_DEDUPE_TTL_MS,
@@ -26,7 +28,11 @@ export class MessengerService {
   private readonly logger = new Logger(MessengerService.name);
   private readonly processedMessageIds = new Map<string, number>();
 
-  constructor(private readonly configService: ConfigService) {}
+  constructor(
+    private readonly configService: ConfigService,
+    @Inject(AiService)
+    private readonly aiService: Pick<AiService, "generateMessengerReply">,
+  ) {}
 
   verifyWebhook(mode?: string, token?: string) {
     const expectedToken = getMessengerConfig(this.configService).verifyToken;
@@ -220,26 +226,59 @@ export class MessengerService {
 
   private async processMessages(messages: MessengerTextMessage[]) {
     const config = getMessengerConfig(this.configService);
-    if (!config.testReplyEnabled) return;
+    if (config.testReplyEnabled) {
+      if (config.aiEnabled) {
+        this.logger.warn(
+          JSON.stringify({
+            event: "messenger_auto_reply_flag_conflict",
+            behavior: "test_reply_precedence",
+          }),
+        );
+      }
+
+      await Promise.all(
+        messages.map(async (message) => {
+          if (message.text.trim().toLowerCase() !== TEST_MESSAGE) return;
+
+          try {
+            await this.sendTextMessage(message.senderPsid, TEST_REPLY);
+          } catch (error) {
+            this.logReplyFailure("messenger_test_reply_failed", message, error);
+          }
+        }),
+      );
+      return;
+    }
+
+    if (!config.aiEnabled) return;
 
     await Promise.all(
       messages.map(async (message) => {
-        if (message.text.trim().toLowerCase() !== TEST_MESSAGE) return;
+        const result = await this.aiService.generateMessengerReply({
+          text: message.text,
+        });
+        const reply = result.ok ? result.text : result.fallbackText;
 
         try {
-          await this.sendTextMessage(message.senderPsid, TEST_REPLY);
+          await this.sendTextMessage(message.senderPsid, reply);
         } catch (error) {
-          this.logger.error(
-            JSON.stringify({
-              event: "messenger_test_reply_failed",
-              mid: message.mid,
-              reason:
-                error instanceof Error
-                  ? error.constructor.name
-                  : "unknown_error",
-            }),
-          );
+          this.logReplyFailure("messenger_ai_reply_failed", message, error);
         }
+      }),
+    );
+  }
+
+  private logReplyFailure(
+    event: "messenger_test_reply_failed" | "messenger_ai_reply_failed",
+    message: MessengerTextMessage,
+    error: unknown,
+  ) {
+    this.logger.error(
+      JSON.stringify({
+        event,
+        mid: message.mid,
+        reason:
+          error instanceof Error ? error.constructor.name : "unknown_error",
       }),
     );
   }

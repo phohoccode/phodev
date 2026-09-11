@@ -12,6 +12,7 @@ export type MessengerConfig = {
   pageId?: string;
   graphApiVersion: string;
   testReplyEnabled: boolean;
+  aiEnabled: boolean;
 };
 
 export function getMessengerConfig(config: ConfigService): MessengerConfig {
@@ -35,6 +36,9 @@ export function getMessengerConfig(config: ConfigService): MessengerConfig {
       clean(
         config.get<string>("META_MESSENGER_TEST_REPLY_ENABLED"),
       )?.toLowerCase() === "true",
+    aiEnabled:
+      clean(config.get<string>("MESSENGER_AI_ENABLED"))?.toLowerCase() ===
+      "true",
   };
 }
 

@@ -46,6 +46,7 @@
     "class-validator": "^0.14.1",
     "helmet": "^8.2.0",
     "nodemailer": "^8.0.10",
+    "openai": "^6.49.0",
     "passport": "^0.7.0",
     "passport-jwt": "^4.0.1",
     "reflect-metadata": "^0.2.2",

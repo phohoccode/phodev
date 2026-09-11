@@ -1,0 +1,56 @@
+import type OpenAI from "openai";
+
+export type AiMessengerRequest = {
+  text: string;
+};
+
+export type AiUsage = {
+  inputTokens: number;
+  outputTokens: number;
+  totalTokens: number;
+};
+
+export type AiFailureReason =
+  | "disabled"
+  | "configuration"
+  | "input_too_long"
+  | "timeout"
+  | "rate_limit"
+  | "authentication"
+  | "server_error"
+  | "connection"
+  | "empty_response"
+  | "unexpected";
+
+export type AiMessengerResult =
+  | {
+      ok: true;
+      text: string;
+      model: string;
+      usage?: AiUsage;
+    }
+  | {
+      ok: false;
+      reason: AiFailureReason;
+      fallbackText: string;
+    };
+
+export type AiSdkResponse = {
+  output_text?: unknown;
+  usage?: {
+    input_tokens?: unknown;
+    output_tokens?: unknown;
+    total_tokens?: unknown;
+  } | null;
+};
+
+export interface AiResponsesClient {
+  responses: {
+    create(
+      body: OpenAI.Responses.ResponseCreateParamsNonStreaming,
+      options?: OpenAI.RequestOptions,
+    ): Promise<AiSdkResponse>;
+  };
+}
+
+export const AI_RESPONSES_CLIENT = Symbol("AI_RESPONSES_CLIENT");
