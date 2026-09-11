@@ -1,6 +1,7 @@
 import { Injectable, Logger, NestMiddleware } from '@nestjs/common';
 import { randomUUID } from 'crypto';
 import type { NextFunction, Request, Response } from 'express';
+import { sanitizeRequestUrl } from '../http/sanitize-request-url.util';
 
 type RequestWithUser = Request & {
   id?: string;
@@ -37,7 +38,7 @@ export class RequestLoggingMiddleware implements NestMiddleware {
         JSON.stringify({
           requestId,
           method: request.method,
-          url: request.originalUrl,
+          url: sanitizeRequestUrl(request.originalUrl),
           status: response.statusCode,
           responseTimeMs: Math.round(durationMs),
           userId,

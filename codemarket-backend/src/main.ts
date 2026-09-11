@@ -4,7 +4,6 @@ import { NestFactory } from "@nestjs/core";
 import { NestExpressApplication } from "@nestjs/platform-express";
 import { DocumentBuilder, SwaggerModule } from "@nestjs/swagger";
 import type { Request, Response, NextFunction } from "express";
-import { json, urlencoded } from "express";
 import helmet from "helmet";
 import { AppModule } from "./app.module";
 import { HttpExceptionFilter } from "./common/filters/http-exception.filter";
@@ -24,7 +23,11 @@ function parseOriginList(value?: string) {
     .filter(Boolean);
 }
 
-function parseCookies(request: Request, _response: Response, next: NextFunction) {
+function parseCookies(
+  request: Request,
+  _response: Response,
+  next: NextFunction,
+) {
   const cookieHeader = request.headers.cookie;
   (request as Request & { cookies?: Record<string, string> }).cookies = {};
   if (cookieHeader) {
@@ -40,7 +43,9 @@ function parseCookies(request: Request, _response: Response, next: NextFunction)
 }
 
 async function bootstrap() {
-  const app = await NestFactory.create<NestExpressApplication>(AppModule);
+  const app = await NestFactory.create<NestExpressApplication>(AppModule, {
+    rawBody: true,
+  });
   const configService = app.get(ConfigService);
   const configuredOrigins = [
     ...parseOriginList(configService.get<string>("ALLOWED_ORIGINS")),
@@ -59,15 +64,12 @@ async function bootstrap() {
   app.set("trust proxy", 1);
   app.disable("x-powered-by");
   app.use(helmet());
-  app.use(
-    json({ limit: configService.get<string>("JSON_BODY_LIMIT") ?? "1mb" }),
-  );
-  app.use(
-    urlencoded({
-      extended: true,
-      limit: configService.get<string>("JSON_BODY_LIMIT") ?? "1mb",
-    }),
-  );
+  const bodyLimit = configService.get<string>("JSON_BODY_LIMIT") ?? "1mb";
+  app.useBodyParser("json", { limit: bodyLimit });
+  app.useBodyParser("urlencoded", {
+    extended: true,
+    limit: bodyLimit,
+  });
   app.use(parseCookies);
   app.use("/auth/google", (request: Request, response: Response) => {
     response.redirect(307, `/api${request.originalUrl}`);

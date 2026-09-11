@@ -1,5 +1,6 @@
 import { ArgumentsHost, Catch, ExceptionFilter, HttpException, HttpStatus, Logger } from '@nestjs/common';
 import type { Request, Response } from 'express';
+import { sanitizeRequestUrl } from '../http/sanitize-request-url.util';
 import { translateErrorMessage } from '../i18n/error-message.util';
 
 @Catch()
@@ -34,11 +35,12 @@ export class HttpExceptionFilter implements ExceptionFilter {
       typeof (body as { maintenance?: unknown }).maintenance === 'object'
         ? (body as { maintenance: Record<string, unknown> }).maintenance
         : undefined;
+    const safePath = sanitizeRequestUrl(request.url);
     const errorLog = {
       requestId: request.header('x-request-id'),
       status,
       method: request.method,
-      path: request.url,
+      path: safePath,
       message: rawMessage,
       stack:
         process.env.NODE_ENV !== 'production' && exception instanceof Error
@@ -52,7 +54,7 @@ export class HttpExceptionFilter implements ExceptionFilter {
           event: 'maintenance_request_blocked',
           status,
           method: request.method,
-          path: request.url,
+          path: safePath,
         }),
       );
     } else if (status >= HttpStatus.INTERNAL_SERVER_ERROR) {
@@ -67,7 +69,7 @@ export class HttpExceptionFilter implements ExceptionFilter {
       ...(code ? { code } : {}),
       ...(maintenance ? { maintenance } : {}),
       message,
-      path: request.url,
+      path: safePath,
       timestamp: new Date().toISOString(),
     });
   }
