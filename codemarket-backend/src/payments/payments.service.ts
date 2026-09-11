@@ -73,7 +73,9 @@ export class PaymentsService {
     }
 
     if (order.userId !== userId) {
-      throw new ForbiddenException("Bạn không có quyền thanh toán đơn hàng này.");
+      throw new ForbiddenException(
+        "Bạn không có quyền thanh toán đơn hàng này.",
+      );
     }
 
     if (order.status === OrderStatus.paid) {
@@ -222,7 +224,9 @@ export class PaymentsService {
     }
 
     if (role !== RoleName.admin && payment.userId !== userId) {
-      throw new ForbiddenException("Bạn không có quyền xem giao dịch thanh toán này.");
+      throw new ForbiddenException(
+        "Bạn không có quyền xem giao dịch thanh toán này.",
+      );
     }
 
     return this.serializePayment(payment);
@@ -407,7 +411,12 @@ export class PaymentsService {
     }
   }
 
-  private paginate(items: unknown[], total: number, page: number, limit: number) {
+  private paginate(
+    items: unknown[],
+    total: number,
+    page: number,
+    limit: number,
+  ) {
     const totalPages = Math.max(1, Math.ceil(total / limit));
     return {
       items,
@@ -438,7 +447,9 @@ export class PaymentsService {
     }
 
     if (order.userId !== userId) {
-      throw new ForbiddenException("Bạn không có quyền thanh toán đơn hàng này.");
+      throw new ForbiddenException(
+        "Bạn không có quyền thanh toán đơn hàng này.",
+      );
     }
 
     if (order.status === OrderStatus.paid) {
@@ -462,14 +473,15 @@ export class PaymentsService {
     const expiredPayment = activePayment
       ? undefined
       : order.payments.find(
-      (payment) =>
-        payment.method === PaymentMethod.payos &&
-        payment.status === PaymentStatus.pending &&
-        payment.checkoutUrl &&
-        (this.isPayosPaymentExpired(payment) ||
-          this.isTerminalPayosProviderStatus(payment)),
+          (payment) =>
+            payment.method === PaymentMethod.payos &&
+            payment.status === PaymentStatus.pending &&
+            payment.checkoutUrl &&
+            (this.isPayosPaymentExpired(payment) ||
+              this.isTerminalPayosProviderStatus(payment)),
         );
-    const expiredPaymentIdentifier = expiredPayment?.providerTransactionId ??
+    const expiredPaymentIdentifier =
+      expiredPayment?.providerTransactionId ??
       (expiredPayment?.orderCode ? Number(expiredPayment.orderCode) : null);
     if (expiredPaymentIdentifier) {
       const reconciled = await this.reconcilePayosPayment(
@@ -480,7 +492,10 @@ export class PaymentsService {
       );
       if (reconciled.status !== OrderStatus.pending) return reconciled;
       const providerStatus = reconciled.payment?.providerStatus?.toUpperCase();
-      if (!providerStatus || !["CANCELLED", "EXPIRED", "FAILED"].includes(providerStatus)) {
+      if (
+        !providerStatus ||
+        !["CANCELLED", "EXPIRED", "FAILED"].includes(providerStatus)
+      ) {
         throw new ConflictException(
           "Phiên thanh toán cũ đang được xác minh. Vui lòng thử lại sau ít giây.",
         );
@@ -681,12 +696,17 @@ export class PaymentsService {
     });
 
     if (!payment) {
-      return { success: true, message: "Không tìm thấy giao dịch thanh toán, bỏ qua webhook." };
+      return {
+        success: true,
+        message: "Không tìm thấy giao dịch thanh toán, bỏ qua webhook.",
+      };
     }
 
     const amountMatched = Math.round(Number(payment.amount)) === data.amount;
     if (!amountMatched) {
-      throw new BadRequestException("Số tiền thanh toán không khớp với đơn hàng.");
+      throw new BadRequestException(
+        "Số tiền thanh toán không khớp với đơn hàng.",
+      );
     }
     if (
       payment.providerTransactionId &&
@@ -768,20 +788,18 @@ export class PaymentsService {
       include: { order: true },
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     });
-    if (!payment || payment.order.status !== OrderStatus.pending) return current;
+    if (!payment || payment.order.status !== OrderStatus.pending)
+      return current;
 
     const providerIdentifier =
       payment.providerTransactionId ??
       (payment.orderCode ? Number(payment.orderCode) : null);
     if (!providerIdentifier) return current;
 
-    let providerPayment: Awaited<
-      ReturnType<PayosService["getPaymentLink"]>
-    >;
+    let providerPayment: Awaited<ReturnType<PayosService["getPaymentLink"]>>;
     try {
-      providerPayment = await this.payosService.getPaymentLink(
-        providerIdentifier,
-      );
+      providerPayment =
+        await this.payosService.getPaymentLink(providerIdentifier);
     } catch (error) {
       this.logger.warn(
         JSON.stringify({
@@ -927,6 +945,50 @@ export class PaymentsService {
     };
   }
 
+  async getMessengerPaymentStatus(userId: string, identifier: string) {
+    const order = await this.prisma.order.findFirst({
+      where: {
+        userId,
+        deletedAt: null,
+        OR: [{ id: identifier }, { orderNumber: identifier }],
+      },
+      select: {
+        orderNumber: true,
+        status: true,
+        paidAt: true,
+        payments: {
+          select: {
+            status: true,
+            method: true,
+            amount: true,
+            expiredAt: true,
+            paidAt: true,
+            createdAt: true,
+          },
+          orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+          take: 1,
+        },
+      },
+    });
+    if (!order) return null;
+    const payment = order.payments[0];
+    const status =
+      payment?.status === PaymentStatus.pending &&
+      payment.expiredAt &&
+      payment.expiredAt <= new Date()
+        ? "EXPIRED"
+        : (payment?.status ?? "NOT_STARTED").toUpperCase();
+    return {
+      orderNumber: order.orderNumber,
+      orderStatus: order.status,
+      paymentStatus: status,
+      method: payment?.method ?? null,
+      amount: payment ? Number(payment.amount) : null,
+      paidAt: payment?.paidAt ?? order.paidAt,
+      createdAt: payment?.createdAt ?? null,
+    };
+  }
+
   private serializePayment(payment: any) {
     const providerData =
       payment.providerData && typeof payment.providerData === "object"
@@ -945,9 +1007,7 @@ export class PaymentsService {
     };
     const hasBankDetails = Object.values(bank).some(Boolean);
     const storedProviderStatus =
-      typeof providerData.status === "string"
-        ? providerData.status
-        : undefined;
+      typeof providerData.status === "string" ? providerData.status : undefined;
     const paymentExpired = this.isPayosPaymentExpired(payment);
     return {
       id: payment.id,
@@ -992,8 +1052,12 @@ export class PaymentsService {
       },
     });
     if (!payment || payment.method !== PaymentMethod.payos) return;
-    if (Math.round(Number(payment.amount)) !== Math.round(Number(data.amount))) {
-      throw new BadRequestException("Số tiền thanh toán không khớp với đơn hàng.");
+    if (
+      Math.round(Number(payment.amount)) !== Math.round(Number(data.amount))
+    ) {
+      throw new BadRequestException(
+        "Số tiền thanh toán không khớp với đơn hàng.",
+      );
     }
     if (
       payment.orderCode &&

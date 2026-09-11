@@ -42,10 +42,11 @@ export function LoginForm() {
     try {
       await login({ email, password });
       const user = await refreshUser();
-      const requestedPath = searchParams.get("next");
+      const requestedPath = safeNextPath(searchParams.get("next"));
       router.push(
         user?.role.name === "admin"
-          ? requestedPath?.startsWith("/admin")
+          ? requestedPath?.startsWith("/admin") ||
+            requestedPath === "/account/connect-messenger"
             ? requestedPath
             : "/admin"
           : (requestedPath ?? "/dashboard"),
@@ -67,9 +68,7 @@ export function LoginForm() {
             <LogIn className="h-6 w-6" />
           </span>
           <div>
-            <h1 className="neo-section-title">
-              {VI.AUTH.LOGIN}
-            </h1>
+            <h1 className="neo-section-title">{VI.AUTH.LOGIN}</h1>
             <p className="text-sm font-semibold text-muted">
               Truy cập tài khoản CodeMarket của bạn.
             </p>
@@ -168,4 +167,16 @@ export function LoginForm() {
       <Toast message={error} type="error" />
     </>
   );
+}
+
+function safeNextPath(value: string | null) {
+  if (
+    !value ||
+    !value.startsWith("/") ||
+    value.startsWith("//") ||
+    value.includes("\\")
+  ) {
+    return undefined;
+  }
+  return value;
 }

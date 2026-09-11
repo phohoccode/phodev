@@ -1,6 +1,8 @@
 const SENSITIVE_QUERY_PARAMETERS = new Set([
   "access_token",
   "hub.verify_token",
+  "token",
+  "link_token",
 ]);
 
 export function sanitizeRequestUrl(value: string) {
@@ -14,7 +16,7 @@ export function sanitizeRequestUrl(value: string) {
     return `${parsed.pathname}${parsed.search}`;
   } catch {
     return value.replace(
-      /([?&](?:access_token|hub\.verify_token)=)[^&#]*/gi,
+      /([?&](?:access_token|hub\.verify_token|token|link_token)=)[^&#]*/gi,
       "$1[REDACTED]",
     );
   }

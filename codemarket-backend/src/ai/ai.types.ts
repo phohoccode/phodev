@@ -2,6 +2,24 @@ import type OpenAI from "openai";
 
 export type AiMessengerRequest = {
   text: string;
+  conversation?: {
+    summary?: string;
+    recentMessages: Array<{
+      role: "user" | "assistant";
+      content: string;
+    }>;
+  };
+  toolContext?: {
+    conversationId: string;
+    linkedUserId?: string;
+    linked: boolean;
+    canRequestAccountLink?: boolean;
+  };
+};
+
+export type AiMessengerSummaryRequest = {
+  previousSummary?: string;
+  messages: Array<{ role: "user" | "assistant"; content: string }>;
 };
 
 export type AiUsage = {
@@ -31,6 +49,7 @@ export type AiMessengerResult =
       text: string;
       model: string;
       usage?: AiUsage;
+      requestedActions?: Array<"REQUEST_ACCOUNT_LINK">;
     }
   | {
       ok: false;

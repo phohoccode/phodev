@@ -20,6 +20,17 @@ import {
   SearchProductsTool,
 } from "./tools/product-tools";
 import { SearchKnowledgeTool } from "./tools/search-knowledge.tool";
+import { OrdersModule } from "../orders/orders.module";
+import { PaymentsModule } from "../payments/payments.module";
+import { RefundsModule } from "../refunds/refunds.module";
+import { MessengerPersistenceModule } from "../messenger/messenger-persistence.module";
+import {
+  GetMyOrdersTool,
+  GetOrderStatusTool,
+  GetPaymentStatusTool,
+  GetRefundStatusTool,
+  RequestAccountLinkTool,
+} from "./tools/messenger-private-tools";
 
 @Module({
   imports: [
@@ -27,6 +38,10 @@ import { SearchKnowledgeTool } from "./tools/search-knowledge.tool";
     PublicPolicyModule,
     MaintenanceModule,
     KnowledgeModule,
+    OrdersModule,
+    PaymentsModule,
+    RefundsModule,
+    MessengerPersistenceModule,
   ],
   providers: [
     {
@@ -55,6 +70,11 @@ import { SearchKnowledgeTool } from "./tools/search-knowledge.tool";
     GetWarrantyPolicyTool,
     GetRefundPolicyTool,
     SearchKnowledgeTool,
+    RequestAccountLinkTool,
+    GetMyOrdersTool,
+    GetOrderStatusTool,
+    GetPaymentStatusTool,
+    GetRefundStatusTool,
     AiToolRegistry,
     AiToolExecutor,
     AiService,

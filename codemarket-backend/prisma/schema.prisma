@@ -52,6 +52,41 @@ enum PaymentStatus {
   cancelled
 }
 
+enum MessengerConversationStatus {
+  ACTIVE
+  PAUSED
+}
+
+enum MessengerLinkStatus {
+  UNLINKED
+  PENDING
+  LINKED
+  REVOKED
+}
+
+enum MessengerMessageDirection {
+  INBOUND
+  OUTBOUND
+}
+
+enum MessengerMessageRole {
+  USER
+  ASSISTANT
+}
+
+enum MessengerMessageSenderType {
+  CUSTOMER
+  AI
+  SYSTEM
+}
+
+enum MessengerMessageDeliveryStatus {
+  RECEIVED
+  PENDING
+  SENT
+  FAILED
+}
+
 enum RefundStatus {
   REQUESTED
   APPROVED
@@ -394,6 +429,7 @@ model User {
   identities                 UserIdentity[]
   followedShops              ShopFollow[]                 @relation("ShopFollowFollower")
   walletAdjustmentsPerformed SellerWalletAdjustment[]     @relation("WalletAdjustmentPerformer")
+  messengerConversations     MessengerConversation[]
 
   createdAt  DateTime  @default(now()) @map("created_at")
   updatedAt  DateTime  @updatedAt @map("updated_at")
@@ -734,6 +770,76 @@ model Payment {
   @@index([orderId])
   @@index([userId])
   @@map("payments")
+}
+
+model MessengerConversation {
+  id                      String                      @id @default(cuid())
+  pageId                  String                      @map("page_id") @db.VarChar(191)
+  psid                    String                      @db.VarChar(191)
+  userId                  String?                     @map("user_id")
+  status                  MessengerConversationStatus @default(ACTIVE)
+  linkStatus              MessengerLinkStatus         @default(UNLINKED) @map("link_status")
+  summary                 String?                     @db.Text
+  summaryUpdatedAt        DateTime?                   @map("summary_updated_at")
+  summaryRevision         Int                         @default(0) @map("summary_revision")
+  summaryThroughMessageId String?                     @map("summary_through_message_id") @db.VarChar(191)
+  lastIntent              String?                     @map("last_intent") @db.VarChar(100)
+  lastMessageAt           DateTime                    @default(now()) @map("last_message_at")
+  linkedAt                DateTime?                   @map("linked_at")
+  revokedAt               DateTime?                   @map("revoked_at")
+
+  user       User?                       @relation(fields: [userId], references: [id], onDelete: SetNull)
+  messages   MessengerMessage[]
+  linkTokens MessengerAccountLinkToken[]
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@unique([pageId, psid])
+  @@index([userId, linkStatus])
+  @@index([status, lastMessageAt])
+  @@map("messenger_conversations")
+}
+
+model MessengerMessage {
+  id                 String                         @id @default(cuid())
+  conversationId     String                         @map("conversation_id")
+  pageId             String                         @map("page_id") @db.VarChar(191)
+  messengerMessageId String?                        @map("messenger_message_id") @db.VarChar(191)
+  direction          MessengerMessageDirection
+  role               MessengerMessageRole
+  senderType         MessengerMessageSenderType     @map("sender_type")
+  type               String                         @default("TEXT") @db.VarChar(32)
+  text               String?                        @db.Text
+  deliveryStatus     MessengerMessageDeliveryStatus @map("delivery_status")
+  occurredAt         DateTime?                      @map("occurred_at")
+
+  conversation MessengerConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@unique([pageId, messengerMessageId])
+  @@index([conversationId, createdAt, id])
+  @@index([deliveryStatus, createdAt])
+  @@map("messenger_messages")
+}
+
+model MessengerAccountLinkToken {
+  id             String    @id @default(cuid())
+  conversationId String    @map("conversation_id")
+  tokenHash      String    @unique @map("token_hash") @db.Char(64)
+  expiresAt      DateTime  @map("expires_at")
+  consumedAt     DateTime? @map("consumed_at")
+  revokedAt      DateTime? @map("revoked_at")
+
+  conversation MessengerConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([conversationId, createdAt])
+  @@index([expiresAt])
+  @@map("messenger_account_link_tokens")
 }
 
 model Review {

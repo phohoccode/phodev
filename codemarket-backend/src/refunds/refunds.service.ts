@@ -259,6 +259,47 @@ export class RefundsService {
     return this.serialize(refund);
   }
 
+  async getMessengerRefundStatus(buyerId: string, identifier: string) {
+    const refund = await this.prisma.refund.findFirst({
+      where: {
+        buyerId,
+        OR: [
+          { id: identifier },
+          { order: { id: identifier } },
+          { order: { orderNumber: identifier } },
+        ],
+      },
+      select: {
+        id: true,
+        status: true,
+        amount: true,
+        reason: true,
+        requestedAt: true,
+        reviewedAt: true,
+        completedAt: true,
+        rejectedAt: true,
+        updatedAt: true,
+        order: { select: { orderNumber: true } },
+        orderItem: { select: { productTitle: true } },
+      },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+    });
+    if (!refund) return null;
+    return {
+      refundId: refund.id,
+      orderNumber: refund.order.orderNumber,
+      productTitle: refund.orderItem.productTitle,
+      status: refund.status,
+      amount: Number(refund.amount),
+      reason: refund.reason,
+      requestedAt: refund.requestedAt,
+      reviewedAt: refund.reviewedAt,
+      completedAt: refund.completedAt,
+      rejectedAt: refund.rejectedAt,
+      updatedAt: refund.updatedAt,
+    };
+  }
+
   async updateDestination(
     buyerId: string,
     id: string,

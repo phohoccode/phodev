@@ -7,6 +7,8 @@ import { MessengerService } from "../../src/messenger/messenger.service";
 import { sanitizeRequestUrl } from "../../src/common/http/sanitize-request-url.util";
 import { AiService } from "../../src/ai/ai.service";
 import type { AiMessengerResult } from "../../src/ai/ai.types";
+import { MessengerConversationService } from "../../src/messenger/messenger-conversation.service";
+import { MessengerAccountLinkService } from "../../src/messenger/messenger-account-link.service";
 
 const APP_SECRET = "test-app-secret";
 const VERIFY_TOKEN = "test-verify-token";
@@ -61,17 +63,63 @@ async function flushDispatch() {
   await flushImmediate();
 }
 
-type AiReplyGenerator = Pick<AiService, "generateMessengerReply">;
+type AiReplyGenerator = Pick<
+  AiService,
+  "generateMessengerReply" | "summarizeMessengerConversation"
+>;
 
 function aiServiceMock(): jest.Mocked<AiReplyGenerator> {
-  return { generateMessengerReply: jest.fn() };
+  return {
+    generateMessengerReply: jest.fn(),
+    summarizeMessengerConversation: jest.fn(),
+  };
+}
+
+function persistenceMocks() {
+  const mids = new Set<string>();
+  const conversations = {
+    recordInbound: jest.fn(async (message: { mid: string }) => {
+      if (mids.has(message.mid)) return { duplicate: true };
+      mids.add(message.mid);
+      return {
+        duplicate: false,
+        messageId: `db-${message.mid}`,
+        context: {
+          conversationId: "conversation-1",
+          pageId: "page-1",
+          psid: "user-1",
+          linkStatus: "UNLINKED",
+        },
+      };
+    }),
+    getTrustedContext: jest.fn().mockResolvedValue({
+      conversationId: "conversation-1",
+      pageId: "page-1",
+      psid: "user-1",
+      linkStatus: "UNLINKED",
+    }),
+    buildContext: jest.fn().mockResolvedValue({ recentMessages: [] }),
+    createOutbound: jest.fn().mockResolvedValue({ id: "outbound-1" }),
+    markOutboundSent: jest.fn().mockResolvedValue(undefined),
+    markOutboundFailed: jest.fn().mockResolvedValue(undefined),
+    prepareSummary: jest.fn().mockResolvedValue(undefined),
+    applySummary: jest.fn().mockResolvedValue(true),
+  } as unknown as MessengerConversationService;
+  const links = { issue: jest.fn() } as unknown as MessengerAccountLinkService;
+  return { conversations, links };
 }
 
 function createMessengerService(
   overrides: Record<string, string> = {},
   aiService: AiReplyGenerator = aiServiceMock(),
 ) {
-  return new MessengerService(config(overrides), aiService);
+  const persistence = persistenceMocks();
+  return new MessengerService(
+    config(overrides),
+    aiService,
+    persistence.conversations,
+    persistence.links,
+  );
 }
 
 describe("Messenger webhook", () => {
@@ -84,18 +132,35 @@ describe("Messenger webhook", () => {
     expect(sanitized).toContain("hub.verify_token=%5BREDACTED%5D");
   });
 
+  it("redacts Messenger account-link tokens from request URLs", () => {
+    const sanitized = sanitizeRequestUrl(
+      "/account/connect-messenger?token=do-not-log&source=messenger",
+    );
+    expect(sanitized).not.toContain("do-not-log");
+    expect(sanitized).toContain("token=%5BREDACTED%5D");
+  });
+
   describe("HTTP contract and raw-body signature", () => {
     let app: NestExpressApplication;
     let baseUrl: string;
 
     beforeAll(async () => {
       const aiService = aiServiceMock();
+      const persistence = persistenceMocks();
       const moduleRef = await Test.createTestingModule({
         controllers: [MessengerController],
         providers: [
           MessengerService,
           { provide: ConfigService, useValue: config() },
           { provide: AiService, useValue: aiService },
+          {
+            provide: MessengerConversationService,
+            useValue: persistence.conversations,
+          },
+          {
+            provide: MessengerAccountLinkService,
+            useValue: persistence.links,
+          },
         ],
       }).compile();
 
@@ -238,7 +303,7 @@ describe("Messenger webhook", () => {
       expect(service.extractTextMessages(pagePayload(events))).toEqual([]);
     });
 
-    it("handles every entry and messaging event and deduplicates repeated MIDs", () => {
+    it("normalizes every entry and leaves MID dedupe to persistent storage", () => {
       const payload = {
         object: "page",
         entry: [
@@ -249,10 +314,10 @@ describe("Messenger webhook", () => {
 
       expect(
         service.extractTextMessages(payload).map((item) => item.mid),
-      ).toEqual(["mid-a", "mid-b", "mid-c"]);
+      ).toEqual(["mid-a", "mid-b", "mid-c", "mid-a"]);
       expect(
         service.extractTextMessages(pagePayload([textEvent("mid-a")])),
-      ).toEqual([]);
+      ).toEqual([expect.objectContaining({ mid: "mid-a" })]);
     });
 
     it("keeps Send API failures outside the webhook acknowledgement path", async () => {
@@ -310,9 +375,13 @@ describe("Messenger webhook", () => {
       service.acceptWebhook(rawBody, signature(rawBody), payload);
       await flushDispatch();
 
-      expect(aiService.generateMessengerReply).toHaveBeenCalledWith({
-        text: "Xin chào",
-      });
+      expect(aiService.generateMessengerReply).toHaveBeenCalledWith(
+        expect.objectContaining({
+          text: "Xin chào",
+          conversation: { recentMessages: [] },
+          toolContext: expect.objectContaining({ linked: false }),
+        }),
+      );
       expect(send).toHaveBeenCalledWith("user-1", "Xin chào bạn!");
     });
 

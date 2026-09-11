@@ -1,4 +1,4 @@
-import { createHash } from 'node:crypto';
+import { createHash } from "node:crypto";
 import {
   BadRequestException,
   ConflictException,
@@ -6,7 +6,7 @@ import {
   Injectable,
   Logger,
   NotFoundException,
-} from '@nestjs/common';
+} from "@nestjs/common";
 import {
   OrderStatus,
   PaymentMethod,
@@ -14,12 +14,12 @@ import {
   Prisma,
   ProductStatus,
   RoleName,
-} from '@prisma/client';
-import { PrismaService } from '../prisma/prisma.service';
-import { CouponsService } from '../coupons/coupons.service';
-import { CreateOrderDto } from './dto/create-order.dto';
-import { OrderQueryDto } from './dto/order-query.dto';
-import { SellerApprovalService } from '../seller/seller-approval.service';
+} from "@prisma/client";
+import { PrismaService } from "../prisma/prisma.service";
+import { CouponsService } from "../coupons/coupons.service";
+import { CreateOrderDto } from "./dto/create-order.dto";
+import { OrderQueryDto } from "./dto/order-query.dto";
+import { SellerApprovalService } from "../seller/seller-approval.service";
 
 const orderInclude = {
   items: {
@@ -36,7 +36,7 @@ const orderInclude = {
           },
           files: {
             where: { isActive: true, deletedAt: null },
-            orderBy: [{ createdAt: 'desc' as const }, { id: 'desc' as const }],
+            orderBy: [{ createdAt: "desc" as const }, { id: "desc" as const }],
             take: 20,
             select: {
               id: true,
@@ -59,7 +59,7 @@ const orderInclude = {
         select: { id: true, shopName: true, slug: true, userId: true },
       },
       refunds: {
-        orderBy: { requestedAt: 'desc' as const },
+        orderBy: { requestedAt: "desc" as const },
         take: 1,
         select: {
           id: true,
@@ -76,7 +76,7 @@ const orderInclude = {
     },
   },
   payments: {
-    orderBy: [{ createdAt: 'desc' as const }, { id: 'desc' as const }],
+    orderBy: [{ createdAt: "desc" as const }, { id: "desc" as const }],
     // Detail needs recent attempts for paymentAction. Older attempts are
     // available through the dedicated paginated payment-history endpoint.
     take: 20,
@@ -91,7 +91,7 @@ const orderInclude = {
 };
 
 const orderListPaymentInclude = {
-  orderBy: [{ createdAt: 'desc' as const }, { id: 'desc' as const }],
+  orderBy: [{ createdAt: "desc" as const }, { id: "desc" as const }],
   take: 20,
   select: {
     method: true,
@@ -109,7 +109,7 @@ const orderListCouponRedemptionInclude = {
   },
 };
 
-type PaymentAction = 'RESUME' | 'RETRY' | 'NONE';
+type PaymentAction = "RESUME" | "RETRY" | "NONE";
 
 @Injectable()
 export class OrdersService {
@@ -133,7 +133,7 @@ export class OrdersService {
         userId,
         checkoutKey,
         existingOrder,
-        'existing_order_reused',
+        "existing_order_reused",
       );
     }
 
@@ -146,7 +146,7 @@ export class OrdersService {
       orderId: string;
       reused: boolean;
       realtimeNotifications?: Awaited<
-        ReturnType<CouponsService['reconcileCheckoutReservationCapacity']>
+        ReturnType<CouponsService["reconcileCheckoutReservationCapacity"]>
       >;
     };
 
@@ -160,13 +160,13 @@ export class OrdersService {
           if (concurrentOrder) {
             if (concurrentOrder.deletedAt) {
               this.logCheckoutEvent(
-                'conflict',
+                "conflict",
                 userId,
                 checkoutKey,
                 concurrentOrder.id,
               );
               throw new ConflictException(
-                'Lần thanh toán này không còn khả dụng.',
+                "Lần thanh toán này không còn khả dụng.",
               );
             }
             return {
@@ -194,13 +194,13 @@ export class OrdersService {
                     },
                   },
                 },
-                orderBy: { createdAt: 'asc' },
+                orderBy: { createdAt: "asc" },
               },
             },
           });
 
           if (!cart || cart.items.length === 0) {
-            throw new BadRequestException('Giỏ hàng đang trống.');
+            throw new BadRequestException("Giỏ hàng đang trống.");
           }
           const invalidItem = cart.items.find(
             (item) =>
@@ -209,13 +209,11 @@ export class OrdersService {
           );
           if (invalidItem) {
             throw new BadRequestException(
-              'Giỏ hàng có sản phẩm không còn khả dụng.',
+              "Giỏ hàng có sản phẩm không còn khả dụng.",
             );
           }
 
-          const productIds = cart.items
-            .map((item) => item.productId)
-            .sort();
+          const productIds = cart.items.map((item) => item.productId).sort();
           await tx.$queryRaw(
             Prisma.sql`SELECT id FROM products WHERE id IN (${Prisma.join(
               productIds,
@@ -258,7 +256,7 @@ export class OrdersService {
           });
           if (invalidVersion) {
             throw new BadRequestException(
-              'Giỏ hàng có sản phẩm chưa có phiên bản nguồn khả dụng.',
+              "Giỏ hàng có sản phẩm chưa có phiên bản nguồn khả dụng.",
             );
           }
 
@@ -267,7 +265,7 @@ export class OrdersService {
             cart.items.some((item) => item.product.sellerId === buyerSeller.id)
           ) {
             throw new BadRequestException(
-              'Bạn không thể mua sản phẩm của chính mình.',
+              "Bạn không thể mua sản phẩm của chính mình.",
             );
           }
 
@@ -287,8 +285,8 @@ export class OrdersService {
             finalPrice: number;
             coupon:
               | Awaited<
-                  ReturnType<CouponsService['validateForProduct']>
-                >['coupon']
+                  ReturnType<CouponsService["validateForProduct"]>
+                >["coupon"]
               | null;
           }> = [];
 
@@ -327,7 +325,7 @@ export class OrdersService {
           );
           const total = subtotal - discountTotal;
           if (total <= 0) {
-            throw new BadRequestException('Tổng thanh toán phải lớn hơn 0đ.');
+            throw new BadRequestException("Tổng thanh toán phải lớn hơn 0đ.");
           }
 
           const order = await tx.order.create({
@@ -370,7 +368,7 @@ export class OrdersService {
               (item) => item.productId === entry.item.productId,
             );
             if (!orderItem) {
-              throw new BadRequestException('Không thể tạo chi tiết đơn hàng.');
+              throw new BadRequestException("Không thể tạo chi tiết đơn hàng.");
             }
             await this.couponsService.reserveValidatedCoupon(tx, {
               couponId: entry.coupon.id,
@@ -401,12 +399,12 @@ export class OrdersService {
       ) {
         this.logger.warn(
           JSON.stringify({
-            event: 'checkout.transaction.deadlock_retry',
+            event: "checkout.transaction.deadlock_retry",
             userId,
             attempt: transactionAttempt + 1,
-            checkoutKeyHash: createHash('sha256')
+            checkoutKeyHash: createHash("sha256")
               .update(checkoutKey)
-              .digest('hex')
+              .digest("hex")
               .slice(0, 12),
           }),
         );
@@ -421,12 +419,12 @@ export class OrdersService {
         userId,
         checkoutKey,
         concurrentOrder,
-        'concurrent_create_resolved',
+        "concurrent_create_resolved",
       );
     }
 
     this.logCheckoutEvent(
-      result.reused ? 'transaction_order_reused' : 'order_created',
+      result.reused ? "transaction_order_reused" : "order_created",
       userId,
       checkoutKey,
       result.orderId,
@@ -449,7 +447,7 @@ export class OrdersService {
           payments: orderListPaymentInclude,
           couponRedemptions: orderListCouponRedemptionInclude,
         },
-        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
         skip: (page - 1) * limit,
         take: limit,
       }),
@@ -458,7 +456,7 @@ export class OrdersService {
     const items = orders.map((order) =>
       this.serializeOrder(order, {
         includePaymentDetails: false,
-        audience: 'buyer',
+        audience: "buyer",
       }),
     );
     const totalPages = Math.max(1, Math.ceil(total / limit));
@@ -473,6 +471,75 @@ export class OrdersService {
     };
   }
 
+  async findMessengerOrders(
+    userId: string,
+    options: { limit?: number; status?: OrderStatus } = {},
+  ) {
+    const limit = Math.min(10, Math.max(1, options.limit ?? 5));
+    const orders = await this.prisma.order.findMany({
+      where: {
+        userId,
+        deletedAt: null,
+        ...(options.status ? { status: options.status } : {}),
+      },
+      select: {
+        orderNumber: true,
+        status: true,
+        total: true,
+        paidAt: true,
+        createdAt: true,
+        items: {
+          select: { productTitle: true },
+          orderBy: { createdAt: "asc" },
+          take: 5,
+        },
+      },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+      take: limit,
+    });
+    return orders.map((order) => ({
+      orderNumber: order.orderNumber,
+      status: order.status,
+      total: Number(order.total),
+      paidAt: order.paidAt,
+      createdAt: order.createdAt,
+      products: order.items.map((item) => item.productTitle),
+    }));
+  }
+
+  async findMessengerOwnedOrder(userId: string, identifier: string) {
+    const order = await this.prisma.order.findFirst({
+      where: {
+        userId,
+        deletedAt: null,
+        OR: [{ id: identifier }, { orderNumber: identifier }],
+      },
+      select: {
+        orderNumber: true,
+        status: true,
+        total: true,
+        paidAt: true,
+        createdAt: true,
+        updatedAt: true,
+        items: {
+          select: { productTitle: true },
+          orderBy: { createdAt: "asc" },
+          take: 5,
+        },
+      },
+    });
+    if (!order) return null;
+    return {
+      orderNumber: order.orderNumber,
+      status: order.status,
+      total: Number(order.total),
+      paidAt: order.paidAt,
+      createdAt: order.createdAt,
+      updatedAt: order.updatedAt,
+      products: order.items.map((item) => item.productTitle),
+    };
+  }
+
   /**
    * Preserve the legacy GET /orders array contract used by the existing Web
    * application. Pagination lives at GET /orders/page for newer clients.
@@ -481,7 +548,7 @@ export class OrdersService {
     const orders = await this.prisma.order.findMany({
       where: { userId, deletedAt: null },
       include: orderInclude,
-      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     });
 
     return orders.map((order) => this.serializeOrder(order));
@@ -494,7 +561,7 @@ export class OrdersService {
         ...orderInclude,
         user: { select: { id: true, email: true, fullName: true } },
       },
-      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     });
 
     return orders.map((order) => this.serializeOrder(order));
@@ -507,7 +574,7 @@ export class OrdersService {
     });
 
     if (!seller) {
-      throw new NotFoundException('Không tìm thấy hồ sơ người bán.');
+      throw new NotFoundException("Không tìm thấy hồ sơ người bán.");
     }
 
     const orders = await this.prisma.order.findMany({
@@ -533,8 +600,8 @@ export class OrdersService {
                 files: {
                   where: { isActive: true, deletedAt: null },
                   orderBy: [
-                    { createdAt: 'desc' as const },
-                    { id: 'desc' as const },
+                    { createdAt: "desc" as const },
+                    { id: "desc" as const },
                   ],
                   take: 20,
                   select: {
@@ -556,7 +623,7 @@ export class OrdersService {
           },
         },
       },
-      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     });
 
     return orders.map((order) => this.serializeOrder(order));
@@ -569,14 +636,14 @@ export class OrdersService {
     });
 
     if (!order || order.deletedAt) {
-      throw new NotFoundException('Không tìm thấy đơn hàng.');
+      throw new NotFoundException("Không tìm thấy đơn hàng.");
     }
 
     if (role === RoleName.admin) {
       return this.serializeOrder(order);
     }
     if (order.userId === userId) {
-      return this.serializeOrder(order, { audience: 'buyer' });
+      return this.serializeOrder(order, { audience: "buyer" });
     }
 
     if (role === RoleName.seller) {
@@ -594,17 +661,17 @@ export class OrdersService {
       }
     }
 
-    throw new ForbiddenException('Bạn không có quyền xem đơn hàng này.');
+    throw new ForbiddenException("Bạn không có quyền xem đơn hàng này.");
   }
 
   private serializeOrder(
     order: any,
     options: {
       includePaymentDetails?: boolean;
-      audience?: 'buyer' | 'seller' | 'admin';
+      audience?: "buyer" | "seller" | "admin";
     } = {},
   ) {
-    const buyerSafe = options.audience === 'buyer';
+    const buyerSafe = options.audience === "buyer";
     const items = order.items.map((item: any) => ({
       id: item.id,
       productId: item.productId,
@@ -680,12 +747,12 @@ export class OrdersService {
     const activePayment = this.activePayosPayment(order.payments ?? []);
     const paymentAction: PaymentAction =
       order.status !== OrderStatus.pending
-        ? 'NONE'
+        ? "NONE"
         : activePayment
-          ? 'RESUME'
+          ? "RESUME"
           : this.canRetryPayment(order)
-            ? 'RETRY'
-            : 'NONE';
+            ? "RETRY"
+            : "NONE";
 
     const buyerPayload = {
       id: order.id,
@@ -698,7 +765,7 @@ export class OrdersService {
       createdAt: order.createdAt,
       paymentAction,
       paymentExpiresAt:
-        paymentAction === 'RESUME' ? (activePayment?.expiredAt ?? null) : null,
+        paymentAction === "RESUME" ? (activePayment?.expiredAt ?? null) : null,
       items,
       payments:
         options.includePaymentDetails === false
@@ -722,11 +789,11 @@ export class OrdersService {
 
   private serializeOrderPayment(payment: any) {
     const providerData =
-      payment.providerData && typeof payment.providerData === 'object'
+      payment.providerData && typeof payment.providerData === "object"
         ? (payment.providerData as Record<string, unknown>)
         : {};
     const storedProviderStatus =
-      typeof providerData.status === 'string' ? providerData.status : undefined;
+      typeof providerData.status === "string" ? providerData.status : undefined;
     const paymentExpired = this.isPaymentExpired(payment);
     return {
       id: payment.id,
@@ -775,9 +842,9 @@ export class OrdersService {
     return couponItems.every((item: any) => {
       const redemption = redemptions.get(item.id);
       if (!redemption) return false;
-      if (redemption.status === 'consumed') return true;
+      if (redemption.status === "consumed") return true;
       return (
-        redemption.status === 'reserved' &&
+        redemption.status === "reserved" &&
         new Date(redemption.expiresAt).getTime() > now
       );
     });
@@ -799,14 +866,14 @@ export class OrdersService {
 
   private isTerminalProviderStatus(payment: any) {
     const providerData =
-      payment.providerData && typeof payment.providerData === 'object'
+      payment.providerData && typeof payment.providerData === "object"
         ? (payment.providerData as Record<string, unknown>)
         : {};
     const providerStatus =
-      typeof providerData.status === 'string'
+      typeof providerData.status === "string"
         ? providerData.status.toUpperCase()
         : undefined;
-    return ['CANCELLED', 'EXPIRED', 'FAILED'].includes(providerStatus ?? '');
+    return ["CANCELLED", "EXPIRED", "FAILED"].includes(providerStatus ?? "");
   }
 
   private findByCheckoutKey(userId: string, checkoutKey: string) {
@@ -823,8 +890,8 @@ export class OrdersService {
     event: string,
   ) {
     if (order.deletedAt) {
-      this.logCheckoutEvent('conflict', userId, checkoutKey, order.id);
-      throw new ConflictException('Lần thanh toán này không còn khả dụng.');
+      this.logCheckoutEvent("conflict", userId, checkoutKey, order.id);
+      throw new ConflictException("Lần thanh toán này không còn khả dụng.");
     }
     this.logCheckoutEvent(event, userId, checkoutKey, order.id);
     return this.findOne(userId, RoleName.user, order.id);
@@ -833,15 +900,15 @@ export class OrdersService {
   private isUniqueConstraintError(error: unknown) {
     return (
       error instanceof Prisma.PrismaClientKnownRequestError &&
-      error.code === 'P2002'
+      error.code === "P2002"
     );
   }
 
   private isRetryableTransactionConflict(error: unknown) {
     if (!(error instanceof Prisma.PrismaClientKnownRequestError)) return false;
-    if (error.code === 'P2034') return true;
+    if (error.code === "P2034") return true;
     const meta = error.meta as Record<string, unknown> | undefined;
-    return error.code === 'P2010' && String(meta?.code) === '1213';
+    return error.code === "P2010" && String(meta?.code) === "1213";
   }
 
   private logCheckoutEvent(
@@ -855,9 +922,9 @@ export class OrdersService {
         event: `checkout.idempotency.${event}`,
         userId,
         orderId,
-        checkoutKeyHash: createHash('sha256')
+        checkoutKeyHash: createHash("sha256")
           .update(checkoutKey)
-          .digest('hex')
+          .digest("hex")
           .slice(0, 12),
       }),
     );

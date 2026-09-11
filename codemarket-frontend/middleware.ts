@@ -124,6 +124,7 @@ function redirectLogin(request: NextRequest) {
 }
 
 const NO_INDEX_PATHS = [
+  "/account",
   "/admin",
   "/auth",
   "/cart",
@@ -147,6 +148,9 @@ function withNoIndex(response: NextResponse, pathname: string) {
     )
   ) {
     response.headers.set("X-Robots-Tag", "noindex, nofollow");
+  }
+  if (pathname === "/account/connect-messenger") {
+    response.headers.set("Referrer-Policy", "no-referrer");
   }
   return response;
 }

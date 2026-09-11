@@ -7,9 +7,17 @@ import {
   SearchProductsTool,
 } from "./product-tools";
 import { GetRefundPolicyTool, GetWarrantyPolicyTool } from "./policy-tools";
-import type { AiTool, AiToolResult } from "./ai-tool.types";
+import type { AiTool, AiToolContext, AiToolResult } from "./ai-tool.types";
 import { toolError } from "./ai-tool.types";
 import { SearchKnowledgeTool } from "./search-knowledge.tool";
+import { getMessengerConfig } from "../../messenger/messenger.config";
+import {
+  GetMyOrdersTool,
+  GetOrderStatusTool,
+  GetPaymentStatusTool,
+  GetRefundStatusTool,
+  RequestAccountLinkTool,
+} from "./messenger-private-tools";
 
 @Injectable()
 export class AiToolRegistry {
@@ -23,6 +31,11 @@ export class AiToolRegistry {
     getRefundPolicy: GetRefundPolicyTool,
     @Optional() searchKnowledge?: SearchKnowledgeTool,
     @Optional() private readonly config?: ConfigService,
+    @Optional() requestAccountLink?: RequestAccountLinkTool,
+    @Optional() getMyOrders?: GetMyOrdersTool,
+    @Optional() getOrderStatus?: GetOrderStatusTool,
+    @Optional() getPaymentStatus?: GetPaymentStatusTool,
+    @Optional() getRefundStatus?: GetRefundStatusTool,
   ) {
     const allowed: AiTool[] = [
       searchProducts,
@@ -31,24 +44,33 @@ export class AiToolRegistry {
       getWarrantyPolicy,
       getRefundPolicy,
       ...(searchKnowledge ? [searchKnowledge] : []),
+      ...(requestAccountLink ? [requestAccountLink] : []),
+      ...(getMyOrders ? [getMyOrders] : []),
+      ...(getOrderStatus ? [getOrderStatus] : []),
+      ...(getPaymentStatus ? [getPaymentStatus] : []),
+      ...(getRefundStatus ? [getRefundStatus] : []),
     ];
     this.tools = new Map(allowed.map((tool) => [tool.name, tool]));
   }
 
-  definitions() {
+  definitions(context?: AiToolContext) {
     return [...this.tools.values()]
-      .filter((tool) => this.isEnabled(tool))
+      .filter((tool) => this.isEnabled(tool, context))
       .map((tool) => tool.definition);
   }
 
-  has(name: string) {
+  has(name: string, context?: AiToolContext) {
     const tool = this.tools.get(name);
-    return Boolean(tool && this.isEnabled(tool));
+    return Boolean(tool && this.isEnabled(tool, context));
   }
 
-  async execute(name: string, argumentsJson: string): Promise<AiToolResult> {
+  async execute(
+    name: string,
+    argumentsJson: string,
+    context?: AiToolContext,
+  ): Promise<AiToolResult> {
     const tool = this.tools.get(name);
-    if (!tool || !this.isEnabled(tool)) {
+    if (!tool || !this.isEnabled(tool, context)) {
       return toolError("UNKNOWN_TOOL", "Công cụ không được phép.");
     }
 
@@ -58,13 +80,30 @@ export class AiToolRegistry {
     } catch {
       return toolError("INVALID_ARGUMENT", "Tham số không phải JSON hợp lệ.");
     }
-    return tool.execute(input);
+    return tool.execute(input, context);
   }
 
-  private isEnabled(tool: AiTool) {
+  private isEnabled(tool: AiTool, context?: AiToolContext) {
+    if (
+      tool.name === "search_knowledge" &&
+      !Boolean(this.config && getKnowledgeConfig(this.config).enabled)
+    ) {
+      return false;
+    }
+    if (!tool.scope || tool.scope === "PUBLIC") return true;
+    if (!this.config || !context) return false;
+    const config = getMessengerConfig(this.config);
+    if (tool.scope === "UNLINKED") {
+      return (
+        config.accountLinkingEnabled &&
+        !context.linked &&
+        context.canRequestAccountLink !== false
+      );
+    }
     return (
-      tool.name !== "search_knowledge" ||
-      Boolean(this.config && getKnowledgeConfig(this.config).enabled)
+      config.privateToolsEnabled &&
+      context.linked &&
+      Boolean(context.linkedUserId)
     );
   }
 }

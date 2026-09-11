@@ -12,9 +12,10 @@ import { createHash, createHmac, timingSafeEqual } from "crypto";
 import { AiService } from "../ai/ai.service";
 import {
   getMessengerConfig,
-  MESSENGER_DEDUPE_TTL_MS,
   MESSENGER_SEND_TIMEOUT_MS,
 } from "./messenger.config";
+import { MessengerConversationService } from "./messenger-conversation.service";
+import { MessengerAccountLinkService } from "./messenger-account-link.service";
 import type {
   MessengerTextMessage,
   MetaWebhookPayload,
@@ -22,16 +23,21 @@ import type {
 
 const TEST_MESSAGE = "hello";
 const TEST_REPLY = "CodeMarket đã nhận được tin nhắn của bạn.";
+const META_TEXT_MAX_CHARACTERS = 2_000;
 
 @Injectable()
 export class MessengerService {
   private readonly logger = new Logger(MessengerService.name);
-  private readonly processedMessageIds = new Map<string, number>();
 
   constructor(
     private readonly configService: ConfigService,
     @Inject(AiService)
-    private readonly aiService: Pick<AiService, "generateMessengerReply">,
+    private readonly aiService: Pick<
+      AiService,
+      "generateMessengerReply" | "summarizeMessengerConversation"
+    >,
+    private readonly conversations: MessengerConversationService,
+    private readonly accountLinks: MessengerAccountLinkService,
   ) {}
 
   verifyWebhook(mode?: string, token?: string) {
@@ -90,7 +96,7 @@ export class MessengerService {
 
       for (const event of entry.messaging) {
         const message = this.parseTextMessage(event, config.pageId);
-        if (!message || this.isDuplicate(message.mid)) continue;
+        if (!message) continue;
         messages.push(message);
       }
     }
@@ -98,7 +104,7 @@ export class MessengerService {
     return messages;
   }
 
-  async sendTextMessage(psid: string, text: string): Promise<void> {
+  async sendTextMessage(psid: string, text: string): Promise<string | void> {
     const config = getMessengerConfig(this.configService);
     if (!config.pageAccessToken) {
       throw new ServiceUnavailableException(
@@ -144,6 +150,12 @@ export class MessengerService {
         );
         throw new BadGatewayException("Meta Messenger Send API request failed");
       }
+      const payload = (await response.json().catch(() => null)) as {
+        message_id?: unknown;
+      } | null;
+      return typeof payload?.message_id === "string"
+        ? payload.message_id
+        : undefined;
     } catch (error) {
       if (error instanceof BadGatewayException) throw error;
 
@@ -237,34 +249,122 @@ export class MessengerService {
       }
 
       await Promise.all(
-        messages.map(async (message) => {
-          if (message.text.trim().toLowerCase() !== TEST_MESSAGE) return;
-
-          try {
-            await this.sendTextMessage(message.senderPsid, TEST_REPLY);
-          } catch (error) {
-            this.logReplyFailure("messenger_test_reply_failed", message, error);
-          }
-        }),
+        messages.map((message) => this.processMessage(message, TEST_REPLY)),
       );
       return;
     }
+    await Promise.all(messages.map((message) => this.processMessage(message)));
+  }
 
+  private async processMessage(
+    message: MessengerTextMessage,
+    fixedReply?: string,
+  ) {
+    const persisted = await this.conversations.recordInbound(message);
+    if (persisted.duplicate || !persisted.context || !persisted.messageId)
+      return;
+    const config = getMessengerConfig(this.configService);
+
+    if (fixedReply) {
+      if (message.text.trim().toLowerCase() !== TEST_MESSAGE) return;
+      await this.sendAndTrack(
+        message,
+        persisted.context.conversationId,
+        fixedReply,
+        true,
+      );
+      return;
+    }
     if (!config.aiEnabled) return;
 
-    await Promise.all(
-      messages.map(async (message) => {
-        const result = await this.aiService.generateMessengerReply({
-          text: message.text,
-        });
-        const reply = result.ok ? result.text : result.fallbackText;
+    const trusted =
+      (await this.conversations.getTrustedContext(
+        persisted.context.conversationId,
+      )) ?? persisted.context;
+    const conversation = await this.conversations.buildContext(
+      trusted.conversationId,
+      persisted.messageId,
+    );
+    const result = await this.aiService.generateMessengerReply({
+      text: message.text,
+      conversation,
+      toolContext: {
+        conversationId: trusted.conversationId,
+        linked: Boolean(trusted.linkedUserId),
+        canRequestAccountLink: trusted.linkStatus !== "LINKED",
+        ...(trusted.linkedUserId ? { linkedUserId: trusted.linkedUserId } : {}),
+      },
+    });
+    let reply = result.ok ? result.text : result.fallbackText;
+    if (
+      result.ok &&
+      result.requestedActions?.includes("REQUEST_ACCOUNT_LINK") &&
+      config.accountLinkingEnabled &&
+      !trusted.linkedUserId
+    ) {
+      try {
+        const link = await this.accountLinks.issue(trusted.conversationId);
+        const suffix = `\n\nLiên kết tài khoản CodeMarket (hết hạn sau ${config.linkTokenTtlMinutes} phút): ${link.url}`;
+        reply = `${truncateText(
+          reply,
+          META_TEXT_MAX_CHARACTERS - Array.from(suffix).length,
+        )}${suffix}`;
+      } catch (error) {
+        this.logger.warn(
+          JSON.stringify({
+            event: "messenger_account_link_issue_failed",
+            reason:
+              error instanceof Error ? error.constructor.name : "unknown_error",
+          }),
+        );
+      }
+    }
+    await this.sendAndTrack(message, trusted.conversationId, reply, false);
+    await this.maybeSummarize(trusted.conversationId);
+  }
 
-        try {
-          await this.sendTextMessage(message.senderPsid, reply);
-        } catch (error) {
-          this.logReplyFailure("messenger_ai_reply_failed", message, error);
-        }
-      }),
+  private async sendAndTrack(
+    message: MessengerTextMessage,
+    conversationId: string,
+    reply: string,
+    testReply: boolean,
+  ) {
+    const outbound = await this.conversations.createOutbound(
+      conversationId,
+      message.recipientPageId,
+      reply,
+    );
+    try {
+      const sendResult = await this.sendTextMessage(message.senderPsid, reply);
+      await this.conversations.markOutboundSent(
+        outbound.id,
+        typeof sendResult === "string" ? sendResult : undefined,
+      );
+    } catch (error) {
+      await this.conversations
+        .markOutboundFailed(outbound.id)
+        .catch(() => undefined);
+      this.logReplyFailure(
+        testReply ? "messenger_test_reply_failed" : "messenger_ai_reply_failed",
+        message,
+        error,
+      );
+    }
+  }
+
+  private async maybeSummarize(conversationId: string) {
+    const prepared = await this.conversations.prepareSummary(conversationId);
+    if (!prepared) return;
+    const summary = await this.aiService.summarizeMessengerConversation({
+      previousSummary: prepared.previousSummary,
+      messages: prepared.messages,
+    });
+    if (!summary) return;
+    await this.conversations.applySummary(
+      conversationId,
+      prepared.revision,
+      prepared.throughMessageId,
+      summary,
     );
   }
 
@@ -283,19 +383,6 @@ export class MessengerService {
     );
   }
 
-  private isDuplicate(mid: string) {
-    const now = Date.now();
-    for (const [storedMid, expiresAt] of this.processedMessageIds) {
-      if (expiresAt <= now) this.processedMessageIds.delete(storedMid);
-    }
-
-    const existingExpiry = this.processedMessageIds.get(mid);
-    if (existingExpiry && existingExpiry > now) return true;
-
-    this.processedMessageIds.set(mid, now + MESSENGER_DEDUPE_TTL_MS);
-    return false;
-  }
-
   private secureStringEqual(actual: string, expected: string) {
     const actualDigest = createHash("sha256").update(actual).digest();
     const expectedDigest = createHash("sha256").update(expected).digest();
@@ -309,4 +396,11 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function stringValue(value: unknown) {
   return typeof value === "string" && value.length > 0 ? value : undefined;
+}
+
+function truncateText(value: string, maximum: number) {
+  const characters = Array.from(value);
+  return characters.length <= maximum
+    ? value
+    : `${characters.slice(0, Math.max(0, maximum - 1)).join("")}…`;
 }

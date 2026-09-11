@@ -321,6 +321,13 @@ export function Header() {
                       Cài đặt thông báo
                     </DropdownLink>
                     <DropdownLink
+                      href="/dashboard/settings/messenger"
+                      onClick={() => setAccountOpen(false)}
+                    >
+                      <MessageCircle className="h-4 w-4" />
+                      Kết nối Messenger
+                    </DropdownLink>
+                    <DropdownLink
                       href="/notifications"
                       onClick={() => setAccountOpen(false)}
                       className="md:hidden"
@@ -419,7 +426,10 @@ export function Header() {
         )}
       </header>
       <ContactAdminDialog open={contactOpen} onOpenChange={setContactOpen} />
-      <QuickSearchDialog open={searchOpen} onClose={() => setSearchOpen(false)} />
+      <QuickSearchDialog
+        open={searchOpen}
+        onClose={() => setSearchOpen(false)}
+      />
     </>
   );
 }

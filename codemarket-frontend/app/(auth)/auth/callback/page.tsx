@@ -18,11 +18,15 @@ function AuthCallbackContent() {
       }
 
       const user = await refreshUser();
+      const savedPath = safeSavedPath(
+        window.sessionStorage.getItem("codemarket_post_auth_path"),
+      );
+      window.sessionStorage.removeItem("codemarket_post_auth_path");
       router.replace(
         user
           ? user.role.name === "admin"
-            ? "/admin"
-            : "/dashboard"
+            ? (savedPath ?? "/admin")
+            : (savedPath ?? "/dashboard")
           : "/login",
       );
     }
@@ -37,6 +41,15 @@ function AuthCallbackContent() {
       </div>
     </div>
   );
+}
+
+function safeSavedPath(value: string | null) {
+  return value &&
+    value.startsWith("/") &&
+    !value.startsWith("//") &&
+    !value.includes("\\")
+    ? value
+    : undefined;
 }
 
 export default function AuthCallbackPage() {
