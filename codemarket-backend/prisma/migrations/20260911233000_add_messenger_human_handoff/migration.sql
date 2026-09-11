@@ -33,7 +33,7 @@ CREATE TABLE `messenger_page_settings` (
 ) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 
 CREATE INDEX `messenger_conversations_status_handoff_requested_at_idx` ON `messenger_conversations`(`status`, `handoff_requested_at`);
-CREATE INDEX `messenger_conversations_assigned_admin_id_status_last_message_at_idx` ON `messenger_conversations`(`assigned_admin_id`, `status`, `last_message_at`);
+CREATE INDEX `msg_conv_admin_status_lastmsg_idx` ON `messenger_conversations`(`assigned_admin_id`, `status`, `last_message_at`);
 CREATE INDEX `messenger_conversations_page_id_status_last_message_at_idx` ON `messenger_conversations`(`page_id`, `status`, `last_message_at`);
 CREATE UNIQUE INDEX `messenger_messages_conversation_id_client_message_id_key` ON `messenger_messages`(`conversation_id`, `client_message_id`);
 

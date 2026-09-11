@@ -827,7 +827,7 @@ model MessengerConversation {
   @@index([userId, linkStatus])
   @@index([status, lastMessageAt])
   @@index([status, handoffRequestedAt])
-  @@index([assignedAdminId, status, lastMessageAt])
+  @@index([assignedAdminId, status, lastMessageAt], map: "msg_conv_admin_status_lastmsg_idx")
   @@index([pageId, status, lastMessageAt])
   @@map("messenger_conversations")
 }
