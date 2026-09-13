@@ -141,6 +141,7 @@ describe("AiService", () => {
   });
 
   it("categorizes rate limiting", async () => {
+    const errorSpy = jest.spyOn(Logger.prototype, "error").mockImplementation();
     const { client, create } = responsesClient();
     create.mockRejectedValue({ status: 429, message: "provider detail" });
     const service = new AiService(config(), client);
@@ -148,6 +149,10 @@ describe("AiService", () => {
     await expect(
       service.generateMessengerReply({ text: "Xin chào" }),
     ).resolves.toMatchObject({ ok: false, reason: "rate_limit" });
+    expect(JSON.parse(errorSpy.mock.calls[0][0] as string)).toMatchObject({
+      reason: "rate_limit",
+      providerStatus: 429,
+    });
   });
 
   it("categorizes OpenAI server errors", async () => {
@@ -160,22 +165,70 @@ describe("AiService", () => {
     ).resolves.toMatchObject({ ok: false, reason: "server_error" });
   });
 
-  it("categorizes authentication errors", async () => {
+  it("logs safe invalid_api_key metadata for authentication errors", async () => {
+    const errorSpy = jest.spyOn(Logger.prototype, "error").mockImplementation();
     const { client, create } = responsesClient();
-    create.mockRejectedValue({ status: 401, message: "invalid key detail" });
+    create.mockRejectedValue({
+      status: 401,
+      code: "invalid_api_key",
+      type: "invalid_request_error",
+      requestID: "req_safe_test",
+      message: "invalid key detail containing test-openai-key",
+      headers: { Authorization: "Bearer test-openai-key" },
+    });
     const service = new AiService(config(), client);
 
     await expect(
       service.generateMessengerReply({ text: "Xin chào" }),
     ).resolves.toMatchObject({ ok: false, reason: "authentication" });
+
+    const log = errorSpy.mock.calls[0][0] as string;
+    expect(JSON.parse(log)).toMatchObject({
+      reason: "authentication",
+      providerStatus: 401,
+      providerCode: "invalid_api_key",
+      providerType: "invalid_request_error",
+      providerRequestId: "req_safe_test",
+    });
+    expect(log).not.toContain("test-openai-key");
+    expect(log).not.toContain("Authorization");
+    expect(log).not.toContain("Bearer");
+    expect(log).not.toContain("invalid key detail");
+  });
+
+  it("logs token_invalidated without changing authentication classification", async () => {
+    const errorSpy = jest.spyOn(Logger.prototype, "error").mockImplementation();
+    const { client, create } = responsesClient();
+    create.mockRejectedValue({
+      status: 401,
+      code: "token_invalidated",
+      message: "provider detail",
+    });
+    const service = new AiService(config(), client);
+
+    await expect(
+      service.generateMessengerReply({ text: "authentication check" }),
+    ).resolves.toMatchObject({ ok: false, reason: "authentication" });
+    expect(JSON.parse(errorSpy.mock.calls[0][0] as string)).toMatchObject({
+      reason: "authentication",
+      providerStatus: 401,
+      providerCode: "token_invalidated",
+    });
   });
 
   it("falls back safely when the enabled service has no API client", async () => {
+    const errorSpy = jest.spyOn(Logger.prototype, "error").mockImplementation();
     const service = new AiService(config({ OPENAI_API_KEY: "" }), null);
 
     await expect(
       service.generateMessengerReply({ text: "Xin chào" }),
     ).resolves.toMatchObject({ ok: false, reason: "configuration" });
+    const log = errorSpy.mock.calls[0][0] as string;
+    expect(JSON.parse(log)).toEqual(
+      expect.objectContaining({ reason: "configuration" }),
+    );
+    expect(log).not.toContain("providerStatus");
+    expect(log).not.toContain("providerCode");
   });
 
   it("never writes the API key or raw SDK error to logs", async () => {

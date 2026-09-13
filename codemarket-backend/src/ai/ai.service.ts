@@ -202,6 +202,7 @@ export class AiService {
         config,
         Date.now() - startedAt,
         true,
+        extractSafeOpenAiErrorMetadata(error),
       );
     }
   }
@@ -242,11 +243,13 @@ export class AiService {
       );
       return this.outputText(response, 1_500);
     } catch (error) {
+      const providerError = extractSafeOpenAiErrorMetadata(error);
       this.logger.warn(
         JSON.stringify({
           event: "messenger_summary_failed",
           reason:
             error instanceof Error ? error.constructor.name : "unknown_error",
+          ...providerError,
         }),
       );
       return undefined;
@@ -321,6 +324,7 @@ export class AiService {
     config: AiConfig,
     durationMs = 0,
     log = false,
+    providerError: SafeOpenAiErrorMetadata = {},
   ): AiMessengerResult {
     if (log) {
       this.logger.error(
@@ -330,6 +334,7 @@ export class AiService {
           promptVersion: MESSENGER_SYSTEM_PROMPT_VERSION,
           durationMs,
           reason,
+          ...providerError,
         }),
       );
     }
@@ -460,4 +465,39 @@ function errorStatus(error: unknown) {
 
 function errorName(error: unknown) {
   return error instanceof Error ? error.name : "";
+}
+
+type SafeOpenAiErrorMetadata = {
+  providerStatus?: number;
+  providerCode?: string;
+  providerType?: string;
+  providerRequestId?: string;
+};
+
+function extractSafeOpenAiErrorMetadata(
+  error: unknown,
+): SafeOpenAiErrorMetadata {
+  const status = errorStatus(error);
+  const code = errorString(error, "code");
+  const type = errorString(error, "type");
+  // openai@6.49.0 exposes requestID; request_id supports compatible shapes.
+  const requestId =
+    errorString(error, "requestID") ?? errorString(error, "request_id");
+
+  return {
+    ...(status !== undefined ? { providerStatus: status } : {}),
+    ...(code !== undefined ? { providerCode: code } : {}),
+    ...(type !== undefined ? { providerType: type } : {}),
+    ...(requestId !== undefined ? { providerRequestId: requestId } : {}),
+  };
+}
+
+function errorString(error: unknown, property: string) {
+  if (typeof error !== "object" || error === null || !(property in error)) {
+    return undefined;
+  }
+  const value = (error as Record<string, unknown>)[property];
+  if (typeof value !== "string") return undefined;
+  const normalized = value.trim();
+  return normalized || undefined;
 }
