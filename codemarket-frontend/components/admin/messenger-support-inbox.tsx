@@ -1,10 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   Bot,
   ChevronLeft,
   ChevronRight,
+  Maximize2,
+  Minimize2,
   Pause,
   Play,
   Search,
@@ -13,6 +15,7 @@ import {
 } from "lucide-react";
 import { useAuth } from "@/components/auth/auth-provider";
 import { AdminPageHeader } from "@/components/admin/admin-page-header";
+import { useFullscreenWorkspace } from "@/components/layout/use-fullscreen-workspace";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -78,6 +81,20 @@ export function MessengerSupportInbox() {
     message: string;
     type: "success" | "error";
   }>({ message: "", type: "success" });
+  const [mobileDetailVisible, setMobileDetailVisible] = useState(false);
+  const messageListRef = useRef<HTMLDivElement>(null);
+  const detailRef = useRef(detail);
+  const pendingScrollToBottomRef = useRef(false);
+  const pendingHistoryAnchorRef = useRef<{
+    conversationId: string;
+    scrollHeight: number;
+    scrollTop: number;
+  } | null>(null);
+  detailRef.current = detail;
+  const { isFullscreen, changeFullscreen } = useFullscreenWorkspace(
+    messageListRef,
+    { disableEscape: Boolean(confirm) },
+  );
 
   const notify = useCallback(
     (message: string, type: "success" | "error" = "success") => {
@@ -131,13 +148,32 @@ export function MessengerSupportInbox() {
 
   const loadDetail = useCallback(
     async (id: string, silent = false) => {
+      const previousDetail = detailRef.current;
+      const previousLatestMessageId =
+        previousDetail?.id === id
+          ? previousDetail.messages[previousDetail.messages.length - 1]?.id
+          : undefined;
       if (!silent) {
+        pendingScrollToBottomRef.current = true;
         setDetail(null);
         setDetailError("");
         setDetailLoading(true);
       }
       try {
         const result = await messengerAdminApi.conversation(id);
+        const latestMessageId =
+          result.messages[result.messages.length - 1]?.id;
+        if (
+          !silent ||
+          (previousLatestMessageId !== latestMessageId &&
+            messageListRef.current &&
+            messageListRef.current.scrollHeight -
+              messageListRef.current.scrollTop -
+              messageListRef.current.clientHeight <
+              120)
+        ) {
+          pendingScrollToBottomRef.current = true;
+        }
         setDetail(result);
         setDetailError("");
       } catch (error) {
@@ -216,6 +252,7 @@ export function MessengerSupportInbox() {
     try {
       await messengerAdminApi.reply(detail.id, text, crypto.randomUUID());
       setReply("");
+      pendingScrollToBottomRef.current = true;
       await loadDetail(detail.id, true);
       await loadList(true);
     } catch (error) {
@@ -235,14 +272,23 @@ export function MessengerSupportInbox() {
 
   async function loadOlder() {
     if (!detail?.nextCursor) return;
+    const conversationId = detail.id;
     setOlderLoading(true);
     try {
       const older = await messengerAdminApi.conversation(
-        detail.id,
+        conversationId,
         detail.nextCursor,
       );
+      const messageList = messageListRef.current;
+      if (messageList && detailRef.current?.id === conversationId) {
+        pendingHistoryAnchorRef.current = {
+          conversationId,
+          scrollHeight: messageList.scrollHeight,
+          scrollTop: messageList.scrollTop,
+        };
+      }
       setDetail((current) =>
-        current
+        current?.id === conversationId
           ? {
               ...current,
               messages: [...older.messages, ...current.messages],
@@ -251,6 +297,7 @@ export function MessengerSupportInbox() {
           : current,
       );
     } catch (error) {
+      pendingHistoryAnchorRef.current = null;
       notify(
         getMessengerAdminErrorMessage(
           error,
@@ -262,6 +309,30 @@ export function MessengerSupportInbox() {
       setOlderLoading(false);
     }
   }
+
+  const lastMessageId = detail
+    ? detail.messages[detail.messages.length - 1]?.id
+    : undefined;
+
+  useLayoutEffect(() => {
+    const messageList = messageListRef.current;
+    if (!messageList || !detail) return;
+
+    const historyAnchor = pendingHistoryAnchorRef.current;
+    if (historyAnchor?.conversationId === detail.id) {
+      messageList.scrollTop =
+        messageList.scrollHeight -
+        historyAnchor.scrollHeight +
+        historyAnchor.scrollTop;
+      pendingHistoryAnchorRef.current = null;
+      return;
+    }
+
+    if (pendingScrollToBottomRef.current) {
+      messageList.scrollTop = messageList.scrollHeight;
+      pendingScrollToBottomRef.current = false;
+    }
+  }, [detail?.id, detail?.messages.length, lastMessageId]);
 
   const assignedToMe = Boolean(
     detail?.assignedAdmin?.id && detail.assignedAdmin.id === user?.id,
@@ -372,9 +443,22 @@ export function MessengerSupportInbox() {
         </Button>
       </form>
 
-      <div className="grid min-h-[620px] overflow-hidden border-2 border-black bg-white shadow-brutal lg:grid-cols-[360px_minmax(0,1fr)]">
-        <section className="border-b-2 border-black lg:border-b-0 lg:border-r-2">
-          <div className="max-h-[620px] overflow-y-auto">
+      <div
+        className={cn(
+          "grid grid-rows-[minmax(0,1fr)] overflow-hidden border-2 border-black bg-white",
+          isFullscreen
+            ? "fixed inset-0 z-[60] h-dvh max-h-dvh w-screen max-w-none grid-cols-1 shadow-none md:grid-cols-[minmax(18rem,32%)_minmax(0,1fr)]"
+            : "h-[min(78dvh,calc(100dvh-22rem))] min-h-[22rem] max-h-[52rem] grid-cols-1 shadow-brutal md:grid-cols-[minmax(18rem,32%)_minmax(0,1fr)]",
+        )}
+      >
+        <section
+          className={cn(
+            "flex min-h-0 min-w-0 flex-col border-b-2 border-black md:border-b-0 md:border-r-2",
+            mobileDetailVisible ? "hidden" : "flex",
+            "md:flex",
+          )}
+        >
+          <div className="min-h-0 flex-1 overflow-y-auto">
             {loading && items.length === 0 ? (
               <p className="p-5 font-bold" role="status">
                 Đang tải hội thoại...
@@ -406,11 +490,14 @@ export function MessengerSupportInbox() {
                 key={item.id}
                 item={item}
                 selected={detail?.id === item.id}
-                onClick={() => void loadDetail(item.id)}
+                onClick={() => {
+                  setMobileDetailVisible(true);
+                  void loadDetail(item.id);
+                }}
               />
             ))}
           </div>
-          <div className="flex items-center justify-between border-t-2 border-black p-3">
+          <div className="flex shrink-0 items-center justify-between border-t-2 border-black p-3">
             <Button
               type="button"
               variant="secondary"
@@ -435,13 +522,19 @@ export function MessengerSupportInbox() {
           </div>
         </section>
 
-        <section className="flex min-w-0 flex-col">
+        <section
+          className={cn(
+            "min-h-0 min-w-0 flex-col",
+            mobileDetailVisible ? "flex" : "hidden",
+            "md:flex",
+          )}
+        >
           {detailLoading ? (
-            <div className="grid flex-1 place-items-center p-8 text-center font-bold text-muted" role="status">
+            <div className="grid min-h-0 flex-1 place-items-center p-8 text-center font-bold text-muted" role="status">
               Đang tải tin nhắn...
             </div>
           ) : detailError ? (
-            <div className="grid flex-1 place-items-center p-8 text-center" role="alert">
+            <div className="grid min-h-0 flex-1 place-items-center p-8 text-center" role="alert">
               <div>
                 <p className="font-bold">{detailError}</p>
                 <p className="mt-2 text-sm font-semibold text-muted">
@@ -450,7 +543,7 @@ export function MessengerSupportInbox() {
               </div>
             </div>
           ) : !detail ? (
-            <div className="grid flex-1 place-items-center p-8 text-center">
+            <div className="grid min-h-0 flex-1 place-items-center p-8 text-center">
               <div className="max-w-md">
                 <p className="font-black">Chọn một hội thoại để bắt đầu</p>
                 <p className="mt-2 text-sm font-semibold leading-6 text-muted">
@@ -461,24 +554,61 @@ export function MessengerSupportInbox() {
             </div>
           ) : (
             <>
-              <header className="border-b-2 border-black bg-paper p-4">
+              <header className="shrink-0 border-b-2 border-black bg-paper p-3 sm:p-4">
                 <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div>
-                    <h2 className="font-black">{customerName}</h2>
-                    <p className="text-xs font-bold text-muted">
+                  <div className="flex min-w-0 items-start gap-2">
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      className="h-9 shrink-0 px-2 md:hidden"
+                      aria-label="Quay lại danh sách hội thoại"
+                      onClick={() => setMobileDetailVisible(false)}
+                    >
+                      <ChevronLeft aria-hidden="true" className="h-4 w-4" />
+                      <span className="sr-only">Danh sách</span>
+                    </Button>
+                    <div className="min-w-0">
+                      <h2 className="truncate font-black">{customerName}</h2>
+                      <p className="text-xs font-bold text-muted">
                       {getMessengerConversationStatusLabel(detail.status)} ·{" "}
                       {detail.linkStatus === "LINKED"
                         ? "Đã liên kết tài khoản CodeMarket"
                         : "Chưa liên kết tài khoản CodeMarket"}
-                    </p>
+                      </p>
+                    </div>
                   </div>
-                  <ConversationActions
-                    detail={detail}
-                    assignedToMe={assignedToMe}
-                    busy={busy}
-                    runAction={runAction}
-                    confirm={setConfirm}
-                  />
+                  <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      className="h-10 w-10 shrink-0 p-0"
+                      onClick={() => changeFullscreen(!isFullscreen)}
+                      aria-label={
+                        isFullscreen
+                          ? "Thu nhỏ cuộc trò chuyện"
+                          : "Phóng to cuộc trò chuyện"
+                      }
+                      aria-pressed={isFullscreen}
+                      title={
+                        isFullscreen
+                          ? "Thu nhỏ cuộc trò chuyện"
+                          : "Phóng to cuộc trò chuyện"
+                      }
+                    >
+                      {isFullscreen ? (
+                        <Minimize2 aria-hidden="true" className="h-4 w-4" />
+                      ) : (
+                        <Maximize2 aria-hidden="true" className="h-4 w-4" />
+                      )}
+                    </Button>
+                    <ConversationActions
+                      detail={detail}
+                      assignedToMe={assignedToMe}
+                      busy={busy}
+                      runAction={runAction}
+                      confirm={setConfirm}
+                    />
+                  </div>
                 </div>
                 {detail.handoffSummary ? (
                   <p className="mt-3 border-2 border-black bg-white p-3 text-sm font-semibold">
@@ -511,7 +641,11 @@ export function MessengerSupportInbox() {
                   </p>
                 ) : null}
               </header>
-              <div className="flex-1 space-y-3 overflow-y-auto bg-surface p-4">
+              <div
+                ref={messageListRef}
+                className="min-h-0 min-w-0 flex-1 space-y-3 overflow-y-auto bg-surface p-3 sm:p-4"
+                aria-label="Tin nhắn trong cuộc trò chuyện"
+              >
                 {detail.nextCursor ? (
                   <div className="text-center">
                     <Button
@@ -530,7 +664,7 @@ export function MessengerSupportInbox() {
                 ))}
               </div>
               <form
-                className="border-t-2 border-black bg-white p-3"
+                className="shrink-0 border-t-2 border-black bg-white p-3"
                 onSubmit={sendReply}
               >
                 <Textarea
@@ -545,7 +679,7 @@ export function MessengerSupportInbox() {
                         ? "Nhận xử lý cuộc trò chuyện trước khi trả lời"
                         : "Bạn chưa thể trả lời cuộc trò chuyện này"
                   }
-                  className="min-h-20"
+                  className="min-h-20 max-h-36 resize-y overflow-y-auto"
                   aria-label="Tin nhắn gửi cho khách qua Messenger"
                 />
                 <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
@@ -593,12 +727,17 @@ export function MessengerSupportInbox() {
         loadingText={confirm?.loadingText ?? "Đang cập nhật..."}
         variant={confirm?.variant}
         loading={busy}
+        zIndex={isFullscreen ? 70 : undefined}
         onClose={() => setConfirm(null)}
         onConfirm={() => {
           if (confirm) void runAction(confirm.run, confirm);
         }}
       />
-      <Toast message={toast.message} type={toast.type} />
+      <Toast
+        message={toast.message}
+        type={toast.type}
+        zIndex={isFullscreen ? 70 : undefined}
+      />
     </div>
   );
 }

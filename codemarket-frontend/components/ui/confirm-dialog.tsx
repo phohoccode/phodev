@@ -16,6 +16,7 @@ interface ConfirmDialogProps {
   loadingText?: string;
   confirmIcon?: ReactNode;
   children?: ReactNode;
+  zIndex?: number;
   onConfirm: () => void | Promise<void>;
   onClose: () => void;
 }
@@ -31,6 +32,7 @@ export function ConfirmDialog({
   loadingText = "Đang xử lý...",
   confirmIcon,
   children,
+  zIndex,
   onConfirm,
   onClose,
 }: ConfirmDialogProps) {
@@ -99,6 +101,7 @@ export function ConfirmDialog({
   return (
     <div
       className="fixed inset-0 z-50 overflow-y-auto bg-black/45 p-3 sm:p-4"
+      style={zIndex ? { zIndex } : undefined}
       role="presentation"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget && !loading) onClose();

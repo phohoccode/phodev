@@ -12,6 +12,7 @@ import { chatApi } from "@/lib/chat";
 import { emitChatUnreadChanged } from "@/lib/chat-state";
 import { getUserFacingApiMessage } from "@/lib/api";
 import { cn } from "@/lib/utils";
+import { useFullscreenWorkspace } from "@/components/layout/use-fullscreen-workspace";
 import { ChatBubble } from "./chat-bubble";
 import { ChatHeader } from "./chat-header";
 import { ChatInput } from "./chat-input";
@@ -76,7 +77,6 @@ export function ChatRoom({
   const [toast, setToast] = useState("");
   const [toastType, setToastType] = useState<"success" | "error">("success");
   const [reportOpen, setReportOpen] = useState(false);
-  const [isFullscreen, setIsFullscreen] = useState(false);
   const [reportReason, setReportReason] = useState("");
   const [reporting, setReporting] = useState(false);
   const [isOtherOnline, setIsOtherOnline] = useState(false);
@@ -115,19 +115,9 @@ export function ChatRoom({
     isNearBottom,
     scrollToBottom,
   } = useChatScroll();
-  const changeFullscreen = useCallback(
-    (nextFullscreen: boolean) => {
-      const timeline = scrollRef.current;
-      const previousScrollTop = timeline?.scrollTop;
-      setIsFullscreen(nextFullscreen);
-      if (timeline && previousScrollTop !== undefined) {
-        window.requestAnimationFrame(() => {
-          timeline.scrollTop = previousScrollTop;
-        });
-      }
-    },
-    [scrollRef],
-  );
+  const { isFullscreen, changeFullscreen } = useFullscreenWorkspace(scrollRef, {
+    disableEscape: reportOpen || Boolean(revokeTarget),
+  });
   const { pinnedMessages, setPinnedMessages, loadPinnedMessages } =
     usePinnedMessages(conversationId);
   const { typingLabel, emitTyping, handleTypingEvent } = useTyping({
@@ -507,23 +497,6 @@ export function ChatRoom({
     const timer = window.setInterval(() => setNow(Date.now()), 30000);
     return () => window.clearInterval(timer);
   }, []);
-
-  useEffect(() => {
-    if (!isFullscreen) return;
-
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-
-    function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") changeFullscreen(false);
-    }
-
-    document.addEventListener("keydown", handleKeyDown);
-    return () => {
-      document.body.style.overflow = previousOverflow;
-      document.removeEventListener("keydown", handleKeyDown);
-    };
-  }, [changeFullscreen, isFullscreen]);
 
   useEffect(() => {
     if (!socket || !connected) return;
@@ -999,6 +972,7 @@ export function ChatRoom({
         confirmText="Thu hồi"
         variant="danger"
         loading={Boolean(revokingId)}
+        zIndex={isFullscreen ? 70 : undefined}
         onConfirm={async () => {
           if (!revokeTarget) return;
           await revokeMessage(revokeTarget);
@@ -1008,7 +982,11 @@ export function ChatRoom({
           if (!revokingId) setRevokeTarget(null);
         }}
       />
-      <Toast message={toast} type={toastType} />
+      <Toast
+        message={toast}
+        type={toastType}
+        zIndex={isFullscreen ? 70 : undefined}
+      />
     </div>
   );
 }

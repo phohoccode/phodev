@@ -283,7 +283,7 @@ export function Header() {
                 <button
                   type="button"
                   className={cn(
-                    "flex h-11 max-w-[150px] min-w-0 items-center justify-center gap-2 border-2 border-black bg-surface px-4 text-center text-sm font-bold uppercase leading-none text-black shadow-[3px_3px_0_#000] transition hover:-translate-x-0.5 hover:-translate-y-0.5 hover:bg-paper hover:shadow-brutal focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-acid focus-visible:ring-offset-2 focus-visible:ring-offset-canvas active:translate-x-0.5 active:translate-y-0.5 active:shadow-brutal-sm sm:max-w-[220px]",
+                    "flex h-11 max-w-[min(150px,calc(100vw-12rem))] min-w-0 items-center justify-center gap-2 border-2 border-black bg-surface px-4 text-center text-sm font-bold uppercase leading-none text-black shadow-[3px_3px_0_#000] transition hover:-translate-x-0.5 hover:-translate-y-0.5 hover:bg-paper hover:shadow-brutal focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-acid focus-visible:ring-offset-2 focus-visible:ring-offset-canvas active:translate-x-0.5 active:translate-y-0.5 active:shadow-brutal-sm sm:max-w-[220px]",
                   )}
                   onClick={() => setAccountOpen((current) => !current)}
                   aria-expanded={accountOpen}

@@ -5,9 +5,10 @@ import { cn } from '@/lib/utils';
 interface ToastProps {
   message: string;
   type?: 'success' | 'error' | 'warning' | 'info';
+  zIndex?: number;
 }
 
-export function Toast({ message, type = 'info' }: ToastProps) {
+export function Toast({ message, type = 'info', zIndex }: ToastProps) {
   if (!message) return null;
 
   return (
@@ -19,6 +20,7 @@ export function Toast({ message, type = 'info' }: ToastProps) {
         type === 'warning' && 'bg-acid',
         type === 'info' && 'bg-cyber',
       )}
+      style={zIndex ? { zIndex } : undefined}
       role="status"
     >
       {message}
