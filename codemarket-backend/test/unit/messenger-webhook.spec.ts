@@ -6,6 +6,10 @@ import { MessengerController } from "../../src/messenger/messenger.controller";
 import { MessengerService } from "../../src/messenger/messenger.service";
 import { sanitizeRequestUrl } from "../../src/common/http/sanitize-request-url.util";
 import { AiService } from "../../src/ai/ai.service";
+import {
+  MESSENGER_ACCOUNT_LINK_REQUIRED_MESSAGE,
+  MESSENGER_PRIVATE_LOOKUP_UNAVAILABLE_MESSAGE,
+} from "../../src/ai/prompts/messenger-system.prompt";
 import type { AiMessengerResult } from "../../src/ai/ai.types";
 import { MessengerConversationService } from "../../src/messenger/messenger-conversation.service";
 import { MessengerAccountLinkService } from "../../src/messenger/messenger-account-link.service";
@@ -113,8 +117,8 @@ function persistenceMocks() {
 function createMessengerService(
   overrides: Record<string, string> = {},
   aiService: AiReplyGenerator = aiServiceMock(),
+  persistence = persistenceMocks(),
 ) {
-  const persistence = persistenceMocks();
   return new MessengerService(
     config(overrides),
     aiService,
@@ -416,6 +420,85 @@ describe("Messenger webhook", () => {
       await flushDispatch();
 
       expect(send).toHaveBeenCalledWith("user-1", "Vui lòng thử lại sau.");
+    });
+
+    it("issues a secure account link with fixed customer-facing copy", async () => {
+      const aiService = aiServiceMock();
+      aiService.generateMessengerReply.mockResolvedValue({
+        ok: true,
+        text: "unsafe model copy about an internal tool",
+        model: "gpt-5.6-luna",
+        requestedActions: ["REQUEST_ACCOUNT_LINK"],
+      });
+      const persistence = persistenceMocks();
+      (persistence.links.issue as jest.Mock).mockResolvedValue({
+        url: "https://codemarket.test/account/connect-messenger?token=opaque",
+        expiresAt: new Date(Date.now() + 15 * 60_000),
+      });
+      const service = createMessengerService(
+        {
+          MESSENGER_AI_ENABLED: "true",
+          MESSENGER_ACCOUNT_LINKING_ENABLED: "true",
+          MESSENGER_LINK_TOKEN_TTL_MINUTES: "15",
+        },
+        aiService,
+        persistence,
+      );
+      const send = jest.spyOn(service, "sendTextMessage").mockResolvedValue();
+      const payload = pagePayload([
+        textEvent("mid-account-link", "Đơn hàng của tôi đâu?"),
+      ]);
+      const rawBody = Buffer.from(JSON.stringify(payload));
+
+      service.acceptWebhook(rawBody, signature(rawBody), payload);
+      await flushDispatch();
+
+      expect(persistence.links.issue).toHaveBeenCalledWith("conversation-1");
+      expect(send).toHaveBeenCalledWith(
+        "user-1",
+        expect.stringMatching(
+          new RegExp(`^${MESSENGER_ACCOUNT_LINK_REQUIRED_MESSAGE}`),
+        ),
+      );
+      const reply = (send as jest.Mock).mock.calls[0][1] as string;
+      expect(reply).toContain("Liên kết tài khoản:");
+      expect(reply).toContain("/account/connect-messenger?token=opaque");
+      expect(reply).not.toContain("internal tool");
+    });
+
+    it("uses friendly unavailable copy when account-link issuing fails", async () => {
+      const aiService = aiServiceMock();
+      aiService.generateMessengerReply.mockResolvedValue({
+        ok: true,
+        text: MESSENGER_ACCOUNT_LINK_REQUIRED_MESSAGE,
+        model: "gpt-5.6-luna",
+        requestedActions: ["REQUEST_ACCOUNT_LINK"],
+      });
+      const persistence = persistenceMocks();
+      (persistence.links.issue as jest.Mock).mockRejectedValue(
+        new Error("private internal detail"),
+      );
+      const service = createMessengerService(
+        {
+          MESSENGER_AI_ENABLED: "true",
+          MESSENGER_ACCOUNT_LINKING_ENABLED: "true",
+        },
+        aiService,
+        persistence,
+      );
+      const send = jest.spyOn(service, "sendTextMessage").mockResolvedValue();
+      const payload = pagePayload([
+        textEvent("mid-account-link-failed", "Kiểm tra đơn gần nhất"),
+      ]);
+      const rawBody = Buffer.from(JSON.stringify(payload));
+
+      service.acceptWebhook(rawBody, signature(rawBody), payload);
+      await flushDispatch();
+
+      expect(send).toHaveBeenCalledWith(
+        "user-1",
+        MESSENGER_PRIVATE_LOOKUP_UNAVAILABLE_MESSAGE,
+      );
     });
 
     it("does not call AI for echoes, receipts, or attachment-only events", async () => {

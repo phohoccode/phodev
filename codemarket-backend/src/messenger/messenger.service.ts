@@ -11,6 +11,10 @@ import { ConfigService } from "@nestjs/config";
 import { createHash, createHmac, timingSafeEqual } from "crypto";
 import { AiService } from "../ai/ai.service";
 import {
+  MESSENGER_ACCOUNT_LINK_REQUIRED_MESSAGE,
+  MESSENGER_PRIVATE_LOOKUP_UNAVAILABLE_MESSAGE,
+} from "../ai/prompts/messenger-system.prompt";
+import {
   getMessengerConfig,
   MESSENGER_SEND_TIMEOUT_MS,
 } from "./messenger.config";
@@ -301,7 +305,8 @@ export class MessengerService {
       toolContext: {
         conversationId: trusted.conversationId,
         linked: Boolean(trusted.linkedUserId),
-        canRequestAccountLink: trusted.linkStatus !== "LINKED",
+        canRequestAccountLink:
+          config.accountLinkingEnabled && trusted.linkStatus !== "LINKED",
         ...(trusted.linkedUserId ? { linkedUserId: trusted.linkedUserId } : {}),
       },
     });
@@ -323,24 +328,28 @@ export class MessengerService {
     if (
       result.ok &&
       result.requestedActions?.includes("REQUEST_ACCOUNT_LINK") &&
-      config.accountLinkingEnabled &&
       !trusted.linkedUserId
     ) {
-      try {
-        const link = await this.accountLinks.issue(trusted.conversationId);
-        const suffix = `\n\nLiên kết tài khoản CodeMarket (hết hạn sau ${config.linkTokenTtlMinutes} phút): ${link.url}`;
-        reply = `${truncateText(
-          reply,
-          META_TEXT_MAX_CHARACTERS - Array.from(suffix).length,
-        )}${suffix}`;
-      } catch (error) {
-        this.logger.warn(
-          JSON.stringify({
-            event: "messenger_account_link_issue_failed",
-            reason:
-              error instanceof Error ? error.constructor.name : "unknown_error",
-          }),
-        );
+      reply = MESSENGER_PRIVATE_LOOKUP_UNAVAILABLE_MESSAGE;
+      if (config.accountLinkingEnabled) {
+        try {
+          const link = await this.accountLinks.issue(trusted.conversationId);
+          const suffix = `\n\nLiên kết tài khoản: ${link.url}\nLiên kết hết hạn sau ${config.linkTokenTtlMinutes} phút.`;
+          reply = `${truncateText(
+            MESSENGER_ACCOUNT_LINK_REQUIRED_MESSAGE,
+            META_TEXT_MAX_CHARACTERS - Array.from(suffix).length,
+          )}${suffix}`;
+        } catch (error) {
+          this.logger.warn(
+            JSON.stringify({
+              event: "messenger_account_link_issue_failed",
+              reason:
+                error instanceof Error
+                  ? error.constructor.name
+                  : "unknown_error",
+            }),
+          );
+        }
       }
     }
     await this.sendAndTrack(message, trusted.conversationId, reply, false);

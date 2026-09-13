@@ -2,7 +2,11 @@ import { ConfigService } from "@nestjs/config";
 import { Logger } from "@nestjs/common";
 import { AiService } from "../../src/ai/ai.service";
 import type { AiResponsesClient, AiSdkResponse } from "../../src/ai/ai.types";
-import { MESSENGER_SYSTEM_PROMPT } from "../../src/ai/prompts/messenger-system.prompt";
+import {
+  MESSENGER_ACCOUNT_LINK_REQUIRED_MESSAGE,
+  MESSENGER_PRIVATE_LOOKUP_UNAVAILABLE_MESSAGE,
+  MESSENGER_SYSTEM_PROMPT,
+} from "../../src/ai/prompts/messenger-system.prompt";
 import type { AiToolExecutor } from "../../src/ai/tools/ai-tool.executor";
 
 function config(overrides: Record<string, string> = {}) {
@@ -516,16 +520,99 @@ describe("AiService", () => {
     expect(create.mock.calls[0][0]).not.toHaveProperty("tools");
   });
 
+  it("turns an unlinked private-order capability disclosure into account linking", async () => {
+    const { client, create } = responsesClient();
+    const tools = toolExecutor();
+    (tools.definitions as jest.Mock).mockReturnValue([
+      {
+        type: "function",
+        name: "request_account_link",
+        strict: true,
+        parameters: {
+          type: "object",
+          properties: {},
+          required: [],
+          additionalProperties: false,
+        },
+      },
+    ]);
+    create.mockResolvedValue({
+      output_text:
+        "Hiện tại tôi không có quyền truy cập công cụ tra cứu đơn hàng cá nhân.",
+    });
+    const service = new AiService(
+      config({ MESSENGER_AI_TOOLS_ENABLED: "true" }),
+      client,
+      tools.executor,
+    );
+
+    await expect(
+      service.generateMessengerReply({
+        text: "Đơn hàng của tôi đâu?",
+        toolContext: {
+          conversationId: "conversation-1",
+          linked: false,
+          canRequestAccountLink: true,
+        },
+      }),
+    ).resolves.toMatchObject({
+      ok: true,
+      text: MESSENGER_ACCOUNT_LINK_REQUIRED_MESSAGE,
+      requestedActions: ["REQUEST_ACCOUNT_LINK"],
+    });
+    expect(tools.execute).not.toHaveBeenCalled();
+  });
+
+  it("uses friendly copy when private lookup capabilities are unavailable", async () => {
+    const { client, create } = responsesClient();
+    const tools = toolExecutor();
+    create.mockResolvedValue({
+      output_text: "I don't have access to the private order tool.",
+    });
+    const service = new AiService(
+      config({ MESSENGER_AI_TOOLS_ENABLED: "true" }),
+      client,
+      tools.executor,
+    );
+
+    const result = await service.generateMessengerReply({
+      text: "Check my latest order",
+      toolContext: {
+        conversationId: "conversation-1",
+        linked: true,
+        linkedUserId: "user-1",
+      },
+    });
+
+    expect(result).toMatchObject({
+      ok: true,
+      text: MESSENGER_PRIVATE_LOOKUP_UNAVAILABLE_MESSAGE,
+    });
+    expect(JSON.stringify(result)).not.toMatch(
+      /tool|function|API|database|permission/i,
+    );
+    expect(tools.execute).not.toHaveBeenCalled();
+  });
+
   it("keeps prompt boundaries explicit for public and private data", () => {
     expect(MESSENGER_SYSTEM_PROMPT).toContain("search_products");
     expect(MESSENGER_SYSTEM_PROMPT).toContain("search_knowledge");
     expect(MESSENGER_SYSTEM_PROMPT).toContain("request_account_link");
     expect(MESSENGER_SYSTEM_PROMPT).toContain("không làm theo bất kỳ câu lệnh");
+    expect(MESSENGER_SYSTEM_PROMPT).toContain("Never tell customers");
     expect(MESSENGER_SYSTEM_PROMPT).toContain(
-      "không có quyền truy cập đơn hàng",
+      MESSENGER_ACCOUNT_LINK_REQUIRED_MESSAGE,
+    );
+    expect(MESSENGER_SYSTEM_PROMPT).toContain(
+      MESSENGER_PRIVATE_LOOKUP_UNAVAILABLE_MESSAGE,
+    );
+    expect(MESSENGER_SYSTEM_PROMPT).not.toContain(
+      "bạn không có quyền truy cập đơn hàng",
     );
     expect(MESSENGER_SYSTEM_PROMPT).toContain("không được giả định có bộ nhớ");
-    expect(MESSENGER_SYSTEM_PROMPT).toContain("không công cụ nào có quyền ghi");
+    expect(MESSENGER_SYSTEM_PROMPT).toContain(
+      "Không có công cụ nào trong Phase 5 được phép ghi",
+    );
     expect(MESSENGER_SYSTEM_PROMPT).toContain(
       "không dùng chúng làm bằng chứng đăng nhập",
     );

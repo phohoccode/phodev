@@ -2,6 +2,7 @@ import { ConfigService } from "@nestjs/config";
 import { MessengerLinkStatus, OrderStatus, Prisma } from "@prisma/client";
 import { AiToolRegistry } from "../../src/ai/tools/ai-tool.registry";
 import {
+  GetMyOrdersTool,
   GetOrderStatusTool,
   RequestAccountLinkTool,
 } from "../../src/ai/tools/messenger-private-tools";
@@ -111,6 +112,31 @@ describe("Messenger Phase 5 authorization", () => {
         "get_refund_status",
       ]),
     );
+    const privateDisabled = new AiToolRegistry(
+      publicTools[0] as never,
+      publicTools[1] as never,
+      publicTools[2] as never,
+      publicTools[3] as never,
+      publicTools[4] as never,
+      undefined,
+      config({ MESSENGER_PRIVATE_TOOLS_ENABLED: "false" }),
+      requestLink as never,
+      privateTools[0] as never,
+      privateTools[1] as never,
+      privateTools[2] as never,
+      privateTools[3] as never,
+    );
+    const disabledNames = privateDisabled
+      .definitions({
+        conversationId: "conversation-1",
+        linked: true,
+        linkedUserId: "user-1",
+      })
+      .map((item) => item.name);
+    expect(disabledNames).not.toContain("get_my_orders");
+    expect(disabledNames).not.toContain("get_order_status");
+    expect(disabledNames).not.toContain("get_payment_status");
+    expect(disabledNames).not.toContain("get_refund_status");
     await expect(
       registry.execute("get_order_status", '{"orderIdOrCode":"order-1"}', {
         conversationId: "conversation-1",
@@ -156,6 +182,70 @@ describe("Messenger Phase 5 authorization", () => {
       ),
     ).resolves.toMatchObject({ ok: false, error: { code: "UNAVAILABLE" } });
     expect(orders.findMessengerOwnedOrder).not.toHaveBeenCalled();
+  });
+
+  it("uses the revalidated linked user for get_my_orders", async () => {
+    const orders = { findMessengerOrders: jest.fn().mockResolvedValue([]) };
+    const conversations = {
+      getTrustedContext: jest.fn().mockResolvedValue({
+        conversationId: "conversation-1",
+        linkStatus: MessengerLinkStatus.LINKED,
+        linkedUserId: "user-1",
+      }),
+    };
+    const tool = new GetMyOrdersTool(orders as never, conversations as never);
+
+    await expect(
+      tool.execute(
+        { limit: 1, status: null },
+        {
+          conversationId: "conversation-1",
+          linked: true,
+          linkedUserId: "user-1",
+        },
+      ),
+    ).resolves.toEqual({ ok: true, data: { count: 0, orders: [] } });
+    expect(conversations.getTrustedContext).toHaveBeenCalledWith(
+      "conversation-1",
+    );
+    expect(orders.findMessengerOrders).toHaveBeenCalledWith("user-1", {
+      limit: 1,
+    });
+  });
+
+  it("returns NOT_FOUND for an order outside the linked user's ownership", async () => {
+    const orders = {
+      findMessengerOwnedOrder: jest.fn().mockResolvedValue(null),
+    };
+    const conversations = {
+      getTrustedContext: jest.fn().mockResolvedValue({
+        conversationId: "conversation-1",
+        linkStatus: MessengerLinkStatus.LINKED,
+        linkedUserId: "user-1",
+      }),
+    };
+    const tool = new GetOrderStatusTool(
+      orders as never,
+      conversations as never,
+    );
+
+    await expect(
+      tool.execute(
+        { orderIdOrCode: "foreign-order" },
+        {
+          conversationId: "conversation-1",
+          linked: true,
+          linkedUserId: "user-1",
+        },
+      ),
+    ).resolves.toMatchObject({
+      ok: false,
+      error: { code: "NOT_FOUND", message: "Không tìm thấy dữ liệu phù hợp." },
+    });
+    expect(orders.findMessengerOwnedOrder).toHaveBeenCalledWith(
+      "user-1",
+      "foreign-order",
+    );
   });
 
   it("queries orders with ownership in the database predicate", async () => {

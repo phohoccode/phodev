@@ -20,6 +20,8 @@ import {
   type AiUsage,
 } from "./ai.types";
 import {
+  MESSENGER_ACCOUNT_LINK_REQUIRED_MESSAGE,
+  MESSENGER_PRIVATE_LOOKUP_UNAVAILABLE_MESSAGE,
   MESSENGER_SYSTEM_PROMPT,
   MESSENGER_SYSTEM_PROMPT_VERSION,
 } from "./prompts/messenger-system.prompt";
@@ -57,6 +59,11 @@ export class AiService {
     const startedAt = Date.now();
     const deadline = startedAt + config.totalTimeoutMs;
     try {
+      const requestAccountLinkAvailable =
+        config.toolsEnabled &&
+        this.toolExecutor!.definitions(request.toolContext).some(
+          (definition) => definition.name === "request_account_link",
+        );
       const initialInput = messengerInput(request, text);
       let response = await this.createResponse(
         initialInput,
@@ -76,6 +83,7 @@ export class AiService {
       >();
       let toolRounds = 0;
       let toolCalls = 0;
+      let privateLookupUnavailable = false;
 
       if (config.toolsEnabled) {
         while (true) {
@@ -129,6 +137,13 @@ export class AiService {
             ) {
               requestedActions.add("REQUEST_HUMAN_SUPPORT");
             }
+            if (
+              !execution.result.ok &&
+              isPrivateLookupTool(call.name) &&
+              isPrivateLookupUnavailableCode(execution.result.error.code)
+            ) {
+              privateLookupUnavailable = true;
+            }
             toolCalls += 1;
             toolsCalled.push(call.name);
             input.push({
@@ -169,8 +184,22 @@ export class AiService {
       }
 
       const output = this.outputText(response, config.maxOutputChars);
-      if (!output) {
+      if (
+        !output &&
+        !requestedActions.has("REQUEST_ACCOUNT_LINK") &&
+        !privateLookupUnavailable
+      ) {
         return this.failure("empty_response", config, Date.now() - startedAt);
+      }
+      const guardedReply = guardPrivateDataReply({
+        output: output ?? "",
+        requestText: text,
+        requestAccountLinkAvailable,
+        accountLinkRequested: requestedActions.has("REQUEST_ACCOUNT_LINK"),
+        privateLookupUnavailable,
+      });
+      if (guardedReply.requestAccountLink) {
+        requestedActions.add("REQUEST_ACCOUNT_LINK");
       }
 
       const totalUsage = usage.value();
@@ -189,7 +218,7 @@ export class AiService {
 
       return {
         ok: true,
-        text: output,
+        text: truncateCodePoints(guardedReply.text, config.maxOutputChars),
         model: config.model,
         ...(totalUsage ? { usage: totalUsage } : {}),
         ...(requestedActions.size > 0
@@ -389,6 +418,60 @@ function isRequestHumanSupport(value: unknown) {
     value !== null &&
     "action" in value &&
     value.action === "REQUEST_HUMAN_SUPPORT"
+  );
+}
+
+const PRIVATE_LOOKUP_TOOL_NAMES = new Set([
+  "get_my_orders",
+  "get_order_status",
+  "get_payment_status",
+  "get_refund_status",
+]);
+
+function isPrivateLookupTool(name: string) {
+  return PRIVATE_LOOKUP_TOOL_NAMES.has(name);
+}
+
+function isPrivateLookupUnavailableCode(code: string) {
+  return ["UNAVAILABLE", "TIMEOUT", "INTERNAL_ERROR"].includes(code);
+}
+
+function guardPrivateDataReply(input: {
+  output: string;
+  requestText: string;
+  requestAccountLinkAvailable: boolean;
+  accountLinkRequested: boolean;
+  privateLookupUnavailable: boolean;
+}) {
+  if (input.accountLinkRequested) {
+    return { text: MESSENGER_ACCOUNT_LINK_REQUIRED_MESSAGE };
+  }
+  if (input.privateLookupUnavailable) {
+    return { text: MESSENGER_PRIVATE_LOOKUP_UNAVAILABLE_MESSAGE };
+  }
+  if (
+    !isPrivateDataRequest(input.requestText) ||
+    !revealsInternalCapability(input.output)
+  ) {
+    return { text: input.output };
+  }
+  return input.requestAccountLinkAvailable
+    ? {
+        text: MESSENGER_ACCOUNT_LINK_REQUIRED_MESSAGE,
+        requestAccountLink: true,
+      }
+    : { text: MESSENGER_PRIVATE_LOOKUP_UNAVAILABLE_MESSAGE };
+}
+
+function isPrivateDataRequest(value: string) {
+  return /(đơn\s+hàng|đơn\s+của|đơn\s+gần|thanh\s+toán|hoàn\s+tiền|refund|payment|my\s+order|latest\s+order|order\s+status)/iu.test(
+    value.normalize("NFC"),
+  );
+}
+
+function revealsInternalCapability(value: string) {
+  return /(công\s+cụ|\btool\b|function\s+calling|database\s+access|quyền\s+truy\s+cập|permission\s+to)/iu.test(
+    value.normalize("NFC"),
   );
 }
 
