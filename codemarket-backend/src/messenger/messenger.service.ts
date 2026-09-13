@@ -24,12 +24,16 @@ import {
   HANDOFF_CONFIRMATION,
   MessengerHandoffService,
 } from "./messenger-handoff.service";
-import { MessengerMessageSenderType } from "@prisma/client";
+import {
+  MessengerHandoffReason,
+  MessengerMessageSenderType,
+} from "@prisma/client";
 import type { AdminMessengerReplyDto } from "./dto/admin-messenger.dto";
 import type {
   MessengerTextMessage,
   MetaWebhookPayload,
 } from "./types/messenger.types";
+import { getMessengerStarter } from "./messenger-conversation-starters";
 
 const TEST_MESSAGE = "hello";
 const TEST_REPLY = "CodeMarket đã nhận được tin nhắn của bạn.";
@@ -74,7 +78,7 @@ export class MessengerService {
     payload: MetaWebhookPayload,
   ) {
     this.verifySignature(rawBody, signature);
-    const messages = this.extractTextMessages(payload);
+    const messages = this.extractInboundMessages(payload);
 
     if (messages.length > 0) {
       setImmediate(() => {
@@ -109,6 +113,29 @@ export class MessengerService {
         const message = this.parseTextMessage(event, config.pageId);
         if (!message) continue;
         messages.push(message);
+      }
+    }
+
+    return messages;
+  }
+
+  extractInboundMessages(payload: MetaWebhookPayload): MessengerTextMessage[] {
+    if (!isRecord(payload) || payload.object !== "page") {
+      return [];
+    }
+
+    const entries = Array.isArray(payload.entry) ? payload.entry : [];
+    const messages: MessengerTextMessage[] = [];
+    const config = getMessengerConfig(this.configService);
+
+    for (const entry of entries) {
+      if (!isRecord(entry) || !Array.isArray(entry.messaging)) continue;
+
+      for (const event of entry.messaging) {
+        const message =
+          this.parseTextMessage(event, config.pageId) ??
+          this.parsePostbackMessage(event, config.pageId);
+        if (message) messages.push(message);
       }
     }
 
@@ -247,6 +274,48 @@ export class MessengerService {
     };
   }
 
+  private parsePostbackMessage(
+    event: unknown,
+    configuredPageId?: string,
+  ): MessengerTextMessage | undefined {
+    if (
+      !isRecord(event) ||
+      !isRecord(event.sender) ||
+      !isRecord(event.recipient) ||
+      !isRecord(event.postback)
+    ) {
+      return undefined;
+    }
+
+    const senderPsid = stringValue(event.sender.id);
+    const recipientPageId = stringValue(event.recipient.id);
+    const payload = stringValue(event.postback.payload);
+    const timestamp =
+      typeof event.timestamp === "number" ? event.timestamp : undefined;
+    if (!senderPsid || !recipientPageId || !payload || !timestamp) {
+      return undefined;
+    }
+    if (configuredPageId && recipientPageId !== configuredPageId) {
+      return undefined;
+    }
+    if (configuredPageId && senderPsid === configuredPageId) return undefined;
+
+    const starter = getMessengerStarter(payload);
+    if (!starter) return undefined;
+    const digest = createHash("sha256")
+      .update(`${senderPsid}\n${recipientPageId}\n${timestamp}\n${payload}`)
+      .digest("hex");
+
+    return {
+      senderPsid,
+      recipientPageId,
+      mid: `postback:${digest}`,
+      text: starter.messageText,
+      timestamp,
+      starterIntent: starter.intent,
+    };
+  }
+
   private async processMessages(messages: MessengerTextMessage[]) {
     const config = getMessengerConfig(this.configService);
     if (config.testReplyEnabled) {
@@ -288,13 +357,34 @@ export class MessengerService {
       );
       return;
     }
-    if (!(await this.handoff.canAiRespond(persisted.context.conversationId)))
-      return;
 
     const trusted =
       (await this.conversations.getTrustedContext(
         persisted.context.conversationId,
       )) ?? persisted.context;
+
+    if (message.starterIntent === "HUMAN_SUPPORT") {
+      await this.processHumanSupportStarter(message, trusted.conversationId);
+      return;
+    }
+    if (!(await this.handoff.canAiRespond(trusted.conversationId))) return;
+
+    if (message.starterIntent === "MY_ORDERS" && !trusted.linkedUserId) {
+      const reply = await this.createAccountLinkReply(
+        trusted.conversationId,
+        config,
+      );
+      await this.sendAndTrack(
+        message,
+        trusted.conversationId,
+        reply,
+        false,
+        MessengerMessageSenderType.SYSTEM,
+        false,
+      );
+      return;
+    }
+
     const conversation = await this.conversations.buildContext(
       trusted.conversationId,
       persisted.messageId,
@@ -330,30 +420,64 @@ export class MessengerService {
       result.requestedActions?.includes("REQUEST_ACCOUNT_LINK") &&
       !trusted.linkedUserId
     ) {
-      reply = MESSENGER_PRIVATE_LOOKUP_UNAVAILABLE_MESSAGE;
-      if (config.accountLinkingEnabled) {
-        try {
-          const link = await this.accountLinks.issue(trusted.conversationId);
-          const suffix = `\n\nLiên kết tài khoản: ${link.url}\nLiên kết hết hạn sau ${config.linkTokenTtlMinutes} phút.`;
-          reply = `${truncateText(
-            MESSENGER_ACCOUNT_LINK_REQUIRED_MESSAGE,
-            META_TEXT_MAX_CHARACTERS - Array.from(suffix).length,
-          )}${suffix}`;
-        } catch (error) {
-          this.logger.warn(
-            JSON.stringify({
-              event: "messenger_account_link_issue_failed",
-              reason:
-                error instanceof Error
-                  ? error.constructor.name
-                  : "unknown_error",
-            }),
-          );
-        }
-      }
+      reply = await this.createAccountLinkReply(trusted.conversationId, config);
     }
     await this.sendAndTrack(message, trusted.conversationId, reply, false);
     await this.maybeSummarize(trusted.conversationId);
+  }
+
+  private async processHumanSupportStarter(
+    message: MessengerTextMessage,
+    conversationId: string,
+  ) {
+    try {
+      await this.handoff.requestHumanHandoff(conversationId, {
+        reason: MessengerHandoffReason.CUSTOMER_REQUEST,
+        summary: "Khách chọn gặp nhân viên hỗ trợ từ menu Messenger.",
+      });
+      await this.sendAndTrack(
+        message,
+        conversationId,
+        HANDOFF_CONFIRMATION,
+        false,
+        MessengerMessageSenderType.SYSTEM,
+        false,
+      );
+    } catch (error) {
+      this.logger.warn(
+        JSON.stringify({
+          event: "messenger_starter_handoff_failed",
+          reason:
+            error instanceof Error ? error.constructor.name : "unknown_error",
+        }),
+      );
+    }
+  }
+
+  private async createAccountLinkReply(
+    conversationId: string,
+    config: ReturnType<typeof getMessengerConfig>,
+  ) {
+    let reply = MESSENGER_PRIVATE_LOOKUP_UNAVAILABLE_MESSAGE;
+    if (!config.accountLinkingEnabled) return reply;
+
+    try {
+      const link = await this.accountLinks.issue(conversationId);
+      const suffix = `\n\nLiên kết tài khoản: ${link.url}\nLiên kết hết hạn sau ${config.linkTokenTtlMinutes} phút.`;
+      reply = `${truncateText(
+        MESSENGER_ACCOUNT_LINK_REQUIRED_MESSAGE,
+        META_TEXT_MAX_CHARACTERS - Array.from(suffix).length,
+      )}${suffix}`;
+    } catch (error) {
+      this.logger.warn(
+        JSON.stringify({
+          event: "messenger_account_link_issue_failed",
+          reason:
+            error instanceof Error ? error.constructor.name : "unknown_error",
+        }),
+      );
+    }
+    return reply;
   }
 
   private async sendAndTrack(

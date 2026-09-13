@@ -1,6 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import {
   Bot,
   ChevronLeft,
@@ -15,9 +22,11 @@ import {
 } from "lucide-react";
 import { useAuth } from "@/components/auth/auth-provider";
 import { AdminPageHeader } from "@/components/admin/admin-page-header";
+import { MessengerPageAiControl } from "@/components/admin/messenger-page-ai-control";
 import { useFullscreenWorkspace } from "@/components/layout/use-fullscreen-workspace";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { ActionMenu, type ActionMenuItem } from "@/components/ui/action-menu";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -82,7 +91,11 @@ export function MessengerSupportInbox() {
     type: "success" | "error";
   }>({ message: "", type: "success" });
   const [mobileDetailVisible, setMobileDetailVisible] = useState(false);
+  const [actionMenuOpen, setActionMenuOpen] = useState(false);
+  const pageAiTriggerRef = useRef<HTMLButtonElement>(null);
+  const restorePageAiTriggerFocusRef = useRef(false);
   const messageListRef = useRef<HTMLDivElement>(null);
+  const replyInputRef = useRef<HTMLTextAreaElement>(null);
   const detailRef = useRef(detail);
   const pendingScrollToBottomRef = useRef(false);
   const pendingHistoryAnchorRef = useRef<{
@@ -93,8 +106,34 @@ export function MessengerSupportInbox() {
   detailRef.current = detail;
   const { isFullscreen, changeFullscreen } = useFullscreenWorkspace(
     messageListRef,
-    { disableEscape: Boolean(confirm) },
+    { disableEscape: Boolean(confirm) || actionMenuOpen },
   );
+
+  useEffect(() => {
+    if (confirm || !restorePageAiTriggerFocusRef.current) return;
+    restorePageAiTriggerFocusRef.current = false;
+    window.requestAnimationFrame(() => pageAiTriggerRef.current?.focus());
+  }, [confirm]);
+
+  const resizeComposer = useCallback(() => {
+    const textarea = replyInputRef.current;
+    if (!textarea) return;
+
+    if (isFullscreen) {
+      textarea.style.removeProperty("height");
+      textarea.style.removeProperty("min-height");
+      textarea.style.removeProperty("max-height");
+      textarea.style.removeProperty("overflow-y");
+      return;
+    }
+
+    textarea.style.minHeight = "2.75rem";
+    textarea.style.maxHeight = "8rem";
+    textarea.style.height = "auto";
+    const nextHeight = Math.min(Math.max(textarea.scrollHeight, 44), 128);
+    textarea.style.height = `${nextHeight}px`;
+    textarea.style.overflowY = textarea.scrollHeight > 128 ? "auto" : "hidden";
+  }, [isFullscreen]);
 
   const notify = useCallback(
     (message: string, type: "success" | "error" = "success") => {
@@ -146,51 +185,47 @@ export function MessengerSupportInbox() {
     [detail?.id, page, query, status],
   );
 
-  const loadDetail = useCallback(
-    async (id: string, silent = false) => {
-      const previousDetail = detailRef.current;
-      const previousLatestMessageId =
-        previousDetail?.id === id
-          ? previousDetail.messages[previousDetail.messages.length - 1]?.id
-          : undefined;
-      if (!silent) {
+  const loadDetail = useCallback(async (id: string, silent = false) => {
+    const previousDetail = detailRef.current;
+    const previousLatestMessageId =
+      previousDetail?.id === id
+        ? previousDetail.messages[previousDetail.messages.length - 1]?.id
+        : undefined;
+    if (!silent) {
+      pendingScrollToBottomRef.current = true;
+      setDetail(null);
+      setDetailError("");
+      setDetailLoading(true);
+    }
+    try {
+      const result = await messengerAdminApi.conversation(id);
+      const latestMessageId = result.messages[result.messages.length - 1]?.id;
+      if (
+        !silent ||
+        (previousLatestMessageId !== latestMessageId &&
+          messageListRef.current &&
+          messageListRef.current.scrollHeight -
+            messageListRef.current.scrollTop -
+            messageListRef.current.clientHeight <
+            120)
+      ) {
         pendingScrollToBottomRef.current = true;
-        setDetail(null);
-        setDetailError("");
-        setDetailLoading(true);
       }
-      try {
-        const result = await messengerAdminApi.conversation(id);
-        const latestMessageId =
-          result.messages[result.messages.length - 1]?.id;
-        if (
-          !silent ||
-          (previousLatestMessageId !== latestMessageId &&
-            messageListRef.current &&
-            messageListRef.current.scrollHeight -
-              messageListRef.current.scrollTop -
-              messageListRef.current.clientHeight <
-              120)
-        ) {
-          pendingScrollToBottomRef.current = true;
-        }
-        setDetail(result);
-        setDetailError("");
-      } catch (error) {
-        if (!silent) {
-          setDetailError(
-            getMessengerAdminErrorMessage(
-              error,
-              "Không thể tải nội dung cuộc trò chuyện. Vui lòng chọn lại hoặc thử lại sau.",
-            ),
-          );
-        }
-      } finally {
-        if (!silent) setDetailLoading(false);
+      setDetail(result);
+      setDetailError("");
+    } catch (error) {
+      if (!silent) {
+        setDetailError(
+          getMessengerAdminErrorMessage(
+            error,
+            "Không thể tải nội dung cuộc trò chuyện. Vui lòng chọn lại hoặc thử lại sau.",
+          ),
+        );
       }
-    },
-    [],
-  );
+    } finally {
+      if (!silent) setDetailLoading(false);
+    }
+  }, []);
 
   const loadPages = useCallback(async () => {
     setPageSettingsLoading(true);
@@ -334,6 +369,10 @@ export function MessengerSupportInbox() {
     }
   }, [detail?.id, detail?.messages.length, lastMessageId]);
 
+  useLayoutEffect(() => {
+    resizeComposer();
+  }, [detail?.id, reply, resizeComposer]);
+
   const assignedToMe = Boolean(
     detail?.assignedAdmin?.id && detail.assignedAdmin.id === user?.id,
   );
@@ -361,25 +400,28 @@ export function MessengerSupportInbox() {
         title="Hỗ trợ khách hàng qua Messenger"
         description="Quản lý hội thoại từ Facebook Messenger, theo dõi AI hỗ trợ và tiếp nhận các trường hợp cần nhân viên xử lý."
         actions={
-          <PageControls
+          <MessengerPageAiControl
             pages={pages}
             busy={busy}
             loading={pageSettingsLoading}
             error={pageSettingsError}
+            triggerRef={pageAiTriggerRef}
             onRetry={() => void loadPages()}
-            onToggle={(setting) =>
+            onToggle={(setting) => {
+              if (!setting.aiEnabled) return;
+              restorePageAiTriggerFocusRef.current = true;
               setConfirm({
                 title: setting.paused
-                  ? "Bật lại AI trên Trang Facebook?"
-                  : "Tạm dừng AI cho toàn bộ Trang Facebook?",
+                  ? "Bật lại AI trên Trang Facebook này?"
+                  : "Tạm dừng AI trên Trang Facebook này?",
                 description: setting.paused
-                  ? "Các tin nhắn mới vẫn được nhận và lưu. Nếu AI đã được bật cho Trang này, AI có thể tự động hỗ trợ khách trở lại."
-                  : "Tin nhắn mới vẫn được nhận và lưu, nhưng AI sẽ không tự động trả lời trên Trang này. Nhân viên vẫn có thể nhận xử lý từng cuộc trò chuyện để hỗ trợ trực tiếp.",
+                  ? `Trang Facebook ${setting.pageId}. Các tin nhắn mới vẫn được nhận và lưu. Nếu AI đang bật trong cấu hình, AI có thể tự động hỗ trợ khách trở lại.`
+                  : `Trang Facebook ${setting.pageId}. Tin nhắn mới vẫn được nhận và lưu, nhưng AI sẽ không tự động trả lời trên Trang này. Nhân viên vẫn có thể nhận xử lý từng cuộc trò chuyện để hỗ trợ trực tiếp.`,
                 confirmText: setting.paused ? "Bật lại AI" : "Tạm dừng AI",
                 loadingText: "Đang cập nhật...",
                 successMessage: setting.paused
-                  ? "Đã bỏ tạm dừng AI trên Trang Facebook."
-                  : "Đã tạm dừng AI trên Trang Facebook.",
+                  ? `Đã bỏ tạm dừng AI trên Trang Facebook ${setting.pageId}.`
+                  : `Đã tạm dừng AI trên Trang Facebook ${setting.pageId}.`,
                 errorMessage:
                   "Không thể cập nhật trạng thái AI trên Trang Facebook. Vui lòng thử lại.",
                 run: async () => {
@@ -389,23 +431,11 @@ export function MessengerSupportInbox() {
                   );
                   await loadPages();
                 },
-              })
-            }
+              });
+            }}
           />
         }
       />
-
-      <div className="mb-4 border-2 border-black bg-white p-4 text-sm font-semibold leading-6 shadow-brutal-sm">
-        <p>
-          AI tự xử lý các câu hỏi thông thường. Khi khách yêu cầu nhân viên hoặc AI
-          cần hỗ trợ thêm, hội thoại sẽ xuất hiện trong danh sách bên dưới.
-        </p>
-        <p className="mt-2">
-          Khi nhân viên nhận xử lý, AI tạm dừng riêng trong hội thoại đó. Hoàn tất
-          hỗ trợ, chọn <strong>Trả lại cho AI</strong> để AI tiếp tục từ tin nhắn
-          mới của khách.
-        </p>
-      </div>
 
       <form
         className="mb-4 flex flex-col gap-3 sm:flex-row"
@@ -416,6 +446,7 @@ export function MessengerSupportInbox() {
         }}
       >
         <Input
+          className="min-w-0 flex-1"
           value={query}
           onChange={(event) => setQuery(event.target.value)}
           placeholder="Tìm theo tên, email tài khoản đã liên kết hoặc mã hội thoại"
@@ -427,7 +458,7 @@ export function MessengerSupportInbox() {
             setStatus(event.target.value as MessengerConversationStatus | "");
             setPage(1);
           }}
-          className="neo-input bg-white px-3"
+          className="neo-input w-full bg-white px-3 sm:w-52 sm:shrink-0"
           aria-label="Lọc theo trạng thái hội thoại"
         >
           <option value="">Tất cả hội thoại</option>
@@ -448,14 +479,17 @@ export function MessengerSupportInbox() {
           "grid grid-rows-[minmax(0,1fr)] overflow-hidden border-2 border-black bg-white",
           isFullscreen
             ? "fixed inset-0 z-[60] h-dvh max-h-dvh w-screen max-w-none grid-cols-1 shadow-none md:grid-cols-[minmax(18rem,32%)_minmax(0,1fr)]"
-            : "h-[min(78dvh,calc(100dvh-22rem))] min-h-[22rem] max-h-[52rem] grid-cols-1 shadow-brutal md:grid-cols-[minmax(18rem,32%)_minmax(0,1fr)]",
+            : "h-[min(78dvh,calc(100dvh-17rem))] min-h-[24rem] max-h-[60rem] grid-cols-1 shadow-brutal xl:grid-cols-[minmax(17.5rem,21.25rem)_minmax(0,1fr)]",
         )}
       >
         <section
           className={cn(
-            "flex min-h-0 min-w-0 flex-col border-b-2 border-black md:border-b-0 md:border-r-2",
+            "flex min-h-0 min-w-0 flex-col border-b-2 border-black",
+            isFullscreen
+              ? "md:border-b-0 md:border-r-2"
+              : "xl:border-b-0 xl:border-r-2",
             mobileDetailVisible ? "hidden" : "flex",
-            "md:flex",
+            isFullscreen ? "md:flex" : "xl:flex",
           )}
         >
           <div className="min-h-0 flex-1 overflow-y-auto">
@@ -465,7 +499,10 @@ export function MessengerSupportInbox() {
               </p>
             ) : null}
             {listError ? (
-              <div className="m-4 border-2 border-black bg-punch p-4" role="alert">
+              <div
+                className="m-4 border-2 border-black bg-punch p-4"
+                role="alert"
+              >
                 <p className="font-bold">{listError}</p>
                 <Button
                   type="button"
@@ -490,18 +527,25 @@ export function MessengerSupportInbox() {
                 key={item.id}
                 item={item}
                 selected={detail?.id === item.id}
+                compact={!isFullscreen}
                 onClick={() => {
+                  setActionMenuOpen(false);
                   setMobileDetailVisible(true);
                   void loadDetail(item.id);
                 }}
               />
             ))}
           </div>
-          <div className="flex shrink-0 items-center justify-between border-t-2 border-black p-3">
+          <div
+            className={cn(
+              "flex shrink-0 items-center justify-between border-t-2 border-black",
+              isFullscreen ? "p-3" : "p-2",
+            )}
+          >
             <Button
               type="button"
               variant="secondary"
-              className="h-9"
+              className={isFullscreen ? "h-9" : "h-8 px-2"}
               disabled={page <= 1}
               onClick={() => setPage((value) => value - 1)}
             >
@@ -513,7 +557,7 @@ export function MessengerSupportInbox() {
             <Button
               type="button"
               variant="secondary"
-              className="h-9"
+              className={isFullscreen ? "h-9" : "h-8 px-2"}
               disabled={page >= totalPages}
               onClick={() => setPage((value) => value + 1)}
             >
@@ -526,15 +570,21 @@ export function MessengerSupportInbox() {
           className={cn(
             "min-h-0 min-w-0 flex-col",
             mobileDetailVisible ? "flex" : "hidden",
-            "md:flex",
+            isFullscreen ? "md:flex" : "xl:flex",
           )}
         >
           {detailLoading ? (
-            <div className="grid min-h-0 flex-1 place-items-center p-8 text-center font-bold text-muted" role="status">
+            <div
+              className="grid min-h-0 flex-1 place-items-center p-8 text-center font-bold text-muted"
+              role="status"
+            >
               Đang tải tin nhắn...
             </div>
           ) : detailError ? (
-            <div className="grid min-h-0 flex-1 place-items-center p-8 text-center" role="alert">
+            <div
+              className="grid min-h-0 flex-1 place-items-center p-8 text-center"
+              role="alert"
+            >
               <div>
                 <p className="font-bold">{detailError}</p>
                 <p className="mt-2 text-sm font-semibold text-muted">
@@ -547,20 +597,33 @@ export function MessengerSupportInbox() {
               <div className="max-w-md">
                 <p className="font-black">Chọn một hội thoại để bắt đầu</p>
                 <p className="mt-2 text-sm font-semibold leading-6 text-muted">
-                  Tại đây, bạn có thể xem lịch sử tin nhắn, nhận xử lý và trả lời
-                  khách trực tiếp trên Messenger.
+                  Tại đây, bạn có thể xem lịch sử tin nhắn, nhận xử lý và trả
+                  lời khách trực tiếp trên Messenger.
                 </p>
               </div>
             </div>
           ) : (
             <>
-              <header className="shrink-0 border-b-2 border-black bg-paper p-3 sm:p-4">
-                <div className="flex flex-wrap items-start justify-between gap-3">
+              <header
+                className={cn(
+                  "shrink-0 border-b-2 border-black bg-paper",
+                  isFullscreen ? "p-3 sm:p-4" : "p-3",
+                )}
+              >
+                <div
+                  className={cn(
+                    "flex flex-wrap items-start justify-between gap-3",
+                    !isFullscreen && "xl:flex-nowrap xl:items-center xl:gap-2",
+                  )}
+                >
                   <div className="flex min-w-0 items-start gap-2">
                     <Button
                       type="button"
                       variant="secondary"
-                      className="h-9 shrink-0 px-2 md:hidden"
+                      className={cn(
+                        "h-9 shrink-0 px-2",
+                        isFullscreen ? "md:hidden" : "xl:hidden",
+                      )}
                       aria-label="Quay lại danh sách hội thoại"
                       onClick={() => setMobileDetailVisible(false)}
                     >
@@ -570,18 +633,23 @@ export function MessengerSupportInbox() {
                     <div className="min-w-0">
                       <h2 className="truncate font-black">{customerName}</h2>
                       <p className="text-xs font-bold text-muted">
-                      {getMessengerConversationStatusLabel(detail.status)} ·{" "}
-                      {detail.linkStatus === "LINKED"
-                        ? "Đã liên kết tài khoản CodeMarket"
-                        : "Chưa liên kết tài khoản CodeMarket"}
+                        {getMessengerConversationStatusLabel(detail.status)} ·{" "}
+                        {detail.linkStatus === "LINKED"
+                          ? "Đã liên kết tài khoản CodeMarket"
+                          : "Chưa liên kết tài khoản CodeMarket"}
                       </p>
                     </div>
                   </div>
-                  <div className="flex min-w-0 flex-wrap items-center justify-end gap-2">
+                  <div
+                    className={cn(
+                      "flex min-w-0 flex-wrap items-center justify-end gap-2",
+                      !isFullscreen && "xl:flex-nowrap xl:shrink-0 xl:gap-1.5",
+                    )}
+                  >
                     <Button
                       type="button"
                       variant="secondary"
-                      className="h-10 w-10 shrink-0 p-0"
+                      className="h-9 w-9 shrink-0 p-0"
                       onClick={() => changeFullscreen(!isFullscreen)}
                       aria-label={
                         isFullscreen
@@ -596,9 +664,15 @@ export function MessengerSupportInbox() {
                       }
                     >
                       {isFullscreen ? (
-                        <Minimize2 aria-hidden="true" className="h-4 w-4" />
+                        <Minimize2
+                          aria-hidden="true"
+                          className="h-4 w-4 shrink-0"
+                        />
                       ) : (
-                        <Maximize2 aria-hidden="true" className="h-4 w-4" />
+                        <Maximize2
+                          aria-hidden="true"
+                          className="h-4 w-4 shrink-0"
+                        />
                       )}
                     </Button>
                     <ConversationActions
@@ -607,6 +681,7 @@ export function MessengerSupportInbox() {
                       busy={busy}
                       runAction={runAction}
                       confirm={setConfirm}
+                      onMenuOpenChange={setActionMenuOpen}
                     />
                   </div>
                 </div>
@@ -628,7 +703,8 @@ export function MessengerSupportInbox() {
                     người phụ trách và trả lời trực tiếp.
                   </p>
                 ) : null}
-                {detail.status === "AI_ACTIVE" && pageSettingForDetail?.paused ? (
+                {detail.status === "AI_ACTIVE" &&
+                pageSettingForDetail?.paused ? (
                   <p className="mt-2 border-2 border-black bg-acid p-2 text-xs font-bold">
                     AI đang tạm dừng trên toàn bộ Trang Facebook này. Tin nhắn
                     vẫn được nhận và lưu.
@@ -660,16 +736,26 @@ export function MessengerSupportInbox() {
                   </div>
                 ) : null}
                 {detail.messages.map((message) => (
-                  <MessageBubble key={message.id} message={message} />
+                  <MessageBubble
+                    key={message.id}
+                    message={message}
+                    compact={!isFullscreen}
+                  />
                 ))}
               </div>
               <form
-                className="shrink-0 border-t-2 border-black bg-white p-3"
+                className={cn(
+                  "shrink-0 border-t-2 border-black bg-white",
+                  isFullscreen ? "p-3" : "p-2 sm:p-3",
+                )}
                 onSubmit={sendReply}
               >
                 <Textarea
+                  ref={replyInputRef}
                   value={reply}
                   onChange={(event) => setReply(event.target.value)}
+                  onInput={resizeComposer}
+                  rows={isFullscreen ? 2 : 1}
                   maxLength={2000}
                   disabled={!canReply || busy}
                   placeholder={
@@ -679,17 +765,33 @@ export function MessengerSupportInbox() {
                         ? "Nhận xử lý cuộc trò chuyện trước khi trả lời"
                         : "Bạn chưa thể trả lời cuộc trò chuyện này"
                   }
-                  className="min-h-20 max-h-36 resize-y overflow-y-auto"
+                  className={cn(
+                    isFullscreen
+                      ? "min-h-20 max-h-36 resize-y overflow-y-auto"
+                      : "max-h-32 resize-none overflow-y-auto py-2",
+                  )}
                   aria-label="Tin nhắn gửi cho khách qua Messenger"
                 />
-                <div className="mt-2 flex flex-wrap items-center justify-between gap-3">
+                <div
+                  className={cn(
+                    "mt-2 flex flex-wrap items-center justify-between",
+                    isFullscreen ? "gap-3" : "gap-2",
+                  )}
+                >
                   <div className="min-w-0 flex-1">
-                    <p className="text-xs font-semibold leading-5 text-muted">
+                    <p
+                      className={cn(
+                        "text-xs font-semibold text-muted",
+                        isFullscreen ? "leading-5" : "leading-4",
+                        !isFullscreen && "hidden",
+                      )}
+                    >
                       {canReply
                         ? "Tin nhắn sẽ được gửi trực tiếp tới khách trên Facebook Messenger."
                         : detail.status === "HUMAN_REQUIRED"
                           ? "Nhận xử lý để trở thành người phụ trách. AI đã ngừng tự động trả lời khi cuộc trò chuyện được chuyển cho nhân viên."
-                          : detail.status === "HUMAN_ACTIVE" && detail.assignedAdmin
+                          : detail.status === "HUMAN_ACTIVE" &&
+                              detail.assignedAdmin
                             ? `Cuộc trò chuyện đang do ${assigneeName} xử lý. Bạn chưa thể gửi tin nhắn.`
                             : detail.status === "AI_ACTIVE"
                               ? "AI đang hỗ trợ. Tiếp quản cuộc trò chuyện nếu bạn muốn trực tiếp trả lời khách."
@@ -699,6 +801,11 @@ export function MessengerSupportInbox() {
                                   ? "Phiên hỗ trợ đã kết thúc. Tin nhắn mới của khách có thể mở lại hội thoại."
                                   : "Chỉ người đang phụ trách mới có thể gửi tin nhắn."}
                     </p>
+                    {!isFullscreen ? (
+                      <p className="text-xs font-semibold leading-4 text-muted">
+                        {getReplyGuidance(detail.status, canReply)}
+                      </p>
+                    ) : null}
                     <span className="text-xs font-bold text-muted">
                       {reply.length}/2000
                     </span>
@@ -745,10 +852,12 @@ export function MessengerSupportInbox() {
 function ConversationItem({
   item,
   selected,
+  compact = false,
   onClick,
 }: {
   item: MessengerConversation;
   selected: boolean;
+  compact?: boolean;
   onClick: () => void;
 }) {
   const name =
@@ -761,14 +870,20 @@ function ConversationItem({
       type="button"
       onClick={onClick}
       className={cn(
-        "block w-full border-b-2 border-black p-4 text-left transition hover:bg-acid/30",
+        "block w-full border-b-2 border-black text-left transition hover:bg-acid/30",
+        compact ? "p-3" : "p-4",
         selected && "bg-acid",
       )}
       aria-label={`Hội thoại với ${name}, ${getMessengerConversationStatusLabel(item.status)}`}
     >
-      <div className="flex items-start justify-between gap-2">
-        <strong className="truncate">{name}</strong>
-        <span className="shrink-0 text-[10px] font-black">
+      <div className="flex min-w-0 items-start justify-between gap-2">
+        <strong className="min-w-0 flex-1 truncate">{name}</strong>
+        <span
+          className={cn(
+            "shrink-0 text-[10px] font-black",
+            compact && "max-w-20 truncate",
+          )}
+        >
           {formatTime(item.lastMessageAt)}
         </span>
       </div>
@@ -797,8 +912,10 @@ function ConversationItem({
 
 function MessageBubble({
   message,
+  compact = false,
 }: {
   message: MessengerConversationDetail["messages"][number];
+  compact?: boolean;
 }) {
   const customer = message.senderType === "CUSTOMER";
   const label = getMessengerMessageSenderLabel(message.senderType);
@@ -806,7 +923,8 @@ function MessageBubble({
     <div className={cn("flex", customer ? "justify-start" : "justify-end")}>
       <div
         className={cn(
-          "max-w-[85%] border-2 border-black p-3 shadow-brutal-sm",
+          "border-2 border-black p-3 shadow-brutal-sm",
+          compact ? "max-w-[75%] xl:max-w-[48rem]" : "max-w-[85%]",
           customer
             ? "bg-white"
             : message.senderType === "ADMIN"
@@ -835,6 +953,7 @@ function ConversationActions({
   busy,
   runAction,
   confirm,
+  onMenuOpenChange,
 }: {
   detail: MessengerConversationDetail;
   assignedToMe: boolean;
@@ -844,10 +963,37 @@ function ConversationActions({
     feedback: ActionFeedback,
   ) => Promise<void>;
   confirm: (value: ConfirmAction) => void;
+  onMenuOpenChange: (open: boolean) => void;
 }) {
   const id = detail.id;
+  const closeSupport = () =>
+    confirm({
+      title: "Kết thúc phiên hỗ trợ?",
+      description:
+        "Phiên hỗ trợ sẽ kết thúc. Nếu khách nhắn tin mới, hệ thống sẽ mở lại cuộc trò chuyện ở chế độ AI; AI chỉ phản hồi nếu đang được bật trên Trang Facebook.",
+      confirmText: "Kết thúc hỗ trợ",
+      loadingText: "Đang kết thúc...",
+      variant: "danger",
+      successMessage: "Đã kết thúc phiên hỗ trợ.",
+      errorMessage: "Không thể kết thúc phiên hỗ trợ. Vui lòng thử lại.",
+      run: () => messengerAdminApi.close(id),
+    });
+  const overflowItems: ActionMenuItem[] =
+    detail.status !== "CLOSED"
+      ? [
+          {
+            key: "close-support",
+            label: "Kết thúc hỗ trợ",
+            destructive: true,
+            disabled: busy,
+            onSelect: closeSupport,
+          },
+        ]
+      : [];
+
   return (
-    <div className="flex flex-wrap gap-2">
+    <div className="flex flex-wrap items-center gap-2 xl:flex-nowrap xl:gap-1">
+      <div className="flex flex-wrap gap-2 xl:flex-nowrap xl:gap-1 [&>button]:whitespace-nowrap xl:[&>button]:px-2 xl:[&>button]:text-xs">
       {detail.status === "HUMAN_REQUIRED" && !detail.assignedAdmin ? (
         <Button
           type="button"
@@ -855,15 +1001,12 @@ function ConversationActions({
           className="h-auto min-h-9 whitespace-normal py-1.5"
           disabled={busy}
           onClick={() =>
-            void runAction(
-              () => messengerAdminApi.claim(id),
-              {
-                successMessage:
-                  "Bạn đã nhận xử lý cuộc trò chuyện và có thể trả lời khách.",
-                errorMessage:
-                  "Không thể nhận xử lý cuộc trò chuyện. Có thể nhân viên khác vừa tiếp nhận; hãy tải lại hội thoại.",
-              },
-            )
+            void runAction(() => messengerAdminApi.claim(id), {
+              successMessage:
+                "Bạn đã nhận xử lý cuộc trò chuyện và có thể trả lời khách.",
+              errorMessage:
+                "Không thể nhận xử lý cuộc trò chuyện. Có thể nhân viên khác vừa tiếp nhận; hãy tải lại hội thoại.",
+            })
           }
           aria-label="Nhận xử lý cuộc trò chuyện"
         >
@@ -975,191 +1118,36 @@ function ConversationActions({
           <Pause aria-hidden="true" className="h-4 w-4" /> Tạm dừng AI
         </Button>
       ) : null}
-      {detail.status !== "CLOSED" ? (
-        <Button
-          type="button"
-          variant="pink"
-          className="h-auto min-h-9 whitespace-normal py-1.5"
-          disabled={busy}
-          onClick={() =>
-            confirm({
-              title: "Kết thúc phiên hỗ trợ?",
-              description:
-                "Phiên hỗ trợ sẽ kết thúc. Nếu khách nhắn tin mới, hệ thống sẽ mở lại cuộc trò chuyện ở chế độ AI; AI chỉ phản hồi nếu đang được bật trên Trang Facebook.",
-              confirmText: "Kết thúc hỗ trợ",
-              loadingText: "Đang kết thúc...",
-              variant: "danger",
-              successMessage: "Đã kết thúc phiên hỗ trợ.",
-              errorMessage:
-                "Không thể kết thúc phiên hỗ trợ. Vui lòng thử lại.",
-              run: () => messengerAdminApi.close(id),
-            })
-          }
-          aria-label="Kết thúc phiên hỗ trợ"
-        >
-          Kết thúc hỗ trợ
-        </Button>
-      ) : null}
+      </div>
+      <ActionMenu
+        label="Thêm thao tác"
+        items={overflowItems}
+        disabled={busy}
+        size="compact"
+        onOpenChange={onMenuOpenChange}
+      />
     </div>
   );
 }
 
-function PageControls({
-  pages,
-  busy,
-  loading,
-  error,
-  onRetry,
-  onToggle,
-}: {
-  pages: MessengerPageSetting[];
-  busy: boolean;
-  loading: boolean;
-  error: boolean;
-  onRetry: () => void;
-  onToggle: (page: MessengerPageSetting) => void;
-}) {
-  if (loading) {
-    return (
-      <div
-        className="grid gap-3 border border-black bg-white p-4"
-        role="status"
-        aria-busy="true"
-      >
-        <p className="text-sm font-bold">Đang tải trạng thái AI...</p>
-        <div
-          aria-hidden="true"
-          className="h-10 animate-pulse bg-surface"
-        />
-        <div className="grid gap-3 border-t border-black pt-3">
-          <div
-            aria-hidden="true"
-            className="h-5 w-56 animate-pulse bg-surface"
-          />
-          <div
-            aria-hidden="true"
-            className="h-12 animate-pulse bg-surface"
-          />
-        </div>
-      </div>
-    );
+function getReplyGuidance(
+  status: MessengerConversationStatus,
+  canReply: boolean,
+) {
+  if (canReply) return "Tin nhắn sẽ gửi trực tiếp đến khách.";
+
+  switch (status) {
+    case "HUMAN_REQUIRED":
+      return "Nhận xử lý hội thoại để có thể trả lời khách.";
+    case "HUMAN_ACTIVE":
+      return "Chỉ người phụ trách hiện tại mới có thể gửi tin nhắn.";
+    case "AI_ACTIVE":
+      return "Tiếp quản hội thoại nếu bạn muốn trả lời trực tiếp.";
+    case "PAUSED":
+      return "Nhận xử lý để trả lời hoặc bật lại AI.";
+    case "CLOSED":
+      return "Tin nhắn mới của khách có thể mở lại hội thoại.";
   }
-
-  if (error) {
-    return (
-      <div
-        className="grid gap-3 border-2 border-black bg-white p-4"
-        role="alert"
-      >
-        <Badge className="w-fit bg-punch">Không thể xác định trạng thái AI</Badge>
-        <p className="text-sm font-semibold leading-5">
-          Không thể tải trạng thái AI trên các Trang Facebook.
-        </p>
-        <Button
-          type="button"
-          variant="secondary"
-          className="w-full"
-          onClick={onRetry}
-        >
-          Thử tải lại
-        </Button>
-      </div>
-    );
-  }
-
-  if (!pages.length) {
-    return (
-      <div className="grid gap-2 border border-black bg-white p-4" role="status">
-        <Badge className="w-fit">Chưa có Trang Facebook</Badge>
-        <p className="text-sm font-semibold leading-5">
-          Chưa có Trang Facebook nào được cấu hình Messenger.
-        </p>
-      </div>
-    );
-  }
-
-  return (
-    <div className="grid gap-3">
-      {pages.map((page) => {
-        const status = page.paused
-          ? "paused"
-          : page.aiEnabled
-            ? "active"
-            : "disabled";
-        const statusCopy = {
-          active: {
-            label: "AI đang hoạt động",
-            description:
-              "AI có thể tự động trả lời các hội thoại đủ điều kiện.",
-          },
-          paused: {
-            label: "AI đang tạm dừng",
-            description:
-              "AI sẽ không tự động trả lời khách cho đến khi được bật lại.",
-          },
-          disabled: {
-            label: "AI đang tắt theo cấu hình",
-            description:
-              "AI chưa được bật trong cấu hình của Trang Facebook này.",
-          },
-        }[status];
-
-        return (
-          <section
-            key={page.pageId}
-            className="grid min-w-0 gap-3 border border-black bg-white p-4"
-            aria-label={`Trạng thái AI trên Trang Facebook ${page.pageId}`}
-          >
-            {pages.length > 1 ? (
-              <p className="break-all text-xs font-bold text-muted">
-                Trang Facebook · {page.pageId}
-              </p>
-            ) : null}
-            <Badge
-              role="status"
-              className={
-                status === "paused"
-                  ? "w-fit bg-punch"
-                  : status === "active"
-                    ? "w-fit bg-acid"
-                    : "w-fit"
-              }
-            >
-              <Bot aria-hidden="true" className="mr-1.5 h-4 w-4 shrink-0" />
-              {statusCopy.label}
-            </Badge>
-            <p className="text-sm font-semibold leading-5">
-              {statusCopy.description}
-            </p>
-            <div className="grid gap-3 border-t border-black pt-3">
-              <p className="text-sm font-bold">
-                Áp dụng cho toàn bộ Trang Facebook.
-              </p>
-              <Button
-                type="button"
-                variant={page.paused ? "yellow" : "secondary"}
-                className="w-full whitespace-normal"
-                disabled={busy}
-                onClick={() => onToggle(page)}
-                aria-label={
-                  page.paused
-                    ? "Bật lại AI trên Trang Facebook"
-                    : "Tạm dừng AI trên Trang Facebook"
-                }
-              >
-                {page.paused ? (
-                  <Play aria-hidden="true" className="h-4 w-4 shrink-0" />
-                ) : (
-                  <Pause aria-hidden="true" className="h-4 w-4 shrink-0" />
-                )}
-                {page.paused ? "Bật lại AI" : "Tạm dừng AI"}
-              </Button>
-            </div>
-          </section>
-        );
-      })}
-    </div>
-  );
 }
 
 function getConversationEmptyState(

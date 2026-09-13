@@ -59,6 +59,7 @@ interface DashboardLayoutShellProps {
   highlightActiveRoute?: boolean;
   collapsible?: boolean;
   collapsePreferenceKey?: string;
+  wideContent?: boolean;
 }
 
 function focusableElements(container: HTMLElement) {
@@ -102,6 +103,7 @@ export function DashboardLayoutShell({
   highlightActiveRoute = false,
   collapsible = false,
   collapsePreferenceKey,
+  wideContent = false,
 }: DashboardLayoutShellProps) {
   const pathname = usePathname();
   const firstEntry = navItems[0];
@@ -239,7 +241,8 @@ export function DashboardLayoutShell({
   return (
     <div
       className={cn(
-        "mx-auto grid max-w-[90rem] gap-4 px-3 py-4 sm:gap-6 sm:px-6 sm:py-6 lg:px-8 lg:py-8",
+        "mx-auto grid gap-4 px-3 py-4 sm:gap-6 sm:px-6 sm:py-6 lg:px-8 lg:py-8",
+        wideContent ? "w-full max-w-none" : "max-w-[90rem]",
         collapsible &&
           "lg:transition-[grid-template-columns] lg:duration-200 motion-reduce:transition-none",
         collapsible

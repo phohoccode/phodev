@@ -21,7 +21,11 @@
     "cleanup:invalid-products": "ts-node prisma/cleanup-invalid-products.ts",
     "storage:orphan-audit": "ts-node -r tsconfig-paths/register scripts/audit-r2-orphans.ts",
     "storage:orphan-cleanup": "npm run storage:orphan-audit -- --delete",
-    "email:qa:shop-follow": "ts-node -r tsconfig-paths/register scripts/qa-shop-follow-email.ts"
+    "email:qa:shop-follow": "ts-node -r tsconfig-paths/register scripts/qa-shop-follow-email.ts",
+    "messenger:setup-profile": "ts-node -r tsconfig-paths/register scripts/setup-messenger-profile.ts",
+    "messenger:reset-profile": "ts-node -r tsconfig-paths/register scripts/setup-messenger-profile.ts --reset",
+    "seed:messenger-demo": "ts-node -r tsconfig-paths/register scripts/seed-messenger-demo.ts",
+    "seed:messenger-demo:clear": "ts-node -r tsconfig-paths/register scripts/seed-messenger-demo.ts --clear"
   },
   "prisma": {
     "seed": "ts-node prisma/seed.ts"

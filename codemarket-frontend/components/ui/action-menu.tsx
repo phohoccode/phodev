@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { MoreHorizontal } from "lucide-react";
 import {
+  useCallback,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -28,6 +29,8 @@ type ActionMenuProps = {
   items: ActionMenuItem[];
   disabled?: boolean;
   className?: string;
+  size?: "default" | "compact";
+  onOpenChange?: (open: boolean) => void;
 };
 
 type MenuPosition = { top: number; left: number };
@@ -37,6 +40,8 @@ export function ActionMenu({
   items,
   disabled = false,
   className,
+  size = "default",
+  onOpenChange,
 }: ActionMenuProps) {
   const triggerRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
@@ -46,15 +51,23 @@ export function ActionMenu({
 
   const enabledItems = items.filter((item) => !item.disabled);
 
-  const close = (restoreFocus = true) => {
-    setOpen(false);
+  const setMenuOpen = useCallback(
+    (nextOpen: boolean) => {
+      setOpen(nextOpen);
+      onOpenChange?.(nextOpen);
+    },
+    [onOpenChange],
+  );
+
+  const close = useCallback((restoreFocus = true) => {
+    setMenuOpen(false);
     setPosition(null);
     if (restoreFocus) {
       window.requestAnimationFrame(() => triggerRef.current?.focus());
     }
-  };
+  }, [setMenuOpen]);
 
-  const updatePosition = () => {
+  const updatePosition = useCallback(() => {
     const trigger = triggerRef.current;
     if (!trigger) return;
     const rect = trigger.getBoundingClientRect();
@@ -71,12 +84,16 @@ export function ActionMenu({
         ? below
         : Math.max(8, rect.top - menuHeight - gap);
     setPosition({ top, left });
-  };
+  }, [items.length]);
 
   useLayoutEffect(() => {
     if (!open) return;
     updatePosition();
-  }, [open, items.length]);
+  }, [open, updatePosition]);
+
+  useEffect(() => {
+    if (items.length === 0 && open) close(false);
+  }, [close, items.length, open]);
 
   useEffect(() => {
     if (!open) return;
@@ -117,7 +134,7 @@ export function ActionMenu({
       window.removeEventListener("resize", handleWindowChange);
       window.removeEventListener("scroll", handleWindowChange, true);
     };
-  }, [enabledItems.length, open]);
+  }, [close, enabledItems.length, open, updatePosition]);
 
   useEffect(() => {
     if (!open) return;
@@ -125,7 +142,7 @@ export function ActionMenu({
       `[data-action-index="${activeIndex}"]`,
     );
     item?.focus();
-  }, [activeIndex, open]);
+  }, [activeIndex, open, position]);
 
   if (!items.length) return null;
 
@@ -135,7 +152,9 @@ export function ActionMenu({
         ref={triggerRef}
         type="button"
         className={cn(
-          "grid h-12 w-12 shrink-0 place-items-center border-2 border-black bg-paper text-black shadow-brutal-sm transition hover:-translate-x-0.5 hover:-translate-y-0.5 hover:bg-acid disabled:cursor-not-allowed disabled:opacity-60",
+          size === "compact"
+            ? "grid h-9 w-9 shrink-0 place-items-center border-2 border-black bg-white text-black shadow-brutal-sm transition hover:bg-acid disabled:cursor-not-allowed disabled:opacity-60"
+            : "grid h-12 w-12 shrink-0 place-items-center border-2 border-black bg-paper text-black shadow-brutal-sm transition hover:-translate-x-0.5 hover:-translate-y-0.5 hover:bg-acid disabled:cursor-not-allowed disabled:opacity-60",
           neo.focus,
           className,
         )}
@@ -147,15 +166,18 @@ export function ActionMenu({
           if (!open && (event.key === "ArrowDown" || event.key === "ArrowUp")) {
             event.preventDefault();
             setActiveIndex(0);
-            setOpen(true);
+            setMenuOpen(true);
           }
         }}
         onClick={() => {
           setActiveIndex(0);
-          setOpen((current) => !current);
+          setMenuOpen(!open);
         }}
       >
-        <MoreHorizontal aria-hidden="true" className="h-5 w-5" />
+        <MoreHorizontal
+          aria-hidden="true"
+          className={size === "compact" ? "h-4 w-4" : "h-5 w-5"}
+        />
       </button>
 
       {open && position

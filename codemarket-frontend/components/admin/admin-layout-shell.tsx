@@ -2,6 +2,7 @@
 
 import type { ReactNode } from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import {
   Boxes,
   CreditCard,
@@ -115,6 +116,7 @@ const baseNavItems: DashboardNavigationEntry[] = [
 ];
 
 function AdminLayoutContent({ children }: { children: ReactNode }) {
+  const pathname = usePathname();
   const { counts } = useAdminActionCounts();
   const { status: maintenanceStatus } = useAdminMaintenance();
   const badgeByHref: Partial<Record<string, number>> = counts
@@ -181,6 +183,7 @@ function AdminLayoutContent({ children }: { children: ReactNode }) {
       highlightActiveRoute
       collapsible
       collapsePreferenceKey="admin-sidebar-collapsed"
+      wideContent={pathname === "/admin/messenger"}
     >
       {maintenanceStatus && maintenanceStatus.configuredMode !== "OFF" ? (
         <Link

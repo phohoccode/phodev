@@ -35,7 +35,7 @@ Tài liệu: [Create an App](https://developers.facebook.com/docs/development/cr
 
 ## 4. Cấu hình Messenger API
 
-Trong Messenger API Settings cấu hình **Webhook** (callback HTTPS + verify token) và **Page Access Token** (để backend gửi tin). Code hiện xử lý Page text messages, bỏ qua echo và gửi văn bản qua Send API. Chỉ cần subscribe field `messages`; không cần postbacks, reactions, reads hoặc deliveries trong implementation hiện tại.
+Trong Messenger API Settings cấu hình **Webhook** (callback HTTPS + verify token) và **Page Access Token** (để backend gửi tin). Code xử lý Page text messages và các postback được allowlist cho Ice Breakers/Persistent Menu, bỏ qua echo rồi gửi văn bản qua Send API. Subscribe cả `messages` và `messaging_postbacks`; không cần reactions, reads hoặc deliveries cho implementation hiện tại.
 
 ## 5. Tạo Verify Token
 
@@ -57,14 +57,14 @@ Tên bên dưới đã đối chiếu với `.env.example` và config. Không sa
 
 ### Meta
 
-| Variable                            |    Bắt buộc | Default | Mục đích                                    |
-| ----------------------------------- | ----------: | ------- | ------------------------------------------- |
-| `META_APP_SECRET`                   |          Có | —       | Verify chữ ký webhook.                      |
-| `META_WEBHOOK_VERIFY_TOKEN`         |          Có | —       | GET verification; tự sinh secret.           |
-| `META_PAGE_ACCESS_TOKEN`            |  Để gửi tin | —       | Token Send API của Page.                    |
-| `META_PAGE_ID`                      | Khuyến nghị | —       | Lọc webhook đúng Page.                      |
-| `META_GRAPH_API_VERSION`            |       Không | `v26.0` | Phiên bản Graph API; format phải là `vN.N`. |
-| `META_MESSENGER_TEST_REPLY_ENABLED` |       Không | `false` | Fixed reply test mode.                      |
+| Variable                            |    Bắt buộc | Default | Mục đích                                           |
+| ----------------------------------- | ----------: | ------- | -------------------------------------------------- |
+| `META_APP_SECRET`                   |          Có | —       | Verify chữ ký webhook.                             |
+| `META_WEBHOOK_VERIFY_TOKEN`         |          Có | —       | GET verification; tự sinh secret.                  |
+| `META_PAGE_ACCESS_TOKEN`            |  Để gửi tin | —       | Token Send API của Page.                           |
+| `META_PAGE_ID`                      | Khuyến nghị | —       | Lọc webhook đúng Page; bắt buộc cho profile setup. |
+| `META_GRAPH_API_VERSION`            |       Không | `v26.0` | Phiên bản Graph API; format phải là `vN.N`.        |
+| `META_MESSENGER_TEST_REPLY_ENABLED` |       Không | `false` | Fixed reply test mode.                             |
 
 ### OpenAI
 
@@ -393,7 +393,7 @@ Không thêm DB credentials, SMTP password hoặc secret thật vào guide; cấ
 ## 28. Checklist trước khi bật Page thật
 
 - [ ] App/Messenger API/Page và quyền cần thiết đã cấu hình.
-- [ ] HTTPS callback verify thành công; Page subscribe `messages`.
+- [ ] HTTPS callback verify thành công; Page subscribe `messages` và `messaging_postbacks`.
 - [ ] App Secret, Verify Token, Page token, Page ID đặt ở backend env.
 - [ ] Fixed reply test pass; test flag đã tắt.
 - [ ] OpenAI và AI kill switch đã test.
@@ -414,11 +414,74 @@ Không thêm DB credentials, SMTP password hoặc secret thật vào guide; cấ
 1. Tạo Meta App/use case Messenger; kết nối Page.
 2. Lấy App Secret, Page token, Page ID; tự tạo verify token.
 3. Đặt secrets/env trên Render, kiểm tra MySQL và frontend origin.
-4. Deploy backend HTTPS; đăng ký callback và subscribe `messages`.
+4. Deploy backend HTTPS; đăng ký callback và subscribe `messages`, `messaging_postbacks`.
 5. Test fixed reply `hello`, sau đó tắt test mode.
 6. Cấu hình OpenAI, bật/test AI.
 7. Bật/test tools, knowledge, memory, account linking/private tools và handoff từng nhóm.
 8. Rà logs, checklist và quyền Meta trước khi bật traffic Page thật.
+
+## 31. Ice Breakers và Persistent Menu
+
+**Ice Breakers** là tối đa 4 câu hỏi ngắn được Messenger hiển thị để người dùng bắt đầu hội thoại với Page. CodeMarket dùng định dạng localized hiện tại của Messenger Profile API với locale `default`:
+
+1. `Tìm source code`
+2. `Kiểm tra đơn hàng`
+3. `Hướng dẫn thanh toán`
+4. `Gặp nhân viên hỗ trợ`
+
+**Persistent Menu** luôn có thể mở trong cuộc trò chuyện và gồm 4 mục phẳng:
+
+1. `Tìm source code`
+2. `Đơn hàng của tôi`
+3. `Chính sách & hỗ trợ`
+4. `Gặp nhân viên`
+
+Messenger Profile API hiện cho phép tối đa 20 top-level menu items, nên cấu hình này không cần submenu. Persistent Menu yêu cầu Get Started đã được đặt; setup command cấu hình Get Started với payload tìm sản phẩm. Khi Ice Breakers và Get Started cùng tồn tại, Ice Breakers có độ ưu tiên cao hơn trên welcome screen.
+
+Các nút trả về webhook `messaging_postbacks`. Backend chỉ nhận 4 payload allowlist, chuyển chúng thành intent và nội dung tiếng Việt an toàn rồi tái sử dụng các flow hiện có:
+
+| Payload                  | Flow                                                      |
+| ------------------------ | --------------------------------------------------------- |
+| `PHODEV_SEARCH_PRODUCTS` | AI và public product-search tools                         |
+| `PHODEV_MY_ORDERS`       | Account link nếu chưa liên kết; private order nếu đã link |
+| `PHODEV_PAYMENT_HELP`    | AI và knowledge/policy thanh toán                         |
+| `PHODEV_HUMAN_SUPPORT`   | Human handoff state machine                               |
+
+Postback không nhận dạng bị bỏ qua. ID lưu inbound được băm ổn định từ sender, Page, timestamp và payload; một event Meta retry sẽ không chạy action hoặc gửi reply lần hai.
+
+## 32. Setup, cập nhật và reset Messenger Profile
+
+Chạy từ `codemarket-backend` trong môi trường có `META_PAGE_ACCESS_TOKEN`, `META_PAGE_ID` và `META_GRAPH_API_VERSION`:
+
+```bash
+npm run messenger:setup-profile
+```
+
+Command xác minh Page Access Token thuộc đúng `META_PAGE_ID`, sau đó gửi toàn bộ `get_started`, `ice_breakers` và `persistent_menu` trong một lần POST. Có thể chạy lại cùng command để cập nhật hoặc đồng bộ cấu hình; cùng input tạo cùng profile nên an toàn khi chạy nhiều lần.
+
+Để xóa đúng ba field do CodeMarket quản lý:
+
+```bash
+npm run messenger:reset-profile
+```
+
+Không chạy reset trên Page thật nếu chưa chủ ý xóa menu/starters. Cả hai command dùng Bearer header, không đưa token vào URL và không log token hay Authorization header. Khi Meta từ chối, log chỉ gồm HTTP status, Meta error code, error subcode và trace ID.
+
+### Verify trên Messenger
+
+1. Đảm bảo webhook Page đã subscribe `messages` và `messaging_postbacks`.
+2. Chạy setup command và kiểm tra event `messenger_profile_setup_succeeded`.
+3. Dùng một tài khoản test chưa từng nhắn Page, mở Messenger Page và kiểm tra 4 Ice Breakers.
+4. Bấm từng Ice Breaker; xác nhận search/payment dùng flow công khai, order chưa link mở account-link, order đã link dùng dữ liệu riêng đúng tài khoản, và human support tạo handoff.
+5. Mở Persistent Menu trong conversation hiện có và thử 4 mục.
+6. Cập nhật copy/payload trong `messenger-profile.service.ts` hoặc `messenger-conversation-starters.ts`, deploy backend rồi chạy lại setup command. Meta có thể cần thời gian để cập nhật UI phía client.
+
+### Tài liệu Meta liên quan
+
+- [Messenger Profile API](https://developers.facebook.com/documentation/business-messaging/messenger-platform/reference/messenger-profile-api)
+- [Ice Breakers reference](https://developers.facebook.com/documentation/business-messaging/messenger-platform/reference/messenger-profile-api/ice-breakers)
+- [Persistent Menu](https://developers.facebook.com/documentation/business-messaging/messenger-platform/send-messages/persistent-menu)
+- [messaging_postbacks webhook](https://developers.facebook.com/documentation/business-messaging/messenger-platform/webhooks/webhook-events/messaging_postbacks)
 
 ### Tài liệu chính thức
 

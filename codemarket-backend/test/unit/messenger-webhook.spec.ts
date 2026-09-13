@@ -13,7 +13,16 @@ import {
 import type { AiMessengerResult } from "../../src/ai/ai.types";
 import { MessengerConversationService } from "../../src/messenger/messenger-conversation.service";
 import { MessengerAccountLinkService } from "../../src/messenger/messenger-account-link.service";
-import { MessengerHandoffService } from "../../src/messenger/messenger-handoff.service";
+import {
+  HANDOFF_CONFIRMATION,
+  MessengerHandoffService,
+} from "../../src/messenger/messenger-handoff.service";
+import {
+  MESSENGER_STARTER_PAYLOADS,
+  MESSENGER_STARTERS,
+  type MessengerStarterPayload,
+} from "../../src/messenger/messenger-conversation-starters";
+import { MessengerHandoffReason } from "@prisma/client";
 
 const APP_SECRET = "test-app-secret";
 const VERIFY_TOKEN = "test-verify-token";
@@ -49,6 +58,21 @@ function textEvent(
     timestamp: 1_700_000_000_000,
     message: { mid, text },
     ...overrides,
+  };
+}
+
+function postbackEvent(
+  payload: MessengerStarterPayload,
+  timestamp = 1_700_000_000_000,
+) {
+  return {
+    sender: { id: "user-1" },
+    recipient: { id: "page-1" },
+    timestamp,
+    postback: {
+      title: MESSENGER_STARTERS[payload].question,
+      payload,
+    },
   };
 }
 
@@ -118,19 +142,24 @@ function createMessengerService(
   overrides: Record<string, string> = {},
   aiService: AiReplyGenerator = aiServiceMock(),
   persistence = persistenceMocks(),
+  handoff: Pick<
+    MessengerHandoffService,
+    "canAiRespond" | "requestHumanHandoff"
+  > = {
+    canAiRespond: jest
+      .fn()
+      .mockImplementation(() =>
+        Promise.resolve(overrides.MESSENGER_AI_ENABLED === "true"),
+      ),
+    requestHumanHandoff: jest.fn(),
+  } as never,
 ) {
   return new MessengerService(
     config(overrides),
     aiService,
     persistence.conversations,
     persistence.links,
-    {
-      canAiRespond: jest
-        .fn()
-        .mockImplementation(() =>
-          Promise.resolve(overrides.MESSENGER_AI_ENABLED === "true"),
-        ),
-    } as never,
+    handoff as MessengerHandoffService,
   );
 }
 
@@ -336,6 +365,46 @@ describe("Messenger webhook", () => {
       ).toEqual([expect.objectContaining({ mid: "mid-a" })]);
     });
 
+    it("parses supported Ice Breaker and Persistent Menu postbacks", () => {
+      const messages = service.extractInboundMessages(
+        pagePayload([
+          postbackEvent(MESSENGER_STARTER_PAYLOADS.SEARCH_PRODUCTS),
+          postbackEvent(
+            MESSENGER_STARTER_PAYLOADS.MY_ORDERS,
+            1_700_000_000_001,
+          ),
+          postbackEvent(
+            MESSENGER_STARTER_PAYLOADS.PAYMENT_HELP,
+            1_700_000_000_002,
+          ),
+          postbackEvent(
+            MESSENGER_STARTER_PAYLOADS.HUMAN_SUPPORT,
+            1_700_000_000_003,
+          ),
+          {
+            sender: { id: "user-1" },
+            recipient: { id: "page-1" },
+            timestamp: 1_700_000_000_004,
+            postback: { payload: "UNKNOWN_PAYLOAD" },
+          },
+        ]),
+      );
+
+      expect(messages).toHaveLength(4);
+      expect(messages.map((message) => message.starterIntent)).toEqual([
+        "SEARCH_PRODUCTS",
+        "MY_ORDERS",
+        "PAYMENT_HELP",
+        "HUMAN_SUPPORT",
+      ]);
+      expect(
+        messages.every((message) => message.mid.startsWith("postback:")),
+      ).toBe(true);
+      expect(messages.map((message) => message.text)).not.toContain(
+        MESSENGER_STARTER_PAYLOADS.SEARCH_PRODUCTS,
+      );
+    });
+
     it("keeps Send API failures outside the webhook acknowledgement path", async () => {
       service = createMessengerService({
         META_MESSENGER_TEST_REPLY_ENABLED: "true",
@@ -373,6 +442,212 @@ describe("Messenger webhook", () => {
   });
 
   describe("AI integration", () => {
+    it.each([
+      [MESSENGER_STARTER_PAYLOADS.SEARCH_PRODUCTS, "Tôi muốn tìm source code."],
+      [
+        MESSENGER_STARTER_PAYLOADS.PAYMENT_HELP,
+        "Hướng dẫn tôi thanh toán trên CodeMarket.",
+      ],
+    ])(
+      "routes the %s starter through the existing AI flow",
+      async (payload, text) => {
+        const aiService = aiServiceMock();
+        aiService.generateMessengerReply.mockResolvedValue({
+          ok: true,
+          text: "Phản hồi từ luồng hiện có",
+          model: "gpt-5.6-luna",
+        });
+        const service = createMessengerService(
+          { MESSENGER_AI_ENABLED: "true" },
+          aiService,
+        );
+        const send = jest.spyOn(service, "sendTextMessage").mockResolvedValue();
+        const webhook = pagePayload([postbackEvent(payload)]);
+        const rawBody = Buffer.from(JSON.stringify(webhook));
+
+        service.acceptWebhook(rawBody, signature(rawBody), webhook);
+        await flushDispatch();
+
+        expect(aiService.generateMessengerReply).toHaveBeenCalledWith(
+          expect.objectContaining({ text }),
+        );
+        expect(send).toHaveBeenCalledWith(
+          "user-1",
+          "Phản hồi từ luồng hiện có",
+        );
+      },
+    );
+
+    it("starts account linking for the order starter when unlinked", async () => {
+      const aiService = aiServiceMock();
+      const persistence = persistenceMocks();
+      (persistence.links.issue as jest.Mock).mockResolvedValue({
+        url: "https://codemarket.test/account/connect-messenger?token=opaque",
+        expiresAt: new Date(Date.now() + 15 * 60_000),
+      });
+      const service = createMessengerService(
+        {
+          MESSENGER_AI_ENABLED: "true",
+          MESSENGER_ACCOUNT_LINKING_ENABLED: "true",
+          MESSENGER_LINK_TOKEN_TTL_MINUTES: "15",
+        },
+        aiService,
+        persistence,
+      );
+      const send = jest.spyOn(service, "sendTextMessage").mockResolvedValue();
+      const webhook = pagePayload([
+        postbackEvent(MESSENGER_STARTER_PAYLOADS.MY_ORDERS),
+      ]);
+      const rawBody = Buffer.from(JSON.stringify(webhook));
+
+      service.acceptWebhook(rawBody, signature(rawBody), webhook);
+      await flushDispatch();
+
+      expect(aiService.generateMessengerReply).not.toHaveBeenCalled();
+      expect(persistence.links.issue).toHaveBeenCalledWith("conversation-1");
+      expect(send).toHaveBeenCalledWith(
+        "user-1",
+        expect.stringContaining("/account/connect-messenger?token=opaque"),
+      );
+    });
+
+    it("does not run the order starter while a human owns the conversation", async () => {
+      const aiService = aiServiceMock();
+      const persistence = persistenceMocks();
+      const handoff = {
+        canAiRespond: jest.fn().mockResolvedValue(false),
+        requestHumanHandoff: jest.fn(),
+      };
+      const service = createMessengerService(
+        { MESSENGER_ACCOUNT_LINKING_ENABLED: "true" },
+        aiService,
+        persistence,
+        handoff as never,
+      );
+      const send = jest.spyOn(service, "sendTextMessage").mockResolvedValue();
+      const webhook = pagePayload([
+        postbackEvent(MESSENGER_STARTER_PAYLOADS.MY_ORDERS),
+      ]);
+      const rawBody = Buffer.from(JSON.stringify(webhook));
+
+      service.acceptWebhook(rawBody, signature(rawBody), webhook);
+      await flushDispatch();
+
+      expect(persistence.links.issue).not.toHaveBeenCalled();
+      expect(aiService.generateMessengerReply).not.toHaveBeenCalled();
+      expect(send).not.toHaveBeenCalled();
+    });
+
+    it("routes the order starter to private lookup when linked", async () => {
+      const aiService = aiServiceMock();
+      aiService.generateMessengerReply.mockResolvedValue({
+        ok: true,
+        text: "Các đơn hàng gần đây của bạn",
+        model: "gpt-5.6-luna",
+      });
+      const persistence = persistenceMocks();
+      (
+        persistence.conversations.getTrustedContext as jest.Mock
+      ).mockResolvedValue({
+        conversationId: "conversation-1",
+        pageId: "page-1",
+        psid: "user-1",
+        linkStatus: "LINKED",
+        linkedUserId: "linked-user-1",
+      });
+      const service = createMessengerService(
+        {
+          MESSENGER_AI_ENABLED: "true",
+          MESSENGER_PRIVATE_TOOLS_ENABLED: "true",
+        },
+        aiService,
+        persistence,
+      );
+      const send = jest.spyOn(service, "sendTextMessage").mockResolvedValue();
+      const webhook = pagePayload([
+        postbackEvent(MESSENGER_STARTER_PAYLOADS.MY_ORDERS),
+      ]);
+      const rawBody = Buffer.from(JSON.stringify(webhook));
+
+      service.acceptWebhook(rawBody, signature(rawBody), webhook);
+      await flushDispatch();
+
+      expect(aiService.generateMessengerReply).toHaveBeenCalledWith(
+        expect.objectContaining({
+          text: "Tôi muốn kiểm tra các đơn hàng của mình.",
+          toolContext: expect.objectContaining({
+            linked: true,
+            linkedUserId: "linked-user-1",
+          }),
+        }),
+      );
+      expect(send).toHaveBeenCalledWith(
+        "user-1",
+        "Các đơn hàng gần đây của bạn",
+      );
+    });
+
+    it("routes the human support starter into the handoff flow", async () => {
+      const aiService = aiServiceMock();
+      const handoff = {
+        canAiRespond: jest.fn().mockResolvedValue(true),
+        requestHumanHandoff: jest.fn().mockResolvedValue({
+          status: "HUMAN_REQUIRED",
+          handoffVersion: 1,
+        }),
+      };
+      const service = createMessengerService(
+        { MESSENGER_HUMAN_HANDOFF_ENABLED: "true" },
+        aiService,
+        persistenceMocks(),
+        handoff as never,
+      );
+      const send = jest.spyOn(service, "sendTextMessage").mockResolvedValue();
+      const webhook = pagePayload([
+        postbackEvent(MESSENGER_STARTER_PAYLOADS.HUMAN_SUPPORT),
+      ]);
+      const rawBody = Buffer.from(JSON.stringify(webhook));
+
+      service.acceptWebhook(rawBody, signature(rawBody), webhook);
+      await flushDispatch();
+
+      expect(aiService.generateMessengerReply).not.toHaveBeenCalled();
+      expect(handoff.requestHumanHandoff).toHaveBeenCalledWith(
+        "conversation-1",
+        expect.objectContaining({
+          reason: MessengerHandoffReason.CUSTOMER_REQUEST,
+        }),
+      );
+      expect(send).toHaveBeenCalledWith("user-1", HANDOFF_CONFIRMATION);
+    });
+
+    it("deduplicates retried postback events before running the action", async () => {
+      const persistence = persistenceMocks();
+      (persistence.links.issue as jest.Mock).mockResolvedValue({
+        url: "https://codemarket.test/account/connect-messenger?token=opaque",
+      });
+      const service = createMessengerService(
+        {
+          MESSENGER_AI_ENABLED: "true",
+          MESSENGER_ACCOUNT_LINKING_ENABLED: "true",
+        },
+        aiServiceMock(),
+        persistence,
+      );
+      const send = jest.spyOn(service, "sendTextMessage").mockResolvedValue();
+      const webhook = pagePayload([
+        postbackEvent(MESSENGER_STARTER_PAYLOADS.MY_ORDERS),
+      ]);
+      const rawBody = Buffer.from(JSON.stringify(webhook));
+
+      service.acceptWebhook(rawBody, signature(rawBody), webhook);
+      service.acceptWebhook(rawBody, signature(rawBody), webhook);
+      await flushDispatch();
+
+      expect(persistence.links.issue).toHaveBeenCalledTimes(1);
+      expect(send).toHaveBeenCalledTimes(1);
+    });
+
     it("calls AI with only text and sends its successful reply to the PSID", async () => {
       const aiService = aiServiceMock();
       aiService.generateMessengerReply.mockResolvedValue({
