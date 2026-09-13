@@ -1,5 +1,14 @@
 import Link from "next/link";
-import { Download, Flag, MessageSquareWarning, ReceiptText, ShoppingCart, Store } from "lucide-react";
+import {
+  Download,
+  Flag,
+  MessageCirclePlus,
+  MessageSquareIcon,
+  MessageSquareWarning,
+  ReceiptText,
+  ShoppingCart,
+  Store,
+} from "lucide-react";
 import { VI } from "@/lib/i18n/vi";
 
 const cards = [
@@ -45,6 +54,13 @@ const cards = [
     icon: Store,
     tone: "bg-paper",
   },
+  {
+    href: "/dashboard/settings/messenger",
+    label: "Kết nối Messenger",
+    text: "Kết nối tài khoản của bạn với Messenger để nhận thông báo và hỗ trợ.",
+    icon: MessageCirclePlus,
+    tone: "bg-paper",
+  },
 ];
 
 export default function DashboardPage() {
@@ -54,9 +70,7 @@ export default function DashboardPage() {
         <p className="text-sm font-black uppercase text-black">
           {VI.NAV.DASHBOARD}
         </p>
-        <h1 className="mt-2 neo-page-title">
-          {VI.DASHBOARD.MY_ACCOUNT}
-        </h1>
+        <h1 className="mt-2 neo-page-title">{VI.DASHBOARD.MY_ACCOUNT}</h1>
       </div>
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
         {cards.map((card) => {
@@ -72,9 +86,7 @@ export default function DashboardPage() {
               >
                 <Icon className="h-5 w-5 text-black" />
               </span>
-              <h2 className="mt-4 neo-card-title">
-                {card.label}
-              </h2>
+              <h2 className="mt-4 neo-card-title">{card.label}</h2>
               <p className="mt-2 text-sm font-semibold leading-6 text-muted">
                 {card.text}
               </p>

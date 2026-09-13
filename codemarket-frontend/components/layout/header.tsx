@@ -8,7 +8,6 @@ import {
   Code2,
   Compass,
   Download,
-  Flag,
   LayoutDashboard,
   LogOut,
   MessageCircle,
@@ -16,7 +15,6 @@ import {
   Search,
   Settings,
   Shield,
-  ShieldAlert,
   ShoppingCart,
   Store,
   UserRound,
@@ -319,13 +317,6 @@ export function Header() {
                     >
                       <Settings className="h-4 w-4" />
                       Cài đặt thông báo
-                    </DropdownLink>
-                    <DropdownLink
-                      href="/dashboard/settings/messenger"
-                      onClick={() => setAccountOpen(false)}
-                    >
-                      <MessageCircle className="h-4 w-4" />
-                      Kết nối Messenger
                     </DropdownLink>
                     <DropdownLink
                       href="/notifications"

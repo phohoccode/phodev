@@ -106,7 +106,7 @@ const baseNavItems: DashboardNavigationEntry[] = [
     label: "Vận hành",
     icon: Settings,
     items: [
-      { href: "/admin/messenger", label: "Messenger", icon: MessageSquare },
+      { href: "/admin/messenger", label: "Hỗ trợ Messenger", icon: MessageSquare },
       { href: "/admin/system", label: "Hệ thống", icon: Settings },
       { href: "/admin/announcements", label: "Thông báo", icon: Megaphone },
       { href: "/admin/audit-logs", label: "Nhật ký", icon: ListChecks },
@@ -179,6 +179,8 @@ function AdminLayoutContent({ children }: { children: ReactNode }) {
       closeMenuLabel="Đóng menu quản trị"
       navItems={navItems}
       highlightActiveRoute
+      collapsible
+      collapsePreferenceKey="admin-sidebar-collapsed"
     >
       {maintenanceStatus && maintenanceStatus.configuredMode !== "OFF" ? (
         <Link

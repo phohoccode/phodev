@@ -102,6 +102,8 @@
         closeMenuLabel="Đóng menu người bán"
         navItems={approvedNavItems}
         highlightActiveRoute
+        collapsible
+        collapsePreferenceKey="seller-sidebar-collapsed"
       >
         {children}
       </DashboardLayoutShell>
@@ -179,6 +181,8 @@
         closeMenuLabel="Đóng menu người bán"
         navItems={visibleNavItems}
         highlightActiveRoute
+        collapsible
+        collapsePreferenceKey="seller-sidebar-collapsed"
       >
         {loading ? (
           <div className="neo-card bg-white p-6 font-black uppercase">

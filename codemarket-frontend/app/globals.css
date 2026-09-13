@@ -170,6 +170,10 @@ label {
     @apply break-words text-xl font-black uppercase leading-tight tracking-normal text-black sm:text-2xl md:text-3xl lg:text-4xl;
   }
 
+  .neo-page-title-compact {
+    @apply break-words text-xl font-black uppercase leading-tight tracking-normal text-black sm:text-2xl md:text-3xl;
+  }
+
   .neo-section-title {
     @apply break-words text-xl font-black uppercase leading-tight tracking-normal text-black sm:text-2xl md:text-3xl lg:text-4xl;
   }
