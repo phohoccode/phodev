@@ -1,8 +1,9 @@
-import { ValidationPipe } from "@nestjs/common";
+import { Logger, ValidationPipe } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { NestFactory } from "@nestjs/core";
 import { NestExpressApplication } from "@nestjs/platform-express";
 import { DocumentBuilder, SwaggerModule } from "@nestjs/swagger";
+import { createHash } from "crypto";
 import type { Request, Response, NextFunction } from "express";
 import helmet from "helmet";
 import { AppModule } from "./app.module";
@@ -15,6 +16,26 @@ const DEFAULT_ALLOWED_ORIGINS = [
   "https://www.phodev.xyz",
 ];
 const ZALO_MINI_APP_ORIGIN = "https://h5.zdn.vn";
+
+function logOpenAiKeyDiagnostic() {
+  const raw = process.env.OPENAI_API_KEY ?? "";
+  const trimmed = raw.trim();
+  const fingerprint = trimmed
+    ? createHash("sha256").update(trimmed).digest("hex").slice(0, 12)
+    : null;
+
+  new Logger("Bootstrap").log({
+    event: "openai_key_diagnostic",
+    configured: trimmed.length > 0,
+    trimmedLength: trimmed.length,
+    hasLeadingWhitespace: raw !== raw.trimStart(),
+    hasTrailingWhitespace: raw !== raw.trimEnd(),
+    hasWrappingQuotes:
+      (trimmed.startsWith('"') && trimmed.endsWith('"')) ||
+      (trimmed.startsWith("'") && trimmed.endsWith("'")),
+    fingerprint,
+  });
+}
 
 function parseOriginList(value?: string) {
   return (value ?? "")
@@ -46,6 +67,7 @@ async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule, {
     rawBody: true,
   });
+  logOpenAiKeyDiagnostic();
   const configService = app.get(ConfigService);
   const configuredOrigins = [
     ...parseOriginList(configService.get<string>("ALLOWED_ORIGINS")),
