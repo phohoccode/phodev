@@ -289,13 +289,14 @@ describe('pagination/scalability regressions', () => {
     const prisma = {
       sellerProfile: { findUnique: jest.fn().mockResolvedValue({ id: 'seller-1' }) },
       orderItem: {
-        aggregate: jest.fn().mockResolvedValue({ _sum: { totalPrice: 300, quantity: 3 }, _count: { _all: 2 } }),
         groupBy: jest.fn().mockResolvedValue([{ productId: 'product-1', _sum: { totalPrice: 300, quantity: 3 } }]),
         findMany: jest.fn().mockResolvedValue([{ productId: 'product-1', productTitle: 'Snapshot', productSlug: 'snapshot' }]),
       },
       product: { findMany: jest.fn().mockResolvedValue([{ id: 'product-1', title: 'Live', slug: 'live' }]) },
-      shopFollow: { count: jest.fn().mockResolvedValue(7) },
-      $queryRaw: jest.fn().mockResolvedValue([{ month: '2026-01', revenue: '300' }]),
+      productImage: { findMany: jest.fn().mockResolvedValue([]) },
+      $queryRaw: jest.fn()
+        .mockResolvedValueOnce([{ totalRevenue: '300', totalSales: '3', orderItemCount: 2, followerCount: 7 }])
+        .mockResolvedValueOnce([{ month: '2026-01', revenue: '300' }]),
     } as any;
     const service = new SellerService(prisma, {} as any, {} as any, {} as any);
 
@@ -307,7 +308,7 @@ describe('pagination/scalability regressions', () => {
       monthlyRevenue: [{ month: '2026-01', revenue: 300 }],
       topProducts: [{ productId: 'product-1', title: 'Snapshot', revenue: 300 }],
     });
-    expect(prisma.orderItem.aggregate).toHaveBeenCalled();
+    expect(prisma.$queryRaw).toHaveBeenCalledTimes(2);
     expect(prisma.orderItem.groupBy).toHaveBeenCalled();
   });
 
@@ -361,11 +362,10 @@ describe('pagination/scalability regressions', () => {
     const prisma = {
       sellerProfile: { findUnique: jest.fn().mockResolvedValue({ id: 'seller-1' }) },
       orderItem: {
-        aggregate: jest.fn().mockResolvedValue({ _sum: { totalPrice: 300, quantity: 5 }, _count: { _all: 3 } }),
         groupBy: jest.fn().mockResolvedValue([
+          { productId: 'product-b', _sum: { totalPrice: 100, quantity: 2 } },
           { productId: 'product-c', _sum: { totalPrice: 100, quantity: 2 } },
           { productId: 'product-a', _sum: { totalPrice: 100, quantity: 1 } },
-          { productId: 'product-b', _sum: { totalPrice: 100, quantity: 2 } },
         ]),
         findMany: jest.fn().mockResolvedValue([
           { productId: 'product-a', productTitle: 'Same name', productSlug: 'same-name-a' },
@@ -375,13 +375,20 @@ describe('pagination/scalability regressions', () => {
       },
       product: {
         findMany: jest.fn().mockResolvedValue([
-          { id: 'product-a', title: 'Same name', slug: 'same-name-a', status: 'approved', deletedAt: null, images: [{ url: '/a.png' }] },
-          { id: 'product-b', title: 'Same name', slug: 'same-name-b', status: 'hidden', deletedAt: null, images: [{ url: '/b.png' }] },
-          { id: 'product-c', title: 'Same name', slug: 'same-name-c', status: 'approved', deletedAt: null, images: [] },
+          { id: 'product-a', title: 'Same name', slug: 'same-name-a', status: 'approved', deletedAt: null },
+          { id: 'product-b', title: 'Same name', slug: 'same-name-b', status: 'hidden', deletedAt: null },
+          { id: 'product-c', title: 'Same name', slug: 'same-name-c', status: 'approved', deletedAt: null },
         ]),
       },
-      shopFollow: { count: jest.fn().mockResolvedValue(3) },
-      $queryRaw: jest.fn().mockResolvedValue([]),
+      productImage: {
+        findMany: jest.fn().mockResolvedValue([
+          { productId: 'product-a', url: '/a.png' },
+          { productId: 'product-b', url: '/b.png' },
+        ]),
+      },
+      $queryRaw: jest.fn()
+        .mockResolvedValueOnce([{ totalRevenue: '300', totalSales: '5', orderItemCount: 3, followerCount: 3 }])
+        .mockResolvedValueOnce([]),
     } as any;
     const service = new SellerService(prisma, {} as any, {} as any, {} as any);
 
@@ -392,10 +399,16 @@ describe('pagination/scalability regressions', () => {
       { productId: 'product-c', sales: 2, revenue: 100, thumbnail: null, isAvailable: true },
       { productId: 'product-a', sales: 1, revenue: 100, thumbnail: '/a.png', isAvailable: true },
     ]);
-    expect(prisma.product.findMany).toHaveBeenCalledWith(expect.objectContaining({
-      select: expect.objectContaining({
-        images: expect.objectContaining({ take: 1, select: { url: true } }),
-      }),
+    expect(prisma.orderItem.groupBy).toHaveBeenCalledWith(expect.objectContaining({
+      orderBy: [
+        { _sum: { totalPrice: 'desc' } },
+        { _sum: { quantity: 'desc' } },
+        { productId: 'asc' },
+      ],
+      take: 5,
+    }));
+    expect(prisma.productImage.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      select: { productId: true, url: true },
     }));
   });
 

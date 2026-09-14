@@ -801,20 +801,22 @@ export class CouponsService {
 
   async expireReservations() {
     const batchSize = 100;
-    let expiredCount = 0;
 
     try {
-      while (true) {
-        const result = await this.prisma.$transaction((tx) =>
-          this.expireReservationBatch(tx, { batchSize }),
+      // Request-triggered maintenance must stay bounded. Checkout validation
+      // still performs coupon-scoped reconciliation before reserving capacity.
+      const result = await this.prisma.$transaction((tx) =>
+        this.expireReservationBatch(tx, { batchSize }),
+      );
+      this.userNotificationService?.emitRealtime(result.realtimeNotifications);
+      if (result.selectedCount === batchSize) {
+        this.logLifecycle(
+          "warn",
+          "coupon.redemption.expiration_batch_limit_reached",
+          { batchSize },
         );
-        this.userNotificationService?.emitRealtime(
-          result.realtimeNotifications,
-        );
-        expiredCount += result.expiredCount;
-        if (result.selectedCount < batchSize) break;
       }
-      return expiredCount;
+      return result.expiredCount;
     } catch (error) {
       this.logLifecycle(
         "error",

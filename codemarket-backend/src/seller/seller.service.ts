@@ -34,6 +34,7 @@ import {
   productVersionHistoryCursorPage,
   productVersionHistoryCursorWhere,
 } from '../common/pagination/product-version-history-cursor';
+import { DatabaseObservabilityService } from '../common/database/database-observability.service';
 
 type ProductAssetFiles = {
   sourceFile?: any;
@@ -55,6 +56,14 @@ const PRODUCT_SOURCE_MIME_TYPES = [
   'application/octet-stream',
 ];
 
+export function sellerRevenueWindowStart(now = new Date()) {
+  const start = new Date(now);
+  start.setUTCDate(1);
+  start.setUTCHours(0, 0, 0, 0);
+  start.setUTCMonth(start.getUTCMonth() - 11);
+  return start;
+}
+
 @Injectable()
 export class SellerService {
   private readonly logger = new Logger(SellerService.name);
@@ -68,6 +77,8 @@ export class SellerService {
     private readonly storageCleanupService?: StorageCleanupService,
     @Optional()
     private readonly sellerRankingService?: SellerRankingService,
+    @Optional()
+    private readonly databaseObservability?: DatabaseObservabilityService,
   ) {}
 
   async getProfile(userId: string) {
@@ -1038,85 +1049,125 @@ export class SellerService {
   }
 
   async getRevenue(userId: string, role: RoleName) {
-    const seller = await this.requireSellerProfile(userId, role);
-    const monthlyStart = new Date();
-    monthlyStart.setUTCDate(1);
-    monthlyStart.setUTCHours(0, 0, 0, 0);
-    monthlyStart.setUTCMonth(monthlyStart.getUTCMonth() - 11);
+    this.databaseObservability?.setRequestOperation('seller_revenue');
+    const seller = await this.observeDb('seller_revenue.seller_scope', () =>
+      this.requireSellerProfile(userId, role),
+    );
+    const monthlyStart = sellerRevenueWindowStart();
     const where = {
       sellerId: seller.id,
       order: { status: OrderStatus.paid, deletedAt: null },
     };
-    const [summary, grouped, monthly, followerCount] = await Promise.all([
-      this.prisma.orderItem.aggregate({
-        where,
-        _sum: { totalPrice: true, quantity: true },
-        _count: { _all: true },
-      }),
-      this.prisma.orderItem.groupBy({
-        by: ['productId'],
-        where,
-        _sum: { totalPrice: true, quantity: true },
-      }),
-      this.prisma.$queryRaw<Array<{ month: string; revenue: string }>>`
-        SELECT DATE_FORMAT(COALESCE(o.paid_at, o.created_at), '%Y-%m') AS month,
-               COALESCE(SUM(oi.total_price), 0) AS revenue
-        FROM order_items oi
-        INNER JOIN orders o ON o.id = oi.order_id
-        WHERE oi.seller_id = ${seller.id}
-          AND o.status = 'paid'
-          AND o.deleted_at IS NULL
-          AND COALESCE(o.paid_at, o.created_at) >= ${monthlyStart}
-        GROUP BY DATE_FORMAT(COALESCE(o.paid_at, o.created_at), '%Y-%m')
-        ORDER BY month ASC
-      `,
-      this.prisma.shopFollow.count({ where: { sellerId: seller.id } }),
-    ]);
-    const topGroups = [...grouped]
-      .sort((a, b) => {
-        const revenueDelta = Number(b._sum.totalPrice ?? 0) - Number(a._sum.totalPrice ?? 0);
-        const salesDelta = Number(b._sum.quantity ?? 0) - Number(a._sum.quantity ?? 0);
-        if (revenueDelta) return revenueDelta;
-        if (salesDelta) return salesDelta;
-        return String(a.productId) < String(b.productId) ? -1 : 1;
-      })
-      .slice(0, 5);
-    const products = await this.prisma.product.findMany({
-      where: { id: { in: topGroups.map((item) => item.productId) } },
-      select: {
-        id: true,
-        title: true,
-        slug: true,
-        status: true,
-        deletedAt: true,
-        images: {
+    const [summaryRows, topGroups, monthly] = await Promise.all([
+      this.observeDb('seller_revenue.summary', () =>
+        this.prisma.$queryRaw<
+          Array<{
+            totalRevenue: Prisma.Decimal | string | number | null;
+            totalSales: bigint | number | string | null;
+            orderItemCount: bigint | number | string;
+            followerCount: bigint | number | string;
+          }>
+        >`
+          SELECT COALESCE(SUM(oi.total_price), 0) AS totalRevenue,
+                 COALESCE(SUM(oi.quantity), 0) AS totalSales,
+                 COUNT(*) AS orderItemCount,
+                 (SELECT COUNT(*) FROM shop_follows sf WHERE sf.seller_id = ${seller.id}) AS followerCount
+          FROM order_items oi
+          INNER JOIN orders o ON o.id = oi.order_id
+          WHERE oi.seller_id = ${seller.id}
+            AND o.status = 'paid'
+            AND o.deleted_at IS NULL
+        `,
+      ),
+      this.observeDb('seller_revenue.top_products', () =>
+        this.prisma.orderItem.groupBy({
+          by: ['productId'],
+          where,
+          _sum: { totalPrice: true, quantity: true },
           orderBy: [
-            { isThumbnail: 'desc' },
-            { sortOrder: 'asc' },
-            { id: 'asc' },
+            { _sum: { totalPrice: 'desc' } },
+            { _sum: { quantity: 'desc' } },
+            { productId: 'asc' },
           ],
-          take: 1,
-          select: { url: true },
-        },
-      },
-    });
+          take: 5,
+        }),
+      ),
+      this.observeDb('seller_revenue.monthly', () =>
+        this.prisma.$queryRaw<Array<{ month: string; revenue: string }>>`
+          SELECT DATE_FORMAT(COALESCE(o.paid_at, o.created_at), '%Y-%m') AS month,
+                 COALESCE(SUM(oi.total_price), 0) AS revenue
+          FROM order_items oi
+          INNER JOIN orders o ON o.id = oi.order_id
+          WHERE oi.seller_id = ${seller.id}
+            AND o.status = 'paid'
+            AND o.deleted_at IS NULL
+            AND (
+              o.paid_at >= ${monthlyStart}
+              OR (o.paid_at IS NULL AND o.created_at >= ${monthlyStart})
+            )
+          GROUP BY DATE_FORMAT(COALESCE(o.paid_at, o.created_at), '%Y-%m')
+          ORDER BY month ASC
+        `,
+      ),
+    ]);
+    const summary = summaryRows[0] ?? {
+      totalRevenue: 0,
+      totalSales: 0,
+      orderItemCount: 0,
+      followerCount: 0,
+    };
+    const topProductIds = topGroups.map((item) => item.productId);
+    const [products, snapshots, images] = topProductIds.length
+      ? await Promise.all([
+          this.observeDb('seller_revenue.product_details', () =>
+            this.prisma.product.findMany({
+              where: { id: { in: topProductIds } },
+              select: {
+                id: true,
+                title: true,
+                slug: true,
+                status: true,
+                deletedAt: true,
+              },
+            }),
+          ),
+          this.observeDb('seller_revenue.product_snapshots', () =>
+            this.prisma.orderItem.findMany({
+              where: {
+                sellerId: seller.id,
+                productId: { in: topProductIds },
+                order: { status: OrderStatus.paid, deletedAt: null },
+              },
+              orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+              distinct: ['productId'],
+              select: { productId: true, productTitle: true, productSlug: true },
+            }),
+          ),
+          this.observeDb('seller_revenue.product_images', () =>
+            this.prisma.productImage.findMany({
+              where: { productId: { in: topProductIds } },
+              orderBy: [
+                { productId: 'asc' },
+                { isThumbnail: 'desc' },
+                { sortOrder: 'asc' },
+                { id: 'asc' },
+              ],
+              select: { productId: true, url: true },
+            }),
+          ),
+        ])
+      : [[], [], []];
     const productById = new Map(products.map((product) => [product.id, product]));
-    const snapshots = await this.prisma.orderItem.findMany({
-      where: {
-        sellerId: seller.id,
-        productId: { in: topGroups.map((item) => item.productId) },
-        order: { status: OrderStatus.paid, deletedAt: null },
-      },
-      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-      distinct: ['productId'],
-      select: { productId: true, productTitle: true, productSlug: true },
-    });
     const snapshotById = new Map(snapshots.map((item) => [item.productId, item]));
+    const imageByProductId = new Map<string, string>();
+    for (const image of images) {
+      if (!imageByProductId.has(image.productId)) imageByProductId.set(image.productId, image.url);
+    }
     return {
-      totalRevenue: Number(summary._sum.totalPrice ?? 0),
-      totalSales: Number(summary._sum.quantity ?? 0),
-      orderItemCount: summary._count._all,
-      followerCount,
+      totalRevenue: Number(summary.totalRevenue ?? 0),
+      totalSales: Number(summary.totalSales ?? 0),
+      orderItemCount: Number(summary.orderItemCount ?? 0),
+      followerCount: Number(summary.followerCount ?? 0),
       monthlyRevenue: monthly.map((item) => ({
         month: item.month,
         revenue: Number(item.revenue),
@@ -1132,7 +1183,7 @@ export class SellerService {
           slug: snapshot?.productSlug ?? product?.slug ?? item.productId,
           sales: Number(item._sum.quantity ?? 0),
           revenue: Number(item._sum.totalPrice ?? 0),
-          thumbnail: product?.images?.[0]?.url ?? null,
+          thumbnail: imageByProductId.get(item.productId) ?? null,
           status: product?.status ?? null,
           isAvailable: Boolean(product && !product.deletedAt),
         };
@@ -1751,6 +1802,12 @@ export class SellerService {
         totalRequestToServiceCompleteMs: totalRequestMs === null ? null : Math.round(totalRequestMs),
       }),
     );
+  }
+
+  private observeDb<T>(operation: string, callback: () => Promise<T>) {
+    return this.databaseObservability
+      ? this.databaseObservability.measureOperation(operation, callback)
+      : callback();
   }
 
   private paginate(items: unknown[], total: number, page: number, limit: number) {

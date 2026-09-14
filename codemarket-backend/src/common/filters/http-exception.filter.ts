@@ -10,7 +10,7 @@ export class HttpExceptionFilter implements ExceptionFilter {
   catch(exception: unknown, host: ArgumentsHost) {
     const ctx = host.switchToHttp();
     const response = ctx.getResponse<Response>();
-    const request = ctx.getRequest<Request>();
+    const request = ctx.getRequest<Request & { id?: string }>();
     const status = exception instanceof HttpException ? exception.getStatus() : HttpStatus.INTERNAL_SERVER_ERROR;
     const body = exception instanceof HttpException ? exception.getResponse() : null;
     const rawMessage =
@@ -37,7 +37,7 @@ export class HttpExceptionFilter implements ExceptionFilter {
         : undefined;
     const safePath = sanitizeRequestUrl(request.url);
     const errorLog = {
-      requestId: request.header('x-request-id'),
+      requestId: request.id ?? request.header('x-request-id'),
       status,
       method: request.method,
       path: safePath,

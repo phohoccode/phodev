@@ -10,6 +10,7 @@ import {
   NotFoundException,
   Optional,
 } from "@nestjs/common";
+import { ConfigService } from "@nestjs/config";
 import {
   ConversationReportStatus,
   DisputeStatus,
@@ -70,10 +71,31 @@ import {
   productVersionHistoryCursorPage,
   productVersionHistoryCursorWhere,
 } from "../common/pagination/product-version-history-cursor";
+import { ShortTtlSingleFlightCache } from "../common/cache/short-ttl-single-flight.cache";
+import { DatabaseObservabilityService } from "../common/database/database-observability.service";
+
+type AdminActionCountsResult = {
+  sellersPending: number;
+  refundsActionable: number;
+  sellerTransactionsActionable: number;
+  disputes: number;
+  payouts: {
+    reconciliation: number;
+    pendingReview: number;
+    approvedAwaitingPayment: number;
+    totalActionable: number;
+  };
+  productReports: number;
+  chatReports: number;
+  pendingProducts: number;
+  messengerConversationsActionable: number;
+  total: number;
+};
 
 @Injectable()
 export class AdminService {
   private readonly logger = new Logger(AdminService.name);
+  private readonly actionCountsCache: ShortTtlSingleFlightCache<AdminActionCountsResult>;
 
   constructor(
     private readonly prisma: PrismaService,
@@ -87,7 +109,15 @@ export class AdminService {
     private readonly storageService?: StorageService,
     @Optional()
     private readonly shopActivityEvents?: ShopActivityEventService,
-  ) {}
+    @Optional()
+    private readonly configService?: ConfigService,
+    @Optional()
+    private readonly databaseObservability?: DatabaseObservabilityService,
+  ) {
+    this.actionCountsCache = new ShortTtlSingleFlightCache(
+      this.adminActionCountsCacheTtlMs(),
+    );
+  }
 
   async users(query: AdminQueryDto) {
     const { page, limit, skip } = this.page(query);
@@ -1385,76 +1415,122 @@ export class AdminService {
     };
   }
 
-  async actionCounts() {
+  async actionCounts(): Promise<AdminActionCountsResult> {
+    this.databaseObservability?.setRequestOperation("admin_action_counts");
+    return this.actionCountsCache.getOrLoad(
+      () => this.computeActionCounts(),
+      (access) =>
+        this.databaseObservability?.recordCacheAccess(
+          "admin_action_counts",
+          access,
+        ),
+    );
+  }
+
+  private async computeActionCounts(): Promise<AdminActionCountsResult> {
     const [
       sellersPending,
       refundsActionable,
       sellerTransactionsPending,
       sellerTransactionsHeld,
       disputes,
-      pendingReview,
-      approvedAwaitingPayment,
+      payoutStages,
       productReports,
       chatReports,
       pendingProducts,
       messengerConversationsActionable,
     ] = await Promise.all([
-      this.prisma.sellerProfile.count({
-        where: { status: { in: [...ACTIONABLE_SELLER_STATUSES] } },
-      }),
-      this.prisma.refund.count({
-        where: { status: { in: [...ACTIONABLE_REFUND_STATUSES] } },
-      }),
-      this.prisma.sellerTransaction.count({
-        where: {
-          type: SellerTransactionType.sale,
-          status: SellerTransactionStatus.pending,
-        },
-      }),
-      this.prisma.sellerTransaction.count({
-        where: {
-          type: SellerTransactionType.sale,
-          status: SellerTransactionStatus.held,
-          OR: [
-            { orderItemId: null },
-            {
-              orderItem: {
-                disputes: {
-                  none: { status: { in: [...ACTIONABLE_DISPUTE_STATUSES] } },
-                },
-                refunds: {
-                  none: { status: { in: [...ACTIONABLE_REFUND_STATUSES] } },
+      this.observeDb("admin_action_counts.sellers_pending", () =>
+        this.prisma.sellerProfile.count({
+          where: { status: { in: [...ACTIONABLE_SELLER_STATUSES] } },
+        }),
+      ),
+      this.observeDb("admin_action_counts.refunds_actionable", () =>
+        this.prisma.refund.count({
+          where: { status: { in: [...ACTIONABLE_REFUND_STATUSES] } },
+        }),
+      ),
+      this.observeDb("admin_action_counts.seller_transactions_pending", () =>
+        this.prisma.sellerTransaction.count({
+          where: {
+            type: SellerTransactionType.sale,
+            status: SellerTransactionStatus.pending,
+          },
+        }),
+      ),
+      this.observeDb("admin_action_counts.seller_transactions_held", () =>
+        this.prisma.sellerTransaction.count({
+          where: {
+            type: SellerTransactionType.sale,
+            status: SellerTransactionStatus.held,
+            OR: [
+              { orderItemId: null },
+              {
+                orderItem: {
+                  disputes: {
+                    none: {
+                      status: { in: [...ACTIONABLE_DISPUTE_STATUSES] },
+                    },
+                  },
+                  refunds: {
+                    none: {
+                      status: { in: [...ACTIONABLE_REFUND_STATUSES] },
+                    },
+                  },
                 },
               },
+            ],
+          },
+        }),
+      ),
+      this.observeDb("admin_action_counts.disputes", () =>
+        this.prisma.dispute.count({
+          where: { status: { in: [...ACTIONABLE_DISPUTE_STATUSES] } },
+        }),
+      ),
+      this.observeDb("admin_action_counts.payout_stages", () =>
+        this.prisma.payoutRequest.groupBy({
+          by: ["status"],
+          where: {
+            status: {
+              in: [PayoutRequestStatus.pending, PayoutRequestStatus.approved],
             },
-          ],
-        },
-      }),
-      this.prisma.dispute.count({
-        where: { status: { in: [...ACTIONABLE_DISPUTE_STATUSES] } },
-      }),
-      this.prisma.payoutRequest.count({
-        where: { status: PayoutRequestStatus.pending },
-      }),
-      this.prisma.payoutRequest.count({
-        where: { status: PayoutRequestStatus.approved },
-      }),
-      this.prisma.productReport.count({
-        where: { status: { in: [...ACTIONABLE_PRODUCT_REPORT_STATUSES] } },
-      }),
-      this.prisma.conversationReport.count({
-        where: { status: { in: [...ACTIONABLE_CHAT_REPORT_STATUSES] } },
-      }),
-      this.prisma.product.count({
-        where: { status: ProductStatus.pending, deletedAt: null },
-      }),
-      this.prisma.messengerConversation.count({
-        where: { status: MessengerConversationStatus.HUMAN_REQUIRED },
-      }),
+          },
+          _count: { _all: true },
+        }),
+      ),
+      this.observeDb("admin_action_counts.product_reports", () =>
+        this.prisma.productReport.count({
+          where: { status: { in: [...ACTIONABLE_PRODUCT_REPORT_STATUSES] } },
+        }),
+      ),
+      this.observeDb("admin_action_counts.chat_reports", () =>
+        this.prisma.conversationReport.count({
+          where: { status: { in: [...ACTIONABLE_CHAT_REPORT_STATUSES] } },
+        }),
+      ),
+      this.observeDb("admin_action_counts.pending_products", () =>
+        this.prisma.product.count({
+          where: { status: ProductStatus.pending, deletedAt: null },
+        }),
+      ),
+      this.observeDb("admin_action_counts.messenger_handoffs", () =>
+        this.prisma.messengerConversation.count({
+          where: { status: MessengerConversationStatus.HUMAN_REQUIRED },
+        }),
+      ),
     ]);
-    const reconciliation = await this.prisma.payoutIssue.count({
-      where: { status: "OPEN" },
-    });
+    const reconciliation = await this.observeDb(
+      "admin_action_counts.payout_reconciliation",
+      () => this.prisma.payoutIssue.count({ where: { status: "OPEN" } }),
+    );
+    const pendingReview =
+      payoutStages.find((stage) => stage.status === PayoutRequestStatus.pending)
+        ?._count._all ?? 0;
+    const approvedAwaitingPayment =
+      payoutStages.find(
+        (stage) => stage.status === PayoutRequestStatus.approved,
+      )?._count._all ?? 0;
     const payouts = pendingReview + approvedAwaitingPayment + reconciliation;
     const sellerTransactionsActionable =
       sellerTransactionsPending + sellerTransactionsHeld;
@@ -2698,6 +2774,22 @@ export class AdminService {
       hasNext: page < totalPages,
       hasPrev: page > 1,
     };
+  }
+
+  private observeDb<T>(operation: string, callback: () => Promise<T>) {
+    return this.databaseObservability
+      ? this.databaseObservability.measureOperation(operation, callback)
+      : callback();
+  }
+
+  private adminActionCountsCacheTtlMs() {
+    const configured = Number(
+      this.configService?.get<string>("ADMIN_ACTION_COUNTS_CACHE_TTL_MS") ??
+        process.env.ADMIN_ACTION_COUNTS_CACHE_TTL_MS ??
+        10_000,
+    );
+    if (!Number.isFinite(configured)) return 10_000;
+    return Math.min(60_000, Math.max(0, Math.trunc(configured)));
   }
 
   private serializeAdminProductFile(

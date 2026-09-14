@@ -596,6 +596,7 @@ model Product {
   @@index([sellerId])
   @@index([categoryId])
   @@index([status])
+  @@index([status, deletedAt, createdAt, id], map: "products_status_deleted_created_id_idx")
   @@map("products")
 }
 
@@ -715,6 +716,7 @@ model Order {
   @@unique([userId, checkoutKey])
   @@index([userId])
   @@index([status])
+  @@index([userId, deletedAt, createdAt, id], map: "orders_user_deleted_created_id_idx")
   @@map("orders")
 }
 
@@ -1350,6 +1352,7 @@ model SellerTransaction {
   @@index([paymentId])
   @@index([status])
   @@index([type, status, availableAt], map: "seller_tx_type_status_available_idx")
+  @@index([sellerId, createdAt, id], map: "seller_tx_seller_created_id_idx")
   @@map("seller_transactions")
 }
 
@@ -1446,6 +1449,7 @@ model PayoutRequest {
   @@index([sellerId])
   @@index([walletId])
   @@index([status])
+  @@index([sellerId, requestedAt, id], map: "payout_seller_requested_id_idx")
   @@map("payout_requests")
 }
 

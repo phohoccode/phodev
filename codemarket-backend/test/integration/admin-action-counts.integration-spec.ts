@@ -66,8 +66,11 @@ describe("Admin action counts (MySQL integration)", () => {
         {
           provide: ConfigService,
           useValue: {
-            get: (key: string) =>
-              key === "JWT_ACCESS_SECRET" ? jwtSecret : undefined,
+            get: (key: string) => {
+              if (key === "JWT_ACCESS_SECRET") return jwtSecret;
+              if (key === "ADMIN_ACTION_COUNTS_CACHE_TTL_MS") return "0";
+              return undefined;
+            },
           },
         },
         { provide: MailService, useValue: {} },
@@ -497,6 +500,7 @@ describe("Admin action counts (MySQL integration)", () => {
       productReports: 6,
       chatReports: 3,
       pendingProducts: 5,
+      messengerConversationsActionable: 0,
       total: 28,
     });
   });
