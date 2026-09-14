@@ -618,6 +618,10 @@ describe("Messenger Phase 5 persistence and link tokens", () => {
     const input = create.mock.calls[0][0].input;
     expect(input).toEqual([
       expect.objectContaining({
+        role: "developer",
+        content: expect.stringContaining("Trusted current runtime context"),
+      }),
+      expect.objectContaining({
         role: "user",
         content: expect.stringContaining("Khách đang xem template"),
       }),

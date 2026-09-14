@@ -22,7 +22,7 @@ export class RequestAccountLinkTool implements AiTool {
     type: "function" as const,
     name: this.name,
     description:
-      "Yêu cầu ứng dụng gửi liên kết đăng nhập CodeMarket an toàn khi khách muốn xem dữ liệu riêng tư.",
+      "Dùng bắt buộc khi khách chưa liên kết tài khoản nhưng muốn xem đơn hàng, trạng thái thanh toán hoặc hoàn tiền riêng tư. Yêu cầu ứng dụng tạo liên kết đăng nhập an toàn; không tự tạo URL.",
     strict: true,
     parameters: {
       type: "object",
@@ -47,7 +47,7 @@ export class RequestHumanSupportTool implements AiTool {
     type: "function" as const,
     name: this.name,
     description:
-      "Chuyển hội thoại cho nhân viên khi khách yêu cầu người thật hoặc vấn đề nhạy cảm/cần xử lý thủ công.",
+      "Dùng khi khách yêu cầu gặp admin/nhân viên/người thật, hoặc vấn đề nhạy cảm, tranh chấp hay cần xử lý thủ công. Không dùng làm fallback cho câu hỏi mà nguồn hiện có trả lời được.",
     strict: true,
     parameters: {
       type: "object",
@@ -119,7 +119,8 @@ export class GetMyOrdersTool implements AiTool {
   readonly definition = {
     type: "function" as const,
     name: this.name,
-    description: "Lấy tối đa 10 đơn hàng gần đây của tài khoản đã liên kết.",
+    description:
+      "Dùng khi khách đã liên kết tài khoản và hỏi đơn gần nhất, danh sách đơn, lịch sử mua hoặc đã mua gì. Lấy tối đa 10 đơn thuộc đúng tài khoản server xác thực.",
     strict: true,
     parameters: {
       type: "object",
@@ -196,7 +197,7 @@ export class GetOrderStatusTool extends IdentifierTool {
   readonly name = "get_order_status" as const;
   readonly definition = identifierDefinition(
     this.name,
-    "Lấy trạng thái một đơn hàng thuộc tài khoản đã liên kết.",
+    "Dùng khi khách đã liên kết hỏi trạng thái một đơn cụ thể và có mã đơn. Chỉ tra đơn thuộc tài khoản server xác thực.",
   );
 
   constructor(
@@ -224,7 +225,7 @@ export class GetPaymentStatusTool extends IdentifierTool {
   readonly name = "get_payment_status" as const;
   readonly definition = identifierDefinition(
     this.name,
-    "Lấy trạng thái thanh toán an toàn cho đơn hàng thuộc tài khoản đã liên kết.",
+    "Dùng khi khách đã liên kết hỏi trạng thái thanh toán của một đơn cụ thể và có mã đơn. Chỉ tra đơn thuộc tài khoản server xác thực.",
   );
 
   constructor(
@@ -255,7 +256,7 @@ export class GetRefundStatusTool extends IdentifierTool {
   readonly name = "get_refund_status" as const;
   readonly definition = identifierDefinition(
     this.name,
-    "Lấy trạng thái hoàn tiền an toàn cho đơn/refund thuộc tài khoản đã liên kết.",
+    "Dùng khi khách đã liên kết hỏi trạng thái hoàn tiền cá nhân và có mã đơn hoặc mã yêu cầu. Chỉ tra dữ liệu thuộc tài khoản server xác thực.",
   );
 
   constructor(

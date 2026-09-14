@@ -8,6 +8,7 @@ import {
   MESSENGER_SYSTEM_PROMPT,
 } from "../../src/ai/prompts/messenger-system.prompt";
 import type { AiToolExecutor } from "../../src/ai/tools/ai-tool.executor";
+import { PublicPolicyService } from "../../src/policies/public-policy.service";
 
 function config(overrides: Record<string, string> = {}) {
   const values: Record<string, string> = {
@@ -560,7 +561,11 @@ describe("AiService", () => {
       text: MESSENGER_ACCOUNT_LINK_REQUIRED_MESSAGE,
       requestedActions: ["REQUEST_ACCOUNT_LINK"],
     });
-    expect(tools.execute).not.toHaveBeenCalled();
+    expect(tools.execute).toHaveBeenCalledWith(
+      expect.objectContaining({ name: "request_account_link" }),
+      expect.any(Number),
+      expect.objectContaining({ linked: false }),
+    );
   });
 
   it("uses friendly copy when private lookup capabilities are unavailable", async () => {
@@ -592,6 +597,234 @@ describe("AiService", () => {
       /tool|function|API|database|permission/i,
     );
     expect(tools.execute).not.toHaveBeenCalled();
+  });
+
+  it("blocks internal implementation terminology for non-private replies too", async () => {
+    const { client, create } = responsesClient();
+    create.mockResolvedValue({
+      output_text: "The API and database tool are unavailable.",
+    });
+    const service = new AiService(
+      config({ MESSENGER_AI_FALLBACK_MESSAGE: "Mình chưa xử lý được lúc này." }),
+      client,
+    );
+
+    await expect(
+      service.generateMessengerReply({ text: "Bạn giúp gì được?" }),
+    ).resolves.toMatchObject({
+      ok: true,
+      text: "Mình chưa xử lý được lúc này.",
+    });
+  });
+
+  it("forces the canonical refund tool and recovers a bad post-tool synthesis", async () => {
+    const { client, create } = responsesClient();
+    const tools = toolExecutor();
+    const policy = new PublicPolicyService().getPolicy(
+      "refund",
+      "Chính sách hoàn tiền",
+    );
+    (tools.definitions as jest.Mock).mockReturnValue([
+      {
+        type: "function",
+        name: "get_refund_policy",
+        strict: true,
+        parameters: {
+          type: "object",
+          properties: { query: { type: ["string", "null"] } },
+          required: ["query"],
+          additionalProperties: false,
+        },
+      },
+    ]);
+    tools.execute.mockResolvedValue({
+      result: {
+        ok: true,
+        data: policy,
+      },
+      output: JSON.stringify({
+        ok: true,
+        data: policy,
+      }),
+    });
+    create
+      .mockResolvedValueOnce({
+        output: [
+          toolCall(
+            "call-refund",
+            "get_refund_policy",
+            '{"query":"Chính sách hoàn tiền"}',
+          ),
+        ],
+      })
+      .mockResolvedValueOnce({
+        output: [],
+        output_text:
+          "Hiện mình chưa lấy được thông tin, vui lòng liên hệ hỗ trợ.",
+      });
+    const service = new AiService(
+      config({ MESSENGER_AI_TOOLS_ENABLED: "true" }),
+      client,
+      tools.executor,
+    );
+
+    const result = await service.generateMessengerReply({
+      text: "Chính sách hoàn tiền",
+    });
+
+    expect(create.mock.calls[0][0]).toMatchObject({
+      tool_choice: { type: "function", name: "get_refund_policy" },
+    });
+    expect(result).toMatchObject({ ok: true });
+    expect(result.ok && result.text).toContain(policy.summary);
+    expect(result.ok && result.text).not.toContain("chưa lấy được");
+  });
+
+  it("falls back from a failed canonical policy source to versioned knowledge", async () => {
+    const { client, create } = responsesClient();
+    const tools = toolExecutor();
+    (tools.definitions as jest.Mock).mockReturnValue([
+      {
+        type: "function",
+        name: "get_refund_policy",
+        strict: true,
+        parameters: {
+          type: "object",
+          properties: {},
+          required: [],
+          additionalProperties: false,
+        },
+      },
+      {
+        type: "function",
+        name: "search_knowledge",
+        strict: true,
+        parameters: {
+          type: "object",
+          properties: {},
+          required: [],
+          additionalProperties: false,
+        },
+      },
+    ]);
+    tools.execute.mockImplementation(async (call) =>
+      call.name === "get_refund_policy"
+        ? {
+            result: {
+              ok: false,
+              error: { code: "UNAVAILABLE", message: "Tạm thời lỗi." },
+            },
+            output: JSON.stringify({
+              ok: false,
+              error: { code: "UNAVAILABLE" },
+            }),
+          }
+        : {
+            result: {
+              ok: true,
+              data: {
+                count: 1,
+                matches: [
+                  {
+                    text: "Yêu cầu hoàn tiền được xem xét theo từng trường hợp.",
+                  },
+                ],
+              },
+            },
+            output: JSON.stringify({
+              ok: true,
+              data: {
+                count: 1,
+                matches: [
+                  {
+                    text: "Yêu cầu hoàn tiền được xem xét theo từng trường hợp.",
+                  },
+                ],
+              },
+            }),
+          },
+    );
+    create
+      .mockResolvedValueOnce({
+        output: [
+          toolCall("call-refund", "get_refund_policy", '{"query":"hoàn tiền"}'),
+        ],
+      })
+      .mockResolvedValueOnce({
+        output: [],
+        output_text: "Yêu cầu hoàn tiền được xem xét theo từng trường hợp.",
+      });
+    const service = new AiService(
+      config({ MESSENGER_AI_TOOLS_ENABLED: "true" }),
+      client,
+      tools.executor,
+    );
+
+    await expect(
+      service.generateMessengerReply({ text: "Chính sách hoàn tiền" }),
+    ).resolves.toMatchObject({ ok: true });
+    expect(tools.execute.mock.calls.map(([call]) => call.name)).toEqual([
+      "get_refund_policy",
+      "search_knowledge",
+    ]);
+    expect(JSON.stringify(create.mock.calls[1][0])).toContain(
+      "Trusted fallback source result",
+    );
+  });
+
+  it("recovers a complaint by routing the last unresolved refund intent", async () => {
+    const { client, create } = responsesClient();
+    const tools = toolExecutor();
+    (tools.definitions as jest.Mock).mockReturnValue([
+      {
+        type: "function",
+        name: "get_refund_policy",
+        strict: true,
+        parameters: {
+          type: "object",
+          properties: {},
+          required: [],
+          additionalProperties: false,
+        },
+      },
+    ]);
+    create
+      .mockResolvedValueOnce({
+        output: [
+          toolCall("call-retry", "get_refund_policy", '{"query":"bao lâu"}'),
+        ],
+      })
+      .mockResolvedValueOnce({
+        output: [],
+        output_text: "Mình đã kiểm tra lại.",
+      });
+    const service = new AiService(
+      config({ MESSENGER_AI_TOOLS_ENABLED: "true" }),
+      client,
+      tools.executor,
+    );
+
+    await service.generateMessengerReply({
+      text: "Sao hỏi gì cũng không biết vậy?",
+      conversation: {
+        recentMessages: [
+          { role: "user", content: "Chính sách hoàn tiền" },
+          {
+            role: "assistant",
+            content: "Hiện mình chưa lấy được thông tin.",
+          },
+        ],
+      },
+    });
+
+    expect(create.mock.calls[0][0]).toMatchObject({
+      tool_choice: { type: "function", name: "get_refund_policy" },
+    });
+    const input = create.mock.calls[0][0].input as Array<{
+      role: string;
+      content: string;
+    }>;
+    expect(input[0].content).toContain('"recoveredFromHistory":true');
   });
 
   it("keeps prompt boundaries explicit for public and private data", () => {

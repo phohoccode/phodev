@@ -16,7 +16,7 @@ export class SearchProductsTool implements AiTool {
     type: "function" as const,
     name: this.name,
     description:
-      "Tìm các sản phẩm số đang được bán công khai trên CodeMarket theo từ khóa.",
+      "Dùng khi khách muốn tìm, khám phá hoặc xin gợi ý source code, template, project hay script đang bán công khai theo từ khóa.",
     strict: true,
     parameters: {
       type: "object",
@@ -74,7 +74,7 @@ export class GetProductTool implements AiTool {
   readonly name = "get_product" as const;
   readonly definition = slugDefinition(
     this.name,
-    "Lấy chi tiết công khai hiện tại của một sản phẩm theo slug.",
+    "Dùng khi khách hỏi chi tiết, giá, mô tả hoặc người bán của một sản phẩm cụ thể đã xác định được slug công khai.",
   );
 
   constructor(
@@ -106,7 +106,7 @@ export class CheckStockTool implements AiTool {
   readonly name = "check_stock" as const;
   readonly definition = slugDefinition(
     this.name,
-    "Kiểm tra sản phẩm số công khai có file phiên bản hiện hành để giao hay không. Không trả số lượng vật lý.",
+    "Dùng khi khách hỏi một sản phẩm cụ thể còn khả dụng, có sẵn hoặc giao file được không và đã xác định được slug. Kiểm tra file phiên bản hiện hành; không trả số lượng vật lý.",
   );
 
   constructor(private readonly products: ProductsService) {}

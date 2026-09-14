@@ -250,6 +250,29 @@ describe("knowledge chunker and keyword retriever", () => {
     },
   );
 
+  it.each(["chính sách hoàn tiền", "hoàn tiền", "hoan tien", "refund"])(
+    "retrieves canonical refund content for synonym: %s",
+    async (query) => {
+      const corpus = new KnowledgeCorpusSource(
+        new PublicPolicyService(),
+      ).documents();
+      const retriever = new KeywordKnowledgeRetriever();
+      retriever.buildIndex(
+        new KnowledgeChunker().chunk(
+          new KnowledgeLoader().load(corpus).documents,
+          2_000,
+        ),
+      );
+
+      const result = await retriever.search(
+        { query, categories: ["REFUND_POLICY"] },
+        { maximumResults: 4, maximumContextChars: 6_000 },
+      );
+      expect(result.queryMatched).toBe(true);
+      expect(result.documentIds).toContain("refund-policy");
+    },
+  );
+
   it("never indexes repository or internal-looking content from the production corpus", async () => {
     const corpus = new KnowledgeCorpusSource(
       new PublicPolicyService(),

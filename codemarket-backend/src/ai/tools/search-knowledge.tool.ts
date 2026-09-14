@@ -22,7 +22,7 @@ export class SearchKnowledgeTool implements AiTool {
     type: "function" as const,
     name: this.name,
     description:
-      "Tra cứu FAQ, hướng dẫn và chính sách công khai của CodeMarket. Không dùng để lấy giá/tồn kho hiện tại hoặc trạng thái riêng tư của khách hàng.",
+      "Dùng khi khách hỏi cách mua, cách thanh toán/chuyển khoản, tải sản phẩm, tài khoản, FAQ hoặc hướng dẫn công khai. Có thể là nguồn dự phòng cho policy nếu canonical policy lỗi; không dùng cho giá/tồn kho live hoặc trạng thái riêng tư.",
     strict: true,
     parameters: {
       type: "object",

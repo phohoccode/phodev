@@ -47,9 +47,11 @@ export class AiToolExecutor {
     this.logger.log(
       JSON.stringify({
         event: "messenger_ai_tool_called",
-        tool: this.registry.has(call.name, context) ? call.name : "unknown",
+        toolName: this.registry.has(call.name, context) ? call.name : "unknown",
         durationMs: Date.now() - startedAt,
-        success: result.ok,
+        status: result.ok ? "SUCCESS" : "ERROR",
+        timeout: !result.ok && result.error.code === "TIMEOUT",
+        resultSize: Array.from(output).length,
         ...(!result.ok ? { errorCode: result.error.code } : {}),
         ...(result.ok ? { resultCount: resultCount(result.data) } : {}),
       }),

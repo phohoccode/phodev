@@ -492,3 +492,28 @@ Không chạy reset trên Page thật nếu chưa chủ ý xóa menu/starters. C
 - [Meta Send API reference](https://www.postman.com/meta/messenger-platform-api/folder/vilwbh4/send-api)
 - [OpenAI API Quickstart](https://platform.openai.com/docs/quickstart)
 - [OpenAI Models](https://platform.openai.com/docs/models)
+
+## 33. Quality regression và A/B runtime
+
+Regression deterministic có 50 câu tiếng Việt trong `test/fixtures/messenger-ai-quality.cases.ts`. Bộ này kiểm tra intent/source/tool cho refund, warranty, payment, products, availability, order/private data, account linking, handoff, follow-up, complaint recovery và câu mơ hồ:
+
+```bash
+npm run test:unit -- --runTestsByPath test/unit/messenger-ai-quality.spec.ts
+```
+
+QA live so sánh cùng 12 case đại diện giữa `none / 300 / 8000` và `low / 600 / 15000`:
+
+```bash
+npm run messenger:qa-quality -- --live
+```
+
+Command live chỉ in tên case, tool đã chọn, số token, latency và lỗi provider đã lọc; không in API key, Authorization header hoặc nội dung private. Đây là test có gọi OpenAI và phát sinh usage. Không đổi production reasoning/token/timeout chỉ dựa trên một lần chạy lỗi hoặc sample quá nhỏ.
+
+Operational logs dùng các event:
+
+- `messenger_ai_request`: model, prompt version, reasoning, output budget, tool choice/names, intent và các boolean capability hiện tại.
+- `messenger_ai_tool_called`: tool name, duration, status, timeout và kích thước kết quả; không chứa arguments/result payload.
+- `messenger_ai_completed`: intent, knowledge hits, tool calls/successes, fallback reason, latency và token usage.
+- `messenger_ai_failed`: nhóm lỗi provider/runtime và fallback reason an toàn.
+
+Khi deploy, đối chiếu log runtime với cấu hình Render. Nếu không có evidence từ runtime thì không suy luận production đang dùng giá trị trong local `.env`.

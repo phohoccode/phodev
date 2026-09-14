@@ -50,7 +50,7 @@ export class GetWarrantyPolicyTool extends PolicyTool {
   readonly name = "get_warranty_policy" as const;
   readonly kind = "warranty" as const;
   readonly description =
-    "Tra cứu chính sách công khai về phạm vi hỗ trợ kỹ thuật và trách nhiệm người bán.";
+    "Dùng mỗi khi khách hỏi về bảo hành, source/code lỗi, phạm vi hoặc thời hạn hỗ trợ kỹ thuật, trách nhiệm người bán, hay hỗ trợ sau khi mua. Trả chính sách công khai hiện hành; không dùng cho trạng thái yêu cầu cá nhân.";
 }
 
 @Injectable()
@@ -58,5 +58,5 @@ export class GetRefundPolicyTool extends PolicyTool {
   readonly name = "get_refund_policy" as const;
   readonly kind = "refund" as const;
   readonly description =
-    "Tra cứu chính sách hoàn tiền công khai của CodeMarket; không dùng để kiểm tra trạng thái yêu cầu cá nhân.";
+    "Dùng mỗi khi khách hỏi quy định, điều kiện, trường hợp được hoặc bị từ chối, quy trình, thời gian hay khả năng hoàn tiền. Trả chính sách công khai hiện hành; không dùng để kiểm tra trạng thái hoàn tiền cá nhân.";
 }
