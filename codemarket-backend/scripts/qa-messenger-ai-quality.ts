@@ -80,6 +80,12 @@ async function main() {
           accountLinked: testCase.accountState === "LINKED",
           availableTools: TOOL_DEFINITIONS.map((tool) => tool.name),
         });
+        const definitions =
+          route.confidence === "HIGH"
+            ? TOOL_DEFINITIONS.filter((tool) =>
+                route.allowedTools.includes(tool.name as AiToolName),
+              )
+            : TOOL_DEFINITIONS;
         const input: OpenAI.Responses.ResponseInput = [
           ...testCase.context,
           { role: "user", content: testCase.input },
@@ -92,7 +98,7 @@ async function main() {
             reasoning: { effort: candidate.reasoning },
             max_output_tokens: candidate.maxOutputTokens,
             store: false,
-            tools: TOOL_DEFINITIONS,
+            tools: definitions,
             parallel_tool_calls: false,
             ...(route.preferredTool
               ? {
@@ -126,7 +132,7 @@ async function main() {
               reasoning: { effort: candidate.reasoning },
               max_output_tokens: candidate.maxOutputTokens,
               store: false,
-              tools: TOOL_DEFINITIONS,
+              tools: definitions,
               parallel_tool_calls: false,
             },
             { timeout: candidate.timeoutMs, maxRetries: 0 },
@@ -183,7 +189,7 @@ const TOOL_DEFINITIONS = [
   }),
   functionTool("search_products", {
     query: { type: "string" },
-    limit: { type: ["integer", "null"] },
+    limit: { type: ["integer", "null"], minimum: 1, maximum: 5 },
   }),
   functionTool("search_knowledge", {
     query: { type: "string" },

@@ -46,4 +46,39 @@ describe("Messenger AI deterministic quality dataset", () => {
     });
     expect(decision.preferredTool).toBe("get_my_orders");
   });
+
+  it("lets a trusted starter intent override ambiguous synthetic text", () => {
+    const decision = resolveMessengerIntent({
+      text: "Bắt đầu nhé",
+      trustedIntent: "PRODUCT_SEARCH",
+      accountLinked: false,
+      availableTools: AI_TOOL_NAMES,
+    });
+
+    expect(decision).toMatchObject({
+      intent: "PRODUCT_SEARCH",
+      preferredTool: "search_products",
+      confidence: "HIGH",
+      recoveredFromHistory: false,
+    });
+  });
+
+  it("keeps a multi-intent order, warranty and refund request bounded", () => {
+    const decision = resolveMessengerIntent({
+      text: "Tôi mua source hôm qua bị lỗi và muốn hoàn tiền",
+      accountLinked: true,
+      availableTools: AI_TOOL_NAMES,
+    });
+
+    expect(decision.allowedTools).toEqual(
+      expect.arrayContaining([
+        "get_refund_status",
+        "get_refund_policy",
+        "get_warranty_policy",
+        "get_my_orders",
+      ]),
+    );
+    expect(decision.allowedTools).not.toContain("search_products");
+    expect(decision.allowedTools).not.toContain("search_knowledge");
+  });
 });

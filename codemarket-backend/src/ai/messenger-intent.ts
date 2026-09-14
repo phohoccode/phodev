@@ -26,6 +26,8 @@ export type MessengerIntentDecision = {
   intent: MessengerIntent;
   source: MessengerIntentSource;
   preferredTool?: AiToolName;
+  allowedTools: AiToolName[];
+  secondaryIntents: MessengerIntent[];
   recoveredFromHistory: boolean;
   confidence: "HIGH" | "MEDIUM" | "LOW";
 };
@@ -35,6 +37,7 @@ type ResolveIntentInput = {
   recentMessages?: Array<{ role: "user" | "assistant"; content: string }>;
   accountLinked: boolean;
   availableTools: readonly string[];
+  trustedIntent?: MessengerIntent;
 };
 
 /**
@@ -45,10 +48,16 @@ export function resolveMessengerIntent(
   input: ResolveIntentInput,
 ): MessengerIntentDecision {
   const available = new Set(input.availableTools);
-  let route = classify(input.text);
+  let route = input.trustedIntent
+    ? trustedRoute(input.trustedIntent)
+    : classify(input.text);
   let recoveredFromHistory = false;
 
-  if (route.intent === "GENERAL" && shouldRecover(input.text)) {
+  if (
+    !input.trustedIntent &&
+    route.intent === "GENERAL" &&
+    shouldRecover(input.text)
+  ) {
     const previous = [...(input.recentMessages ?? [])]
       .reverse()
       .filter((message) => message.role === "user")
@@ -65,9 +74,17 @@ export function resolveMessengerIntent(
     input.accountLinked,
     available,
   );
+  const secondaryIntents = secondaryIntentsFor(input.text, route.intent);
+  const allowedTools = uniqueTools(
+    [route.intent, ...secondaryIntents]
+      .map((intent) => selectTool(intent, input.accountLinked, available))
+      .filter((tool): tool is AiToolName => Boolean(tool)),
+  );
   return {
     ...route,
     ...(preferredTool ? { preferredTool } : {}),
+    allowedTools,
+    secondaryIntents,
     recoveredFromHistory,
   };
 }
@@ -85,7 +102,10 @@ export function normalizeMessengerText(value: string) {
 
 function classify(
   value: string,
-): Omit<MessengerIntentDecision, "preferredTool" | "recoveredFromHistory"> {
+): Omit<
+  MessengerIntentDecision,
+  "preferredTool" | "allowedTools" | "secondaryIntents" | "recoveredFromHistory"
+> {
   const text = normalizeMessengerText(value);
   if (!text) return general();
 
@@ -187,6 +207,63 @@ function classify(
   }
 
   return general();
+}
+
+function trustedRoute(
+  intent: MessengerIntent,
+): Omit<
+  MessengerIntentDecision,
+  "preferredTool" | "allowedTools" | "secondaryIntents" | "recoveredFromHistory"
+> {
+  const source: MessengerIntentSource =
+    intent === "PRODUCT_SEARCH" || intent === "PRODUCT_AVAILABILITY"
+      ? "PUBLIC_PRODUCT"
+      : intent === "PAYMENT_GUIDE"
+        ? "KNOWLEDGE"
+        : intent === "HUMAN_SUPPORT"
+          ? "HUMAN_HANDOFF"
+          : intent === "REFUND_POLICY" || intent === "WARRANTY_POLICY"
+            ? "CANONICAL_POLICY"
+            : intent === "GENERAL"
+              ? "MODEL"
+              : "PRIVATE_ACCOUNT";
+  return { intent, source, confidence: "HIGH" };
+}
+
+function secondaryIntentsFor(
+  value: string,
+  primary: MessengerIntent,
+): MessengerIntent[] {
+  const text = normalizeMessengerText(value);
+  const intents: MessengerIntent[] = [];
+  const add = (intent: MessengerIntent, relevant: boolean) => {
+    if (relevant && intent !== primary) intents.push(intent);
+  };
+  const refund = /\b(hoan tien|hoan lai tien|refund|lay lai tien)\b/u.test(
+    text,
+  );
+  const warranty =
+    /\b(bao hanh|(source|code).{0,30} loi|loi sau khi mua|ho tro sau khi mua)\b/u.test(
+      text,
+    );
+  const order =
+    /\b(don hang|don cua toi|ma don|toi mua|mua .{0,20} hom qua|lich su mua)\b/u.test(
+      text,
+    );
+  const productSearch =
+    /\b(tim|kiem|can|mua) .{0,30}\b(source|code|template|project|script)\b/u.test(
+      text,
+    );
+
+  add("REFUND_POLICY", refund);
+  add("WARRANTY_POLICY", warranty);
+  add("ORDER_HISTORY", order && primary !== "ORDER_STATUS");
+  add("PRODUCT_SEARCH", productSearch && !order && !refund && !warranty);
+  return [...new Set(intents)];
+}
+
+function uniqueTools(tools: AiToolName[]) {
+  return [...new Set(tools)];
 }
 
 function selectTool(

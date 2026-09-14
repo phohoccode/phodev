@@ -26,8 +26,8 @@ import {
   MESSENGER_SYSTEM_PROMPT_VERSION,
 } from "./prompts/messenger-system.prompt";
 import {
+  groundedRecoveryReason,
   groundedReply,
-  needsGroundedRecovery,
 } from "./messenger-grounded-reply";
 import {
   resolveMessengerIntent,
@@ -68,20 +68,26 @@ export class AiService {
     const startedAt = Date.now();
     const deadline = startedAt + config.totalTimeoutMs;
     try {
-      const definitions = config.toolsEnabled
+      const availableDefinitions = config.toolsEnabled
         ? request.toolContext
           ? this.toolExecutor!.definitions(request.toolContext)
           : this.toolExecutor!.definitions()
         : [];
-      const toolNames = definitions.map((definition) => definition.name);
+      const availableToolNames = availableDefinitions.map(
+        (definition) => definition.name,
+      );
       const intent = resolveMessengerIntent({
         text,
         recentMessages: request.conversation?.recentMessages,
         accountLinked: request.toolContext?.linked ?? false,
-        availableTools: toolNames,
+        availableTools: availableToolNames,
+        trustedIntent: request.trustedIntent,
       });
+      const definitions = scopedDefinitions(availableDefinitions, intent);
+      const toolNames = definitions.map((definition) => definition.name);
       const requestAccountLinkAvailable =
-        config.toolsEnabled && toolNames.includes("request_account_link");
+        config.toolsEnabled &&
+        availableToolNames.includes("request_account_link");
       const initialInput = messengerInput(request, text, intent, toolNames);
 
       this.logger.log(
@@ -100,6 +106,7 @@ export class AiService {
           privateToolsAvailable: toolNames.some(isPrivateLookupTool),
           knowledgeAvailable: toolNames.includes("search_knowledge"),
           intent: intent.intent,
+          secondaryIntents: intent.secondaryIntents,
           recoveredFromHistory: intent.recoveredFromHistory,
         }),
       );
@@ -214,7 +221,7 @@ export class AiService {
             if (
               !execution.result.ok &&
               isPolicyTool(call.name) &&
-              toolNames.includes("search_knowledge") &&
+              availableToolNames.includes("search_knowledge") &&
               !policyKnowledgeFallbackAttempted &&
               toolCalls < config.maxToolCalls
             ) {
@@ -337,13 +344,26 @@ export class AiService {
         }
       }
 
-      const synthesisNeedsRecovery = needsGroundedRecovery(output);
-      if (synthesisNeedsRecovery) {
+      const synthesisFailureReason = groundedRecoveryReason(output);
+      if (synthesisFailureReason) {
+        if (successfulResults.length > 0) {
+          this.logger.warn(
+            JSON.stringify({
+              event: "messenger_ai_synthesis_failed",
+              toolNames: [...new Set(toolsCalled)],
+              successfulTools: [
+                ...new Set(successfulResults.map((item) => item.name)),
+              ],
+              reason: synthesisFailureReason,
+              outputLength: codePointLength(output ?? ""),
+            }),
+          );
+        }
         const recovered = groundedRecovery(successfulResults);
         if (recovered) {
           output = recovered;
           fallbackUsed = true;
-          fallbackReason ??= "POST_TOOL_SYNTHESIS_FAILURE";
+          fallbackReason ??= `POST_TOOL_SYNTHESIS_${synthesisFailureReason}`;
         } else {
           fallbackUsed = true;
           fallbackReason ??= qualityFallbackReason(intent, toolsCalled.length);
@@ -723,6 +743,17 @@ function groundedRecovery(
   return undefined;
 }
 
+function scopedDefinitions(
+  definitions: OpenAI.Responses.FunctionTool[],
+  intent: MessengerIntentDecision,
+) {
+  if (intent.confidence !== "HIGH") {
+    return definitions;
+  }
+  const allowed = new Set<string>(intent.allowedTools);
+  return definitions.filter((definition) => allowed.has(definition.name));
+}
+
 function isAiToolName(value: string): value is (typeof AI_TOOL_NAMES)[number] {
   return (AI_TOOL_NAMES as readonly string[]).includes(value);
 }
@@ -931,10 +962,7 @@ function qualityFallbackReason(
   if (intent.preferredTool) return "MODEL_NO_TOOL_CALL";
   if (intent.source === "PRIVATE_ACCOUNT") return "PRIVATE_TOOLS_DISABLED";
   if (intent.source === "HUMAN_HANDOFF") return "HUMAN_REQUIRED";
-  if (
-    intent.source === "KNOWLEDGE" ||
-    intent.source === "CANONICAL_POLICY"
-  ) {
+  if (intent.source === "KNOWLEDGE" || intent.source === "CANONICAL_POLICY") {
     return "NO_RELEVANT_KNOWLEDGE";
   }
   return "UNSUPPORTED_REQUEST";

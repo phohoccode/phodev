@@ -1,4 +1,4 @@
-import { Injectable } from "@nestjs/common";
+import { Injectable, Logger } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { getAiConfig } from "../ai.config";
 import { ProductsService } from "../../products/products.service";
@@ -12,25 +12,19 @@ import {
 @Injectable()
 export class SearchProductsTool implements AiTool {
   readonly name = "search_products" as const;
-  readonly definition = {
-    type: "function" as const,
-    name: this.name,
-    description:
-      "Dùng khi khách muốn tìm, khám phá hoặc xin gợi ý source code, template, project hay script đang bán công khai theo từ khóa.",
-    strict: true,
-    parameters: {
-      type: "object",
-      properties: {
-        query: { type: "string", description: "Tên hoặc từ khóa sản phẩm." },
-        limit: {
-          type: ["integer", "null"],
-          description: "Số kết quả mong muốn; null để dùng giới hạn mặc định.",
-        },
-      },
-      required: ["query", "limit"],
-      additionalProperties: false,
-    },
-  };
+  private readonly logger = new Logger(SearchProductsTool.name);
+
+  get definition() {
+    const maximum = getAiConfig(this.config).maxSearchResults;
+    return {
+      type: "function" as const,
+      name: this.name,
+      description:
+        "Dùng khi khách muốn tìm, khám phá hoặc xin gợi ý source code, template, project hay script đang bán công khai theo từ khóa.",
+      strict: true,
+      parameters: searchProductsParameters(maximum),
+    };
+  }
 
   constructor(
     private readonly products: ProductsService,
@@ -38,22 +32,28 @@ export class SearchProductsTool implements AiTool {
   ) {}
 
   async execute(input: unknown): Promise<AiToolResult> {
-    const value = exactObject(input, ["query", "limit"]);
-    const query = requiredText(value?.query);
     const configuredMaximum = getAiConfig(this.config).maxSearchResults;
-    const limit = nullableInteger(value?.limit, 1, configuredMaximum);
-    if (!value || !query || limit === undefined) {
+    const parsed = parseSearchProductsInput(input, configuredMaximum);
+    if (!parsed.ok) {
+      this.logger.warn(
+        JSON.stringify({
+          event: "messenger_ai_tool_validation_failed",
+          toolName: this.name,
+          argumentKeys: parsed.argumentKeys,
+          issues: parsed.issues,
+        }),
+      );
       return invalidArguments();
     }
 
     const products = await this.products.searchPublicProducts(
-      query,
-      limit ?? configuredMaximum,
+      parsed.query,
+      parsed.limit,
     );
     return {
       ok: true,
       data: {
-        query,
+        query: parsed.query,
         count: products.length,
         products: products.map((product) => ({
           ...product,
@@ -67,6 +67,80 @@ export class SearchProductsTool implements AiTool {
     const origin = this.config.get<string>("FRONTEND_URL")?.trim();
     return origin ? `${origin.replace(/\/$/, "")}/products/${slug}` : null;
   }
+}
+
+function searchProductsParameters(maximum: number) {
+  return {
+    type: "object",
+    properties: {
+      query: { type: "string", description: "Tên hoặc từ khóa sản phẩm." },
+      limit: {
+        type: ["integer", "null"],
+        minimum: 1,
+        maximum,
+        description: `Số kết quả từ 1 đến ${maximum}; null để dùng giới hạn mặc định.`,
+      },
+    },
+    required: ["query", "limit"],
+    additionalProperties: false,
+  } as const;
+}
+
+function parseSearchProductsInput(
+  input: unknown,
+  maximum: number,
+):
+  | { ok: true; query: string; limit: number }
+  | {
+      ok: false;
+      argumentKeys: string[];
+      issues: Array<{ path: string; code: string }>;
+    } {
+  const value = exactObject(input, ["query", "limit"]);
+  const inputRecord = isRecord(input) ? input : undefined;
+  const argumentKeys = inputRecord
+    ? Object.keys(inputRecord)
+        .filter((key) => key === "query" || key === "limit")
+        .sort()
+    : [];
+  const issues: Array<{ path: string; code: string }> = [];
+
+  if (!inputRecord) {
+    issues.push({ path: "$", code: "invalid_type" });
+  } else if (!value) {
+    issues.push({ path: "$", code: "unrecognized_keys" });
+  }
+
+  const query = requiredText(inputRecord?.query);
+  if (!query) {
+    issues.push({
+      path: "query",
+      code:
+        typeof inputRecord?.query === "string"
+          ? "invalid_string"
+          : "invalid_type",
+    });
+  }
+
+  const rawLimit = inputRecord?.limit;
+  const limit = nullableInteger(rawLimit, 1, maximum);
+  if (limit === undefined) {
+    issues.push({
+      path: "limit",
+      code:
+        typeof rawLimit === "number" && Number.isSafeInteger(rawLimit)
+          ? "out_of_range"
+          : "invalid_type",
+    });
+  }
+
+  return value && query && limit !== undefined
+    ? { ok: true, query, limit: limit ?? maximum }
+    : { ok: false, argumentKeys, issues };
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
 @Injectable()

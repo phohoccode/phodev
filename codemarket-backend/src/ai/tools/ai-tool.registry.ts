@@ -1,4 +1,4 @@
-import { Injectable, Optional } from "@nestjs/common";
+import { Injectable, Logger, Optional } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { getKnowledgeConfig } from "../../knowledge/knowledge.config";
 import {
@@ -22,6 +22,7 @@ import {
 
 @Injectable()
 export class AiToolRegistry {
+  private readonly logger = new Logger(AiToolRegistry.name);
   private readonly tools: ReadonlyMap<string, AiTool>;
 
   constructor(
@@ -81,6 +82,14 @@ export class AiToolRegistry {
     try {
       input = JSON.parse(argumentsJson) as unknown;
     } catch {
+      this.logger.warn(
+        JSON.stringify({
+          event: "messenger_ai_tool_validation_failed",
+          toolName: tool.name,
+          argumentKeys: [],
+          issues: [{ path: "$", code: "invalid_json" }],
+        }),
+      );
       return toolError("INVALID_ARGUMENT", "Tham số không phải JSON hợp lệ.");
     }
     return tool.execute(input, context);

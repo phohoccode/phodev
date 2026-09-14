@@ -605,7 +605,9 @@ describe("AiService", () => {
       output_text: "The API and database tool are unavailable.",
     });
     const service = new AiService(
-      config({ MESSENGER_AI_FALLBACK_MESSAGE: "Mình chưa xử lý được lúc này." }),
+      config({
+        MESSENGER_AI_FALLBACK_MESSAGE: "Mình chưa xử lý được lúc này.",
+      }),
       client,
     );
 
@@ -618,6 +620,7 @@ describe("AiService", () => {
   });
 
   it("forces the canonical refund tool and recovers a bad post-tool synthesis", async () => {
+    const warning = jest.spyOn(Logger.prototype, "warn").mockImplementation();
     const { client, create } = responsesClient();
     const tools = toolExecutor();
     const policy = new PublicPolicyService().getPolicy(
@@ -678,6 +681,125 @@ describe("AiService", () => {
     expect(result).toMatchObject({ ok: true });
     expect(result.ok && result.text).toContain(policy.summary);
     expect(result.ok && result.text).not.toContain("chưa lấy được");
+    const synthesisLog = warning.mock.calls
+      .map(([message]) => String(message))
+      .find((message) => message.includes("messenger_ai_synthesis_failed"));
+    expect(synthesisLog).toContain('"reason":"GENERIC_OUTPUT"');
+    expect(synthesisLog).toContain('"successfulTools":["get_refund_policy"]');
+    expect(synthesisLog).not.toContain(policy.summary);
+  });
+
+  it("scopes a single product-search intent to search_products across continuation", async () => {
+    const { client, create } = responsesClient();
+    const tools = toolExecutor();
+    (tools.definitions as jest.Mock).mockReturnValue(
+      ["search_products", "get_warranty_policy", "get_refund_policy"].map(
+        (name) => ({
+          type: "function",
+          name,
+          strict: true,
+          parameters: {
+            type: "object",
+            properties: {},
+            required: [],
+            additionalProperties: false,
+          },
+        }),
+      ),
+    );
+    tools.execute.mockResolvedValue({
+      result: { ok: true, data: { count: 0, products: [] } },
+      output: JSON.stringify({ ok: true, data: { count: 0, products: [] } }),
+    });
+    create
+      .mockResolvedValueOnce({
+        output: [
+          toolCall(
+            "call-search",
+            "search_products",
+            '{"query":"Next.js","limit":null}',
+          ),
+        ],
+      })
+      .mockResolvedValueOnce({
+        output: [],
+        output_text: "Chưa có kết quả phù hợp với Next.js.",
+      });
+    const service = new AiService(
+      config({ MESSENGER_AI_TOOLS_ENABLED: "true" }),
+      client,
+      tools.executor,
+    );
+
+    await service.generateMessengerReply({ text: "Tìm source Next.js" });
+
+    for (const [body] of create.mock.calls) {
+      expect(
+        body.tools?.map((tool) => tool.type === "function" && tool.name),
+      ).toEqual(["search_products"]);
+    }
+    expect(tools.execute.mock.calls.map(([call]) => call.name)).toEqual([
+      "search_products",
+    ]);
+  });
+
+  it("uses trusted product-search intent even when message text is ambiguous", async () => {
+    const { client, create } = responsesClient();
+    const tools = toolExecutor();
+    (tools.definitions as jest.Mock).mockReturnValue([
+      {
+        type: "function",
+        name: "search_products",
+        strict: true,
+        parameters: {
+          type: "object",
+          properties: {},
+          required: [],
+          additionalProperties: false,
+        },
+      },
+      {
+        type: "function",
+        name: "get_refund_policy",
+        strict: true,
+        parameters: {
+          type: "object",
+          properties: {},
+          required: [],
+          additionalProperties: false,
+        },
+      },
+    ]);
+    tools.execute.mockResolvedValue({
+      result: { ok: true, data: { count: 0, products: [] } },
+      output: JSON.stringify({ ok: true, data: { count: 0, products: [] } }),
+    });
+    create
+      .mockResolvedValueOnce({
+        output: [
+          toolCall(
+            "call-search",
+            "search_products",
+            '{"query":"source","limit":null}',
+          ),
+        ],
+      })
+      .mockResolvedValueOnce({ output: [], output_text: "Không có kết quả." });
+    const service = new AiService(
+      config({ MESSENGER_AI_TOOLS_ENABLED: "true" }),
+      client,
+      tools.executor,
+    );
+
+    await service.generateMessengerReply({
+      text: "Bắt đầu nhé",
+      trustedIntent: "PRODUCT_SEARCH",
+    });
+
+    expect(create.mock.calls[0][0]).toMatchObject({
+      tool_choice: { type: "function", name: "search_products" },
+      tools: [expect.objectContaining({ name: "search_products" })],
+    });
   });
 
   it("falls back from a failed canonical policy source to versioned knowledge", async () => {

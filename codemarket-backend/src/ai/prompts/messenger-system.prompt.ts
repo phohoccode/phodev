@@ -1,4 +1,4 @@
-export const MESSENGER_SYSTEM_PROMPT_VERSION = "2026-09-14-quality-routing-v1";
+export const MESSENGER_SYSTEM_PROMPT_VERSION = "2026-09-14-followup-routing-v2";
 
 export const MESSENGER_ACCOUNT_LINK_REQUIRED_MESSAGE =
   "Để kiểm tra đơn hàng của bạn, bạn cần liên kết tài khoản CodeMarket với Messenger trước. Sau khi liên kết, mình có thể hỗ trợ kiểm tra đơn hàng, thanh toán và hoàn tiền của tài khoản đó.";

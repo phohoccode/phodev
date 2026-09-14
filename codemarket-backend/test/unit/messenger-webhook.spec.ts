@@ -443,14 +443,19 @@ describe("Messenger webhook", () => {
 
   describe("AI integration", () => {
     it.each([
-      [MESSENGER_STARTER_PAYLOADS.SEARCH_PRODUCTS, "Tôi muốn tìm source code."],
+      [
+        MESSENGER_STARTER_PAYLOADS.SEARCH_PRODUCTS,
+        "Tôi muốn tìm source code.",
+        "PRODUCT_SEARCH",
+      ],
       [
         MESSENGER_STARTER_PAYLOADS.PAYMENT_HELP,
         "Hướng dẫn tôi thanh toán trên CodeMarket.",
+        "PAYMENT_GUIDE",
       ],
     ])(
       "routes the %s starter through the existing AI flow",
-      async (payload, text) => {
+      async (payload, text, trustedIntent) => {
         const aiService = aiServiceMock();
         aiService.generateMessengerReply.mockResolvedValue({
           ok: true,
@@ -469,7 +474,7 @@ describe("Messenger webhook", () => {
         await flushDispatch();
 
         expect(aiService.generateMessengerReply).toHaveBeenCalledWith(
-          expect.objectContaining({ text }),
+          expect.objectContaining({ text, trustedIntent }),
         );
         expect(send).toHaveBeenCalledWith(
           "user-1",
@@ -575,6 +580,7 @@ describe("Messenger webhook", () => {
       expect(aiService.generateMessengerReply).toHaveBeenCalledWith(
         expect.objectContaining({
           text: "Tôi muốn kiểm tra các đơn hàng của mình.",
+          trustedIntent: "ORDER_HISTORY",
           toolContext: expect.objectContaining({
             linked: true,
             linkedUserId: "linked-user-1",

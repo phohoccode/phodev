@@ -223,10 +223,11 @@ describe("knowledge chunker and keyword retriever", () => {
   });
 
   it.each([
-    ["Mua source code như thế nào?", "PURCHASE_GUIDE", "purchase-guide"],
-    ["Thanh toán bằng cách nào?", "PAYMENT_GUIDE", "payment-guide"],
+    ["Cách mua source", "PURCHASE_GUIDE", "purchase-guide"],
+    ["Hướng dẫn thanh toán", "PAYMENT_GUIDE", "payment-guide"],
     ["Điều kiện hoàn tiền là gì?", "REFUND_POLICY", "refund-policy"],
-    ["Tải source sau thanh toán ở đâu?", "DELIVERY_GUIDE", "delivery-guide"],
+    ["Làm sao tải source sau khi mua?", "DELIVERY_GUIDE", "delivery-guide"],
+    ["Tài khoản hoạt động như nào?", "ACCOUNT_GUIDE", "account-guide"],
   ] as const)(
     "retrieves the expected public document for %s",
     async (query, category, expectedDocument) => {

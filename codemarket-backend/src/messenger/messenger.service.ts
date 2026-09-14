@@ -391,6 +391,9 @@ export class MessengerService {
     );
     const result = await this.aiService.generateMessengerReply({
       text: message.text,
+      ...(message.starterIntent
+        ? { trustedIntent: aiIntentForStarter(message.starterIntent) }
+        : {}),
       conversation,
       toolContext: {
         conversationId: trusted.conversationId,
@@ -627,4 +630,19 @@ function truncateText(value: string, maximum: number) {
   return characters.length <= maximum
     ? value
     : `${characters.slice(0, Math.max(0, maximum - 1)).join("")}…`;
+}
+
+function aiIntentForStarter(
+  intent: NonNullable<MessengerTextMessage["starterIntent"]>,
+) {
+  switch (intent) {
+    case "SEARCH_PRODUCTS":
+      return "PRODUCT_SEARCH" as const;
+    case "MY_ORDERS":
+      return "ORDER_HISTORY" as const;
+    case "PAYMENT_HELP":
+      return "PAYMENT_GUIDE" as const;
+    case "HUMAN_SUPPORT":
+      return "HUMAN_SUPPORT" as const;
+  }
 }

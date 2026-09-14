@@ -459,37 +459,39 @@ export class MessengerHandoffService {
       if (!cursor) throw new BadRequestException("Invalid message cursor");
       cursorDate = cursor.createdAt;
     }
-    const messages = await this.prisma.messengerMessage.findMany({
-      where: {
-        conversationId,
-        ...(cursorDate && query.before
-          ? {
-              OR: [
-                { createdAt: { lt: cursorDate } },
-                { createdAt: cursorDate, id: { lt: query.before } },
-              ],
-            }
-          : {}),
-      },
-      select: {
-        id: true,
-        senderType: true,
-        direction: true,
-        text: true,
-        deliveryStatus: true,
-        clientMessageId: true,
-        occurredAt: true,
-        createdAt: true,
-      },
-      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
-      take: query.limit + 1,
-    });
+    const [messages] = await Promise.all([
+      this.prisma.messengerMessage.findMany({
+        where: {
+          conversationId,
+          ...(cursorDate && query.before
+            ? {
+                OR: [
+                  { createdAt: { lt: cursorDate } },
+                  { createdAt: cursorDate, id: { lt: query.before } },
+                ],
+              }
+            : {}),
+        },
+        select: {
+          id: true,
+          senderType: true,
+          direction: true,
+          text: true,
+          deliveryStatus: true,
+          clientMessageId: true,
+          occurredAt: true,
+          createdAt: true,
+        },
+        orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        take: query.limit + 1,
+      }),
+      this.prisma.messengerConversation.update({
+        where: { id: conversationId },
+        data: { adminLastReadAt: new Date() },
+      }),
+    ]);
     const hasMore = messages.length > query.limit;
     const page = messages.slice(0, query.limit);
-    await this.prisma.messengerConversation.update({
-      where: { id: conversationId },
-      data: { adminLastReadAt: new Date() },
-    });
     return {
       ...conversation,
       customerIdentifier: maskPsid(conversation.id),

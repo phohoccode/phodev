@@ -1,7 +1,9 @@
 import type OpenAI from "openai";
+import type { MessengerIntent } from "./messenger-intent";
 
 export type AiMessengerRequest = {
   text: string;
+  trustedIntent?: MessengerIntent;
   conversation?: {
     summary?: string;
     recentMessages: Array<{

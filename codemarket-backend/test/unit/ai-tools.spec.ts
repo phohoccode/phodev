@@ -122,6 +122,7 @@ describe("Messenger AI public tools", () => {
   });
 
   it("rejects unknown tools, malformed JSON, and extra arguments", async () => {
+    const warning = jest.spyOn(Logger.prototype, "warn").mockImplementation();
     const { registry: value } = registry();
 
     await expect(value.execute("delete_order", "{}")).resolves.toMatchObject({
@@ -140,6 +141,11 @@ describe("Messenger AI public tools", () => {
       ok: false,
       error: { code: "INVALID_ARGUMENT" },
     });
+    const logs = warning.mock.calls
+      .map(([message]) => String(message))
+      .join("\n");
+    expect(logs).toContain('"code":"invalid_json"');
+    expect(logs).not.toContain("not-json");
   });
 
   it("bounds search results and returns only its safe public DTO", async () => {
@@ -176,6 +182,67 @@ describe("Messenger AI public tools", () => {
       ok: false,
       error: { code: "INVALID_ARGUMENT" },
     });
+  });
+
+  it("keeps the search_products OpenAI schema aligned with runtime limits", () => {
+    const { registry: value } = registry({ AI_TOOL_MAX_SEARCH_RESULTS: "3" });
+    const definition = value
+      .definitions()
+      .find((item) => item.name === "search_products");
+
+    expect(definition?.parameters).toMatchObject({
+      required: ["query", "limit"],
+      additionalProperties: false,
+      properties: {
+        query: { type: "string" },
+        limit: { type: ["integer", "null"], minimum: 1, maximum: 3 },
+      },
+    });
+  });
+
+  it.each(["source Next.js", "source code", "shop"])(
+    "accepts a public product query with omitted optional limit: %s",
+    async (query) => {
+      const { registry: value, products } = registry();
+      products.searchPublicProducts.mockResolvedValue([]);
+
+      await expect(
+        value.execute("search_products", JSON.stringify({ query })),
+      ).resolves.toMatchObject({
+        ok: true,
+        data: { query, count: 0, products: [] },
+      });
+      expect(products.searchPublicProducts).toHaveBeenCalledWith(query, 5);
+    },
+  );
+
+  it("treats zero search results as success and reports safe validation metadata", async () => {
+    const warning = jest.spyOn(Logger.prototype, "warn").mockImplementation();
+    const { registry: value, products } = registry();
+    products.searchPublicProducts.mockResolvedValue([]);
+
+    await expect(
+      value.execute("search_products", '{"query":"missing","limit":2}'),
+    ).resolves.toMatchObject({ ok: true, data: { count: 0, products: [] } });
+    await expect(
+      value.execute(
+        "search_products",
+        '{"query":"secret-customer-input","limit":99,"userId":"private"}',
+      ),
+    ).resolves.toMatchObject({
+      ok: false,
+      error: { code: "INVALID_ARGUMENT" },
+    });
+
+    const logs = warning.mock.calls
+      .map(([message]) => String(message))
+      .join("\n");
+    expect(logs).toContain("messenger_ai_tool_validation_failed");
+    expect(logs).toContain('"argumentKeys":["limit","query"]');
+    expect(logs).toContain('"path":"$"');
+    expect(logs).not.toContain("secret-customer-input");
+    expect(logs).not.toContain("userId");
+    expect(logs).not.toContain("private");
   });
 
   it("returns NOT_FOUND and semantic digital availability without quantity", async () => {

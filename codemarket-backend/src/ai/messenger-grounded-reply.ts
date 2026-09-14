@@ -1,16 +1,31 @@
 import type { AiToolName, AiToolResult } from "./tools/ai-tool.types";
 
 export function needsGroundedRecovery(value: string | undefined) {
-  if (!value?.trim()) return true;
+  return groundedRecoveryReason(value) !== undefined;
+}
+
+export type GroundedRecoveryReason =
+  | "EMPTY_OUTPUT"
+  | "GENERIC_OUTPUT"
+  | "INTERNAL_DISCLOSURE";
+
+export function groundedRecoveryReason(
+  value: string | undefined,
+): GroundedRecoveryReason | undefined {
+  if (!value?.trim()) return "EMPTY_OUTPUT";
   const text = normalize(value);
+  if (/\b(tool|function call|api|database|rag|feature flag)\b/u.test(text)) {
+    return "INTERNAL_DISCLOSURE";
+  }
   return [
     /\b(khong|chua) (the )?(lay|tim|truy xuat|kiem tra) duoc\b/u,
     /\b(khong|chua) co (du|thong tin)\b/u,
     /\bthu lai sau\b/u,
     /\blien he (bo phan )?ho tro\b/u,
     /\b(i do not know|i don t know|don t have access)\b/u,
-    /\b(tool|function call|api|database|rag|feature flag)\b/u,
-  ].some((pattern) => pattern.test(text));
+  ].some((pattern) => pattern.test(text))
+    ? "GENERIC_OUTPUT"
+    : undefined;
 }
 
 export function groundedReply(
