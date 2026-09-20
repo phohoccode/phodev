@@ -147,7 +147,10 @@ describe("Short TTL single-flight cache", () => {
   it("uses an injected clock and supports explicit invalidation", async () => {
     let now = 100;
     const cache = new ShortTtlSingleFlightCache(10, () => now);
-    const loader = jest.fn().mockResolvedValueOnce("first").mockResolvedValueOnce("second");
+    const loader = jest
+      .fn()
+      .mockResolvedValueOnce("first")
+      .mockResolvedValueOnce("second");
 
     await expect(cache.getOrLoad(loader)).resolves.toBe("first");
     now = 109;
@@ -380,6 +383,7 @@ describe("Database observability", () => {
         "checkout",
         async () => undefined,
         15_000,
+        2_000,
       );
     });
     const summary = service.summarizeRequest(context, {
@@ -398,6 +402,7 @@ describe("Database observability", () => {
       transactions: [
         {
           operation: "checkout",
+          configuredMaxWaitMs: 2_000,
           configuredTimeoutMs: 15_000,
           result: "success",
           errorCategory: null,
@@ -476,6 +481,52 @@ describe("Database observability", () => {
       errorCategory: "db_lock_wait_timeout",
     });
     expect(JSON.stringify(summary)).not.toContain("private lock diagnostics");
+  });
+
+  it.each([
+    [
+      { code: "P2028", message: "Transaction not found." },
+      "db_transaction_not_found",
+    ],
+    [
+      { message: "Server has closed the connection." },
+      "db_server_connection_closed",
+    ],
+    [
+      { code: "P2023", message: "Inconsistent column data" },
+      "db_data_conversion_inconsistency",
+    ],
+    [
+      { message: "Value was not found in enum RoleName" },
+      "db_enum_conversion_error",
+    ],
+  ])("classifies incident error as %s", (error, expected) => {
+    const service = new DatabaseObservabilityService(
+      config({ DB_OBSERVABILITY_ENABLED: "true" }),
+    );
+    expect(service.classifyError(error)).toBe(expected);
+  });
+
+  it("emits conversion telemetry without the corrupt value", () => {
+    const service = new DatabaseObservabilityService(
+      config({ DB_OBSERVABILITY_ENABLED: "true" }),
+    );
+    const telemetry = service.conversionTelemetry(
+      {
+        code: "P2023",
+        message: "Failed to convert attempts value private@example.com",
+      },
+      "UserEmailDelivery",
+      { attempts: "Int", status: "UserEmailDeliveryStatus" },
+    );
+    expect(telemetry).toEqual({
+      event: "db_data_conversion_error",
+      model: "UserEmailDelivery",
+      field: "attempts",
+      expectedType: "Int",
+      errorCategory: "db_data_conversion_inconsistency",
+    });
+    expect(JSON.stringify(telemetry)).not.toContain("private@example.com");
   });
 
   it("emits one existing-volume HTTP summary with a safe request ID", async () => {

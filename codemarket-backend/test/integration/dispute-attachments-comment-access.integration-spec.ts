@@ -65,6 +65,7 @@ describe('Dispute comment attachments and private access', () => {
       },
       disputeComment: {
         create: commentCreate,
+        findMany: jest.fn().mockResolvedValue(options.comments ?? []),
       },
       sellerProfile: {
         findUnique: jest.fn().mockResolvedValue({ id: sellerId }),

@@ -54,6 +54,18 @@ export interface SellerTransactionAutoReleaseResult {
   outcome: SellerTransactionAutoReleaseOutcome;
 }
 
+export type PreparedPayosSaleWallet = {
+  id: string;
+  sellerId: string;
+};
+
+export type PaymentLedgerMetric = {
+  durationMs: number;
+  operationCount: number;
+};
+
+export type PaymentLedgerMetrics = Record<string, PaymentLedgerMetric>;
+
 type SellerTransactionReleaseResult =
   | { outcome: "released"; transaction: any }
   | {
@@ -86,6 +98,27 @@ export class WalletService {
     @Optional() private readonly payoutEvidence?: PayoutEvidenceService,
   ) {}
 
+  async preparePayosSale(
+    orderItems: ReadonlyArray<{ sellerId: string }>,
+  ): Promise<PreparedPayosSaleWallet[]> {
+    const sellerIds = Array.from(
+      new Set(orderItems.map((item) => item.sellerId)),
+    ).sort();
+    if (!sellerIds.length) return [];
+
+    // Creating an empty wallet is non-financial preparation. Keeping this out
+    // of the payment transaction removes two round trips from its timeout
+    // budget; all balance changes still happen atomically in recordPayosSale.
+    await this.prisma.sellerWallet.createMany({
+      data: sellerIds.map((sellerId) => ({ sellerId })),
+      skipDuplicates: true,
+    });
+    return this.prisma.sellerWallet.findMany({
+      where: { sellerId: { in: sellerIds } },
+      select: { id: true, sellerId: true },
+    });
+  }
+
   async recordPayosSale(
     tx: any,
     paymentId: string,
@@ -97,7 +130,27 @@ export class WalletService {
       productId: string;
       totalPrice: unknown;
     }>,
+    options: {
+      preparedWallets?: ReadonlyArray<PreparedPayosSaleWallet>;
+      inspectRiskState?: boolean;
+    } = {},
   ) {
+    const metrics: PaymentLedgerMetrics = {};
+    const measure = async <T>(
+      name: string,
+      operationCount: number,
+      operation: () => Promise<T>,
+    ) => {
+      const startedAt = Date.now();
+      try {
+        return await operation();
+      } finally {
+        metrics[name] = {
+          durationMs: Date.now() - startedAt,
+          operationCount,
+        };
+      }
+    };
     const items =
       orderItems ??
       (
@@ -107,41 +160,60 @@ export class WalletService {
         })
       )?.order.items ??
       [];
-    if (!items.length) return;
+    if (!items.length) return metrics;
     const orderItemIds = items.map((item) => item.id);
     const sellerIds = Array.from(
       new Set(items.map((item) => item.sellerId)),
     ).sort();
-    await tx.sellerWallet.createMany({
-      data: sellerIds.map((sellerId) => ({ sellerId })),
-      skipDuplicates: true,
-    });
-    const [wallets, openDisputes, activeRefunds] = await Promise.all([
-      tx.sellerWallet.findMany({
-        where: { sellerId: { in: sellerIds } },
-        select: { id: true, sellerId: true },
-      }),
-      tx.dispute.findMany({
-        where: {
-          orderItemId: { in: orderItemIds },
-          status: { in: [DisputeStatus.open, DisputeStatus.in_review] },
-        },
-        select: { orderItemId: true },
-      }),
-      tx.refund.findMany({
-        where: {
-          orderItemId: { in: orderItemIds },
-          status: {
-            in: [
-              RefundStatus.REQUESTED,
-              RefundStatus.APPROVED,
-              RefundStatus.FAILED,
-            ],
-          },
-        },
-        select: { orderItemId: true },
-      }),
-    ]);
+    let wallets = options.preparedWallets;
+    if (!wallets) {
+      wallets = await measure("PAYMENT_TX_LEDGER_WALLET_READ", 2, async () => {
+        await tx.sellerWallet.createMany({
+          data: sellerIds.map((sellerId) => ({ sellerId })),
+          skipDuplicates: true,
+        });
+        return tx.sellerWallet.findMany({
+          where: { sellerId: { in: sellerIds } },
+          select: { id: true, sellerId: true },
+        });
+      });
+    } else {
+      metrics.PAYMENT_TX_LEDGER_WALLET_READ = {
+        durationMs: 0,
+        operationCount: 0,
+      };
+    }
+
+    let openDisputes: Array<{ orderItemId: string }> = [];
+    let activeRefunds: Array<{ orderItemId: string }> = [];
+    if (options.inspectRiskState) {
+      [openDisputes, activeRefunds] = await measure(
+        "PAYMENT_TX_LEDGER_RISK_STATE",
+        2,
+        async () => [
+          await tx.dispute.findMany({
+            where: {
+              orderItemId: { in: orderItemIds },
+              status: { in: [DisputeStatus.open, DisputeStatus.in_review] },
+            },
+            select: { orderItemId: true },
+          }),
+          await tx.refund.findMany({
+            where: {
+              orderItemId: { in: orderItemIds },
+              status: {
+                in: [
+                  RefundStatus.REQUESTED,
+                  RefundStatus.APPROVED,
+                  RefundStatus.FAILED,
+                ],
+              },
+            },
+            select: { orderItemId: true },
+          }),
+        ],
+      );
+    }
     const walletBySellerId = new Map<string, { id: string; sellerId: string }>(
       (wallets as Array<{ id: string; sellerId: string }>).map((wallet) => [
         wallet.sellerId,
@@ -187,22 +259,18 @@ export class WalletService {
       };
     });
 
-    await tx.sellerTransaction.createMany({
-      data: candidates,
-      skipDuplicates: true,
+    await measure("PAYMENT_TX_LEDGER_SELLER_TRANSACTION", 1, async () => {
+      const created = await tx.sellerTransaction.createMany({
+        data: candidates,
+      });
+      if (created.count !== candidates.length) {
+        throw new ConflictException(
+          "Khong the ghi nhan day du giao dich nguoi ban.",
+        );
+      }
     });
-    const inserted = await tx.sellerTransaction.findMany({
-      where: { id: { in: candidates.map((item) => item.id) } },
-      select: { id: true },
-    });
-    if (!inserted.length) return;
 
-    const insertedIds = new Set(
-      (inserted as Array<{ id: string }>).map((item) => item.id),
-    );
-    const insertedCandidates = candidates.filter((item) =>
-      insertedIds.has(item.id),
-    );
+    const insertedCandidates = candidates;
     const walletMovements = new Map<
       string,
       { total: number; pending: number; held: number }
@@ -221,44 +289,54 @@ export class WalletService {
       }
       walletMovements.set(item.walletId, movement);
     }
-    for (const [walletId, movement] of Array.from(walletMovements).sort(
+    const sortedMovements = Array.from(walletMovements).sort(
       ([left], [right]) => left.localeCompare(right),
-    )) {
-      await tx.sellerWallet.update({
-        where: { id: walletId },
-        data: {
-          totalRevenue: { increment: movement.total },
-          ...(movement.pending
-            ? { pendingBalance: { increment: movement.pending } }
-            : {}),
-          ...(movement.held
-            ? { heldBalance: { increment: movement.held } }
-            : {}),
-        },
-      });
-    }
+    );
+    await measure(
+      "PAYMENT_TX_LEDGER_WALLET_UPDATE",
+      sortedMovements.length,
+      async () => {
+        for (const [walletId, movement] of sortedMovements) {
+          await tx.sellerWallet.update({
+            where: { id: walletId },
+            data: {
+              totalRevenue: { increment: movement.total },
+              ...(movement.pending
+                ? { pendingBalance: { increment: movement.pending } }
+                : {}),
+              ...(movement.held
+                ? { heldBalance: { increment: movement.held } }
+                : {}),
+            },
+          });
+        }
+      },
+    );
 
     const commissionAudits = insertedCandidates.filter(
       (item) => item.platformFee > 0,
     );
     if (commissionAudits.length) {
-      await tx.auditLog.createMany({
-        data: commissionAudits.map((item) => ({
-          action: "platform.commission.applied",
-          entityType: "seller_transaction",
-          entityId: item.id,
-          metadata: {
-            orderId,
-            orderItemId: item.orderItemId,
-            sellerId: item.sellerId,
-            grossAmount: item.grossAmount,
-            platformFee: item.platformFee,
-            platformFeeRate,
-            netAmount: item.netAmount,
-          },
-        })),
-      });
+      await measure("PAYMENT_TX_LEDGER_LEDGER_CREATE", 1, () =>
+        tx.auditLog.createMany({
+          data: commissionAudits.map((item) => ({
+            action: "platform.commission.applied",
+            entityType: "seller_transaction",
+            entityId: item.id,
+            metadata: {
+              orderId,
+              orderItemId: item.orderItemId,
+              sellerId: item.sellerId,
+              grossAmount: item.grossAmount,
+              platformFee: item.platformFee,
+              platformFeeRate,
+              netAmount: item.netAmount,
+            },
+          })),
+        }),
+      );
     }
+    return metrics;
   }
 
   async getSellerWallet(userId: string) {

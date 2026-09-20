@@ -20,6 +20,7 @@ import { SellerApprovalService } from "../../src/seller/seller-approval.service"
 import { SellerController } from "../../src/seller/seller.controller";
 import { SellerService } from "../../src/seller/seller.service";
 import { WalletController } from "../../src/wallet/wallet.controller";
+import { PayoutEvidenceService } from "../../src/wallet/payout-evidence.service";
 import { WalletService } from "../../src/wallet/wallet.service";
 
 describe("Seller approval workflow (MySQL integration)", () => {
@@ -122,6 +123,7 @@ describe("Seller approval workflow (MySQL integration)", () => {
         },
         { provide: SellerService, useValue: sellerService },
         { provide: WalletService, useValue: walletService },
+        { provide: PayoutEvidenceService, useValue: {} },
         { provide: OrdersService, useValue: ordersService },
         { provide: MailService, useValue: {} },
         { provide: CouponsService, useValue: couponsService },

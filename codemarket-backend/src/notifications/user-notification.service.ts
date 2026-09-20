@@ -89,7 +89,7 @@ export class UserNotificationService {
       "userNotification" in clientOrOptions
         ? clientOrOptions
         : (clientOrOptions.prisma ?? this.prisma);
-    const transactional = "userNotification" in clientOrOptions;
+    const transactional = client !== this.prisma;
     const data: Prisma.UserNotificationUncheckedCreateInput = {
       userId: input.userId,
       type: input.type,
@@ -123,6 +123,12 @@ export class UserNotificationService {
         where: { dedupeKey: input.dedupeKey },
       });
       if (!existing) throw error;
+      // Root-client retries repair the crash window between the notification
+      // insert and its idempotent email-delivery insert. Transaction callers
+      // retain the original behavior and only enqueue for newly created rows.
+      if (!transactional) {
+        await this.emailDelivery?.enqueueFromNotification(input, client);
+      }
       return { notification: this.toPublic(existing), created: false };
     }
   }
@@ -271,6 +277,7 @@ export class UserNotificationService {
     const existingKeys = new Set(
       existing.map((notification) => notification.dedupeKey),
     );
+    const usingRootClient = client === this.prisma;
     const pending = inputs.filter(
       (input) => !input.dedupeKey || !existingKeys.has(input.dedupeKey),
     );
@@ -293,24 +300,31 @@ export class UserNotificationService {
         skipDuplicates: true,
       });
     }
-    if (!pending.length) return [];
+    if (!pending.length) {
+      if (usingRootClient && inputs.length) {
+        await this.emailDelivery?.enqueueFromNotifications(inputs, client);
+      }
+      return [];
+    }
     const created = await client.userNotification.findMany({
       where: { id: { in: candidates.map((candidate) => candidate.id) } },
     });
     const insertedIds = new Set(created.map((notification) => notification.id));
-    const insertedInputs = candidates
-      .filter((candidate) => insertedIds.has(candidate.id))
-      .map((candidate) => candidate.input);
-    if (insertedInputs.length) {
-      await this.emailDelivery?.enqueueFromNotifications(
-        insertedInputs,
-        client,
-      );
+    const emailInputs = usingRootClient
+      ? inputs
+      : candidates
+          .filter((candidate) => insertedIds.has(candidate.id))
+          .map((candidate) => candidate.input);
+    // A root-client reconciliation retries every idempotent email intent and
+    // repairs a prior crash after the notification commit. Within an existing
+    // transaction, only notifications inserted by this invocation are queued.
+    if (emailInputs.length) {
+      await this.emailDelivery?.enqueueFromNotifications(emailInputs, client);
     }
     const notifications = created.map((notification) =>
       this.toPublic(notification),
     );
-    if (!("userNotification" in client)) {
+    if (usingRootClient) {
       this.realtime?.emitCreatedMany(notifications);
     }
     return notifications;

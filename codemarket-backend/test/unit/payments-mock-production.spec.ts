@@ -1,8 +1,26 @@
+import { GUARDS_METADATA, PATH_METADATA } from "@nestjs/common/constants";
 import { NotFoundException } from "@nestjs/common";
+import { RoleName } from "@prisma/client";
+import { ROLES_KEY } from "../../src/common/decorators/roles.decorator";
+import { JwtAuthGuard } from "../../src/common/guards/jwt-auth.guard";
+import { RolesGuard } from "../../src/common/guards/roles.guard";
 import { PaymentsController } from "../../src/payments/payments.controller";
 import { PaymentsService } from "../../src/payments/payments.service";
 
 describe("mock payment production boundary", () => {
+  it("exposes reconciliation only on the admin route with auth and role guards", () => {
+    const handler = PaymentsController.prototype.reconcilePayosPayment;
+
+    expect(Reflect.getMetadata(PATH_METADATA, handler)).toBe(
+      "admin/payments/orders/:orderId/reconcile",
+    );
+    expect(Reflect.getMetadata(ROLES_KEY, handler)).toEqual([RoleName.admin]);
+    expect(Reflect.getMetadata(GUARDS_METADATA, handler)).toEqual([
+      JwtAuthGuard,
+      RolesGuard,
+    ]);
+  });
+
   it("rejects mock payment before the service is invoked in production", () => {
     const paymentsService = { payMock: jest.fn() };
     const configService = {

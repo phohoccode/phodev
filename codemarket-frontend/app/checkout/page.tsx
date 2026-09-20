@@ -30,11 +30,24 @@ import { ContactAdminDialog } from "@/components/support/contact-admin-dialog";
 const ORDER_NOT_PAYABLE_CODE = "ORDER_NOT_PAYABLE";
 
 function isTerminalCheckout(status: OrderPaymentStatus) {
+  if (
+    status.status === "pending" &&
+    status.payment?.providerStatus?.toUpperCase() === "PAID"
+  ) {
+    return false;
+  }
   return (
     status.status === "cancelled" ||
     status.status === "refunded" ||
     status.payment?.status === "failed" ||
     status.payment?.status === "cancelled"
+  );
+}
+
+function isTransientPaymentStatusError(error: unknown) {
+  return (
+    (error instanceof ApiError && error.status >= 500) ||
+    error instanceof TypeError
   );
 }
 
@@ -174,8 +187,8 @@ function CheckoutContent() {
     const timer = window.setInterval(() => {
       pollCount.current += 1;
       void checkStatus(false);
-      if (pollCount.current >= 24) window.clearInterval(timer);
-    }, 5000);
+      if (pollCount.current >= 20) window.clearInterval(timer);
+    }, 12000);
     return () => window.clearInterval(timer);
   }, [payment?.orderId, status?.status]);
 
@@ -264,12 +277,19 @@ function CheckoutContent() {
         setMessage("Đơn hàng vẫn đang chờ xác nhận thanh toán.");
       }
     } catch (error) {
-      setToastType("error");
-      setMessage(
-        error instanceof Error
-          ? error.message
-          : "Không thể kiểm tra trạng thái.",
-      );
+      if (isTransientPaymentStatusError(error)) {
+        setToastType("warning");
+        setMessage(
+          "Đang xác nhận thanh toán. Kết nối tạm thời gián đoạn; hệ thống sẽ tự kiểm tra lại. Không thanh toán lần nữa.",
+        );
+      } else {
+        setToastType("error");
+        setMessage(
+          error instanceof Error
+            ? error.message
+            : "Không thể kiểm tra trạng thái.",
+        );
+      }
     } finally {
       checkingRef.current = false;
       setChecking(false);
@@ -278,6 +298,9 @@ function CheckoutContent() {
   }
 
   const currentPayment = payment?.payment ?? status?.payment ?? null;
+  const externallyPaidPending =
+    status?.status === "pending" &&
+    currentPayment?.providerStatus?.toUpperCase() === "PAID";
 
   return (
     <div className="mx-auto max-w-7xl px-3 py-4 sm:px-6 sm:py-6 lg:px-8 lg:py-8">
@@ -403,7 +426,11 @@ function CheckoutContent() {
       {payment && status?.status !== "paid" ? (
         <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
           <section className="neo-card bg-white p-6">
-            <h2 className="neo-card-title">Quét QR hoặc mở link payOS</h2>
+            <h2 className="neo-card-title">
+              {externallyPaidPending
+                ? "Thanh toán đã được ghi nhận, hệ thống đang đồng bộ"
+                : "Quét QR hoặc mở link payOS"}
+            </h2>
             <p className="mt-2 font-semibold text-muted">
               Đơn hàng #{payment.orderNumber} đang được xử lý thanh toán. Bạn sẽ
               có thể tải file ngay sau khi hệ thống xác nhận thanh toán thành
@@ -421,7 +448,7 @@ function CheckoutContent() {
               </button>{" "}
               để được hỗ trợ nhanh chóng.
             </p>
-            {currentPayment?.qrCode ? (
+            {currentPayment?.qrCode && !externallyPaidPending ? (
               <div className="mt-5 inline-block sm:w-auto w-full border-2 border-black bg-white p-3 shadow-brutal">
                 <div className="sm:h-64 sm:w-64 w-full h-full object-contain">
                   <QRCode
@@ -436,7 +463,7 @@ function CheckoutContent() {
               </div>
             ) : null}
             <div className="mt-5 flex flex-col gap-3 sm:flex-row">
-              {currentPayment?.checkoutUrl ? (
+              {currentPayment?.checkoutUrl && !externallyPaidPending ? (
                 <a
                   href={currentPayment.checkoutUrl}
                   target="_blank"

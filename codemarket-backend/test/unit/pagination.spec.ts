@@ -448,7 +448,7 @@ describe('pagination/scalability regressions', () => {
       dispute: { findMany: jest.fn().mockResolvedValue([]) },
       refund: { findMany: jest.fn().mockResolvedValue([]) },
       sellerTransaction: {
-        createMany: jest.fn(),
+        createMany: jest.fn().mockResolvedValue({ count: 3 }),
         findMany: jest.fn().mockImplementation(({ where }: any) =>
           where.id.in.map((id: string) => ({ id })),
         ),

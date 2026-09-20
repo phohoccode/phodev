@@ -3,12 +3,14 @@ import {
   Logger,
   OnModuleDestroy,
   OnModuleInit,
+  Optional,
 } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import { AdminNotificationDeliveryStatus } from "@prisma/client";
 import { randomUUID } from "crypto";
 import { hostname } from "os";
 import { MailService } from "../auth/mail.service";
+import { DatabaseObservabilityService } from "../common/database/database-observability.service";
 import { PrismaService } from "../prisma/prisma.service";
 
 const DEFAULT_POLL_INTERVAL_MS = 2_000;
@@ -28,11 +30,14 @@ export class AdminNotificationDeliveryWorker
   private timer?: ReturnType<typeof setTimeout>;
   private activeRun?: Promise<number>;
   private stopped = false;
+  private consecutivePollFailures = 0;
 
   constructor(
     private readonly prisma: PrismaService,
     private readonly configService: ConfigService,
     private readonly mailService: MailService,
+    @Optional()
+    private readonly databaseObservability?: DatabaseObservabilityService,
   ) {}
 
   onModuleInit() {
@@ -304,6 +309,7 @@ export class AdminNotificationDeliveryWorker
         /(pass(?:word)?|secret|token|authorization)\s*[:=]\s*[^\s,;]+/gi,
         "$1=[REDACTED]",
       )
+      .replace(/[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}/gi, "[EMAIL_REDACTED]")
       .slice(0, MAX_ERROR_LENGTH);
   }
 
@@ -316,17 +322,41 @@ export class AdminNotificationDeliveryWorker
   private async tick() {
     if (this.stopped) return;
     this.activeRun = this.processOnce();
+    let nextDelay = this.pollIntervalMs();
     try {
       await this.activeRun;
+      this.consecutivePollFailures = 0;
     } catch (error) {
+      this.consecutivePollFailures += 1;
+      nextDelay = this.pollFailureBackoffMs();
+      const conversion = this.databaseObservability?.conversionTelemetry(
+        error,
+        "AdminNotificationDelivery",
+        {
+          status: "AdminNotificationDeliveryStatus",
+          attempts: "Int",
+        },
+      );
+      if (conversion) this.logger.error(conversion);
       this.logger.error({
         event: "admin_notification_worker_poll_failed",
-        reason: this.safeErrorMessage(error),
+        consecutiveFailures: this.consecutivePollFailures,
+        retryInMs: nextDelay,
+        reason: conversion
+          ? conversion.errorCategory
+          : this.safeErrorMessage(error),
       });
     } finally {
       this.activeRun = undefined;
-      this.schedule(this.pollIntervalMs());
+      this.schedule(nextDelay);
     }
+  }
+
+  private pollFailureBackoffMs() {
+    return Math.min(
+      60_000,
+      this.pollIntervalMs() * 2 ** Math.min(this.consecutivePollFailures, 5),
+    );
   }
 
   private isEnabled() {

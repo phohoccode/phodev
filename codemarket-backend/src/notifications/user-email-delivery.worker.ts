@@ -5,6 +5,7 @@ import {
   Logger,
   OnModuleDestroy,
   OnModuleInit,
+  Optional,
 } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import {
@@ -16,6 +17,7 @@ import {
   UserStatus,
 } from "@prisma/client";
 import { MailService } from "../auth/mail.service";
+import { DatabaseObservabilityService } from "../common/database/database-observability.service";
 import { PrismaService } from "../prisma/prisma.service";
 import { productPublicWhere } from "./shop-activity-event.service";
 import { ShopFollowEmailUnsubscribeService } from "./shop-follow-email-unsubscribe.service";
@@ -96,12 +98,15 @@ export class UserEmailDeliveryWorker implements OnModuleInit, OnModuleDestroy {
   private timer?: ReturnType<typeof setTimeout>;
   private active?: Promise<number>;
   private stopped = false;
+  private consecutivePollFailures = 0;
 
   constructor(
     private readonly prisma: PrismaService,
     private readonly config: ConfigService,
     private readonly mail: MailService,
     private readonly unsubscribe: ShopFollowEmailUnsubscribeService,
+    @Optional()
+    private readonly databaseObservability?: DatabaseObservabilityService,
   ) {}
 
   onModuleInit() {
@@ -1040,21 +1045,47 @@ export class UserEmailDeliveryWorker implements OnModuleInit, OnModuleDestroy {
   private async tick() {
     if (this.stopped) return;
     this.active = this.processOnce();
+    let nextDelay = this.pollIntervalMs();
     try {
       await this.active;
+      this.consecutivePollFailures = 0;
     } catch (error) {
-      this.logger.error(this.safeError(error));
+      this.consecutivePollFailures += 1;
+      nextDelay = this.pollFailureBackoffMs();
+      const conversion = this.databaseObservability?.conversionTelemetry(
+        error,
+        "UserEmailDelivery",
+        {
+          type: "UserEmailDeliveryType",
+          status: "UserEmailDeliveryStatus",
+          attempts: "Int",
+        },
+      );
+      if (conversion) this.logger.error(conversion);
+      this.logger.error({
+        event: "user_email_delivery_worker_poll_failed",
+        consecutiveFailures: this.consecutivePollFailures,
+        retryInMs: nextDelay,
+        reason: conversion ? conversion.errorCategory : this.safeError(error),
+      });
     } finally {
       this.active = undefined;
-      this.schedule(
-        this.integer(
-          "USER_EMAIL_DELIVERY_POLL_INTERVAL_MS",
-          2_000,
-          500,
-          60_000,
-        ),
-      );
+      this.schedule(nextDelay);
     }
+  }
+  private pollIntervalMs() {
+    return this.integer(
+      "USER_EMAIL_DELIVERY_POLL_INTERVAL_MS",
+      2_000,
+      500,
+      60_000,
+    );
+  }
+  private pollFailureBackoffMs() {
+    return Math.min(
+      60_000,
+      this.pollIntervalMs() * 2 ** Math.min(this.consecutivePollFailures, 5),
+    );
   }
   private integer(key: string, fallback: number, min: number, max: number) {
     const value = Number(this.config.get<string>(key));

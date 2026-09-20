@@ -46,6 +46,8 @@ export interface Payment {
   qrCode?: string | null;
   expiredAt?: string | null;
   failedReason?: string | null;
+  providerStatus?: string;
+  requiresManualReview?: boolean;
   paidAt?: string | null;
   createdAt: string;
 }

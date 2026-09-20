@@ -45,7 +45,64 @@ describe("transaction blocker regressions", () => {
 });
 
 describe("notification batch idempotency", () => {
-  it("returns and emails only the row inserted by concurrent dedupe-key writers", async () => {
+  it("repairs an email enqueue that failed after the notification was committed", async () => {
+    const records: any[] = [];
+    const client = {
+      userNotification: {
+        findMany: jest.fn(async ({ where }: any) => {
+          if (where.dedupeKey) {
+            return records
+              .filter((record) => where.dedupeKey.in.includes(record.dedupeKey))
+              .map((record) => ({ dedupeKey: record.dedupeKey }));
+          }
+          return records.filter((record) => where.id.in.includes(record.id));
+        }),
+        createMany: jest.fn(async ({ data }: any) => {
+          records.push(
+            ...data.map((item: any) => ({
+              ...item,
+              readAt: null,
+              createdAt: new Date(),
+              updatedAt: new Date(),
+            })),
+          );
+          return { count: data.length };
+        }),
+      },
+    };
+    const emailDelivery = {
+      enqueueFromNotifications: jest
+        .fn()
+        .mockRejectedValueOnce(new Error("injected email enqueue failure"))
+        .mockResolvedValueOnce(undefined),
+    };
+    const service = new UserNotificationService(
+      client as never,
+      undefined,
+      emailDelivery as never,
+    );
+    const input = {
+      userId: "user-1",
+      type: UserNotificationType.ORDER_PAID,
+      title: "Paid",
+      message: "Order paid",
+      priority: UserNotificationPriority.NORMAL,
+      dedupeKey: "order-paid:email-repair",
+    };
+
+    await expect((service as any).notifyMany([input], client)).rejects.toThrow(
+      "injected email enqueue failure",
+    );
+    expect(records).toHaveLength(1);
+
+    await expect(
+      (service as any).notifyMany([input], client),
+    ).resolves.toEqual([]);
+    expect(records).toHaveLength(1);
+    expect(emailDelivery.enqueueFromNotifications).toHaveBeenCalledTimes(2);
+  });
+
+  it("returns one row while retrying the idempotent email enqueue after a concurrent writer", async () => {
     const records: any[] = [];
     const client = {
       userNotification: {
@@ -102,7 +159,7 @@ describe("notification batch idempotency", () => {
 
     expect(records).toHaveLength(1);
     expect(results.flat()).toHaveLength(1);
-    expect(emailDelivery.enqueueFromNotifications).toHaveBeenCalledTimes(1);
+    expect(emailDelivery.enqueueFromNotifications).toHaveBeenCalledTimes(2);
     expect(emailDelivery.enqueueFromNotifications).toHaveBeenCalledWith(
       [input],
       client,

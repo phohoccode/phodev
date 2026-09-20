@@ -4,12 +4,16 @@ import { Injectable, Logger, Optional } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
 import type { ShortTtlCacheAccess } from "../cache/short-ttl-single-flight.cache";
 
-type DatabaseErrorCategory =
+export type DatabaseErrorCategory =
   | "db_pool_timeout"
   | "db_transaction_timeout"
+  | "db_transaction_not_found"
+  | "db_server_connection_closed"
   | "db_deadlock_or_write_conflict"
   | "db_lock_wait_timeout"
-  | "db_error";
+  | "db_data_conversion_inconsistency"
+  | "db_enum_conversion_error"
+  | "db_unknown";
 
 type CacheCounters = Record<ShortTtlCacheAccess, number>;
 
@@ -49,6 +53,7 @@ export type DatabaseRequestSummary = {
 type DatabaseTransactionSummary = {
   operation: string;
   durationMs: number;
+  configuredMaxWaitMs: number | null;
   configuredTimeoutMs: number | null;
   result: "success" | "error";
   errorCategory: DatabaseErrorCategory | null;
@@ -111,6 +116,42 @@ export class DatabaseObservabilityService {
     if (context) context.operation = safeLabel(operation);
   }
 
+  currentRequestId(): string | undefined {
+    return this.storage.getStore()?.requestId;
+  }
+
+  classifyError(error: unknown): DatabaseErrorCategory {
+    return classifyDatabaseError(error);
+  }
+
+  conversionTelemetry(
+    error: unknown,
+    model: string,
+    fields: Record<string, string>,
+  ) {
+    const errorCategory = classifyDatabaseError(error);
+    if (
+      errorCategory !== "db_data_conversion_inconsistency" &&
+      errorCategory !== "db_enum_conversion_error"
+    ) {
+      return null;
+    }
+    const message =
+      error && typeof error === "object" && "message" in error
+        ? String(error.message).toLowerCase()
+        : "";
+    const field = Object.keys(fields).find((candidate) =>
+      message.includes(candidate.toLowerCase()),
+    );
+    return {
+      event: "db_data_conversion_error" as const,
+      model: safeLabel(model),
+      field: field ?? "unknown",
+      expectedType: field ? fields[field] : "schema_defined_type",
+      errorCategory,
+    };
+  }
+
   async measureOperation<T>(
     operation: string,
     callback: () => Promise<T>,
@@ -137,6 +178,7 @@ export class DatabaseObservabilityService {
     operation: string,
     callback: () => Promise<T>,
     configuredTimeoutMs?: number,
+    configuredMaxWaitMs?: number,
   ): Promise<T> {
     if (!this.enabled) return callback();
     const startedAt = performance.now();
@@ -158,6 +200,7 @@ export class DatabaseObservabilityService {
           context.transactions.push({
             operation: safeLabel(operation),
             durationMs: roundDuration(durationMs),
+            configuredMaxWaitMs: configuredMaxWaitMs ?? null,
             configuredTimeoutMs: configuredTimeoutMs ?? null,
             result: category ? "error" : "success",
             errorCategory: category ?? null,
@@ -169,6 +212,7 @@ export class DatabaseObservabilityService {
           event: "db_transaction_summary",
           operation: safeLabel(operation),
           durationMs: roundDuration(durationMs),
+          configuredMaxWaitMs: configuredMaxWaitMs ?? null,
           configuredTimeoutMs: configuredTimeoutMs ?? null,
           result: category ? "error" : "success",
           errorCategory: category ?? null,
@@ -257,13 +301,43 @@ function classifyDatabaseError(error: unknown): DatabaseErrorCategory {
       ? record.meta
       : {};
   const driverCode = "code" in meta ? String(meta.code) : "";
+  const message =
+    "message" in record ? String(record.message).toLowerCase() : "";
   if (code === "P2024") return "db_pool_timeout";
-  if (code === "P2028") return "db_transaction_timeout";
+  if (code === "P2028") {
+    if (message.includes("transaction not found")) {
+      return "db_transaction_not_found";
+    }
+    return "db_transaction_timeout";
+  }
   if (code === "P2034" || driverCode === "1213") {
     return "db_deadlock_or_write_conflict";
   }
   if (driverCode === "1205") return "db_lock_wait_timeout";
-  return "db_error";
+  if (
+    message.includes("server has closed the connection") ||
+    message.includes("connection closed") ||
+    message.includes("econnreset")
+  ) {
+    return "db_server_connection_closed";
+  }
+  if (
+    message.includes("enum") &&
+    (message.includes("invalid") ||
+      message.includes("not found") ||
+      message.includes("conversion"))
+  ) {
+    return "db_enum_conversion_error";
+  }
+  if (
+    code === "P2023" ||
+    message.includes("failed to convert") ||
+    message.includes("inconsistent column data") ||
+    message.includes("expected type")
+  ) {
+    return "db_data_conversion_inconsistency";
+  }
+  return "db_unknown";
 }
 
 function booleanValue(value: unknown, fallback: boolean): boolean {

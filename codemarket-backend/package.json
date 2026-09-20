@@ -25,6 +25,7 @@
     "messenger:setup-profile": "ts-node -r tsconfig-paths/register scripts/setup-messenger-profile.ts",
     "messenger:reset-profile": "ts-node -r tsconfig-paths/register scripts/setup-messenger-profile.ts --reset",
     "messenger:qa-quality": "ts-node -r tsconfig-paths/register scripts/qa-messenger-ai-quality.ts",
+    "incident:audit-db": "node --env-file=.env -r ts-node/register -r tsconfig-paths/register scripts/audit-payment-database-incident.ts",
     "seed:messenger-demo": "ts-node -r tsconfig-paths/register scripts/seed-messenger-demo.ts",
     "seed:messenger-demo:clear": "ts-node -r tsconfig-paths/register scripts/seed-messenger-demo.ts --clear"
   },

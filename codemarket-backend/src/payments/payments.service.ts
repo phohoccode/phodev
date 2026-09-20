@@ -27,10 +27,13 @@ import { RefundsService } from "../refunds/refunds.service";
 import { UserNotificationService } from "../notifications/user-notification.service";
 import { SellerRankingService } from "../sellers/seller-ranking.service";
 import type { RealtimeNotification } from "../notifications/user-notification-realtime.service";
+import { DatabaseObservabilityService } from "../common/database/database-observability.service";
 
 export const ORDER_NOT_PAYABLE_CODE = "ORDER_NOT_PAYABLE";
 const PAYMENT_PREVIEW_LIMIT = 20;
 const PAYOS_TRANSACTION_WARN_MS = 1_000;
+const DEFAULT_PAYOS_TRANSACTION_TIMEOUT_MS = 5_000;
+const DEFAULT_PAYOS_TRANSACTION_MAX_WAIT_MS = 2_000;
 
 type PayosPaymentConfirmation = {
   orderCode: string | number;
@@ -56,6 +59,8 @@ export class PaymentsService {
     private readonly userNotificationService?: UserNotificationService,
     @Optional()
     private readonly sellerRankingService?: SellerRankingService,
+    @Optional()
+    private readonly databaseObservability?: DatabaseObservabilityService,
   ) {}
 
   async payMock(userId: string, dto: MockPaymentDto) {
@@ -172,6 +177,7 @@ export class PaymentsService {
             transactionId: payment.transactionId,
           },
           currentOrder.items,
+          { inspectRiskState: latePayment },
         );
         if (latePayment) {
           await this.refundsService.attachLatePaymentSellerTransactions(
@@ -465,6 +471,19 @@ export class PaymentsService {
       };
     }
 
+    if (
+      order.payments.some((payment) =>
+        this.isExternallyPaidUnfinalized(payment),
+      )
+    ) {
+      throw new ConflictException({
+        code: "PAYMENT_REVIEW_REQUIRED",
+        message:
+          "PayOS da ghi nhan thanh toan. Don hang dang duoc doi soat; khong tao thanh toan moi.",
+        orderId: order.id,
+      });
+    }
+
     if (order.status !== OrderStatus.pending) {
       throw this.orderNotPayable(order.id, order.status);
     }
@@ -727,15 +746,6 @@ export class PaymentsService {
       paymentLinkId: data.paymentLinkId,
     };
 
-    if (payment.order.status === OrderStatus.paid) {
-      if (payment.status === PaymentStatus.success) {
-        await this.prisma.cartItem.deleteMany({
-          where: { cart: { userId: payment.order.userId } },
-        });
-      }
-      return { success: true };
-    }
-
     const isPaid = data.code === "00";
     if (!isPaid) {
       await this.prisma.$transaction(async (tx) => {
@@ -776,12 +786,32 @@ export class PaymentsService {
     options: { preserveCouponReservation?: boolean } = {},
   ) {
     const current = await this.getOrderPaymentStatus(userId, role, orderId);
-    if (current.status === OrderStatus.paid) return current;
+    if (current.status === OrderStatus.paid) {
+      const finalizedPayment = await this.prisma.payment.findFirst({
+        where: {
+          orderId,
+          method: PaymentMethod.payos,
+          status: PaymentStatus.success,
+        },
+        include: {
+          order: {
+            include: {
+              items: {
+                include: { seller: { select: { userId: true } } },
+              },
+            },
+          },
+        },
+        orderBy: [{ paidAt: "desc" }, { id: "desc" }],
+      });
+      if (finalizedPayment) await this.runPayosPostCommit(finalizedPayment);
+      return current;
+    }
 
     const payment = await this.prisma.payment.findFirst({
       where: {
         orderId,
-        userId,
+        ...(role === RoleName.admin ? {} : { userId }),
         method: PaymentMethod.payos,
         status: PaymentStatus.pending,
       },
@@ -856,15 +886,13 @@ export class PaymentsService {
             paymentId: payment.id,
           }),
         );
-        await this.markPayosPaymentFailed(
+        await this.storeProviderStatus(
           payment.id,
-          "payOS reported PAID with a mismatched paid amount; manual review required",
           {
             ...providerSnapshot,
             reconciliationState: "amount_mismatch",
           },
-          PaymentStatus.failed,
-          false,
+          "payOS reported PAID with a mismatched paid amount; manual review required",
         );
         throw new BadRequestException(
           "Số tiền thanh toán từ payOS không khớp với đơn hàng.",
@@ -1031,6 +1059,8 @@ export class PaymentsService {
           ? providerData.description
           : undefined,
       providerStatus: storedProviderStatus,
+      requiresManualReview:
+        providerData.reconciliationState === "amount_mismatch",
       ...(hasBankDetails ? { bank } : {}),
     };
   }
@@ -1077,146 +1107,249 @@ export class PaymentsService {
     let couponReconciliationIssues: Awaited<
       ReturnType<CouponsService["reconcilePaidOrderRedemptions"]>
     > = [];
-    let rankingInputsChanged = false;
-
-    const transactionStartedAt = Date.now();
+    const configuredTimeoutMs = this.payosTransactionTimeoutMs();
+    const configuredMaxWaitMs = this.payosTransactionMaxWaitMs();
+    const finalizationStartedAt = Date.now();
+    let transactionStartedAt = 0;
+    let transactionAcquiredAt = 0;
     const transactionPhases: Record<string, number> = {};
-    let realtimeNotifications: RealtimeNotification[];
+    const transactionOperationCounts: Record<string, number> = {};
+    let lastCompletedPhase = "PAYMENT_PREPARE";
+    let preparedWallets:
+      | Awaited<ReturnType<WalletService["preparePayosSale"]>>
+      | undefined;
     try {
-      realtimeNotifications = await this.prisma.$transaction(async (tx) => {
-        const notifications: RealtimeNotification[] = [];
-        let phaseStartedAt = Date.now();
-        await tx.$queryRaw`SELECT id FROM orders WHERE id = ${payment.orderId} FOR UPDATE`;
-        const currentOrder = await tx.order.findUniqueOrThrow({
-          where: { id: payment.orderId },
-          select: { status: true },
-        });
-        transactionPhases.PAYMENT_TX_LOCK = Date.now() - phaseStartedAt;
-        phaseStartedAt = Date.now();
-        await tx.payment.update({
-          where: { id: payment.id },
-          data: {
-            status: PaymentStatus.success,
-            transactionId: data.reference ?? null,
-            providerTransactionId:
-              data.paymentLinkId ?? payment.providerTransactionId,
-            paidAt: new Date(),
-            rawWebhook: webhookSnapshot,
-          },
-        });
-
-        const latePayment = currentOrder.status === OrderStatus.cancelled;
-        const updatedOrder = await tx.order.updateMany({
-          // A paid webhook may legitimately arrive after cancellation, but a
-          // refunded order must never be moved back to paid by a late retry.
-          where: {
-            id: payment.orderId,
-            status: { in: [OrderStatus.pending, OrderStatus.cancelled] },
-          },
-          data: { status: OrderStatus.paid, paidAt: new Date() },
-        });
-        transactionPhases.PAYMENT_TX_FINALIZE = Date.now() - phaseStartedAt;
-        if (updatedOrder.count === 0) return notifications;
-        rankingInputsChanged = true;
-
-        phaseStartedAt = Date.now();
-        if (latePayment) {
-          await this.refundsService.createLatePaymentRefunds(
-            tx,
-            payment.order,
-            payment.id,
-          );
-        }
-        couponReconciliationIssues =
-          await this.couponsService.reconcilePaidOrderRedemptions(
-            tx,
-            payment.orderId,
-            payment.order.items,
-          );
-        transactionPhases.PAYMENT_TX_COUPON = Date.now() - phaseStartedAt;
-        phaseStartedAt = Date.now();
-        await this.incrementProductSales(tx, payment.order.items);
-        await this.walletService.recordPayosSale(
-          tx,
-          payment.id,
-          payment.orderId,
-          {
-            source: "payos_webhook",
-            orderCode: String(data.orderCode),
-            reference: data.reference,
-            paymentLinkId: data.paymentLinkId,
-          },
+      if (payment.status !== PaymentStatus.success) {
+        const prepareStartedAt = Date.now();
+        preparedWallets = await this.walletService.preparePayosSale(
           payment.order.items,
         );
-        if (latePayment) {
-          await this.refundsService.attachLatePaymentSellerTransactions(
-            tx,
-            payment.orderId,
-          );
-        }
-        transactionPhases.PAYMENT_TX_LEDGER = Date.now() - phaseStartedAt;
-        phaseStartedAt = Date.now();
-        await tx.cartItem.deleteMany({
-          where: { cart: { userId: payment.order.userId } },
-        });
-        notifications.push(
-          ...((await this.userNotificationService?.notifyOrderPaid(
-            payment.orderId,
-            tx,
-            {
-              id: payment.order.id,
-              userId: payment.order.userId,
-              orderNumber: payment.order.orderNumber,
-              items: payment.order.items.map((item) => ({
-                id: item.id,
-                productTitle: item.productTitle,
-                seller: { userId: item.seller.userId },
-              })),
+        transactionPhases.PAYMENT_PREPARE_WALLETS =
+          Date.now() - prepareStartedAt;
+      }
+
+      transactionStartedAt = Date.now();
+      const result = await this.prisma.$transaction(
+        async (tx) => {
+          transactionAcquiredAt = Date.now();
+          let phaseStartedAt = Date.now();
+          const lockedRows = await tx.$queryRaw<
+            Array<{ orderStatus: OrderStatus; paymentStatus: PaymentStatus }>
+          >(Prisma.sql`
+          SELECT o.status AS orderStatus, p.status AS paymentStatus
+          FROM orders o
+          INNER JOIN payments p ON p.order_id = o.id
+          WHERE o.id = ${payment.orderId} AND p.id = ${payment.id}
+          FOR UPDATE
+        `);
+          const locked = lockedRows[0];
+          if (!locked) {
+            throw new NotFoundException("Khong tim thay giao dich thanh toan.");
+          }
+          transactionPhases.PAYMENT_TX_LOCK = Date.now() - phaseStartedAt;
+          transactionOperationCounts.PAYMENT_TX_LOCK = 1;
+          lastCompletedPhase = "PAYMENT_TX_LOCK";
+
+          if (locked.paymentStatus === PaymentStatus.success) {
+            if (
+              locked.orderStatus === OrderStatus.paid ||
+              locked.orderStatus === OrderStatus.refunded
+            ) {
+              return {
+                finalized: false,
+                shouldRunPostCommit: locked.orderStatus === OrderStatus.paid,
+              };
+            }
+            throw new ConflictException(
+              "Trang thai thanh toan va don hang khong nhat quan; can doi soat thu cong.",
+            );
+          }
+          if (
+            locked.orderStatus !== OrderStatus.pending &&
+            locked.orderStatus !== OrderStatus.cancelled
+          ) {
+            throw new ConflictException(
+              "Don hang khong con o trang thai co the ghi nhan thanh toan.",
+            );
+          }
+
+          phaseStartedAt = Date.now();
+          const updatedOrder = await tx.order.updateMany({
+            where: {
+              id: payment.orderId,
+              status: locked.orderStatus,
             },
-          )) ?? []),
-        );
-        transactionPhases.PAYMENT_TX_NOTIFICATION_INTENT =
-          Date.now() - phaseStartedAt;
-        return notifications;
-      });
-    } catch (error) {
-      const elapsedMs = Date.now() - transactionStartedAt;
-      if (elapsedMs >= PAYOS_TRANSACTION_WARN_MS) {
-        this.logger.warn(
+            data: { status: OrderStatus.paid, paidAt: new Date() },
+          });
+          if (updatedOrder.count !== 1) {
+            throw new ConflictException(
+              "Trang thai don hang da thay doi trong luc ghi nhan thanh toan.",
+            );
+          }
+          const updatedPayment = await tx.payment.updateMany({
+            where: {
+              id: payment.id,
+              status: { not: PaymentStatus.success },
+            },
+            data: {
+              status: PaymentStatus.success,
+              transactionId: data.reference ?? null,
+              providerTransactionId:
+                data.paymentLinkId ?? payment.providerTransactionId,
+              paidAt: new Date(),
+              rawWebhook: webhookSnapshot,
+            },
+          });
+          if (updatedPayment.count !== 1) {
+            throw new ConflictException(
+              "Trang thai thanh toan da thay doi trong luc doi soat.",
+            );
+          }
+          transactionPhases.PAYMENT_TX_FINALIZE = Date.now() - phaseStartedAt;
+          transactionOperationCounts.PAYMENT_TX_FINALIZE = 2;
+          lastCompletedPhase = "PAYMENT_TX_FINALIZE";
+          const latePayment = locked.orderStatus === OrderStatus.cancelled;
+
+          phaseStartedAt = Date.now();
+          if (latePayment) {
+            await this.refundsService.createLatePaymentRefunds(
+              tx,
+              payment.order,
+              payment.id,
+            );
+          }
+          couponReconciliationIssues =
+            await this.couponsService.reconcilePaidOrderRedemptions(
+              tx,
+              payment.orderId,
+              payment.order.items,
+            );
+          transactionPhases.PAYMENT_TX_COUPON = Date.now() - phaseStartedAt;
+          transactionOperationCounts.PAYMENT_TX_COUPON = 1;
+          lastCompletedPhase = "PAYMENT_TX_COUPON";
+          phaseStartedAt = Date.now();
+          await this.incrementProductSales(tx, payment.order.items);
+          transactionPhases.PAYMENT_TX_LEDGER_PURCHASE =
+            Date.now() - phaseStartedAt;
+          transactionOperationCounts.PAYMENT_TX_LEDGER_PURCHASE = 1;
+          phaseStartedAt = Date.now();
+          const ledgerMetrics = await this.walletService.recordPayosSale(
+            tx,
+            payment.id,
+            payment.orderId,
+            {
+              source: "payos_webhook",
+              orderCode: String(data.orderCode),
+              reference: data.reference,
+              paymentLinkId: data.paymentLinkId,
+            },
+            payment.order.items,
+            {
+              preparedWallets,
+              inspectRiskState: latePayment,
+            },
+          );
+          for (const [name, metric] of Object.entries(ledgerMetrics)) {
+            transactionPhases[name] = metric.durationMs;
+            transactionOperationCounts[name] = metric.operationCount;
+          }
+          if (latePayment) {
+            await this.refundsService.attachLatePaymentSellerTransactions(
+              tx,
+              payment.orderId,
+            );
+          }
+          transactionPhases.PAYMENT_TX_LEDGER = Date.now() - phaseStartedAt;
+          lastCompletedPhase = "PAYMENT_TX_LEDGER";
+          return { finalized: true, shouldRunPostCommit: true };
+        },
+        {
+          maxWait: configuredMaxWaitMs,
+          timeout: configuredTimeoutMs,
+        },
+      );
+
+      const transactionElapsedMs = Date.now() - transactionStartedAt;
+      const connectionWaitMs = transactionAcquiredAt
+        ? transactionAcquiredAt - transactionStartedAt
+        : transactionElapsedMs;
+      const transactionExecutionMs = transactionAcquiredAt
+        ? Date.now() - transactionAcquiredAt
+        : 0;
+      if (result.finalized) {
+        this.logger.log(
           JSON.stringify({
-            event: "payment.payos.finalization_transaction_failed",
+            event: "payment.payos.finalization_transaction_completed",
+            requestId: this.databaseObservability?.currentRequestId() ?? null,
             paymentId: payment.id,
             orderId: payment.orderId,
-            orderItemCount: payment.order.items.length,
-            uniqueSellerCount: new Set(
-              payment.order.items.map((item) => item.sellerId),
-            ).size,
-            elapsedMs,
+            configuredTimeoutMs,
+            configuredMaxWaitMs,
+            connectionWaitMs,
+            transactionExecutionMs,
+            elapsedMs: transactionElapsedMs,
             phases: transactionPhases,
-            error: error instanceof Error ? error.message : "unknown error",
+            operationCounts: transactionOperationCounts,
           }),
         );
       }
-      throw error;
-    }
-    if (rankingInputsChanged) this.sellerRankingService?.invalidateCache();
-    const transactionElapsedMs = Date.now() - transactionStartedAt;
-    if (transactionElapsedMs >= PAYOS_TRANSACTION_WARN_MS) {
+      if (transactionElapsedMs >= PAYOS_TRANSACTION_WARN_MS) {
+        this.logger.warn(
+          JSON.stringify({
+            event: "payment.payos.finalization_transaction_slow",
+            requestId: this.databaseObservability?.currentRequestId() ?? null,
+            paymentId: payment.id,
+            orderId: payment.orderId,
+            configuredTimeoutMs,
+            configuredMaxWaitMs,
+            connectionWaitMs,
+            transactionExecutionMs,
+            elapsedMs: transactionElapsedMs,
+            lastCompletedPhase,
+            phases: transactionPhases,
+            operationCounts: transactionOperationCounts,
+          }),
+        );
+      }
+      if (result.shouldRunPostCommit) {
+        await this.runPayosPostCommit(payment);
+      }
+    } catch (error) {
+      const elapsedMs = transactionStartedAt
+        ? Date.now() - transactionStartedAt
+        : 0;
+      const connectionWaitMs = transactionAcquiredAt
+        ? transactionAcquiredAt - transactionStartedAt
+        : elapsedMs;
+      const transactionExecutionMs = transactionAcquiredAt
+        ? Date.now() - transactionAcquiredAt
+        : 0;
       this.logger.warn(
         JSON.stringify({
-          event: "payment.payos.finalization_transaction_slow",
+          event: "payment.payos.finalization_transaction_failed",
+          requestId: this.databaseObservability?.currentRequestId() ?? null,
           paymentId: payment.id,
           orderId: payment.orderId,
           orderItemCount: payment.order.items.length,
           uniqueSellerCount: new Set(
             payment.order.items.map((item) => item.sellerId),
           ).size,
-          elapsedMs: transactionElapsedMs,
+          configuredTimeoutMs,
+          configuredMaxWaitMs,
+          connectionWaitMs,
+          transactionExecutionMs,
+          elapsedMs,
+          finalizationElapsedMs: Date.now() - finalizationStartedAt,
+          lastCompletedPhase,
           phases: transactionPhases,
+          operationCounts: transactionOperationCounts,
+          errorCategory:
+            this.databaseObservability?.classifyError(error) ?? "db_unknown",
+          prismaCode: this.prismaErrorCode(error),
         }),
       );
+      throw error;
     }
-    this.userNotificationService?.emitRealtime(realtimeNotifications);
 
     for (const issue of couponReconciliationIssues) {
       this.logger.warn(
@@ -1229,9 +1362,82 @@ export class PaymentsService {
     }
   }
 
+  private async runPayosPostCommit(payment: any) {
+    const productIds = Array.from(
+      new Set<string>(
+        payment.order.items.map(
+          (item: { productId: string }) => item.productId,
+        ),
+      ),
+    );
+    const tasks: Array<{ event: string; run: () => Promise<unknown> }> = [
+      {
+        event: "payment.payos.cart_cleanup_failed",
+        run: () =>
+          this.prisma.cartItem.deleteMany({
+            where: {
+              cart: { userId: payment.order.userId },
+              productId: { in: productIds },
+              createdAt: { lte: payment.order.createdAt },
+            },
+          }),
+      },
+    ];
+    if (this.sellerRankingService) {
+      tasks.push({
+        event: "payment.payos.ranking_cache_invalidation_failed",
+        run: async () => this.sellerRankingService!.invalidateCache(),
+      });
+    }
+    if (this.userNotificationService) {
+      tasks.push({
+        event: "payment.payos.notification_delivery_failed",
+        run: async () => {
+          const notifications =
+            await this.userNotificationService!.notifyOrderPaid(
+              payment.orderId,
+              this.prisma,
+              {
+                id: payment.order.id,
+                userId: payment.order.userId,
+                orderNumber: payment.order.orderNumber,
+                items: payment.order.items.map((item: any) => ({
+                  id: item.id,
+                  productTitle: item.productTitle,
+                  seller: { userId: item.seller.userId },
+                })),
+              },
+            );
+          this.userNotificationService!.emitRealtime(notifications);
+        },
+      });
+    }
+
+    await Promise.all(
+      tasks.map(async (task) => {
+        try {
+          await task.run();
+        } catch (error) {
+          this.logger.warn(
+            JSON.stringify({
+              event: task.event,
+              paymentId: payment.id,
+              orderId: payment.orderId,
+              errorCategory:
+                this.databaseObservability?.classifyError(error) ??
+                "db_unknown",
+              prismaCode: this.prismaErrorCode(error),
+            }),
+          );
+        }
+      }),
+    );
+  }
+
   private async storeProviderStatus(
     paymentId: string,
     status: Record<string, unknown>,
+    failedReason?: string,
   ) {
     const payment = await this.prisma.payment.findUnique({
       where: { id: paymentId },
@@ -1244,7 +1450,10 @@ export class PaymentsService {
         : {};
     await this.prisma.payment.updateMany({
       where: { id: paymentId, status: PaymentStatus.pending },
-      data: { providerData: { ...existing, ...status } as any },
+      data: {
+        providerData: { ...existing, ...status } as any,
+        ...(failedReason ? { failedReason } : {}),
+      },
     });
   }
 
@@ -1470,6 +1679,13 @@ export class PaymentsService {
   }
 
   private canRetryPayment(order: any) {
+    if (
+      (order.payments ?? []).some((payment: any) =>
+        this.isExternallyPaidUnfinalized(payment),
+      )
+    ) {
+      return false;
+    }
     const couponItems = (order.items ?? []).filter(
       (item: any) => item.couponId,
     );
@@ -1497,9 +1713,24 @@ export class PaymentsService {
 
   private isActivePayosPayment(payment: any) {
     return (
+      !this.isExternallyPaidUnfinalized(payment) &&
       !this.isPayosPaymentExpired(payment) &&
       !this.isTerminalPayosProviderStatus(payment)
     );
+  }
+
+  private isExternallyPaidUnfinalized(payment: any) {
+    if (
+      payment.method !== PaymentMethod.payos ||
+      payment.status === PaymentStatus.success
+    ) {
+      return false;
+    }
+    const providerData =
+      payment.providerData && typeof payment.providerData === "object"
+        ? (payment.providerData as Record<string, unknown>)
+        : {};
+    return String(providerData.status ?? "").toUpperCase() === "PAID";
   }
 
   private isTerminalPayosProviderStatus(payment: any) {
@@ -1518,6 +1749,41 @@ export class PaymentsService {
     const value = Number(process.env.PAYOS_INTENT_LEASE_SECONDS ?? 300);
     const seconds = Number.isFinite(value) && value > 0 ? value : 300;
     return Math.floor(seconds * 1000);
+  }
+
+  private payosTransactionTimeoutMs() {
+    return this.boundedInteger(
+      process.env.PAYOS_TRANSACTION_TIMEOUT_MS,
+      DEFAULT_PAYOS_TRANSACTION_TIMEOUT_MS,
+      1_000,
+      15_000,
+    );
+  }
+
+  private payosTransactionMaxWaitMs() {
+    return this.boundedInteger(
+      process.env.PAYOS_TRANSACTION_MAX_WAIT_MS,
+      DEFAULT_PAYOS_TRANSACTION_MAX_WAIT_MS,
+      500,
+      10_000,
+    );
+  }
+
+  private boundedInteger(
+    raw: string | undefined,
+    fallback: number,
+    minimum: number,
+    maximum: number,
+  ) {
+    const parsed = Number(raw);
+    if (!Number.isSafeInteger(parsed)) return fallback;
+    return Math.min(maximum, Math.max(minimum, parsed));
+  }
+
+  private prismaErrorCode(error: unknown) {
+    if (!error || typeof error !== "object" || !("code" in error)) return null;
+    const code = String((error as { code?: unknown }).code ?? "");
+    return /^P\d{4}$/.test(code) ? code : null;
   }
 
   private logPayosIntent(event: string, orderId: string, paymentId: string) {

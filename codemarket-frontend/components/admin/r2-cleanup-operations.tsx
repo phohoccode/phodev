@@ -425,7 +425,7 @@ export function R2CleanupOperations() {
     <div className="space-y-6">
       <AdminPageHeader
         title="Dọn dẹp Cloudflare R2"
-        description="Theo dõi hàng đợi xóa đối tượng sau khi MySQL đã được cập nhật thành công. Khi thử lại, hệ thống chỉ đưa tác vụ trở lại hàng đợi; tác vụ nền sẽ kiểm tra đối tượng còn được dữ liệu nào tham chiếu hay không trước khi thực hiện xóa."
+        description="Theo dõi các tệp đang chờ được xóa khỏi Cloudflare R2. Sau khi dữ liệu liên quan đã được xóa khỏi MySQL, hệ thống sẽ đưa tệp vào hàng đợi dọn dẹp. Trước khi xóa thực tế, hệ thống sẽ kiểm tra lại để đảm bảo tệp không còn được sử dụng ở bất kỳ đâu. Nếu tác vụ xóa thất bại, bạn có thể thử lại để đưa tác vụ trở lại hàng đợi."
         actions={
           <Button
             type="button"

@@ -80,10 +80,12 @@ describe("Product report Admin notification policy (MySQL integration)", () => {
 
   async function createUser(roleName: RoleName = RoleName.user) {
     const userSequence = ++sequence;
-    const role = await prisma.role.upsert({
+    await prisma.role.createMany({
+      data: [{ name: roleName }],
+      skipDuplicates: true,
+    });
+    const role = await prisma.role.findUniqueOrThrow({
       where: { name: roleName },
-      update: {},
-      create: { name: roleName },
     });
     return prisma.user.create({
       data: {

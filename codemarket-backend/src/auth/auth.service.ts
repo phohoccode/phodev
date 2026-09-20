@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   Injectable,
+  Optional,
   UnauthorizedException,
 } from "@nestjs/common";
 import { ConfigService } from "@nestjs/config";
@@ -8,6 +9,7 @@ import { JwtService } from "@nestjs/jwt";
 import { RoleName, UserStatus } from "@prisma/client";
 import * as bcrypt from "bcrypt";
 import { createHash, randomBytes } from "crypto";
+import { DatabaseObservabilityService } from "../common/database/database-observability.service";
 import { PrismaService } from "../prisma/prisma.service";
 import { UsersService } from "../users/users.service";
 import { ChangePasswordDto } from "./dto/change-password.dto";
@@ -31,6 +33,8 @@ export class AuthService {
     private readonly jwtService: JwtService,
     private readonly configService: ConfigService,
     private readonly mailService: MailService,
+    @Optional()
+    private readonly databaseObservability?: DatabaseObservabilityService,
   ) {}
 
   async register(dto: RegisterDto) {
@@ -99,14 +103,21 @@ export class AuthService {
     const payload = await this.verifyRefreshToken(refreshToken);
     const tokenHash = this.hashToken(refreshToken);
 
-    const storedToken = await this.prisma.refreshToken.findFirst({
-      where: {
-        tokenHash,
-        userId: payload.sub,
-        revokedAt: null,
-        expiresAt: { gt: new Date() },
-      },
-    });
+    const findStoredToken = () =>
+      this.prisma.refreshToken.findFirst({
+        where: {
+          tokenHash,
+          userId: payload.sub,
+          revokedAt: null,
+          expiresAt: { gt: new Date() },
+        },
+      });
+    const storedToken = this.databaseObservability
+      ? await this.databaseObservability.measureOperation(
+          "auth_refresh.token_lookup",
+          findStoredToken,
+        )
+      : await findStoredToken();
 
     if (!storedToken) {
       throw new UnauthorizedException("Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.");

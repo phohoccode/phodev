@@ -51,7 +51,7 @@ describe("Refund and order cancellation lifecycle (MySQL integration)", () => {
   const notificationService = {};
   const userEmailDeliveryService = new UserEmailDeliveryService(
     prisma,
-    {} as any,
+    { isEmailEnabled: jest.fn().mockResolvedValue(true) } as any,
   );
   const userNotificationService = new UserNotificationService(
     prisma,
@@ -705,7 +705,7 @@ describe("Refund and order cancellation lifecycle (MySQL integration)", () => {
     30_000,
   );
 
-  it("rolls back every late-payment financial mutation and succeeds once on retry", async () => {
+  it("commits late-payment financial mutations despite post-commit notification failure and retries safely", async () => {
     const fixture = await createLatePaymentFixture(3);
     await paymentsService.cancelOrder(fixture.buyer.id, fixture.order.id);
     const [notificationBaseline, emailBaseline] = await Promise.all([
@@ -735,9 +735,9 @@ describe("Refund and order cancellation lifecycle (MySQL integration)", () => {
         },
       );
 
-    await expect(paymentsService.handlePayosWebhook(webhook)).rejects.toThrow(
-      "controlled post-notification failure",
-    );
+    await expect(paymentsService.handlePayosWebhook(webhook)).resolves.toEqual({
+      success: true,
+    });
     const [
       failedOrder,
       failedPayment,
@@ -761,13 +761,13 @@ describe("Refund and order cancellation lifecycle (MySQL integration)", () => {
       prisma.userNotification.count(),
       prisma.userEmailDelivery.count(),
     ]);
-    expect(failedOrder.status).toBe(OrderStatus.cancelled);
-    expect(failedPayment.status).toBe(PaymentStatus.cancelled);
-    expect(refundCount).toBe(0);
-    expect(ledgerCount).toBe(0);
-    expect(wallets).toHaveLength(0);
-    expect(notificationCount).toBe(notificationBaseline);
-    expect(emailCount).toBe(emailBaseline);
+    expect(failedOrder.status).toBe(OrderStatus.paid);
+    expect(failedPayment.status).toBe(PaymentStatus.success);
+    expect(refundCount).toBe(3);
+    expect(ledgerCount).toBe(3);
+    expect(wallets).toHaveLength(3);
+    expect(notificationCount).toBe(notificationBaseline + 4);
+    expect(emailCount).toBe(emailBaseline + 4);
 
     notifySpy.mockRestore();
     await paymentsService.handlePayosWebhook(webhook);

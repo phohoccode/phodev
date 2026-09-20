@@ -26,15 +26,19 @@ export class PrismaService
     if (this.databaseObservability?.isEnabled()) {
       const executeTransaction = this.$transaction.bind(this) as (
         input: unknown,
-        options?: { timeout?: number },
+        options?: { maxWait?: number; timeout?: number },
       ) => Promise<unknown>;
       Object.defineProperty(this, '$transaction', {
         configurable: true,
-        value: (input: unknown, options?: { timeout?: number }) =>
+        value: (
+          input: unknown,
+          options?: { maxWait?: number; timeout?: number },
+        ) =>
           this.databaseObservability!.measureTransaction(
             'prisma_transaction',
             () => executeTransaction(input, options),
             options?.timeout,
+            options?.maxWait,
           ),
       });
     }

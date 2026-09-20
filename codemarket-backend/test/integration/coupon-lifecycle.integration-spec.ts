@@ -1,4 +1,4 @@
-import { BadRequestException } from "@nestjs/common";
+import { BadRequestException, ConflictException } from "@nestjs/common";
 import {
   CouponRedemptionStatus,
   CouponType,
@@ -318,6 +318,63 @@ describe("Coupon checkout and payment lifecycle (MySQL integration)", () => {
     ).toMatchObject({ status: PaymentStatus.pending });
   });
 
+  it("holds an externally paid amount mismatch for review without allowing another payment", async () => {
+    const { product } = await createCatalog();
+    const { buyer } = await prepareBuyer(product.id);
+    const order = await createOrder(
+      buyer.id,
+      "reconcile-paid-amount-mismatch-0001",
+    );
+    const payment = await createPayosPayment(order.id, buyer.id);
+    payosService.getPaymentLink.mockResolvedValueOnce({
+      id: payment.paymentLinkId,
+      orderCode: Number(payment.orderCode),
+      amount: payment.amount,
+      amountPaid: payment.amount - 1,
+      amountRemaining: 1,
+      status: "PAID",
+      transactions: [],
+    });
+
+    await expect(
+      paymentsService.reconcilePayosPayment(buyer.id, RoleName.user, order.id),
+    ).rejects.toThrow("không khớp");
+
+    const storedPayment = await prisma.payment.findUniqueOrThrow({
+      where: { id: payment.id },
+    });
+    expect(storedPayment).toMatchObject({
+      status: PaymentStatus.pending,
+      intentKey: `payos:${order.id}`,
+      providerData: expect.objectContaining({
+        status: "PAID",
+        reconciliationState: "amount_mismatch",
+      }),
+    });
+    await expect(
+      paymentsService.getOrderPaymentStatus(
+        buyer.id,
+        RoleName.user,
+        order.id,
+      ),
+    ).resolves.toMatchObject({
+      status: OrderStatus.pending,
+      paymentAction: "NONE",
+      payment: {
+        providerStatus: "PAID",
+        requiresManualReview: true,
+      },
+    });
+    await expect(
+      paymentsService.createPayosPayment(buyer.id, { orderId: order.id }),
+    ).rejects.toMatchObject({
+      response: expect.objectContaining({ code: "PAYMENT_REVIEW_REQUIRED" }),
+    });
+    expect(
+      await prisma.payment.count({ where: { orderId: order.id } }),
+    ).toBe(1);
+  });
+
   it("should reject seller self-purchases at cart and checkout boundaries", async () => {
     const { sellerUser, seller, product } = await createCatalog();
 
@@ -393,7 +450,6 @@ describe("Coupon checkout and payment lifecycle (MySQL integration)", () => {
     expect(order.discountTotal).toBe(20_000);
     expect(order.total).toBe(80_000);
     expect(order.items[0]).toMatchObject({
-      couponId: coupon.id,
       couponCode: coupon.code,
       discountAmount: 20_000,
       totalPrice: 80_000,
@@ -591,7 +647,6 @@ describe("Coupon checkout and payment lifecycle (MySQL integration)", () => {
       total: 1_800_000,
     });
     expect(order.items[0]).toMatchObject({
-      couponId: coupon.id,
       couponCode: coupon.code,
       couponType: CouponType.percent,
       couponValue: 20,
@@ -724,7 +779,7 @@ describe("Coupon checkout and payment lifecycle (MySQL integration)", () => {
     ).toBe(1);
   });
 
-  it("should commit payment and seller ledger before slow SMTP completes", async () => {
+  it("should commit payment and seller ledger without waiting for slow SMTP", async () => {
     const { product } = await createCatalog();
     const { buyer } = await prepareBuyer(product.id);
     const order = await createOrder(buyer.id, "slow-smtp-after-commit-0001");
@@ -738,7 +793,7 @@ describe("Coupon checkout and payment lifecycle (MySQL integration)", () => {
       shouldSucceed: true,
     });
 
-    expect(Date.now() - startedAt).toBeGreaterThanOrEqual(5_000);
+    expect(Date.now() - startedAt).toBeLessThan(5_000);
     expect(
       await prisma.order.findUniqueOrThrow({ where: { id: order.id } }),
     ).toMatchObject({ status: OrderStatus.paid });
@@ -822,7 +877,6 @@ describe("Coupon checkout and payment lifecycle (MySQL integration)", () => {
     });
     const order = await createOrder(buyer.id, "private-lifecycle-order-0001");
     expect(order.items[0]).toMatchObject({
-      couponId: coupon.id,
       couponCode: coupon.code,
       discountAmount: 20_000,
     });
@@ -1050,9 +1104,16 @@ describe("Coupon checkout and payment lifecycle (MySQL integration)", () => {
     ).rejects.toThrow();
 
     const second = await prepareBuyer(product.id, coupon.code);
+    const secondOrder = await createOrder(
+      second.buyer.id,
+      "per-user-second-user-0002",
+    );
     await expect(
-      createOrder(second.buyer.id, "per-user-second-user-0002"),
-    ).resolves.toMatchObject({ userId: second.buyer.id });
+      prisma.order.findUniqueOrThrow({
+        where: { id: secondOrder.id },
+        select: { userId: true },
+      }),
+    ).resolves.toEqual({ userId: second.buyer.id });
 
     const usages = await prisma.couponUserUsage.findMany({
       where: { couponId: coupon.id },
@@ -1091,7 +1152,7 @@ describe("Coupon checkout and payment lifecycle (MySQL integration)", () => {
       (result): result is PromiseRejectedResult => result.status === "rejected",
     );
     expect(rejected).toHaveLength(1);
-    expect(rejected[0].reason).toBeInstanceOf(BadRequestException);
+    expect(rejected[0].reason).toBeInstanceOf(ConflictException);
     expect(await prisma.order.count()).toBe(1);
     expect(await prisma.orderItem.count()).toBe(1);
     expect(await prisma.couponRedemption.count()).toBe(1);
@@ -1118,7 +1179,7 @@ describe("Coupon checkout and payment lifecycle (MySQL integration)", () => {
       (result): result is PromiseRejectedResult => result.status === "rejected",
     );
     expect(rejected).toHaveLength(1);
-    expect(rejected[0].reason).toBeInstanceOf(BadRequestException);
+    expect(rejected[0].reason).toBeInstanceOf(ConflictException);
     expect(await prisma.order.count({ where: { userId: buyer.id } })).toBe(1);
     expect(
       await prisma.couponRedemption.count({ where: { userId: buyer.id } }),
@@ -1317,7 +1378,7 @@ describe("Coupon checkout and payment lifecycle (MySQL integration)", () => {
     );
   });
 
-  it("should consume coupon and credit wallet exactly once when a paid webhook is retried", async () => {
+  it("should consume coupon and credit wallet exactly once across concurrent paid webhook retries", async () => {
     const catalog = await createCatalog();
     const coupon = await createCoupon(catalog.product.id, { usageLimit: 1 });
     const { buyer } = await prepareBuyer(catalog.product.id, coupon.code);
@@ -1325,8 +1386,14 @@ describe("Coupon checkout and payment lifecycle (MySQL integration)", () => {
     const payment = await createPayosPayment(order.id, buyer.id);
     const body = webhookBody(payment);
 
-    await paymentsService.handlePayosWebhook(body);
-    await paymentsService.handlePayosWebhook(body);
+    const attempts = await Promise.allSettled(
+      Array.from({ length: 10 }, () =>
+        paymentsService.handlePayosWebhook(body),
+      ),
+    );
+    expect(attempts.every((attempt) => attempt.status === "fulfilled")).toBe(
+      true,
+    );
 
     const [storedOrder, storedPayment, redemption, wallet, product] =
       await Promise.all([

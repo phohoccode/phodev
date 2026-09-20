@@ -64,8 +64,14 @@ describe("UserEmailDeliveryWorker reliability", () => {
     };
     const mail = {
       isConfigured: jest.fn().mockReturnValue(true),
-      sendNotificationEmail: jest.fn().mockResolvedValue(undefined),
-      sendShopFollowEmail: jest.fn().mockResolvedValue(undefined),
+      sendNotificationEmail: jest.fn().mockResolvedValue({
+        acceptedCount: 1,
+        rejectedCount: 0,
+      }),
+      sendShopFollowEmail: jest.fn().mockResolvedValue({
+        acceptedCount: 1,
+        rejectedCount: 0,
+      }),
     };
     const unsubscribe = { createToken: jest.fn().mockReturnValue("token") };
     return {

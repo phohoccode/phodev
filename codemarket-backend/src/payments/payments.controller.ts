@@ -113,19 +113,20 @@ export class PaymentsController {
     );
   }
 
-  @Post("payments/orders/:orderId/reconcile")
+  @Post("admin/payments/orders/:orderId/reconcile")
   @AllowDuringMaintenance()
   @Throttle({ default: { ttl: 60000, limit: 6 } })
-  @UseGuards(JwtAuthGuard)
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles(RoleName.admin)
   @ApiBearerAuth()
-  @ApiOperation({ summary: "Reconcile an owned payOS payment" })
+  @ApiOperation({ summary: "Admin reconciles a payOS payment" })
   reconcilePayosPayment(
     @CurrentUser() user: AuthenticatedUser,
     @Param("orderId") orderId: string,
   ) {
     return this.paymentsService.reconcilePayosPayment(
       user.id,
-      user.role,
+      RoleName.admin,
       orderId,
     );
   }

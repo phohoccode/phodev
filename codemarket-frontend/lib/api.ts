@@ -162,9 +162,12 @@ function shouldAttemptRefresh(endpoint: string) {
   ]).has(path);
 }
 
-let refreshPromise: Promise<boolean> | null = null;
+export type RefreshSessionResult =
+  'refreshed' | 'invalid_session' | 'infrastructure_failure';
 
-export function refreshSession(): Promise<boolean> {
+let refreshPromise: Promise<RefreshSessionResult> | null = null;
+
+export function refreshSession(): Promise<RefreshSessionResult> {
   if (refreshPromise) return refreshPromise;
   refreshPromise = fetch(`${API_BASE_URL}/auth/refresh`, {
     method: 'POST',
@@ -172,8 +175,14 @@ export function refreshSession(): Promise<boolean> {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({}),
   })
-    .then((response) => response.ok)
-    .catch(() => false)
+    .then((response) => {
+      if (response.ok) return 'refreshed' as const;
+      if (response.status === 401 || response.status === 403) {
+        return 'invalid_session' as const;
+      }
+      return 'infrastructure_failure' as const;
+    })
+    .catch(() => 'infrastructure_failure' as const)
     .finally(() => {
       refreshPromise = null;
     });
@@ -213,8 +222,24 @@ export async function authenticatedFetch(
     shouldAttemptRefresh(requestPath(input)) &&
     isReplayableBody(init.body)
   ) {
-    const refreshed = await refreshSession();
-    if (refreshed) response = await request();
+    const refreshResult = await refreshSession();
+    if (refreshResult === 'refreshed') {
+      response = await request();
+    } else if (refreshResult === 'infrastructure_failure') {
+      // Preserve the distinction between an invalid credential and a
+      // temporary refresh/DB outage. Callers must not log the user out or
+      // present the original 401 as proof that the session is invalid.
+      response = new Response(
+        JSON.stringify({
+          code: 'AUTH_REFRESH_UNAVAILABLE',
+          message: 'Không thể làm mới phiên lúc này. Vui lòng thử lại sau.',
+        }),
+        {
+          status: 503,
+          headers: { 'Content-Type': 'application/json' },
+        },
+      );
+    }
   }
   return response;
 }

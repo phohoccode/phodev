@@ -841,22 +841,30 @@ describe("Maintenance mode (MySQL integration)", () => {
   });
 
   it("keeps per-instance cache stale only until the configured TTL", async () => {
-    const config = new ConfigService({ MAINTENANCE_CACHE_TTL_MS: "30" });
+    const config = {
+      get: (key: string) =>
+        key === "MAINTENANCE_CACHE_TTL_MS" ? "30" : undefined,
+    } as ConfigService;
     const firstInstance = new MaintenanceService(prisma, config);
     const secondInstance = new MaintenanceService(prisma, config);
+    const now = 1_000_000;
+    const clock = jest.spyOn(Date, "now").mockReturnValue(now);
+    try {
+      expect((await firstInstance.getStatus()).enabled).toBe(false);
+      expect((await secondInstance.getStatus()).enabled).toBe(false);
 
-    expect((await firstInstance.getStatus()).enabled).toBe(false);
-    expect((await secondInstance.getStatus()).enabled).toBe(false);
+      await firstInstance.enable(adminId);
+      expect((await secondInstance.getStatus()).enabled).toBe(false);
+      clock.mockReturnValue(now + 31);
+      expect((await secondInstance.getStatus()).enabled).toBe(true);
 
-    await firstInstance.enable(adminId);
-    expect((await secondInstance.getStatus()).enabled).toBe(false);
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    expect((await secondInstance.getStatus()).enabled).toBe(true);
-
-    await firstInstance.disable(adminId);
-    expect((await secondInstance.getStatus()).enabled).toBe(true);
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    expect((await secondInstance.getStatus()).enabled).toBe(false);
+      await firstInstance.disable(adminId);
+      expect((await secondInstance.getStatus()).enabled).toBe(true);
+      clock.mockReturnValue(now + 62);
+      expect((await secondInstance.getStatus()).enabled).toBe(false);
+    } finally {
+      clock.mockRestore();
+    }
   });
 
   it("marks only the required auth recovery routes as maintenance-safe", () => {

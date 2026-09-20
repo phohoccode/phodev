@@ -745,9 +745,14 @@ export class OrdersService {
     }));
 
     const activePayment = this.activePayosPayment(order.payments ?? []);
+    const externallyPaidUnfinalized = (order.payments ?? []).some(
+      (payment: any) => this.isExternallyPaidUnfinalized(payment),
+    );
     const paymentAction: PaymentAction =
       order.status !== OrderStatus.pending
         ? "NONE"
+        : externallyPaidUnfinalized
+          ? "NONE"
         : activePayment
           ? "RESUME"
           : this.canRetryPayment(order)
@@ -810,6 +815,8 @@ export class OrdersService {
       isExpired: paymentExpired,
       paidAt: payment.paidAt,
       providerStatus: storedProviderStatus,
+      requiresManualReview:
+        providerData.reconciliationState === "amount_mismatch",
       createdAt: payment.createdAt,
     };
   }
@@ -825,6 +832,13 @@ export class OrdersService {
   }
 
   private canRetryPayment(order: any) {
+    if (
+      (order.payments ?? []).some((payment: any) =>
+        this.isExternallyPaidUnfinalized(payment),
+      )
+    ) {
+      return false;
+    }
     const couponItems = (order.items ?? []).filter(
       (item: any) => item.couponId,
     );
@@ -852,8 +866,23 @@ export class OrdersService {
 
   private isActivePayment(payment: any) {
     return (
+      !this.isExternallyPaidUnfinalized(payment) &&
       !this.isPaymentExpired(payment) && !this.isTerminalProviderStatus(payment)
     );
+  }
+
+  private isExternallyPaidUnfinalized(payment: any) {
+    if (
+      payment.method !== PaymentMethod.payos ||
+      payment.status === PaymentStatus.success
+    ) {
+      return false;
+    }
+    const providerData =
+      payment.providerData && typeof payment.providerData === "object"
+        ? (payment.providerData as Record<string, unknown>)
+        : {};
+    return String(providerData.status ?? "").toUpperCase() === "PAID";
   }
 
   private isPaymentExpired(payment: any) {
