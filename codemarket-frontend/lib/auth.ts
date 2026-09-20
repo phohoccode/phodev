@@ -6,7 +6,7 @@ import type {
 } from '@/types/auth';
 import type { User } from '@/types/user';
 import { apiRequest } from './api';
-import { API_BASE_URL } from './constants';
+import { PUBLIC_API_BASE_URL } from './constants';
 
 export async function login(payload: LoginPayload) {
   return apiRequest<AuthResponse>('/auth/login', {
@@ -51,7 +51,7 @@ export async function resendVerificationEmail(email: string) {
 }
 
 export function googleLoginUrl() {
-  return `${API_BASE_URL}/auth/google`;
+  return `${PUBLIC_API_BASE_URL}/auth/google`;
 }
 
 export async function getCurrentUser() {

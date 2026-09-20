@@ -32,9 +32,9 @@ export const SITE_URL =
   process.env.NEXT_PUBLIC_SITE_URL?.replace(/\/$/, "") ?? "http://localhost:3000";
 export const DEFAULT_OG_IMAGE =
   process.env.NEXT_PUBLIC_DEFAULT_OG_IMAGE ?? "/images/logo.jpg";
-export const API_BASE_URL =
+export const PUBLIC_API_BASE_URL =
   process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001/api";
-export const API_ORIGIN = API_BASE_URL.replace(/\/api\/?$/, "").replace(/\/$/, "");
+export const PUBLIC_API_ORIGIN = PUBLIC_API_BASE_URL.replace(/\/api\/?$/, "").replace(/\/$/, "");
 export const MIN_PRODUCT_PRICE = Number(
   process.env.NEXT_PUBLIC_MIN_PRODUCT_PRICE ?? 10_000,
 );
@@ -55,7 +55,7 @@ export function mediaUrl(value?: string | null) {
   if (!value) return "";
   if (value.startsWith("http://") || value.startsWith("https://")) return value;
   if (value.startsWith("/placeholder") || value.startsWith("/images/")) return value;
-  return `${API_ORIGIN}${value.startsWith("/") ? value : `/${value}`}`;
+  return `${PUBLIC_API_ORIGIN}${value.startsWith("/") ? value : `/${value}`}`;
 }
 
 export const SORT_OPTIONS = [

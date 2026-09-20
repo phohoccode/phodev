@@ -5,9 +5,7 @@ import {
   isMaintenanceExemptPath,
   MAINTENANCE_PATH,
 } from "./lib/maintenance-paths";
-
-const API_BASE_URL =
-  process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:3001/api";
+import { getInternalApiBaseUrl } from "./lib/server/internal-api-url";
 const MAINTENANCE_STATUS_TIMEOUT_MS = 1500;
 
 function readRole(token?: string): UserRole | null {
@@ -94,7 +92,7 @@ async function hardMaintenanceIsActive() {
   );
 
   try {
-    const response = await fetch(`${API_BASE_URL}/system/status`, {
+    const response = await fetch(`${getInternalApiBaseUrl()}/system/status`, {
       headers: { Accept: "application/json" },
       cache: "no-store",
       signal: controller.signal,

@@ -1,4 +1,4 @@
-import { API_BASE_URL } from './constants';
+import { PUBLIC_API_BASE_URL } from './constants';
 import {
   isMaintenanceErrorResponse,
   getMaintenanceErrorContext,
@@ -10,6 +10,16 @@ import {
 type RequestOptions = RequestInit & {
   skipMaintenanceRedirect?: boolean;
 };
+
+function getApiBaseUrl() {
+  if (typeof window === 'undefined') {
+    const internalApiUrl = process.env.INTERNAL_API_URL?.trim();
+    if (internalApiUrl) return internalApiUrl;
+    throw new Error('INTERNAL_API_URL is required for server-side API requests.');
+  }
+
+  return PUBLIC_API_BASE_URL;
+}
 
 export class ApiError extends Error {
   constructor(
@@ -169,7 +179,7 @@ let refreshPromise: Promise<RefreshSessionResult> | null = null;
 
 export function refreshSession(): Promise<RefreshSessionResult> {
   if (refreshPromise) return refreshPromise;
-  refreshPromise = fetch(`${API_BASE_URL}/auth/refresh`, {
+  refreshPromise = fetch(`${getApiBaseUrl()}/auth/refresh`, {
     method: 'POST',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
@@ -194,7 +204,7 @@ type AuthenticatedFetchOptions = { retryOn401?: boolean };
 function requestPath(input: RequestInfo | URL) {
   if (typeof input === 'string') {
     try {
-      return new URL(input, API_BASE_URL).pathname;
+      return new URL(input, getApiBaseUrl()).pathname;
     } catch {
       return input.split('?')[0];
     }
@@ -296,7 +306,7 @@ function handleBlockedSession() {
   if (typeof window === 'undefined') return;
   window.localStorage.removeItem('codemarket_access_token');
   window.localStorage.removeItem('codemarket_refresh_token');
-  void fetch(`${API_BASE_URL}/auth/logout`, {
+  void fetch(`${getApiBaseUrl()}/auth/logout`, {
     method: 'POST',
     credentials: 'include',
     headers: { 'Content-Type': 'application/json' },
@@ -321,7 +331,7 @@ export async function apiRequest<T>(
     requestHeaders.set('Content-Type', 'application/json');
   }
 
-  const response = await authenticatedFetch(`${API_BASE_URL}${endpoint}`, {
+  const response = await authenticatedFetch(`${getApiBaseUrl()}${endpoint}`, {
     ...rest,
     headers: requestHeaders,
   });

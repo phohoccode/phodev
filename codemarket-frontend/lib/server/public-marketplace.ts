@@ -1,12 +1,12 @@
 import "server-only";
 import { cache } from "react";
 import { redirect } from "next/navigation";
-import { API_BASE_URL } from "@/lib/constants";
 import { getUserFacingApiMessage } from "@/lib/api";
 import {
   getMaintenanceErrorContext,
   isMaintenanceErrorResponse,
 } from "@/lib/maintenance-paths";
+import { getInternalApiBaseUrl } from "@/lib/server/internal-api-url";
 import { buildProductListQuery } from "@/lib/product-filters";
 import type {
   Category,
@@ -29,7 +29,7 @@ export class PublicMarketplaceApiError extends Error {
 }
 
 async function publicMarketplaceRequest<T>(endpoint: string): Promise<T> {
-  const response = await fetch(`${API_BASE_URL}${endpoint}`, {
+  const response = await fetch(`${getInternalApiBaseUrl()}${endpoint}`, {
     method: "GET",
     headers: { Accept: "application/json" },
     cache: "no-store",

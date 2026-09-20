@@ -11,6 +11,8 @@ const SITEMAP_PAGE_SIZE = 50;
 const MAX_SITEMAP_API_PAGES = 200;
 const MAX_SITEMAP_URLS = 50_000;
 
+export const dynamic = "force-dynamic";
+
 const staticRouteDefinitions = [
   { path: "/", changeFrequency: "daily", priority: 1 },
   { path: "/products", changeFrequency: "daily", priority: 0.9 },
@@ -79,6 +81,10 @@ function deduplicate(entries: MetadataRoute.Sitemap) {
 }
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
+  if (process.env.NEXT_PHASE === "phase-production-build") {
+    return staticRoutes;
+  }
+
   const [products, categories] = await Promise.all([
     getAllPublicProducts(),
     getPublicCategories(),

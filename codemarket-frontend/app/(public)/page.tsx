@@ -22,6 +22,8 @@ export const metadata: Metadata = buildMetadata({
   keywords: ["mã nguồn", "template", "plugin", "marketplace"],
 });
 
+export const dynamic = "force-dynamic";
+
 async function getHomePageData(): Promise<HomePageInitialData> {
   try {
     const [categories, latest, bestSellers, topRated, topSellers] = await Promise.all([

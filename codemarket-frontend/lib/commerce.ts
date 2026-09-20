@@ -13,7 +13,7 @@ import type {
   RefundDestinationInput,
   RefundPage,
 } from '@/types/refund';
-import { API_BASE_URL } from './constants';
+import { PUBLIC_API_BASE_URL } from './constants';
 import {
   apiRequest,
   authenticatedFetch,
@@ -170,7 +170,7 @@ export const downloadApi = {
     );
   },
   async downloadFile(fileId: string, fileName: string) {
-    const response = await authenticatedFetch(`${API_BASE_URL}/downloads/files/${fileId}`);
+    const response = await authenticatedFetch(`${PUBLIC_API_BASE_URL}/downloads/files/${fileId}`);
 
     if (!response.ok) {
       throw await apiErrorFromResponse(

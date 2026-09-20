@@ -1,5 +1,5 @@
 import type { DisputeAttachment } from "@/types/marketplace";
-import { API_BASE_URL } from "@/lib/constants";
+import { PUBLIC_API_BASE_URL } from "@/lib/constants";
 import { authenticatedFetch, apiErrorFromResponse } from "@/lib/api";
 
 export const DISPUTE_ATTACHMENT_MAX_FILES = 5;
@@ -75,7 +75,7 @@ export function isImageAttachment(
 }
 
 export function disputeAttachmentUrl(disputeId: string, attachmentId: string) {
-  return `${API_BASE_URL}/disputes/${encodeURIComponent(disputeId)}/attachments/${encodeURIComponent(attachmentId)}`;
+  return `${PUBLIC_API_BASE_URL}/disputes/${encodeURIComponent(disputeId)}/attachments/${encodeURIComponent(attachmentId)}`;
 }
 
 export async function loadDisputeAttachment(

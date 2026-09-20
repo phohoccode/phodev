@@ -41,7 +41,7 @@ import type { SellerStatus } from "@/types/seller";
 import type { Refund, RefundPage, RefundStatus } from "@/types/refund";
 import type { OrderPaymentStatus } from "@/types/order";
 import { apiErrorFromResponse, apiRequest, authenticatedFetch } from "./api";
-import { API_BASE_URL } from "./constants";
+import { PUBLIC_API_BASE_URL } from "./constants";
 
 function qs(params: Record<string, string | number | undefined>) {
   const search = new URLSearchParams();
@@ -198,7 +198,7 @@ export const adminApi = {
     fileName: string,
   ) {
     const response = await authenticatedFetch(
-      `${API_BASE_URL}/admin/products/${productId}/files/${fileId}/download`,
+      `${PUBLIC_API_BASE_URL}/admin/products/${productId}/files/${fileId}/download`,
     );
     if (!response.ok) {
       throw await apiErrorFromResponse(

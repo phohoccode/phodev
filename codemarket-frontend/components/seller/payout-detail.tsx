@@ -36,7 +36,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Toast } from "@/components/ui/toast";
 import { adminApi } from "@/lib/admin";
 import { ApiError, apiRequest, authenticatedFetch } from "@/lib/api";
-import { API_BASE_URL } from "@/lib/constants";
+import { PUBLIC_API_BASE_URL } from "@/lib/constants";
 import { formatCurrency, formatFileSize } from "@/lib/utils";
 import type { PayoutRequest, PayoutRequestStatus } from "@/types/seller";
 
@@ -472,7 +472,7 @@ export function PayoutDetail({ admin = false }: { admin?: boolean }) {
     setDownloading(true);
     try {
       const response = await authenticatedFetch(
-        `${API_BASE_URL}${base}/proofs/${payout.paymentProof.id}`,
+        `${PUBLIC_API_BASE_URL}${base}/proofs/${payout.paymentProof.id}`,
       );
       if (!response.ok) throw new Error("Không thể tải chứng từ xuống.");
       const url = URL.createObjectURL(await response.blob());
@@ -506,7 +506,7 @@ export function PayoutDetail({ admin = false }: { admin?: boolean }) {
     setProofPreviewLoading(true);
     try {
       const response = await authenticatedFetch(
-        `${API_BASE_URL}${base}/proofs/${payout.paymentProof.id}`,
+        `${PUBLIC_API_BASE_URL}${base}/proofs/${payout.paymentProof.id}`,
       );
       if (!response.ok) throw new Error("Không thể xem chứng từ.");
       const nextUrl = URL.createObjectURL(await response.blob());

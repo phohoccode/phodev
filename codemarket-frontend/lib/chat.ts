@@ -1,4 +1,4 @@
-import { API_BASE_URL } from "./constants";
+import { PUBLIC_API_BASE_URL } from "./constants";
 import {
   apiRequest,
   refreshSession,
@@ -191,7 +191,7 @@ export const chatApi = {
 
     const request = () =>
       uploadFormData<ChatMessage>(
-        `${API_BASE_URL}/chat/messages`,
+        `${PUBLIC_API_BASE_URL}/chat/messages`,
         formData,
         payload.onUploadProgress,
       );

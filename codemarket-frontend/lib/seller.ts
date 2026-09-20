@@ -14,7 +14,7 @@ import type {
 } from "@/types/seller";
 import type { ProductCoupon, ProductCouponPayload } from "@/types/product";
 import type { CursorPageResult, PageResult } from "@/types/admin";
-import { API_BASE_URL } from "./constants";
+import { PUBLIC_API_BASE_URL } from "./constants";
 import { apiRequest, authenticatedFetch, apiErrorFromResponse } from "./api";
 import { notifySellerActionCountsChanged } from "@/lib/seller-action-counts";
 
@@ -47,7 +47,7 @@ async function upload(endpoint: string, file: File) {
   const formData = new FormData();
   formData.append("file", file);
 
-  const response = await authenticatedFetch(`${API_BASE_URL}${endpoint}`, {
+  const response = await authenticatedFetch(`${PUBLIC_API_BASE_URL}${endpoint}`, {
     method: "POST",
     body: formData,
   });
@@ -76,7 +76,7 @@ async function submitProductForm<T>(
   payload: Partial<SellerProductPayload> & { sourceUploadId?: string },
   assets: { sourceFile?: File | null; imageFiles?: File[] } = {},
 ) {
-  const response = await authenticatedFetch(`${API_BASE_URL}${endpoint}`, {
+  const response = await authenticatedFetch(`${PUBLIC_API_BASE_URL}${endpoint}`, {
     method,
     body: productFormData(payload, assets),
   });
@@ -173,7 +173,7 @@ export const sellerApi = {
     if (payload.bio) formData.append("bio", payload.bio);
     if (payload.avatar) formData.append("avatar", payload.avatar);
 
-    const response = await authenticatedFetch(`${API_BASE_URL}/seller/become`, {
+    const response = await authenticatedFetch(`${PUBLIC_API_BASE_URL}/seller/become`, {
       method: "POST",
       body: formData,
     });
@@ -272,7 +272,7 @@ export const sellerApi = {
     const formData = new FormData();
     files.forEach((file) => formData.append("demoImages", file));
 
-    return authenticatedFetch(`${API_BASE_URL}/seller/products/${productId}/images`, {
+    return authenticatedFetch(`${PUBLIC_API_BASE_URL}/seller/products/${productId}/images`, {
       method: "POST",
       body: formData,
     }).then(async (response) => {
@@ -310,7 +310,7 @@ export const sellerApi = {
     });
   },
   async downloadProductSource(productId: string, fileName: string) {
-    const response = await authenticatedFetch(`${API_BASE_URL}/seller/products/${productId}/source/download`);
+    const response = await authenticatedFetch(`${PUBLIC_API_BASE_URL}/seller/products/${productId}/source/download`);
     if (!response.ok) {
       throw await responseError(response, "Không thể tải tệp nguồn xuống. Vui lòng thử lại.");
     }
@@ -326,7 +326,7 @@ export const sellerApi = {
     window.URL.revokeObjectURL(url);
   },
   async downloadProductVersion(productId: string, versionId: string, fileName: string) {
-    const response = await authenticatedFetch(`${API_BASE_URL}/seller/products/${productId}/versions/${versionId}/download`);
+    const response = await authenticatedFetch(`${PUBLIC_API_BASE_URL}/seller/products/${productId}/versions/${versionId}/download`);
     if (!response.ok) {
       throw await responseError(response, "Không thể tải phiên bản xuống. Vui lòng thử lại.");
     }

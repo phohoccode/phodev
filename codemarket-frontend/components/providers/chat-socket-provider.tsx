@@ -4,7 +4,7 @@ import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import { io, type Socket } from "socket.io-client";
 import { useAuth } from "@/components/auth/auth-provider";
 import { emitChatUnreadChanged } from "@/lib/chat-state";
-import { API_ORIGIN } from "@/lib/constants";
+import { PUBLIC_API_ORIGIN } from "@/lib/constants";
 import {
   getMaintenanceErrorContext,
   MAINTENANCE_PATH,
@@ -38,7 +38,7 @@ export function ChatSocketProvider({
       return;
     }
 
-    const nextSocket = io(`${API_ORIGIN}/chat`, {
+    const nextSocket = io(`${PUBLIC_API_ORIGIN}/chat`, {
       withCredentials: true,
       transports: ["websocket", "polling"],
       reconnection: true,
