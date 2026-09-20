@@ -1,0 +1,10 @@
+# VPS-only runtime configuration and TLS material.
+.env.production
+nginx/tls.conf
+nginx/*.key
+nginx/*.crt
+nginx/*.pem
+
+# Local database dumps must never enter the repository.
+*.sql
+*.sql.gz

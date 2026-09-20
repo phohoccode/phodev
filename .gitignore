@@ -1,0 +1,2 @@
+# Never track local secret files at the monorepo root.
+.env
