@@ -21,6 +21,7 @@ import { ResetPasswordDto } from "./dto/reset-password.dto";
 import { VerifyEmailDto } from "./dto/verify-email.dto";
 import { JwtPayload } from "./interfaces/jwt-payload.interface";
 import { MailService } from "./mail.service";
+import { GoogleOAuthFlowError, GoogleOAuthStage } from "./google-oauth.error";
 
 export const ACCOUNT_BLOCKED_MESSAGE =
   "Tài khoản của bạn đã bị khóa. Vui lòng liên hệ quản trị viên.";
@@ -318,44 +319,50 @@ export class AuthService {
       throw new UnauthorizedException("Email Google chưa được xác thực");
     }
 
-    const existingUser = await this.usersService.findByEmailWithPassword(
-      profile.email,
+    const existingUser = await this.runGoogleOAuthStage("user_lookup", () =>
+      this.usersService.findByEmailWithPassword(profile.email),
     );
 
     this.assertActiveUser(existingUser);
 
     const user = existingUser
-      ? await this.prisma.user.update({
-          where: { id: existingUser.id },
-          data: {
-            googleId: existingUser.googleId ?? profile.id,
-            provider:
-              existingUser.provider === "credentials"
-                ? "credentials"
-                : "google",
-            avatarUrl: existingUser.avatarUrl ?? profile.picture,
-            fullName: existingUser.fullName ?? profile.name,
+      ? await this.runGoogleOAuthStage("user_update", () =>
+          this.prisma.user.update({
+            where: { id: existingUser.id },
+            data: {
+              googleId: existingUser.googleId ?? profile.id,
+              provider:
+                existingUser.provider === "credentials"
+                  ? "credentials"
+                  : "google",
+              avatarUrl: existingUser.avatarUrl ?? profile.picture,
+              fullName: existingUser.fullName ?? profile.name,
+              emailVerified: true,
+              emailVerifiedAt: existingUser.emailVerifiedAt ?? new Date(),
+            },
+            include: {
+              role: { select: { id: true, name: true } },
+              sellerProfile: { select: { id: true } },
+            },
+          }),
+        )
+      : await this.runGoogleOAuthStage("user_create", () =>
+          this.usersService.createUser({
+            email: profile.email,
+            fullName: profile.name,
+            avatarUrl: profile.picture,
+            passwordHash: null,
+            provider: "google",
+            googleId: profile.id,
             emailVerified: true,
-            emailVerifiedAt: existingUser.emailVerifiedAt ?? new Date(),
-          },
-          include: {
-            role: { select: { id: true, name: true } },
-            sellerProfile: { select: { id: true } },
-          },
-        })
-      : await this.usersService.createUser({
-          email: profile.email,
-          fullName: profile.name,
-          avatarUrl: profile.picture,
-          passwordHash: null,
-          provider: "google",
-          googleId: profile.id,
-          emailVerified: true,
-          emailVerifiedAt: new Date(),
-          roleName: RoleName.user,
-        });
+            emailVerifiedAt: new Date(),
+            roleName: RoleName.user,
+          }),
+        );
 
-    return this.issueTokens(this.toSafeUser(user));
+    return this.runGoogleOAuthStage("token_issue", () =>
+      this.issueTokens(this.toSafeUser(user)),
+    );
   }
 
   private async issueTokens(user: {
@@ -494,20 +501,39 @@ export class AuthService {
       throw new BadRequestException("Đăng nhập Google chưa được cấu hình.");
     }
 
-    const tokenResponse = await fetch("https://oauth2.googleapis.com/token", {
-      method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({
-        code,
-        client_id: clientId,
-        client_secret: clientSecret,
-        redirect_uri: callbackUrl,
-        grant_type: "authorization_code",
-      }),
-    });
+    let tokenResponse: Response;
+    try {
+      tokenResponse = await fetch("https://oauth2.googleapis.com/token", {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: new URLSearchParams({
+          code,
+          client_id: clientId,
+          client_secret: clientSecret,
+          redirect_uri: callbackUrl,
+          grant_type: "authorization_code",
+        }),
+      });
+    } catch (error) {
+      throw new GoogleOAuthFlowError(
+        "token_exchange",
+        "Google token endpoint request failed",
+        {
+          networkCode: this.errorCode(error),
+          cause: error,
+        },
+      );
+    }
 
     if (!tokenResponse.ok) {
-      throw new UnauthorizedException("Không thể xác thực Google");
+      throw new GoogleOAuthFlowError(
+        "token_exchange",
+        "Google token endpoint rejected the request",
+        {
+          providerStatus: tokenResponse.status,
+          providerCode: await this.googleErrorCode(tokenResponse),
+        },
+      );
     }
 
     const tokenData = (await tokenResponse.json()) as { access_token?: string };
@@ -516,13 +542,32 @@ export class AuthService {
       throw new UnauthorizedException("Google không trả về access token");
     }
 
-    const profileResponse = await fetch(
-      "https://www.googleapis.com/oauth2/v2/userinfo",
-      { headers: { Authorization: `Bearer ${tokenData.access_token}` } },
-    );
+    let profileResponse: Response;
+    try {
+      profileResponse = await fetch(
+        "https://www.googleapis.com/oauth2/v2/userinfo",
+        { headers: { Authorization: `Bearer ${tokenData.access_token}` } },
+      );
+    } catch (error) {
+      throw new GoogleOAuthFlowError(
+        "userinfo",
+        "Google userinfo endpoint request failed",
+        {
+          networkCode: this.errorCode(error),
+          cause: error,
+        },
+      );
+    }
 
     if (!profileResponse.ok) {
-      throw new UnauthorizedException("Không thể lấy thông tin Google");
+      throw new GoogleOAuthFlowError(
+        "userinfo",
+        "Google userinfo endpoint rejected the request",
+        {
+          providerStatus: profileResponse.status,
+          providerCode: await this.googleErrorCode(profileResponse),
+        },
+      );
     }
 
     return profileResponse.json() as Promise<{
@@ -532,6 +577,41 @@ export class AuthService {
       name?: string;
       picture?: string;
     }>;
+  }
+
+  private async runGoogleOAuthStage<T>(
+    stage: GoogleOAuthStage,
+    operation: () => Promise<T>,
+  ): Promise<T> {
+    try {
+      return await operation();
+    } catch (error) {
+      if (error instanceof GoogleOAuthFlowError) throw error;
+      throw new GoogleOAuthFlowError(stage, `Google login failed at ${stage}`, {
+        cause: error,
+      });
+    }
+  }
+
+  private async googleErrorCode(response: Response) {
+    const payload = (await response.json().catch(() => null)) as {
+      error?: unknown;
+    } | null;
+    const code = payload?.error;
+    return typeof code === "string" && /^[a-z0-9._-]{1,100}$/i.test(code)
+      ? code
+      : undefined;
+  }
+
+  private errorCode(error: unknown) {
+    if (!error || typeof error !== "object") return undefined;
+    const directCode = "code" in error ? error.code : undefined;
+    if (typeof directCode === "string") return directCode;
+    const cause = "cause" in error ? error.cause : undefined;
+    if (!cause || typeof cause !== "object" || !("code" in cause)) {
+      return undefined;
+    }
+    return typeof cause.code === "string" ? cause.code : undefined;
   }
 
   private addDuration(value: string): Date {

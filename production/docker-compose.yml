@@ -60,6 +60,7 @@ services:
       - "3001"
     networks:
       - internal
+      - egress
     mem_limit: 1536m
     cpus: 1.5
 
@@ -108,8 +109,11 @@ services:
         condition: service_healthy
     ports:
       - "80:80"
+      - "443:443"
     volumes:
       - ./nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./nginx/origin.crt:/etc/nginx/certs/origin.crt:ro
+      - ./nginx/origin.key:/etc/nginx/certs/origin.key:ro
     networks:
       - edge
       - internal
@@ -131,3 +135,5 @@ networks:
   internal:
     name: codemarket_internal
     internal: true
+  egress:
+    name: codemarket_egress

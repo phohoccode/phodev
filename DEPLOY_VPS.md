@@ -47,12 +47,15 @@ copied into either image.
 |---|---:|---:|---|
 | Nginx | 80 | 80 | edge + internal |
 | Frontend | 3000 | none | internal |
-| Backend | 3001 | none | internal |
+| Backend | 3001 | none | internal + egress |
 | MySQL | 3306 | none | internal |
 
 The base configuration publishes HTTP port 80 only because no origin
 certificate belongs in Git. Cloudflare should terminate public TLS and use
 Full (strict) mode with a manually installed Cloudflare Origin CA certificate.
+The backend also joins an unexposed egress bridge so provider calls such as
+Google OAuth, R2, SMTP and PayOS can reach the Internet; the database remains
+on the isolated internal network and no backend port is published to the host.
 Before production cutover, copy `production/nginx/tls.conf.example` to
 `production/nginx/tls.conf`, mount it and the certificate directory read-only,
 and publish `443:443`.

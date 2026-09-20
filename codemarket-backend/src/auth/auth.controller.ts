@@ -2,8 +2,10 @@ import {
   Body,
   Controller,
   Get,
+  HttpException,
   HttpCode,
   HttpStatus,
+  Logger,
   Patch,
   Post,
   Req,
@@ -37,6 +39,7 @@ import { ZaloMiniAppLinkDto } from './dto/zalo-miniapp-link.dto';
 import { ZaloMiniAppLoginDto } from './dto/zalo-miniapp-login.dto';
 import { ZaloMiniAppRefreshDto } from './dto/zalo-miniapp-refresh.dto';
 import { ACCOUNT_BLOCKED_MESSAGE, AuthService } from "./auth.service";
+import { GoogleOAuthFlowError } from "./google-oauth.error";
 import { ZaloAuthService } from './providers/zalo/zalo-auth.service';
 import {
   ACCESS_TOKEN_COOKIE,
@@ -48,6 +51,8 @@ import {
 @ApiTags("Auth")
 @Controller("auth")
 export class AuthController {
+  private readonly logger = new Logger(AuthController.name);
+
   constructor(
     private readonly authService: AuthService,
     private readonly configService: ConfigService,
@@ -232,18 +237,108 @@ export class AuthController {
     try {
       const auth = await this.authService.loginWithGoogle(code);
       this.setAuthCookies(response, auth.accessToken, auth.refreshToken);
+      this.logger.log(
+        JSON.stringify({
+          event: "google_oauth_callback_succeeded",
+          requestId: this.requestId(request),
+        }),
+      );
       return response.redirect(
         `${this.frontendUrl()}/auth/callback?success=true`,
       );
     } catch (error) {
       if (this.isAccountBlockedError(error)) {
+        this.logger.warn(
+          JSON.stringify(
+            this.googleOAuthFailureLog(error, request, "account_blocked"),
+          ),
+        );
         this.clearAuthCookies(response);
         return response.redirect(
           `${this.frontendUrl()}/login?error=account_blocked`,
         );
       }
+      this.logger.error(
+        JSON.stringify(this.googleOAuthFailureLog(error, request)),
+      );
       return response.redirect(`${this.frontendUrl()}/login?google=failed`);
     }
+  }
+
+  private googleOAuthFailureLog(
+    error: unknown,
+    request: Request,
+    outcome = "failed",
+  ) {
+    const flowError = error instanceof GoogleOAuthFlowError ? error : undefined;
+    const rootError = flowError?.originalError ?? error;
+    return {
+      event: "google_oauth_callback_failed",
+      requestId: this.requestId(request),
+      outcome,
+      stage: flowError?.stage ?? "unknown",
+      errorType: this.errorType(rootError),
+      errorMessage: this.safeErrorMessage(rootError),
+      status: flowError?.providerStatus ?? this.errorStatus(rootError),
+      responseCode:
+        flowError?.providerCode ??
+        flowError?.networkCode ??
+        this.errorCode(rootError),
+    };
+  }
+
+  private requestId(request: Request) {
+    const value =
+      (request as Request & { id?: string }).id ??
+      request.header("x-request-id");
+    return value && value.length <= 128 && /^[a-z0-9._:-]+$/i.test(value)
+      ? value
+      : undefined;
+  }
+
+  private errorType(error: unknown) {
+    if (error instanceof Error) return error.name;
+    return error === null ? "null" : typeof error;
+  }
+
+  private errorStatus(error: unknown) {
+    if (error instanceof HttpException) return error.getStatus();
+    if (!error || typeof error !== "object" || !("status" in error)) {
+      return undefined;
+    }
+    return typeof error.status === "number" ? error.status : undefined;
+  }
+
+  private errorCode(error: unknown) {
+    if (!error || typeof error !== "object" || !("code" in error)) {
+      return undefined;
+    }
+    const code = error.code;
+    return typeof code === "string" || typeof code === "number"
+      ? String(code).slice(0, 100)
+      : undefined;
+  }
+
+  private safeErrorMessage(error: unknown) {
+    const rawMessage =
+      error instanceof Error
+        ? error.message
+        : error && typeof error === "object" && "message" in error
+          ? String(error.message)
+          : "Unknown error";
+    return rawMessage
+      .replace(
+        /([?&](?:code|client_secret|access_token|refresh_token|id_token)=)[^&\s]+/gi,
+        "$1[REDACTED]",
+      )
+      .replace(
+        /((?:code|client_secret|access_token|refresh_token|id_token)\s*[=:]\s*)(?:"[^"]*"|'[^']*'|[^\s&,]+)/gi,
+        "$1[REDACTED]",
+      )
+      .replace(/Bearer\s+[^\s,]+/gi, "Bearer [REDACTED]")
+      .replace(/\s+/g, " ")
+      .trim()
+      .slice(0, 500);
   }
 
   private isAccountBlockedError(error: unknown) {
