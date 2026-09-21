@@ -1,19 +1,28 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+} from "react";
 import {
   Ban,
   CheckCircle2,
   Eye,
-  Loader2,
   RotateCcw,
-  Search,
   WalletCards,
   XCircle,
 } from "lucide-react";
 import { AdminLoadingState } from "@/components/admin/admin-loading-state";
 import { AdminErrorState } from "@/components/admin/admin-error-state";
 import { AdminPageHeader } from "@/components/admin/admin-page-header";
+import {
+  AdminFilterField,
+  AdminListToolbar,
+  adminFilterControlClassName,
+} from "@/components/admin/admin-list-toolbar";
 import { AdminPagination, pageMeta } from "@/components/admin/admin-pagination";
 import { StatusBadge } from "@/components/admin/status-badge";
 import { ActionMenu } from "@/components/ui/action-menu";
@@ -181,6 +190,7 @@ export default function AdminSellersPage() {
   const [search, setSearch] = useState("");
   const [q, setQ] = useState("");
   const [status, setStatus] = useState<SellerStatus | "">("");
+  const [filterStatus, setFilterStatus] = useState<SellerStatus | "">("");
   const [meta, setMeta] = useState({ page: 1, totalPages: 1, total: 0 });
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
@@ -257,11 +267,15 @@ export default function AdminSellersPage() {
   }
 
   const load = useCallback(
-    async (page = 1) => {
+    async (page = 1, nextQ = q, nextStatus = status) => {
       setLoading(true);
       setLoadError("");
       try {
-        const result = await adminApi.sellers({ q, status, page });
+        const result = await adminApi.sellers({
+          q: nextQ,
+          status: nextStatus,
+          page,
+        });
         setItems(result.items);
         setMeta(pageMeta(result));
       } catch (error) {
@@ -284,8 +298,26 @@ export default function AdminSellersPage() {
   );
 
   useEffect(() => {
-    void load(1);
-  }, [load]);
+    void load(1, "", "");
+    // Initial request only; draft filter edits stay local until submit.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  function submitFilters(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const nextQuery = search.trim();
+    setQ(nextQuery);
+    setStatus(filterStatus);
+    void load(1, nextQuery, filterStatus);
+  }
+
+  function resetFilters() {
+    setSearch("");
+    setQ("");
+    setStatus("");
+    setFilterStatus("");
+    void load(1, "", "");
+  }
 
   async function confirmPendingAction() {
     if (!pendingAction || mutationInFlightRef.current) return;
@@ -321,46 +353,40 @@ export default function AdminSellersPage() {
           "Trang quản lý danh sách người bán, trạng thái và các thao tác liên quan."
         }
         toolbar={
-          <form
-            className="grid gap-3 md:grid-cols-[1fr_240px_auto]"
-            onSubmit={(event) => {
-              event.preventDefault();
-              const nextQuery = search.trim();
-              if (nextQuery === q) void load(1);
-              else setQ(nextQuery);
-            }}
+          <AdminListToolbar
+            onSubmit={submitFilters}
+            onReset={resetFilters}
+            canReset={Boolean(search.trim() || filterStatus)}
+            loading={loading}
           >
-            <Input
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              placeholder="Tìm tên shop, slug, email..."
-            />
-            <select
-              value={status}
-              onChange={(event) =>
-                setStatus(event.target.value as SellerStatus | "")
-              }
-              className="h-12 border-2 border-black bg-white px-3 text-sm font-black uppercase shadow-brutal-sm outline-none focus:ring-4 focus:ring-acid"
-              aria-label="Lọc trạng thái người bán"
+            <AdminFilterField
+              label="Tìm kiếm"
+              className="min-w-0 flex-1 basis-full"
             >
-              {statusOptions.map((option) => (
-                <option key={option.value || "all"} value={option.value}>
-                  {option.label}
-                </option>
-              ))}
-            </select>
-            <Button type="submit" variant="pink" disabled={loading}>
-              {loading ? (
-                <Loader2
-                  aria-hidden="true"
-                  className="h-4 w-4 shrink-0 animate-spin"
-                />
-              ) : (
-                <Search aria-hidden="true" className="h-4 w-4 shrink-0" />
-              )}
-              {loading ? "Đang tìm..." : "Tìm kiếm"}
-            </Button>
-          </form>
+              <Input
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+                placeholder="Tên shop, slug, email..."
+                aria-label="Tìm người bán"
+              />
+            </AdminFilterField>
+            <AdminFilterField label="Trạng thái">
+              <select
+                value={filterStatus}
+                onChange={(event) =>
+                  setFilterStatus(event.target.value as SellerStatus | "")
+                }
+                className={adminFilterControlClassName}
+                aria-label="Lọc trạng thái người bán"
+              >
+                {statusOptions.map((option) => (
+                  <option key={option.value || "all"} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+            </AdminFilterField>
+          </AdminListToolbar>
         }
       />
 

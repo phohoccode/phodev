@@ -93,7 +93,14 @@ export const adminApi = {
   actionCounts() {
     return apiRequest<AdminActionCounts>("/admin/action-counts");
   },
-  users(params: { q?: string; page?: number } = {}) {
+  users(
+    params: {
+      q?: string;
+      status?: "active" | "blocked";
+      role?: UserRole;
+      page?: number;
+    } = {},
+  ) {
     return apiRequest<PageResult<AdminUser>>(`/admin/users${qs(params)}`, {});
   },
   updateUserStatus(id: string, status: "active" | "blocked") {
@@ -111,9 +118,7 @@ export const adminApi = {
   sellers(
     params: { q?: string; status?: SellerStatus | ""; page?: number } = {},
   ) {
-    return apiRequest<PageResult<AdminSeller>>(
-      `/admin/sellers${qs(params)}`,
-    );
+    return apiRequest<PageResult<AdminSeller>>(`/admin/sellers${qs(params)}`);
   },
   seller(id: string) {
     return apiRequest<AdminSeller>(`/admin/sellers/${id}`);
@@ -121,7 +126,10 @@ export const adminApi = {
   sellerWallet(id: string) {
     return apiRequest<SellerWallet>(`/admin/sellers/${id}/wallet`);
   },
-  walletAdjustments(sellerId: string, params: { page?: number; limit?: number } = {}) {
+  walletAdjustments(
+    sellerId: string,
+    params: { page?: number; limit?: number } = {},
+  ) {
     return apiRequest<PageResult<SellerWalletAdjustment>>(
       `/admin/sellers/${sellerId}/wallet-adjustments${qs(params)}`,
     );
@@ -144,14 +152,23 @@ export const adminApi = {
     );
   },
   async updateSellerStatus(id: string, status: SellerStatus) {
-    const result = await apiRequest<AdminSeller>(`/admin/sellers/${id}/status`, {
-      method: "PATCH",
-      body: JSON.stringify({ status }),
-    });
+    const result = await apiRequest<AdminSeller>(
+      `/admin/sellers/${id}/status`,
+      {
+        method: "PATCH",
+        body: JSON.stringify({ status }),
+      },
+    );
     notifyAdminActionCountsChanged();
     return result;
   },
-  products(params: { q?: string; page?: number } = {}) {
+  products(
+    params: {
+      q?: string;
+      status?: AdminProduct["status"];
+      page?: number;
+    } = {},
+  ) {
     return apiRequest<PageResult<AdminProduct>>(`/admin/products${qs(params)}`);
   },
   /** @deprecated Use productFileSummary and productVersionHistory. */
@@ -217,38 +234,53 @@ export const adminApi = {
     window.URL.revokeObjectURL(url);
   },
   async approveProduct(id: string) {
-    const result = await apiRequest<AdminProduct>(`/admin/products/${id}/approve`, {
-      method: "PATCH",
-    });
+    const result = await apiRequest<AdminProduct>(
+      `/admin/products/${id}/approve`,
+      {
+        method: "PATCH",
+      },
+    );
     notifyAdminActionCountsChanged();
     return result;
   },
   async rejectProduct(id: string, reason?: string) {
-    const result = await apiRequest<AdminProduct>(`/admin/products/${id}/reject`, {
-      method: "PATCH",
-      body: JSON.stringify({ reason }),
-    });
+    const result = await apiRequest<AdminProduct>(
+      `/admin/products/${id}/reject`,
+      {
+        method: "PATCH",
+        body: JSON.stringify({ reason }),
+      },
+    );
     notifyAdminActionCountsChanged();
     return result;
   },
   async hideProduct(id: string) {
-    const result = await apiRequest<AdminProduct>(`/admin/products/${id}/hide`, {
-      method: "PATCH",
-    });
+    const result = await apiRequest<AdminProduct>(
+      `/admin/products/${id}/hide`,
+      {
+        method: "PATCH",
+      },
+    );
     notifyAdminActionCountsChanged();
     return result;
   },
   async showProduct(id: string) {
-    const result = await apiRequest<AdminProduct>(`/admin/products/${id}/show`, {
-      method: "PATCH",
-    });
+    const result = await apiRequest<AdminProduct>(
+      `/admin/products/${id}/show`,
+      {
+        method: "PATCH",
+      },
+    );
     notifyAdminActionCountsChanged();
     return result;
   },
   async deleteProduct(id: string) {
-    const result = await apiRequest<{ message: string }>(`/admin/products/${id}`, {
-      method: "DELETE",
-    });
+    const result = await apiRequest<{ message: string }>(
+      `/admin/products/${id}`,
+      {
+        method: "DELETE",
+      },
+    );
     notifyAdminActionCountsChanged();
     return result;
   },
@@ -281,7 +313,7 @@ export const adminApi = {
       method: "DELETE",
     });
   },
-  orders(params: { status?: string; page?: number } = {}) {
+  orders(params: { q?: string; status?: string; page?: number } = {}) {
     return apiRequest<PageResult<AdminOrder>>(`/admin/orders${qs(params)}`, {});
   },
   manualApproveOrder(id: string, note?: string) {
@@ -295,7 +327,9 @@ export const adminApi = {
       method: "POST",
     });
   },
-  reviews(params: { q?: string; page?: number } = {}) {
+  reviews(
+    params: { q?: string; status?: "visible" | "hidden"; page?: number } = {},
+  ) {
     return apiRequest<PageResult<AdminReview>>(
       `/admin/reviews${qs(params)}`,
       {},
@@ -325,8 +359,6 @@ export const adminApi = {
       limit?: number;
       q?: string;
       status?: AdminChatReportStatus | "";
-      fromDate?: string;
-      toDate?: string;
       sortOrder?: "asc" | "desc";
     } = {},
   ) {
@@ -349,10 +381,13 @@ export const adminApi = {
     id: string,
     payload: { status: AdminChatReportStatus; adminNote?: string },
   ) {
-    const result = await apiRequest<AdminChatReport>(`/admin/chat-reports/${id}/status`, {
-      method: "PATCH",
-      body: JSON.stringify(payload),
-    });
+    const result = await apiRequest<AdminChatReport>(
+      `/admin/chat-reports/${id}/status`,
+      {
+        method: "PATCH",
+        body: JSON.stringify(payload),
+      },
+    );
     notifyAdminActionCountsChanged();
     return result;
   },
@@ -378,7 +413,6 @@ export const adminApi = {
       q?: string;
       action?: string;
       entityType?: string;
-      actorId?: string;
       fromDate?: string;
       toDate?: string;
     } = {},
@@ -394,8 +428,12 @@ export const adminApi = {
   announcements() {
     return apiRequest<{ items: Announcement[] }>("/admin/announcements");
   },
-  announcementsPage(params: { page?: number; limit?: number } = {}) {
-    return apiRequest<PageResult<Announcement>>(`/admin/announcements/page${qs(params)}`);
+  announcementsPage(
+    params: { q?: string; page?: number; limit?: number } = {},
+  ) {
+    return apiRequest<PageResult<Announcement>>(
+      `/admin/announcements/page${qs(params)}`,
+    );
   },
   announcement(id: string) {
     return apiRequest<Announcement>(`/admin/announcements/${id}`);
@@ -439,24 +477,30 @@ export const adminApi = {
       method: "DELETE",
     });
   },
-  payouts(params: { page?: number; status?: string } = {}) {
+  payouts(params: { q?: string; page?: number; status?: string } = {}) {
     return apiRequest<PageResult<PayoutRequest>>(`/admin/payouts${qs(params)}`);
   },
   payout(id: string) {
     return apiRequest<PayoutRequest>(`/admin/payouts/${id}`);
   },
   async approvePayout(id: string) {
-    const result = await apiRequest<PayoutRequest>(`/admin/payouts/${id}/approve`, {
-      method: "PATCH",
-    });
+    const result = await apiRequest<PayoutRequest>(
+      `/admin/payouts/${id}/approve`,
+      {
+        method: "PATCH",
+      },
+    );
     notifyAdminActionCountsChanged();
     return result;
   },
   async rejectPayout(id: string, adminNote?: string) {
-    const result = await apiRequest<PayoutRequest>(`/admin/payouts/${id}/reject`, {
-      method: "PATCH",
-      body: JSON.stringify({ adminNote }),
-    });
+    const result = await apiRequest<PayoutRequest>(
+      `/admin/payouts/${id}/reject`,
+      {
+        method: "PATCH",
+        body: JSON.stringify({ adminNote }),
+      },
+    );
     notifyAdminActionCountsChanged();
     return result;
   },
@@ -470,13 +514,16 @@ export const adminApi = {
     proof: File,
   ) {
     const body = new FormData();
-    body.set('proof', proof);
-    body.set('payoutReference', payload.payoutReference ?? '');
-    body.set('adminNote', payload.adminNote ?? '');
-    const result = await apiRequest<PayoutRequest>(`/admin/payouts/${id}/mark-paid`, {
-      method: "PATCH",
-      body,
-    });
+    body.set("proof", proof);
+    body.set("payoutReference", payload.payoutReference ?? "");
+    body.set("adminNote", payload.adminNote ?? "");
+    const result = await apiRequest<PayoutRequest>(
+      `/admin/payouts/${id}/mark-paid`,
+      {
+        method: "PATCH",
+        body,
+      },
+    );
     notifyAdminActionCountsChanged();
     return result;
   },
@@ -488,7 +535,9 @@ export const adminApi = {
     notifyAdminActionCountsChanged();
     return result;
   },
-  pendingSellerTransactions(params: { page?: number; limit?: number } = {}) {
+  pendingSellerTransactions(
+    params: { q?: string; status?: string; page?: number; limit?: number } = {},
+  ) {
     return apiRequest<PageResult<SellerTransaction>>(
       `/admin/seller-transactions/pending${qs(params)}`,
     );
@@ -510,7 +559,12 @@ export const adminApi = {
     return result;
   },
   refunds(
-    params: { page?: number; limit?: number; status?: RefundStatus | "" } = {},
+    params: {
+      q?: string;
+      page?: number;
+      limit?: number;
+      status?: RefundStatus | "";
+    } = {},
   ) {
     return apiRequest<RefundPage>(`/admin/refunds${qs(params)}`);
   },

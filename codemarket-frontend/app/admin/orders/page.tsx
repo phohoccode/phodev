@@ -1,7 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import { CheckCircle2, Filter, Loader2, XCircle } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { FormEvent } from "react";
+import { CheckCircle2, XCircle } from "lucide-react";
+import {
+  AdminFilterField,
+  AdminListToolbar,
+  adminFilterControlClassName,
+} from "@/components/admin/admin-list-toolbar";
 import { AdminEmptyState } from "@/components/admin/admin-empty-state";
 import { AdminErrorState } from "@/components/admin/admin-error-state";
 import { AdminLoadingState } from "@/components/admin/admin-loading-state";
@@ -13,6 +19,7 @@ import { ActionMenu } from "@/components/ui/action-menu";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { ConfirmationSummary } from "@/components/ui/confirmation-summary";
 import { Toast } from "@/components/ui/toast";
+import { Input } from "@/components/ui/input";
 import { adminApi } from "@/lib/admin";
 import { formatCurrency } from "@/lib/utils";
 import type { AdminOrder } from "@/types/admin";
@@ -20,6 +27,9 @@ import type { AdminOrder } from "@/types/admin";
 export default function AdminOrdersPage() {
   const [items, setItems] = useState<AdminOrder[]>([]);
   const [status, setStatus] = useState("");
+  const [q, setQ] = useState("");
+  const appliedQRef = useRef("");
+  const appliedStatusRef = useRef("");
   const [meta, setMeta] = useState({ page: 1, totalPages: 1, total: 0 });
   const [message, setMessage] = useState("");
   const [messageType, setMessageType] = useState<"success" | "error">("error");
@@ -31,7 +41,10 @@ export default function AdminOrdersPage() {
   const [loadError, setLoadError] = useState("");
 
   const load = useCallback(
-    async (nextPage = 1, options?: { filtering?: boolean }) => {
+    async (
+      nextPage = 1,
+      options?: { filtering?: boolean; q?: string; status?: string },
+    ) => {
       if (options?.filtering) {
         setFiltering(true);
       } else {
@@ -39,7 +52,11 @@ export default function AdminOrdersPage() {
       }
       setLoadError("");
       try {
-        const result = await adminApi.orders({ status, page: nextPage });
+        const result = await adminApi.orders({
+          q: options?.q ?? appliedQRef.current,
+          status: options?.status ?? appliedStatusRef.current,
+          page: nextPage,
+        });
         setItems(result.items);
         setMeta(pageMeta(result));
       } catch (error) {
@@ -53,12 +70,14 @@ export default function AdminOrdersPage() {
         setFiltering(false);
       }
     },
-    [status],
+    [],
   );
 
   useEffect(() => {
-    void load(1);
-  }, [load]);
+    void load(1, { q: "", status: "" });
+    // The initial request must not rerun on every draft filter edit.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   async function approveSelectedOrder() {
     if (!selectedOrder) return;
@@ -103,6 +122,25 @@ export default function AdminOrdersPage() {
     }
   }
 
+  function submitFilters(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    appliedQRef.current = q.trim();
+    appliedStatusRef.current = status;
+    void load(1, {
+      filtering: true,
+      q: appliedQRef.current,
+      status: appliedStatusRef.current,
+    });
+  }
+
+  function resetFilters() {
+    setQ("");
+    setStatus("");
+    appliedQRef.current = "";
+    appliedStatusRef.current = "";
+    void load(1, { filtering: true, q: "", status: "" });
+  }
+
   const isBusy = loading || filtering;
 
   return (
@@ -111,36 +149,38 @@ export default function AdminOrdersPage() {
         title="Quản lý đơn hàng"
         description="Xem, lọc và quản lý các đơn hàng của người dùng."
         toolbar={
-          <div className="flex flex-wrap gap-3">
-            <select
-              value={status}
-              onChange={(event) => setStatus(event.target.value)}
-              className="neo-select max-w-xs"
-              disabled={isBusy}
+          <AdminListToolbar
+            onSubmit={submitFilters}
+            onReset={resetFilters}
+            canReset={Boolean(q.trim() || status)}
+            loading={isBusy}
+          >
+            <AdminFilterField
+              label="Tìm kiếm"
+              className="min-w-0 flex-1 basis-full"
             >
-              <option value="">Tất cả</option>
-              <option value="pending">Chờ xử lý</option>
-              <option value="paid">Đã thanh toán</option>
-              <option value="cancelled">Đã hủy</option>
-              <option value="refunded">Đã hoàn tiền</option>
-            </select>
-            <Button
-              type="button"
-              variant="pink"
-              disabled={isBusy}
-              onClick={() => load(1, { filtering: true })}
-            >
-              {filtering ? (
-                <Loader2
-                  aria-hidden="true"
-                  className="h-4 w-4 shrink-0 animate-spin"
-                />
-              ) : (
-                <Filter aria-hidden="true" className="h-4 w-4 shrink-0" />
-              )}
-              {filtering ? "Đang lọc..." : "Lọc"}
-            </Button>
-          </div>
+              <Input
+                value={q}
+                onChange={(event) => setQ(event.target.value)}
+                placeholder="Mã đơn, email, sản phẩm..."
+                aria-label="Tìm đơn hàng"
+              />
+            </AdminFilterField>
+            <AdminFilterField label="Trạng thái">
+              <select
+                value={status}
+                onChange={(event) => setStatus(event.target.value)}
+                className={adminFilterControlClassName}
+                aria-label="Lọc trạng thái đơn hàng"
+              >
+                <option value="">Tất cả trạng thái</option>
+                <option value="pending">Chờ xử lý</option>
+                <option value="paid">Đã thanh toán</option>
+                <option value="cancelled">Đã hủy</option>
+                <option value="refunded">Đã hoàn tiền</option>
+              </select>
+            </AdminFilterField>
+          </AdminListToolbar>
         }
       />
       {(loading || filtering) && items.length === 0 && !loadError ? (
@@ -151,7 +191,13 @@ export default function AdminOrdersPage() {
           onRetry={() => load(meta.page)}
         />
       ) : !loading && !filtering && items.length === 0 ? (
-        <AdminEmptyState title="Chưa có đơn hàng nào." />
+        <AdminEmptyState
+          title={
+            q.trim() || status
+              ? "Không tìm thấy kết quả phù hợp."
+              : "Chưa có đơn hàng nào."
+          }
+        />
       ) : (
         <div className="grid gap-4">
           {items.map((order) => (

@@ -1,9 +1,14 @@
 import { ApiPropertyOptional } from "@nestjs/swagger";
 import { RefundStatus } from "@prisma/client";
 import { Type } from "class-transformer";
-import { IsEnum, IsInt, IsOptional, Max, Min } from "class-validator";
+import { IsEnum, IsInt, IsOptional, IsString, Max, Min } from "class-validator";
 
 export class RefundQueryDto {
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  q?: string;
+
   @ApiPropertyOptional({ enum: RefundStatus })
   @IsOptional()
   @IsEnum(RefundStatus)

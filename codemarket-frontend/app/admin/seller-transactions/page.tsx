@@ -1,16 +1,22 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
 import { CheckCircle2, CirclePause } from "lucide-react";
 import { AdminLoadingState } from "@/components/admin/admin-loading-state";
 import { AdminPageHeader } from "@/components/admin/admin-page-header";
+import {
+  AdminFilterField,
+  AdminListToolbar,
+  adminFilterControlClassName,
+} from "@/components/admin/admin-list-toolbar";
 import { StatusBadge } from "@/components/admin/status-badge";
 import { Button } from "@/components/ui/button";
 import { ActionMenu } from "@/components/ui/action-menu";
-import { Pagination } from "@/components/ui/pagination";
+import { AdminPagination } from "@/components/admin/admin-pagination";
 import { ConfirmationSummary } from "@/components/ui/confirmation-summary";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Toast } from "@/components/ui/toast";
+import { Input } from "@/components/ui/input";
 import { adminApi } from "@/lib/admin";
 import { getStatusLabel } from "@/lib/status-presentation";
 import { formatCurrency } from "@/lib/utils";
@@ -22,6 +28,10 @@ export default function AdminSellerTransactionsPage() {
     transaction: SellerTransaction;
   } | null>(null);
   const [items, setItems] = useState<SellerTransaction[]>([]);
+  const [q, setQ] = useState("");
+  const [status, setStatus] = useState("");
+  const appliedQRef = useRef("");
+  const appliedStatusRef = useRef("");
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [loading, setLoading] = useState(true);
@@ -29,11 +39,17 @@ export default function AdminSellerTransactionsPage() {
   const [message, setMessage] = useState("");
   const [toastType, setToastType] = useState<"success" | "error">("success");
 
-  async function load() {
+  async function load(
+    nextPage = page,
+    nextQ = appliedQRef.current,
+    nextStatus = appliedStatusRef.current,
+  ) {
     setLoading(true);
     try {
       const result = await adminApi.pendingSellerTransactions({
-        page,
+        q: nextQ.trim() || undefined,
+        status: nextStatus || undefined,
+        page: nextPage,
         limit: 20,
       });
       setItems(result.items);
@@ -52,8 +68,27 @@ export default function AdminSellerTransactionsPage() {
   }
 
   useEffect(() => {
-    void load();
-  }, [page]);
+    void load(1);
+    // Initial request only; draft filter edits stay local until submit.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  function submitFilters(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    appliedQRef.current = q.trim();
+    appliedStatusRef.current = status;
+    setPage(1);
+    void load(1, appliedQRef.current, appliedStatusRef.current);
+  }
+
+  function resetFilters() {
+    setQ("");
+    setStatus("");
+    appliedQRef.current = "";
+    appliedStatusRef.current = "";
+    setPage(1);
+    void load(1);
+  }
 
   function showToast(text: string, type: "success" | "error") {
     setToastType(type);
@@ -103,6 +138,39 @@ export default function AdminSellerTransactionsPage() {
         title="Giao dịch chờ duyệt"
         description={
           "Duyệt doanh thu đã thanh toán từ trạng thái đang chờ sang khả dụng cho người bán."
+        }
+        toolbar={
+          <AdminListToolbar
+            onSubmit={submitFilters}
+            onReset={resetFilters}
+            canReset={Boolean(q.trim() || status)}
+            loading={loading}
+            submitLabel="Lọc"
+          >
+            <AdminFilterField
+              label="Tìm kiếm"
+              className="min-w-0 flex-1 basis-full"
+            >
+              <Input
+                value={q}
+                onChange={(event) => setQ(event.target.value)}
+                placeholder="Mã giao dịch, đơn hàng, sản phẩm, người bán..."
+                aria-label="Tìm giao dịch chờ duyệt"
+              />
+            </AdminFilterField>
+            <AdminFilterField label="Trạng thái">
+              <select
+                value={status}
+                onChange={(event) => setStatus(event.target.value)}
+                className={adminFilterControlClassName}
+                aria-label="Lọc trạng thái giao dịch"
+              >
+                <option value="">Đang chờ và giữ tiền</option>
+                <option value="pending">Đang chờ</option>
+                <option value="held">Đang giữ</option>
+              </select>
+            </AdminFilterField>
+          </AdminListToolbar>
         }
       />
 
@@ -278,15 +346,20 @@ export default function AdminSellerTransactionsPage() {
 
         {!items.length && !loading ? (
           <div className="p-6 text-center font-black uppercase text-muted">
-            Không có giao dịch chờ duyệt.
+            {q.trim() || status
+              ? "Không tìm thấy giao dịch phù hợp."
+              : "Không có giao dịch chờ duyệt."}
           </div>
         ) : null}
         {!loading ? (
-          <Pagination
+          <AdminPagination
             page={page}
             totalPages={totalPages}
             disabled={loading}
-            onPageChange={setPage}
+            onPageChange={(nextPage) => {
+              setPage(nextPage);
+              void load(nextPage);
+            }}
           />
         ) : null}
       </section>

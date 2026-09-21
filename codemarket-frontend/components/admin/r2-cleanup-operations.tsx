@@ -7,6 +7,7 @@ import {
   CheckCircle2,
   Clock3,
   Eye,
+  Filter,
   HardDrive,
   RefreshCw,
   RotateCcw,
@@ -491,7 +492,8 @@ export function R2CleanupOperations() {
 
       <form
         onSubmit={applyFilters}
-        className="neo-card grid gap-4 bg-white p-4 sm:grid-cols-2 xl:grid-cols-4"
+        aria-label="Bộ lọc dọn dẹp R2"
+        className="neo-card grid gap-3 bg-white p-3 sm:grid-cols-2 sm:p-4 xl:grid-cols-4"
       >
         <SelectField
           label="Trạng thái"
@@ -584,16 +586,18 @@ export function R2CleanupOperations() {
           }
         />
         <div className="flex flex-col gap-3 sm:col-span-2 sm:flex-row xl:col-span-4">
-          <Button type="submit" variant="yellow" disabled={loading}>
-            Áp dụng bộ lọc
+          <Button type="submit" variant="pink" disabled={loading}>
+            <Filter aria-hidden="true" className="h-4 w-4" />
+            Lọc
           </Button>
           <Button
             type="button"
-            variant="secondary"
+            variant="ghost"
             onClick={clearFilters}
             disabled={loading}
           >
-            Xóa bộ lọc
+            <RotateCcw aria-hidden="true" className="h-4 w-4" />
+            Xóa lọc
           </Button>
           <Button
             type="button"
@@ -877,7 +881,7 @@ function SelectField({
       <select
         value={value}
         onChange={(event) => onChange(event.target.value)}
-        className="neo-input"
+        className="neo-select min-w-0 w-full sm:w-52"
       >
         {emptyLabel ? <option value="">{emptyLabel}</option> : null}
         {options.map((option) => (

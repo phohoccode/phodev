@@ -11,7 +11,12 @@ import {
   StreamableFile,
   UseGuards,
 } from "@nestjs/common";
-import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiTags } from "@nestjs/swagger";
+import {
+  ApiBearerAuth,
+  ApiOkResponse,
+  ApiOperation,
+  ApiTags,
+} from "@nestjs/swagger";
 import { RoleName } from "@prisma/client";
 import { CurrentUser } from "../common/decorators/current-user.decorator";
 import { Roles } from "../common/decorators/roles.decorator";
@@ -23,7 +28,10 @@ import {
   AdminChatReportQueryDto,
 } from "./dto/admin-chat-report-query.dto";
 import { AdminQueryDto } from "./dto/admin-query.dto";
+import { AdminProductQueryDto } from "./dto/admin-product-query.dto";
+import { AdminReviewQueryDto } from "./dto/admin-review-query.dto";
 import { AdminSellerQueryDto } from "./dto/admin-seller-query.dto";
+import { AdminUserQueryDto } from "./dto/admin-user-query.dto";
 import { AuditLogQueryDto } from "./dto/audit-log-query.dto";
 import { CreateCategoryDto, UpdateCategoryDto } from "./dto/category.dto";
 import { LockChatConversationDto } from "./dto/lock-chat-conversation.dto";
@@ -56,7 +64,7 @@ export class AdminController {
     return this.adminService.actionCounts();
   }
 
-  @Get("users") users(@Query() query: AdminQueryDto) {
+  @Get("users") users(@Query() query: AdminUserQueryDto) {
     return this.adminService.users(query);
   }
   @Get("users/:id") user(@Param("id") id: string) {
@@ -99,7 +107,7 @@ export class AdminController {
     return this.adminService.updateSellerStatus(actorId, id, dto);
   }
 
-  @Get("products") products(@Query() query: AdminQueryDto) {
+  @Get("products") products(@Query() query: AdminProductQueryDto) {
     return this.adminService.products(query);
   }
 
@@ -112,7 +120,8 @@ export class AdminController {
   @Get("products/:id/files")
   @ApiOperation({
     summary: "Legacy: inspect all retained files for an Admin product",
-    description: "Preserved for compatibility. New clients should load /files/current and cursor-paginated /versions.",
+    description:
+      "Preserved for compatibility. New clients should load /files/current and cursor-paginated /versions.",
     deprecated: true,
   })
   inspectProductFiles(@Param("id") id: string) {
@@ -120,13 +129,17 @@ export class AdminController {
   }
 
   @Get("products/:id/files/current")
-  @ApiOperation({ summary: "Inspect current source metadata for an Admin product" })
+  @ApiOperation({
+    summary: "Inspect current source metadata for an Admin product",
+  })
   inspectCurrentProductFile(@Param("id") id: string) {
     return this.adminService.productFileSummary(id);
   }
 
   @Get("products/:id/versions")
-  @ApiOperation({ summary: "Inspect retained previous versions with cursor pagination" })
+  @ApiOperation({
+    summary: "Inspect retained previous versions with cursor pagination",
+  })
   @ApiOkResponse({ type: ProductVersionHistoryCursorPageDto })
   inspectProductVersionHistory(
     @Param("id") id: string,
@@ -230,7 +243,7 @@ export class AdminController {
     return this.adminService.order(id);
   }
 
-  @Get("reviews") reviews(@Query() query: AdminQueryDto) {
+  @Get("reviews") reviews(@Query() query: AdminReviewQueryDto) {
     return this.adminService.reviews(query);
   }
   @Patch("reviews/:id/hide") hideReview(

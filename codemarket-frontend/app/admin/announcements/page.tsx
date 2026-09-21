@@ -1,6 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import {
+  FormEvent,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { AdminLoadingState } from "@/components/admin/admin-loading-state";
 import { Bell, Pencil, Plus, Trash2 } from "lucide-react";
 import { adminApi } from "@/lib/admin";
@@ -8,11 +15,15 @@ import { cn } from "@/lib/utils";
 import type { Announcement, AnnouncementType } from "@/types/admin";
 import { Button } from "@/components/ui/button";
 import { ActionMenu } from "@/components/ui/action-menu";
-import { Pagination } from "@/components/ui/pagination";
+import { AdminPagination } from "@/components/admin/admin-pagination";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
 import { Toast } from "@/components/ui/toast";
 import { AdminPageHeader } from "@/components/admin/admin-page-header";
+import {
+  AdminFilterField,
+  AdminListToolbar,
+} from "@/components/admin/admin-list-toolbar";
 import { StatusBadge } from "@/components/admin/status-badge";
 
 type FormState = {
@@ -73,6 +84,8 @@ function getErrorMessage(error: unknown) {
 
 export default function AdminAnnouncementsPage() {
   const [items, setItems] = useState<Announcement[]>([]);
+  const [q, setQ] = useState("");
+  const appliedQRef = useRef("");
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [form, setForm] = useState<FormState>(initialForm);
@@ -101,10 +114,11 @@ export default function AdminAnnouncementsPage() {
     [items],
   );
 
-  const loadData = useCallback(async (nextPage = 1) => {
+  const loadData = useCallback(async (nextPage = 1, nextQ = "") => {
     setLoading(true);
     try {
       const response = await adminApi.announcementsPage({
+        q: nextQ.trim() || undefined,
         page: nextPage,
         limit: 20,
       });
@@ -119,7 +133,7 @@ export default function AdminAnnouncementsPage() {
   }, []);
 
   useEffect(() => {
-    void loadData(1);
+    void loadData(1, "");
   }, [loadData]);
 
   useEffect(() => {
@@ -146,7 +160,7 @@ export default function AdminAnnouncementsPage() {
     return "";
   }
 
-  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const error = validateForm();
     if (error) {
@@ -185,6 +199,18 @@ export default function AdminAnnouncementsPage() {
     } finally {
       setSaving(false);
     }
+  }
+
+  function submitFilters(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    appliedQRef.current = q.trim();
+    void loadData(1, appliedQRef.current);
+  }
+
+  function resetFilters() {
+    setQ("");
+    appliedQRef.current = "";
+    void loadData(1, "");
   }
 
   function handleEdit(item: Announcement) {
@@ -385,6 +411,26 @@ export default function AdminAnnouncementsPage() {
         </div>
       </form>
 
+      <AdminListToolbar
+        onSubmit={submitFilters}
+        onReset={resetFilters}
+        canReset={Boolean(q.trim())}
+        loading={loading}
+        submitLabel="Tìm kiếm"
+      >
+        <AdminFilterField
+          label="Tìm kiếm"
+          className="min-w-0 flex-1 basis-full"
+        >
+          <Input
+            value={q}
+            onChange={(event) => setQ(event.target.value)}
+            placeholder="Tiêu đề hoặc nội dung thông báo..."
+            aria-label="Tìm thông báo"
+          />
+        </AdminFilterField>
+      </AdminListToolbar>
+
       <div className="neo-card overflow-hidden bg-white">
         <div className="border-b-2 border-black p-5">
           <h2 className="text-xl font-black uppercase text-black">
@@ -398,7 +444,9 @@ export default function AdminAnnouncementsPage() {
           </div>
         ) : sortedItems.length === 0 ? (
           <div className="p-5 text-sm font-black uppercase text-muted">
-            Chưa có thông báo hệ thống.
+            {q.trim()
+              ? "Không tìm thấy thông báo phù hợp."
+              : "Chưa có thông báo hệ thống."}
           </div>
         ) : (
           <div className="overflow-x-auto">
@@ -508,11 +556,13 @@ export default function AdminAnnouncementsPage() {
           Đang cập nhật danh sách thông báo...
         </p>
       ) : null}
-      <Pagination
+      <AdminPagination
         page={page}
         totalPages={totalPages}
         disabled={loading}
-        onPageChange={(nextPage) => void loadData(nextPage)}
+        onPageChange={(nextPage) =>
+          void loadData(nextPage, appliedQRef.current)
+        }
       />
 
       <ConfirmDialog

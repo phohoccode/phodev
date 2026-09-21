@@ -1945,6 +1945,7 @@ export class WalletService {
 
   async listPendingSellerTransactions(query: WalletQueryDto) {
     const { page, limit, skip } = this.page(query);
+    const search = query.q?.trim();
     const where = {
       type: SellerTransactionType.sale,
       status:
@@ -1958,6 +1959,19 @@ export class WalletService {
                   SellerTransactionStatus.held,
                 ],
               },
+      ...(search
+        ? {
+            OR: [
+              { id: { contains: search } },
+              { seller: { shopName: { contains: search } } },
+              { seller: { slug: { contains: search } } },
+              { order: { orderNumber: { contains: search } } },
+              { orderItem: { productTitle: { contains: search } } },
+              { order: { user: { email: { contains: search } } } },
+              { order: { user: { fullName: { contains: search } } } },
+            ],
+          }
+        : {}),
     };
     const [items, total] = await Promise.all([
       this.prisma.sellerTransaction.findMany({
@@ -1995,6 +2009,17 @@ export class WalletService {
     }
     const finalWhere = {
       ...where,
+      ...(query.q
+        ? {
+            OR: [
+              { id: { contains: query.q } },
+              { payoutReference: { contains: query.q } },
+              { seller: { shopName: { contains: query.q } } },
+              { seller: { slug: { contains: query.q } } },
+              { seller: { user: { email: { contains: query.q } } } },
+            ],
+          }
+        : {}),
       ...(query.status === "reconciliation"
         ? { issue: { status: "OPEN" as const } }
         : query.status

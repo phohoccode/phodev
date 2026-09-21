@@ -1,15 +1,19 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { Filter, Loader2 } from "lucide-react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { AdminEmptyState } from "@/components/admin/admin-empty-state";
 import { AdminErrorState } from "@/components/admin/admin-error-state";
 import { AdminLoadingState } from "@/components/admin/admin-loading-state";
 import { AdminPageHeader } from "@/components/admin/admin-page-header";
+import {
+  AdminFilterField,
+  AdminListToolbar,
+  adminFilterControlClassName,
+} from "@/components/admin/admin-list-toolbar";
 import Link from "next/link";
 import { AdminPagination, pageMeta } from "@/components/admin/admin-pagination";
 import { StatusBadge } from "@/components/admin/status-badge";
-import { Button, buttonClassName } from "@/components/ui/button";
+import { buttonClassName } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Toast } from "@/components/ui/toast";
 import { productReportApi } from "@/lib/marketplace";
@@ -19,18 +23,24 @@ export default function AdminProductReportsPage() {
   const [items, setItems] = useState<ProductReport[]>([]);
   const [q, setQ] = useState("");
   const [status, setStatus] = useState<ProductReportStatus | "">("");
+  const appliedQRef = useRef("");
+  const appliedStatusRef = useRef<ProductReportStatus | "">("");
   const [meta, setMeta] = useState({ page: 1, totalPages: 1, total: 0 });
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [message, setMessage] = useState("");
 
-  async function load(nextPage = 1) {
+  async function load(
+    nextPage = 1,
+    nextQ = appliedQRef.current,
+    nextStatus = appliedStatusRef.current,
+  ) {
     try {
       setLoading(true);
       setLoadError("");
       const result = await productReportApi.adminList({
-        q,
-        status: status || undefined,
+        q: nextQ.trim() || undefined,
+        status: nextStatus || undefined,
         page: nextPage,
       });
       setItems(result.items);
@@ -55,41 +65,61 @@ export default function AdminProductReportsPage() {
     void load(1);
   }, []);
 
+  function submitFilters(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    appliedQRef.current = q.trim();
+    appliedStatusRef.current = status;
+    void load(1, appliedQRef.current, appliedStatusRef.current);
+  }
+
+  function resetFilters() {
+    setQ("");
+    setStatus("");
+    appliedQRef.current = "";
+    appliedStatusRef.current = "";
+    void load(1);
+  }
+
   return (
     <div>
       <AdminPageHeader
         title="Báo cáo sản phẩm"
         description="Quản lý báo cáo sản phẩm từ khách hàng"
         toolbar={
-          <div className="grid gap-3 md:grid-cols-[1fr_220px_auto]">
-            <Input
-              value={q}
-              onChange={(event) => setQ(event.target.value)}
-              placeholder="Tìm sản phẩm, người bán hoặc người dùng"
-            />
-            <select
-              value={status}
-              disabled={loading}
-              onChange={(event) =>
-                setStatus(event.target.value as ProductReportStatus | "")
-              }
-              className="border-2 border-black bg-white px-3 py-3 font-bold shadow-brutal-sm outline-none focus:ring-4 focus:ring-acid"
+          <AdminListToolbar
+            onSubmit={submitFilters}
+            onReset={resetFilters}
+            canReset={Boolean(q.trim() || status)}
+            loading={loading}
+          >
+            <AdminFilterField
+              label="Tìm kiếm"
+              className="min-w-0 flex-1 basis-full"
             >
-              <option value="">Tất cả trạng thái</option>
-              <option value="pending">Chờ xử lý</option>
-              <option value="reviewing">Đang xem xét</option>
-              <option value="resolved">Đã xử lý</option>
-              <option value="rejected">Từ chối</option>
-            </select>
-            <Button type="button" disabled={loading} onClick={() => load(1)}>
-              {loading ? (
-                <Loader2 aria-hidden="true" className="h-4 w-4 shrink-0 animate-spin" />
-              ) : (
-                <Filter aria-hidden="true" className="h-4 w-4 shrink-0" />
-              )}
-              {loading ? "Đang lọc..." : "Lọc"}
-            </Button>
-          </div>
+              <Input
+                value={q}
+                onChange={(event) => setQ(event.target.value)}
+                placeholder="Sản phẩm, người bán, email..."
+                aria-label="Tìm báo cáo sản phẩm"
+              />
+            </AdminFilterField>
+            <AdminFilterField label="Trạng thái">
+              <select
+                value={status}
+                onChange={(event) =>
+                  setStatus(event.target.value as ProductReportStatus | "")
+                }
+                className={adminFilterControlClassName}
+                aria-label="Lọc trạng thái báo cáo"
+              >
+                <option value="">Tất cả trạng thái</option>
+                <option value="pending">Chờ xử lý</option>
+                <option value="reviewing">Đang xem xét</option>
+                <option value="resolved">Đã xử lý</option>
+                <option value="rejected">Từ chối</option>
+              </select>
+            </AdminFilterField>
+          </AdminListToolbar>
         }
       />
 
@@ -103,7 +133,13 @@ export default function AdminProductReportsPage() {
         />
       ) : null}
       {!loading && !loadError && items.length === 0 ? (
-        <AdminEmptyState title="Chưa có báo cáo sản phẩm." />
+        <AdminEmptyState
+          title={
+            q.trim() || status
+              ? "Không tìm thấy kết quả phù hợp."
+              : "Chưa có báo cáo sản phẩm."
+          }
+        />
       ) : null}
 
       <div className="grid gap-4">
@@ -137,7 +173,10 @@ export default function AdminProductReportsPage() {
       </div>
 
       {loading && items.length > 0 ? (
-        <p className="mt-3 text-sm font-black uppercase text-muted" role="status">
+        <p
+          className="mt-3 text-sm font-black uppercase text-muted"
+          role="status"
+        >
           Đang cập nhật báo cáo...
         </p>
       ) : null}
@@ -147,7 +186,11 @@ export default function AdminProductReportsPage() {
           onRetry={() => void load(meta.page)}
         />
       ) : null}
-      <AdminPagination {...meta} disabled={loading} onPageChange={load} />
+      <AdminPagination
+        {...meta}
+        disabled={loading}
+        onPageChange={(page) => load(page)}
+      />
       <Toast message={message} type="error" />
     </div>
   );

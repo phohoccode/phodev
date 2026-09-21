@@ -1,7 +1,12 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import { Eye, EyeOff, Loader2, Search, Trash2 } from "lucide-react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { Eye, EyeOff, Trash2 } from "lucide-react";
+import {
+  AdminFilterField,
+  AdminListToolbar,
+  adminFilterControlClassName,
+} from "@/components/admin/admin-list-toolbar";
 import { AdminLoadingState } from "@/components/admin/admin-loading-state";
 import { AdminErrorState } from "@/components/admin/admin-error-state";
 import { AdminPageHeader } from "@/components/admin/admin-page-header";
@@ -28,6 +33,9 @@ type PendingAction = {
 export default function AdminReviewsPage() {
   const [items, setItems] = useState<AdminReview[]>([]);
   const [q, setQ] = useState("");
+  const [status, setStatus] = useState<"visible" | "hidden" | "">("");
+  const appliedQRef = useRef("");
+  const appliedStatusRef = useRef<"visible" | "hidden" | "">("");
   const [meta, setMeta] = useState({ page: 1, totalPages: 1, total: 0 });
   const [message, setMessage] = useState("");
   const [loadError, setLoadError] = useState("");
@@ -38,11 +46,19 @@ export default function AdminReviewsPage() {
     null,
   );
 
-  async function load(nextPage = meta.page) {
+  async function load(
+    nextPage = meta.page,
+    nextQ = appliedQRef.current,
+    nextStatus = appliedStatusRef.current,
+  ) {
     try {
       setLoading(true);
       setLoadError("");
-      const result = await adminApi.reviews({ q, page: nextPage });
+      const result = await adminApi.reviews({
+        q: nextQ.trim() || undefined,
+        status: nextStatus || undefined,
+        page: nextPage,
+      });
       setItems(result.items);
       setMeta(pageMeta(result));
     } catch (error) {
@@ -97,30 +113,59 @@ export default function AdminReviewsPage() {
     void load(1);
   }, []);
 
+  function submitFilters(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    appliedQRef.current = q.trim();
+    appliedStatusRef.current = status;
+    void load(1, appliedQRef.current, appliedStatusRef.current);
+  }
+
+  function resetFilters() {
+    setQ("");
+    setStatus("");
+    appliedQRef.current = "";
+    appliedStatusRef.current = "";
+    void load(1);
+  }
+
   return (
     <div>
       <AdminPageHeader
         title="Đánh giá"
         description="Quản lý đánh giá sản phẩm từ khách hàng"
         toolbar={
-          <div className="grid gap-3 sm:grid-cols-[1fr_auto]">
-            <Input
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-              placeholder="Tìm nội dung đánh giá"
-            />
-            <Button type="button" disabled={loading} onClick={() => load(1)}>
-              {loading ? (
-                <Loader2
-                  aria-hidden="true"
-                  className="h-4 w-4 shrink-0 animate-spin"
-                />
-              ) : (
-                <Search aria-hidden="true" className="h-4 w-4 shrink-0" />
-              )}
-              {loading ? "Đang tìm..." : "Tìm kiếm"}
-            </Button>
-          </div>
+          <AdminListToolbar
+            onSubmit={submitFilters}
+            onReset={resetFilters}
+            canReset={Boolean(q.trim() || status)}
+            loading={loading}
+          >
+            <AdminFilterField
+              label="Tìm kiếm"
+              className="min-w-0 flex-1 basis-full"
+            >
+              <Input
+                value={q}
+                onChange={(event) => setQ(event.target.value)}
+                placeholder="Nội dung, sản phẩm, email..."
+                aria-label="Tìm đánh giá"
+              />
+            </AdminFilterField>
+            <AdminFilterField label="Trạng thái">
+              <select
+                value={status}
+                onChange={(event) =>
+                  setStatus(event.target.value as "visible" | "hidden" | "")
+                }
+                className={adminFilterControlClassName}
+                aria-label="Lọc trạng thái đánh giá"
+              >
+                <option value="">Tất cả trạng thái</option>
+                <option value="visible">Đang hiển thị</option>
+                <option value="hidden">Đã ẩn</option>
+              </select>
+            </AdminFilterField>
+          </AdminListToolbar>
         }
       />
 
@@ -136,7 +181,9 @@ export default function AdminReviewsPage() {
       {!loading && !loadError && items.length === 0 ? (
         <div className="neo-card bg-white p-6">
           <p className="font-black uppercase text-black">
-            Không có đánh giá nào.
+            {q.trim() || status
+              ? "Không tìm thấy kết quả phù hợp."
+              : "Không có đánh giá nào."}
           </p>
         </div>
       ) : null}
@@ -210,7 +257,11 @@ export default function AdminReviewsPage() {
           Đang cập nhật đánh giá...
         </p>
       ) : null}
-      <AdminPagination {...meta} disabled={loading} onPageChange={load} />
+      <AdminPagination
+        {...meta}
+        disabled={loading}
+        onPageChange={(page) => load(page)}
+      />
       <ConfirmDialog
         open={Boolean(pendingAction)}
         title={pendingAction?.title ?? ""}

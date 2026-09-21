@@ -1,19 +1,16 @@
 "use client";
 
-import { useEffect, useState } from "react";
-import {
-  Lock,
-  Loader2,
-  Search,
-  Shield,
-  Store,
-  Unlock,
-  User,
-} from "lucide-react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { Lock, Shield, Store, Unlock, User } from "lucide-react";
 import { AdminEmptyState } from "@/components/admin/admin-empty-state";
 import { AdminErrorState } from "@/components/admin/admin-error-state";
 import { AdminLoadingState } from "@/components/admin/admin-loading-state";
 import { AdminPageHeader } from "@/components/admin/admin-page-header";
+import {
+  AdminFilterField,
+  AdminListToolbar,
+  adminFilterControlClassName,
+} from "@/components/admin/admin-list-toolbar";
 import { ActionMenu } from "@/components/ui/action-menu";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -30,6 +27,11 @@ import { useAuth } from "@/components/auth/auth-provider";
 export default function AdminUsersPage() {
   const [items, setItems] = useState<AdminUser[]>([]);
   const [q, setQ] = useState("");
+  const [status, setStatus] = useState<"active" | "blocked" | "">("");
+  const [role, setRole] = useState<UserRole | "">("");
+  const appliedQRef = useRef("");
+  const appliedStatusRef = useRef<"active" | "blocked" | "">("");
+  const appliedRoleRef = useRef<UserRole | "">("");
   const [meta, setMeta] = useState({ page: 1, totalPages: 1, total: 0 });
   const [message, setMessage] = useState("");
   const [loadError, setLoadError] = useState("");
@@ -43,11 +45,21 @@ export default function AdminUsersPage() {
   } | null>(null);
   const { user: currentUser } = useAuth();
 
-  async function load(nextPage = meta.page) {
+  async function load(
+    nextPage = meta.page,
+    nextQ = appliedQRef.current,
+    nextStatus = appliedStatusRef.current,
+    nextRole = appliedRoleRef.current,
+  ) {
     try {
       setLoading(true);
       setLoadError("");
-      const result = await adminApi.users({ q, page: nextPage });
+      const result = await adminApi.users({
+        q: nextQ.trim() || undefined,
+        status: nextStatus || undefined,
+        role: nextRole || undefined,
+        page: nextPage,
+      });
       setItems(result.items);
       setMeta(pageMeta(result));
     } catch (error) {
@@ -105,35 +117,82 @@ export default function AdminUsersPage() {
     void load(1);
   }, []);
 
+  function submitFilters(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    appliedQRef.current = q.trim();
+    appliedStatusRef.current = status;
+    appliedRoleRef.current = role;
+    void load(
+      1,
+      appliedQRef.current,
+      appliedStatusRef.current,
+      appliedRoleRef.current,
+    );
+  }
+
+  function resetFilters() {
+    setQ("");
+    setStatus("");
+    setRole("");
+    appliedQRef.current = "";
+    appliedStatusRef.current = "";
+    appliedRoleRef.current = "";
+    void load(1);
+  }
+
   return (
     <div>
       <AdminPageHeader
         title="Quản lý người dùng"
         description="Danh sách người dùng, vai trò và trạng thái của họ."
         toolbar={
-          <div className="grid gap-3 sm:grid-cols-[1fr_auto]">
-            <Input
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-              placeholder="Tìm email, tên đăng nhập..."
-            />
-            <Button
-              type="button"
-              variant="pink"
-              disabled={loading}
-              onClick={() => load(1)}
+          <AdminListToolbar
+            onSubmit={submitFilters}
+            onReset={resetFilters}
+            canReset={Boolean(q.trim() || status || role)}
+            loading={loading}
+          >
+            <AdminFilterField
+              label="Tìm kiếm"
+              className="min-w-0 flex-1 basis-full"
             >
-              {loading ? (
-                <Loader2
-                  aria-hidden="true"
-                  className="h-4 w-4 shrink-0 animate-spin"
-                />
-              ) : (
-                <Search aria-hidden="true" className="h-4 w-4 shrink-0" />
-              )}
-              {loading ? "Đang tìm..." : "Tìm kiếm"}
-            </Button>
-          </div>
+              <Input
+                value={q}
+                onChange={(event) => setQ(event.target.value)}
+                placeholder="Email, tên đăng nhập..."
+                aria-label="Tìm người dùng"
+              />
+            </AdminFilterField>
+            <AdminFilterField label="Vai trò">
+              <select
+                value={role}
+                onChange={(event) =>
+                  setRole(event.target.value as UserRole | "")
+                }
+                className={adminFilterControlClassName}
+                aria-label="Lọc vai trò người dùng"
+              >
+                <option value="">Tất cả vai trò</option>
+                <option value="user">Người dùng</option>
+                <option value="seller">Người bán</option>
+                <option value="admin">Quản trị viên</option>
+              </select>
+            </AdminFilterField>
+            <AdminFilterField label="Trạng thái">
+              <select
+                value={status}
+                onChange={(event) =>
+                  setStatus(event.target.value as "active" | "blocked" | "")
+                }
+                className={adminFilterControlClassName}
+                aria-label="Lọc trạng thái người dùng"
+              >
+                <option value="">Tất cả trạng thái</option>
+                <option value="active">Đang hoạt động</option>
+                <option value="blocked">Đã khóa</option>
+              </select>
+            </AdminFilterField>
+          </AdminListToolbar>
         }
       />
       <div className="neo-card overflow-x-auto bg-white p-4">

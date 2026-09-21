@@ -1,14 +1,20 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
 import { AdminEmptyState } from "@/components/admin/admin-empty-state";
 import { AdminErrorState } from "@/components/admin/admin-error-state";
 import { AdminLoadingState } from "@/components/admin/admin-loading-state";
 import { AdminPageHeader } from "@/components/admin/admin-page-header";
+import {
+  AdminFilterField,
+  AdminListToolbar,
+  adminFilterControlClassName,
+} from "@/components/admin/admin-list-toolbar";
 import { AdminPagination, pageMeta } from "@/components/admin/admin-pagination";
 import { StatusBadge } from "@/components/admin/status-badge";
 import { buttonClassName } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Toast } from "@/components/ui/toast";
 import { adminApi } from "@/lib/admin";
 import {
@@ -29,16 +35,27 @@ const STATUS_OPTIONS: RefundStatus[] = [
 export default function AdminRefundsPage() {
   const [items, setItems] = useState<Refund[]>([]);
   const [status, setStatus] = useState<RefundStatus | "">("");
+  const [q, setQ] = useState("");
+  const appliedQRef = useRef("");
+  const appliedStatusRef = useRef<RefundStatus | "">("");
   const [meta, setMeta] = useState({ page: 1, totalPages: 1, total: 0 });
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [message, setMessage] = useState("");
 
-  async function load(page = 1, nextStatus = status) {
+  async function load(
+    page = 1,
+    nextStatus = appliedStatusRef.current,
+    nextQ = appliedQRef.current,
+  ) {
     try {
       setLoading(true);
       setLoadError("");
-      const result = await adminApi.refunds({ page, status: nextStatus });
+      const result = await adminApi.refunds({
+        page,
+        status: nextStatus,
+        q: nextQ.trim() || undefined,
+      });
       setItems(result.items);
       setMeta(pageMeta(result));
     } catch (error) {
@@ -58,40 +75,78 @@ export default function AdminRefundsPage() {
   }
 
   useEffect(() => {
-    void load(1, status);
-  }, [status]);
+    void load(1, "", "");
+    // The initial request must not rerun on every draft filter edit.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  function submitFilters(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    appliedQRef.current = q.trim();
+    appliedStatusRef.current = status;
+    void load(1, appliedStatusRef.current, appliedQRef.current);
+  }
+
+  function resetFilters() {
+    setQ("");
+    setStatus("");
+    appliedQRef.current = "";
+    appliedStatusRef.current = "";
+    void load(1);
+  }
 
   return (
     <div>
       <AdminPageHeader
         title="Yêu cầu hoàn tiền"
         description="Duyệt yêu cầu, theo dõi tiền người bán và xác nhận giao dịch hoàn tiền thủ công."
+        toolbar={
+          <AdminListToolbar
+            onSubmit={submitFilters}
+            onReset={resetFilters}
+            canReset={Boolean(q.trim() || status)}
+            loading={loading}
+          >
+            <AdminFilterField
+              label="Tìm kiếm"
+              className="min-w-0 flex-1 basis-full"
+            >
+              <Input
+                value={q}
+                onChange={(event) => setQ(event.target.value)}
+                placeholder="Mã hoàn tiền, đơn hàng..."
+                aria-label="Tìm yêu cầu hoàn tiền"
+              />
+            </AdminFilterField>
+            <AdminFilterField label="Trạng thái">
+              <select
+                value={status}
+                onChange={(event) =>
+                  setStatus(event.target.value as RefundStatus | "")
+                }
+                className={adminFilterControlClassName}
+                aria-label="Lọc trạng thái hoàn tiền"
+              >
+                <option value="">Tất cả trạng thái</option>
+                {STATUS_OPTIONS.map((option) => (
+                  <option key={option} value={option}>
+                    {getRefundStatusLabel(option)}
+                  </option>
+                ))}
+              </select>
+            </AdminFilterField>
+          </AdminListToolbar>
+        }
       />
-
-      <label className="mb-5 grid max-w-sm gap-2">
-        <span className="text-sm font-black uppercase">Trạng thái</span>
-        <select
-          value={status}
-          disabled={loading}
-          onChange={(event) =>
-            setStatus(event.target.value as RefundStatus | "")
-          }
-          className="border-2 border-black bg-white px-3 py-3 font-bold shadow-brutal-sm outline-none focus:ring-4 focus:ring-acid"
-        >
-          <option value="">Tất cả trạng thái</option>
-          {STATUS_OPTIONS.map((option) => (
-            <option key={option} value={option}>
-              {getRefundStatusLabel(option)}
-            </option>
-          ))}
-        </select>
-      </label>
 
       {loading && items.length === 0 ? (
         <AdminLoadingState label="ĐANG TẢI YÊU CẦU HOÀN TIỀN..." />
       ) : null}
       {loading && items.length > 0 ? (
-        <p className="mb-3 text-sm font-black uppercase text-muted" role="status">
+        <p
+          className="mb-3 text-sm font-black uppercase text-muted"
+          role="status"
+        >
           Đang cập nhật yêu cầu hoàn tiền...
         </p>
       ) : null}
@@ -111,10 +166,7 @@ export default function AdminRefundsPage() {
                   {formatCurrency(refund.amount)}
                 </p>
               </div>
-              <StatusBadge
-                value={refund.status}
-                domain="refund"
-              />
+              <StatusBadge value={refund.status} domain="refund" />
             </div>
             <div className="mt-3 grid gap-1 text-sm font-semibold text-muted sm:grid-cols-2">
               <p>Nguồn: {getRefundSourceLabel(refund.source)}</p>
@@ -131,18 +183,24 @@ export default function AdminRefundsPage() {
           </article>
         ))}
         {!items.length && !loading && !loadError ? (
-          <AdminEmptyState title="Chưa có yêu cầu hoàn tiền." />
+          <AdminEmptyState
+            title={
+              q.trim() || status
+                ? "Không tìm thấy kết quả phù hợp."
+                : "Chưa có yêu cầu hoàn tiền."
+            }
+          />
         ) : null}
         {!items.length && !loading && loadError ? (
           <AdminErrorState
             message="Không thể tải danh sách hoàn tiền. Vui lòng thử lại."
-            onRetry={() => void load(meta.page, status)}
+            onRetry={() => void load(meta.page)}
           />
         ) : null}
         {items.length > 0 && loadError ? (
           <AdminErrorState
             message="Không thể cập nhật danh sách hoàn tiền. Vui lòng thử lại."
-            onRetry={() => void load(meta.page, status)}
+            onRetry={() => void load(meta.page)}
           />
         ) : null}
       </div>
@@ -150,7 +208,7 @@ export default function AdminRefundsPage() {
       <AdminPagination
         {...meta}
         disabled={loading}
-        onPageChange={(page) => load(page, status)}
+        onPageChange={(page) => load(page)}
       />
       <Toast message={message} type="error" />
     </div>

@@ -2,7 +2,11 @@
 
 import { useEffect, useState } from "react";
 import { AdminLoadingState } from "@/components/admin/admin-loading-state";
-import { Eye, ListChecks, Search, X } from "lucide-react";
+import { Eye, ListChecks, X } from "lucide-react";
+import {
+  AdminFilterField,
+  AdminListToolbar,
+} from "@/components/admin/admin-list-toolbar";
 import { AdminPagination, pageMeta } from "@/components/admin/admin-pagination";
 import { AdminPageHeader } from "@/components/admin/admin-page-header";
 import { StatusBadge } from "@/components/admin/status-badge";
@@ -73,7 +77,6 @@ type Filters = {
   q: string;
   action: string;
   entityType: string;
-  actorId: string;
   fromDate: string;
   toDate: string;
 };
@@ -82,7 +85,6 @@ const initialFilters: Filters = {
   q: "",
   action: "",
   entityType: "",
-  actorId: "",
   fromDate: "",
   toDate: "",
 };
@@ -106,7 +108,7 @@ function formatEntity(value: string) {
 }
 
 function formatActorRole(value?: string | null) {
-  return value ? actorRoleLabels[value.toLowerCase()] ?? "Vai trò khác" : "-";
+  return value ? (actorRoleLabels[value.toLowerCase()] ?? "Vai trò khác") : "-";
 }
 
 function formatMetadata(value: unknown) {
@@ -192,63 +194,61 @@ export default function AdminAuditLogsPage() {
       <AdminPageHeader
         title="Nhật ký hệ thống"
         description="Theo dõi các hành động quan trọng trong hệ thống."
+        toolbar={
+          <AdminListToolbar
+            onSubmit={submitFilters}
+            onReset={clearFilters}
+            canReset={Object.values(filters).some(Boolean)}
+            loading={loading}
+            submitLabel="Tìm kiếm"
+          >
+            <AdminFilterField label="Tìm kiếm">
+              <Input
+                value={filters.q}
+                onChange={(event) => updateFilter("q", event.target.value)}
+                placeholder="Email, ID đối tượng, IP..."
+                aria-label="Tìm nhật ký"
+              />
+            </AdminFilterField>
+            <AdminFilterField label="Hành động">
+              <Input
+                value={filters.action}
+                onChange={(event) => updateFilter("action", event.target.value)}
+                placeholder="Hành động"
+                aria-label="Lọc hành động"
+              />
+            </AdminFilterField>
+            <AdminFilterField label="Đối tượng">
+              <Input
+                value={filters.entityType}
+                onChange={(event) =>
+                  updateFilter("entityType", event.target.value)
+                }
+                placeholder="Loại đối tượng"
+                aria-label="Lọc loại đối tượng"
+              />
+            </AdminFilterField>
+            <AdminFilterField label="Từ ngày">
+              <Input
+                type="date"
+                value={filters.fromDate}
+                onChange={(event) =>
+                  updateFilter("fromDate", event.target.value)
+                }
+                aria-label="Ngày bắt đầu"
+              />
+            </AdminFilterField>
+            <AdminFilterField label="Đến ngày">
+              <Input
+                type="date"
+                value={filters.toDate}
+                onChange={(event) => updateFilter("toDate", event.target.value)}
+                aria-label="Ngày kết thúc"
+              />
+            </AdminFilterField>
+          </AdminListToolbar>
+        }
       />
-
-      <form onSubmit={submitFilters} className="neo-card mb-6 bg-white p-4">
-        <div className="grid gap-3 lg:grid-cols-3 grid-cols-1">
-          <Input
-            value={filters.q}
-            onChange={(event) => updateFilter("q", event.target.value)}
-            placeholder="Tìm kiếm theo email người thực hiện, ID đối tượng, IP..."
-          />
-          <Input
-            value={filters.action}
-            onChange={(event) => updateFilter("action", event.target.value)}
-            placeholder="Hành động"
-          />
-          <Input
-            value={filters.entityType}
-            onChange={(event) => updateFilter("entityType", event.target.value)}
-            placeholder="Loại đối tượng"
-          />
-          <Input
-            value={filters.actorId}
-            onChange={(event) => updateFilter("actorId", event.target.value)}
-            placeholder="Actor ID"
-          />
-          <Input
-            type="date"
-            value={filters.fromDate}
-            onChange={(event) => updateFilter("fromDate", event.target.value)}
-            aria-label="Ngày bắt đầu"
-          />
-          <Input
-            type="date"
-            value={filters.toDate}
-            onChange={(event) => updateFilter("toDate", event.target.value)}
-            aria-label="Ngày kết thúc"
-          />
-        </div>
-        <div className="mt-4 flex flex-wrap gap-3">
-          <Button
-            type="submit"
-            variant="yellow"
-            className="inline-flex gap-2"
-            disabled={loading}
-          >
-            <Search aria-hidden="true" className="h-5 w-5" />
-            Tìm kiếm
-          </Button>
-          <Button
-            type="button"
-            variant="secondary"
-            onClick={clearFilters}
-            disabled={loading}
-          >
-            Xóa lọc
-          </Button>
-        </div>
-      </form>
 
       <section className="neo-card bg-white p-4">
         <div className="overflow-x-auto">
@@ -284,70 +284,73 @@ export default function AdminAuditLogsPage() {
                 </tr>
               ) : null}
               {items.map((item) => (
-                  <tr
-                    key={item.id}
-                    className="border-b-2 border-black last:border-b-0"
-                  >
-                    <td className="p-3 font-bold">
-                      {formatDateTime(item.createdAt)}
-                    </td>
-                    <td className="min-w-0 p-3">
-                      <p
-                        className="truncate font-black"
-                        title={item.actorEmail ?? item.actor?.email ?? "-"}
-                      >
-                        {item.actorEmail ?? item.actor?.email ?? "-"}
-                      </p>
-                      <p className="truncate text-xs font-semibold text-muted">
-                        {item.actorId ?? "-"}
-                      </p>
-                    </td>
-                    <td className="p-3">
-                      {item.actorRole ? (
-                        <StatusBadge value={String(item.actorRole)} domain="role" />
-                      ) : (
-                        <span className="font-bold text-muted">-</span>
-                      )}
-                    </td>
-                    <td className="min-w-0 p-3">
-                      <span
-                        className="block truncate font-bold"
-                        title={item.action}
-                      >
-                        {formatAction(item.action)}
-                      </span>
-                    </td>
-                    <td className="min-w-0 p-3">
-                      <p className="truncate font-bold" title={item.entityType}>
-                        {formatEntity(item.entityType)}
-                      </p>
-                      <p
-                        className="truncate text-xs font-semibold text-muted"
-                        title={item.entityId ?? ""}
-                      >
-                        {item.entityId ?? "-"}
-                      </p>
-                    </td>
-                    <td
-                      className="truncate p-3 font-semibold"
-                      title={item.ipAddress ?? ""}
+                <tr
+                  key={item.id}
+                  className="border-b-2 border-black last:border-b-0"
+                >
+                  <td className="p-3 font-bold">
+                    {formatDateTime(item.createdAt)}
+                  </td>
+                  <td className="min-w-0 p-3">
+                    <p
+                      className="truncate font-black"
+                      title={item.actorEmail ?? item.actor?.email ?? "-"}
                     >
-                      {item.ipAddress ?? "-"}
-                    </td>
-                    <td className="p-3 text-right">
-                      <Button
-                        type="button"
-                        variant="secondary"
-                        className="h-10"
-                        disabled={detailLoading}
-                        onClick={() => void openDetail(item.id)}
-                      >
-                        <Eye aria-hidden="true" className="h-4 w-4" />
-                        Xem
-                      </Button>
-                    </td>
-                  </tr>
-                ))}
+                      {item.actorEmail ?? item.actor?.email ?? "-"}
+                    </p>
+                    <p className="truncate text-xs font-semibold text-muted">
+                      {item.actorId ?? "-"}
+                    </p>
+                  </td>
+                  <td className="p-3">
+                    {item.actorRole ? (
+                      <StatusBadge
+                        value={String(item.actorRole)}
+                        domain="role"
+                      />
+                    ) : (
+                      <span className="font-bold text-muted">-</span>
+                    )}
+                  </td>
+                  <td className="min-w-0 p-3">
+                    <span
+                      className="block truncate font-bold"
+                      title={item.action}
+                    >
+                      {formatAction(item.action)}
+                    </span>
+                  </td>
+                  <td className="min-w-0 p-3">
+                    <p className="truncate font-bold" title={item.entityType}>
+                      {formatEntity(item.entityType)}
+                    </p>
+                    <p
+                      className="truncate text-xs font-semibold text-muted"
+                      title={item.entityId ?? ""}
+                    >
+                      {item.entityId ?? "-"}
+                    </p>
+                  </td>
+                  <td
+                    className="truncate p-3 font-semibold"
+                    title={item.ipAddress ?? ""}
+                  >
+                    {item.ipAddress ?? "-"}
+                  </td>
+                  <td className="p-3 text-right">
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      className="h-10"
+                      disabled={detailLoading}
+                      onClick={() => void openDetail(item.id)}
+                    >
+                      <Eye aria-hidden="true" className="h-4 w-4" />
+                      Xem
+                    </Button>
+                  </td>
+                </tr>
+              ))}
             </tbody>
           </table>
         </div>
@@ -362,7 +365,10 @@ export default function AdminAuditLogsPage() {
         ) : null}
 
         {loading && items.length > 0 ? (
-          <p className="mt-3 text-sm font-black uppercase text-muted" role="status">
+          <p
+            className="mt-3 text-sm font-black uppercase text-muted"
+            role="status"
+          >
             Đang cập nhật nhật ký hệ thống...
           </p>
         ) : null}

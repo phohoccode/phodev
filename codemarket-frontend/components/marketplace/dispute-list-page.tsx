@@ -1,15 +1,17 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { Filter, Loader2 } from "lucide-react";
 import { ErrorState } from "@/components/common/error-state";
 import { AdminPagination, pageMeta } from "@/components/admin/admin-pagination";
-import { StatusBadge } from "@/components/admin/status-badge";
 import {
-  disputeReasonLabels,
-} from "@/components/marketplace/dispute-labels";
-import { Button, buttonClassName } from "@/components/ui/button";
+  AdminFilterField,
+  AdminListToolbar,
+  adminFilterControlClassName,
+} from "@/components/admin/admin-list-toolbar";
+import { StatusBadge } from "@/components/admin/status-badge";
+import { disputeReasonLabels } from "@/components/marketplace/dispute-labels";
+import { buttonClassName } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Toast } from "@/components/ui/toast";
 import { disputeApi } from "@/lib/marketplace";
@@ -27,16 +29,26 @@ export function DisputeListPage({ scope }: { scope: Scope }) {
   const [items, setItems] = useState<Dispute[]>([]);
   const [q, setQ] = useState("");
   const [status, setStatus] = useState<DisputeStatus | "">("");
+  const appliedQRef = useRef("");
+  const appliedStatusRef = useRef<DisputeStatus | "">("");
   const [meta, setMeta] = useState({ page: 1, totalPages: 1, total: 0 });
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");
   const [message, setMessage] = useState("");
 
-  async function load(nextPage = 1) {
+  async function load(
+    nextPage = 1,
+    nextQ = appliedQRef.current,
+    nextStatus = appliedStatusRef.current,
+  ) {
     try {
       setLoading(true);
       setLoadError("");
-      const params = { q, status: status || undefined, page: nextPage };
+      const params = {
+        q: nextQ.trim() || undefined,
+        status: nextStatus || undefined,
+        page: nextPage,
+      };
       const result =
         scope === "admin"
           ? await disputeApi.admin(params)
@@ -58,8 +70,23 @@ export function DisputeListPage({ scope }: { scope: Scope }) {
   }
 
   useEffect(() => {
-    void load(1);
+    void load(1, "", "");
   }, []);
+
+  function submitFilters(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    appliedQRef.current = q.trim();
+    appliedStatusRef.current = status;
+    void load(1, appliedQRef.current, appliedStatusRef.current);
+  }
+
+  function resetFilters() {
+    setQ("");
+    setStatus("");
+    appliedQRef.current = "";
+    appliedStatusRef.current = "";
+    void load(1);
+  }
 
   const basePath =
     scope === "admin"
@@ -77,37 +104,41 @@ export function DisputeListPage({ scope }: { scope: Scope }) {
       }
     >
       <div className="neo-panel mb-6 bg-paper p-6">
-        <h1 className="neo-page-title">
-          {titleByScope[scope]}
-        </h1>
-        <div className="mt-4 grid gap-3 md:grid-cols-[1fr_220px_auto]">
-          <Input
-            value={q}
-            onChange={(event) => setQ(event.target.value)}
-            placeholder="Tìm mã đơn, sản phẩm"
-          />
-          <select
-            value={status}
-            onChange={(event) =>
-              setStatus(event.target.value as DisputeStatus | "")
-            }
-            className="border-2 border-black bg-white px-3 py-3 font-bold shadow-brutal-sm outline-none focus:ring-4 focus:ring-acid"
+        <h1 className="neo-page-title mb-6">{titleByScope[scope]}</h1>
+        <AdminListToolbar
+          onSubmit={submitFilters}
+          onReset={resetFilters}
+          canReset={Boolean(q.trim() || status)}
+          loading={loading}
+        >
+          <AdminFilterField
+            label="Tìm kiếm"
+            className="min-w-0 flex-1 basis-full"
           >
-            <option value="">Tất cả trạng thái</option>
-            <option value="open">Đang mở</option>
-            <option value="in_review">Đang xem xét</option>
-            <option value="resolved">Đã xử lý</option>
-            <option value="rejected">Từ chối</option>
-          </select>
-          <Button type="button" disabled={loading} onClick={() => load(1)}>
-            {loading ? (
-              <Loader2 aria-hidden="true" className="h-4 w-4 shrink-0 animate-spin" />
-            ) : (
-              <Filter aria-hidden="true" className="h-4 w-4 shrink-0" />
-            )}
-            {loading ? "Đang lọc..." : "Lọc"}
-          </Button>
-        </div>
+            <Input
+              value={q}
+              onChange={(event) => setQ(event.target.value)}
+              placeholder="Tìm mã đơn, sản phẩm"
+              aria-label="Tìm tranh chấp"
+            />
+          </AdminFilterField>
+          <AdminFilterField label="Trạng thái">
+            <select
+              value={status}
+              onChange={(event) =>
+                setStatus(event.target.value as DisputeStatus | "")
+              }
+              className={adminFilterControlClassName}
+              aria-label="Lọc trạng thái tranh chấp"
+            >
+              <option value="">Tất cả trạng thái</option>
+              <option value="open">Đang mở</option>
+              <option value="in_review">Đang xem xét</option>
+              <option value="resolved">Đã xử lý</option>
+              <option value="rejected">Từ chối</option>
+            </select>
+          </AdminFilterField>
+        </AdminListToolbar>
       </div>
 
       {loading && items.length === 0 ? (
@@ -116,7 +147,10 @@ export function DisputeListPage({ scope }: { scope: Scope }) {
         </div>
       ) : null}
       {loading && items.length > 0 ? (
-        <p className="mb-3 text-sm font-black uppercase text-muted" role="status">
+        <p
+          className="mb-3 text-sm font-black uppercase text-muted"
+          role="status"
+        >
           Đang cập nhật tranh chấp...
         </p>
       ) : null}
@@ -125,7 +159,9 @@ export function DisputeListPage({ scope }: { scope: Scope }) {
       ) : null}
       {!loading && !loadError && items.length === 0 ? (
         <div className="neo-card bg-white p-6 font-black uppercase">
-          Chưa có tranh chấp.
+          {q.trim() || status
+            ? "Không tìm thấy tranh chấp phù hợp."
+            : "Chưa có tranh chấp."}
         </div>
       ) : null}
 
@@ -144,10 +180,7 @@ export function DisputeListPage({ scope }: { scope: Scope }) {
                   {item.order.orderNumber} - {item.seller.shopName}
                 </p>
               </div>
-              <StatusBadge
-                value={item.status}
-                domain="dispute"
-              />
+              <StatusBadge value={item.status} domain="dispute" />
             </div>
             <p className="mt-3 font-black uppercase text-muted">
               {disputeReasonLabels[item.reason] ?? "Lý do khác"}
@@ -164,7 +197,11 @@ export function DisputeListPage({ scope }: { scope: Scope }) {
           </article>
         ))}
       </div>
-      <AdminPagination {...meta} disabled={loading} onPageChange={load} />
+      <AdminPagination
+        {...meta}
+        disabled={loading}
+        onPageChange={(nextPage) => void load(nextPage)}
+      />
       <Toast message={message} type="error" />
     </div>
   );

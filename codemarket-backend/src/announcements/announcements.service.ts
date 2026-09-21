@@ -1,4 +1,8 @@
-import { BadRequestException, Injectable, NotFoundException } from "@nestjs/common";
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from "@nestjs/common";
 import { AnnouncementType } from "@prisma/client";
 import { PrismaService } from "../prisma/prisma.service";
 import {
@@ -13,7 +17,9 @@ export class AnnouncementsService {
 
   async adminList() {
     const items = await this.prisma.announcement.findMany({
-      include: { createdBy: { select: { id: true, email: true, fullName: true } } },
+      include: {
+        createdBy: { select: { id: true, email: true, fullName: true } },
+      },
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     });
     return { items: items.map((item) => this.serialize(item)) };
@@ -22,14 +28,26 @@ export class AnnouncementsService {
   async adminListPage(query: AdminQueryDto) {
     const page = query.page ?? 1;
     const limit = query.limit ?? 20;
+    const search = query.q?.trim();
+    const where = search
+      ? {
+          OR: [
+            { title: { contains: search } },
+            { content: { contains: search } },
+          ],
+        }
+      : undefined;
     const [items, total] = await Promise.all([
       this.prisma.announcement.findMany({
-        include: { createdBy: { select: { id: true, email: true, fullName: true } } },
+        where,
+        include: {
+          createdBy: { select: { id: true, email: true, fullName: true } },
+        },
         orderBy: [{ createdAt: "desc" }, { id: "desc" }],
         skip: (page - 1) * limit,
         take: limit,
       }),
-      this.prisma.announcement.count(),
+      this.prisma.announcement.count({ where }),
     ]);
     const totalPages = Math.max(1, Math.ceil(total / limit));
     return {
@@ -46,7 +64,9 @@ export class AnnouncementsService {
   async adminDetail(id: string) {
     const item = await this.prisma.announcement.findUnique({
       where: { id },
-      include: { createdBy: { select: { id: true, email: true, fullName: true } } },
+      include: {
+        createdBy: { select: { id: true, email: true, fullName: true } },
+      },
     });
     if (!item) throw new NotFoundException("Không tìm thấy thông báo.");
     return this.serialize(item);
@@ -64,7 +84,9 @@ export class AnnouncementsService {
         endsAt: dto.endsAt ? new Date(dto.endsAt) : null,
         createdById: actorId,
       },
-      include: { createdBy: { select: { id: true, email: true, fullName: true } } },
+      include: {
+        createdBy: { select: { id: true, email: true, fullName: true } },
+      },
     });
     await this.audit(actorId, "admin.announcement.create", item.id, dto);
     return this.serialize(item);
@@ -87,7 +109,9 @@ export class AnnouncementsService {
           ? { endsAt: dto.endsAt ? new Date(dto.endsAt) : null }
           : {}),
       },
-      include: { createdBy: { select: { id: true, email: true, fullName: true } } },
+      include: {
+        createdBy: { select: { id: true, email: true, fullName: true } },
+      },
     });
     await this.audit(actorId, "admin.announcement.update", id, dto);
     return this.serialize(item);
@@ -98,7 +122,9 @@ export class AnnouncementsService {
     const item = await this.prisma.announcement.update({
       where: { id },
       data: { isActive: !current.isActive },
-      include: { createdBy: { select: { id: true, email: true, fullName: true } } },
+      include: {
+        createdBy: { select: { id: true, email: true, fullName: true } },
+      },
     });
     await this.audit(actorId, "admin.announcement.toggle", id, {
       isActive: item.isActive,
@@ -146,7 +172,9 @@ export class AnnouncementsService {
       const startsAt = new Date(dto.startsAt);
       const endsAt = new Date(dto.endsAt);
       if (endsAt <= startsAt) {
-        throw new BadRequestException("Thời gian kết thúc phải lớn hơn thời gian bắt đầu.");
+        throw new BadRequestException(
+          "Thời gian kết thúc phải lớn hơn thời gian bắt đầu.",
+        );
       }
     }
   }

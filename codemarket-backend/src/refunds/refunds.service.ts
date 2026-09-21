@@ -852,6 +852,17 @@ export class RefundsService {
     const finalWhere = {
       ...where,
       ...(query.status ? { status: query.status } : {}),
+      ...(query.q
+        ? {
+            OR: [
+              { id: { contains: query.q } },
+              { order: { orderNumber: { contains: query.q } } },
+              { orderItem: { productTitle: { contains: query.q } } },
+              { buyer: { email: { contains: query.q } } },
+              { seller: { shopName: { contains: query.q } } },
+            ],
+          }
+        : {}),
     };
     const [items, total] = await Promise.all([
       this.prisma.refund.findMany({

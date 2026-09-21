@@ -1,14 +1,19 @@
 "use client";
 
 import Link from "next/link";
-import { Download, FileArchive, Loader2, Search } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { Download, FileArchive, Loader2 } from "lucide-react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import {
+  AdminFilterField,
+  AdminListToolbar,
+  adminFilterControlClassName,
+} from "@/components/admin/admin-list-toolbar";
 import { AdminErrorState } from "@/components/admin/admin-error-state";
 import { AdminLoadingState } from "@/components/admin/admin-loading-state";
 import { AdminPageHeader } from "@/components/admin/admin-page-header";
 import { AdminPagination, pageMeta } from "@/components/admin/admin-pagination";
 import { StatusBadge } from "@/components/admin/status-badge";
-import { Button, buttonClassName } from "@/components/ui/button";
+import { buttonClassName } from "@/components/ui/button";
 import { ActionMenu } from "@/components/ui/action-menu";
 import { Input } from "@/components/ui/input";
 import { Toast } from "@/components/ui/toast";
@@ -44,23 +49,48 @@ export default function AdminProductFilesInventoryPage() {
     message: string;
     type: "success" | "error";
   } | null>(null);
+  const appliedFiltersRef = useRef({
+    q: "",
+    seller: "",
+    state: "" as FileState,
+    fileType: "" as FileType,
+    productStatus: "" as ProductStatus,
+    fromDate: "",
+    toDate: "",
+    minSizeMb: "",
+    maxSizeMb: "",
+  });
 
-  async function load(page = 1) {
+  async function load(
+    page = 1,
+    overrides: Partial<{
+      q: string;
+      seller: string;
+      state: FileState;
+      fileType: FileType;
+      productStatus: ProductStatus;
+      fromDate: string;
+      toDate: string;
+      minSizeMb: string;
+      maxSizeMb: string;
+    }> = {},
+  ) {
+    const activeFilters = { ...appliedFiltersRef.current, ...overrides };
     const requestId = ++requestRef.current;
     retryPageRef.current = page;
     setLoading(true);
     setError("");
     try {
       const result = await adminApi.productFileInventory({
-        q: q.trim(),
-        seller: seller.trim(),
-        state,
-        fileType,
-        productStatus,
-        fromDate,
-        toDate,
-        minSize: megabytesToBytes(minSizeMb),
-        maxSize: megabytesToBytes(maxSizeMb),
+        q: activeFilters.q.trim(),
+        seller: activeFilters.seller.trim(),
+        state: activeFilters.state,
+        fileType: activeFilters.fileType,
+        productStatus: activeFilters.productStatus,
+        fromDate: activeFilters.fromDate,
+        toDate: activeFilters.toDate,
+        minSize: megabytesToBytes(activeFilters.minSizeMb),
+        maxSize: megabytesToBytes(activeFilters.maxSizeMb),
         page,
       });
       if (requestId !== requestRef.current) return;
@@ -81,6 +111,46 @@ export default function AdminProductFilesInventoryPage() {
   useEffect(() => {
     void load(1);
   }, []);
+
+  function submitFilters(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    appliedFiltersRef.current = {
+      q,
+      seller,
+      state,
+      fileType,
+      productStatus,
+      fromDate,
+      toDate,
+      minSizeMb,
+      maxSizeMb,
+    };
+    void load(1);
+  }
+
+  function resetFilters() {
+    setQ("");
+    setSeller("");
+    setState("");
+    setFileType("");
+    setProductStatus("");
+    setFromDate("");
+    setToDate("");
+    setMinSizeMb("");
+    setMaxSizeMb("");
+    appliedFiltersRef.current = {
+      q: "",
+      seller: "",
+      state: "",
+      fileType: "",
+      productStatus: "",
+      fromDate: "",
+      toDate: "",
+      minSizeMb: "",
+      maxSizeMb: "",
+    };
+    void load(1);
+  }
 
   async function download(file: AdminProductFileInventoryItem) {
     if (downloadingId) return;
@@ -116,96 +186,127 @@ export default function AdminProductFilesInventoryPage() {
           </span>
         }
         toolbar={
-          <form
-            className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4"
-            onSubmit={(event) => {
-              event.preventDefault();
-              void load(1);
-            }}
+          <AdminListToolbar
+            onSubmit={submitFilters}
+            onReset={resetFilters}
+            canReset={Boolean(
+              q.trim() ||
+              seller.trim() ||
+              state ||
+              fileType ||
+              productStatus ||
+              fromDate ||
+              toDate ||
+              minSizeMb ||
+              maxSizeMb,
+            )}
+            loading={loading}
           >
-            <Input
-              value={q}
-              onChange={(event) => setQ(event.target.value)}
-              placeholder="Tên tệp hoặc sản phẩm..."
-              aria-label="Tìm tệp hoặc sản phẩm"
-            />
-            <Input
-              value={seller}
-              onChange={(event) => setSeller(event.target.value)}
-              placeholder="Tên hoặc slug người bán..."
-              aria-label="Lọc người bán"
-            />
-            <FilterSelect
-              label="Trạng thái phiên bản"
-              value={state}
-              onChange={(value) => setState(value as FileState)}
-              options={[
-                ["", "Tất cả phiên bản"],
-                ["current", "Hiện tại"],
-                ["historical", "Lịch sử"],
-              ]}
-            />
-            <FilterSelect
-              label="Định dạng tệp"
-              value={fileType}
-              onChange={(value) => setFileType(value as FileType)}
-              options={[
-                ["", "Tất cả định dạng"],
-                ["zip", "ZIP"],
-                ["rar", "RAR"],
-              ]}
-            />
-            <FilterSelect
-              label="Trạng thái sản phẩm"
-              value={productStatus}
-              onChange={(value) => setProductStatus(value as ProductStatus)}
-              options={[
-                ["", "Tất cả sản phẩm"],
-                ["draft", "Bản nháp"],
-                ["pending", "Chờ duyệt"],
-                ["approved", "Đã duyệt"],
-                ["rejected", "Từ chối"],
-                ["hidden", "Đã ẩn"],
-                ["admin_hidden", "Quản trị viên ẩn"],
-              ]}
-            />
-            <Input
-              type="date"
-              value={fromDate}
-              onChange={(event) => setFromDate(event.target.value)}
-              aria-label="Tải lên từ ngày"
-            />
-            <Input
-              type="date"
-              value={toDate}
-              onChange={(event) => setToDate(event.target.value)}
-              aria-label="Tải lên đến ngày"
-            />
-            <Input
-              type="number"
-              min="0"
-              step="0.1"
-              inputMode="decimal"
-              value={minSizeMb}
-              onChange={(event) => setMinSizeMb(event.target.value)}
-              placeholder="Dung lượng tối thiểu (MB)"
-              aria-label="Dung lượng tối thiểu theo MB"
-            />
-            <Input
-              type="number"
-              min="0"
-              step="0.1"
-              inputMode="decimal"
-              value={maxSizeMb}
-              onChange={(event) => setMaxSizeMb(event.target.value)}
-              placeholder="Dung lượng tối đa (MB)"
-              aria-label="Dung lượng tối đa theo MB"
-            />
-            <Button type="submit" variant="pink" disabled={loading}>
-              <Search aria-hidden="true" className="h-4 w-4" />
-              Lọc
-            </Button>
-          </form>
+            <AdminFilterField
+              label="Tìm kiếm"
+              className="min-w-0 flex-1 basis-full"
+            >
+              <Input
+                value={q}
+                onChange={(event) => setQ(event.target.value)}
+                placeholder="Tên tệp hoặc sản phẩm..."
+                aria-label="Tìm tệp hoặc sản phẩm"
+              />
+            </AdminFilterField>
+            <AdminFilterField label="Người bán">
+              <Input
+                value={seller}
+                onChange={(event) => setSeller(event.target.value)}
+                placeholder="Tên hoặc slug..."
+                aria-label="Lọc người bán"
+                className="sm:w-52"
+              />
+            </AdminFilterField>
+            <AdminFilterField label="Phiên bản">
+              <FilterSelect
+                label="Trạng thái phiên bản"
+                value={state}
+                onChange={(value) => setState(value as FileState)}
+                options={[
+                  ["", "Tất cả phiên bản"],
+                  ["current", "Hiện tại"],
+                  ["historical", "Lịch sử"],
+                ]}
+              />
+            </AdminFilterField>
+            <AdminFilterField label="Định dạng">
+              <FilterSelect
+                label="Định dạng tệp"
+                value={fileType}
+                onChange={(value) => setFileType(value as FileType)}
+                options={[
+                  ["", "Tất cả định dạng"],
+                  ["zip", "ZIP"],
+                  ["rar", "RAR"],
+                ]}
+              />
+            </AdminFilterField>
+            <AdminFilterField label="Sản phẩm">
+              <FilterSelect
+                label="Trạng thái sản phẩm"
+                value={productStatus}
+                onChange={(value) => setProductStatus(value as ProductStatus)}
+                options={[
+                  ["", "Tất cả sản phẩm"],
+                  ["draft", "Bản nháp"],
+                  ["pending", "Chờ duyệt"],
+                  ["approved", "Đã duyệt"],
+                  ["rejected", "Từ chối"],
+                  ["hidden", "Đã ẩn"],
+                  ["admin_hidden", "Quản trị viên ẩn"],
+                ]}
+              />
+            </AdminFilterField>
+            <AdminFilterField label="Từ ngày">
+              <Input
+                type="date"
+                value={fromDate}
+                onChange={(event) => setFromDate(event.target.value)}
+                aria-label="Tải lên từ ngày"
+                className="sm:w-44"
+              />
+            </AdminFilterField>
+            <AdminFilterField label="Đến ngày">
+              <Input
+                type="date"
+                value={toDate}
+                onChange={(event) => setToDate(event.target.value)}
+                aria-label="Tải lên đến ngày"
+                className="sm:w-44"
+              />
+            </AdminFilterField>
+            <AdminFilterField label="Dung lượng từ">
+              <Input
+                type="number"
+                min="0"
+                step="0.1"
+                inputMode="decimal"
+                value={minSizeMb}
+                onChange={(event) => setMinSizeMb(event.target.value)}
+                placeholder="MB"
+                aria-label="Dung lượng tối thiểu theo MB"
+                className="sm:w-44"
+              />
+            </AdminFilterField>
+            <AdminFilterField label="Dung lượng đến">
+              <Input
+                type="number"
+                min="0"
+                step="0.1"
+                inputMode="decimal"
+                value={maxSizeMb}
+                onChange={(event) => setMaxSizeMb(event.target.value)}
+                placeholder="MB"
+                aria-label="Dung lượng tối đa theo MB"
+                className="sm:w-44"
+              />
+            </AdminFilterField>
+          </AdminListToolbar>
         }
       />
 
@@ -390,7 +491,7 @@ function FilterSelect({
     <select
       value={value}
       onChange={(event) => onChange(event.target.value)}
-      className="h-12 border-2 border-black bg-white px-3 text-sm font-black shadow-brutal-sm outline-none focus:ring-4 focus:ring-acid"
+      className={adminFilterControlClassName}
       aria-label={label}
     >
       {options.map(([optionValue, optionLabel]) => (

@@ -3,8 +3,11 @@
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import { Search } from "lucide-react";
-import { AdminEmptyState } from "@/components/admin/admin-empty-state";
+import {
+  AdminFilterField,
+  AdminListToolbar,
+  adminFilterControlClassName,
+} from "@/components/admin/admin-list-toolbar";
 import { AdminLoadingState } from "@/components/admin/admin-loading-state";
 import { AdminPagination, pageMeta } from "@/components/admin/admin-pagination";
 import { AdminPageHeader } from "@/components/admin/admin-page-header";
@@ -14,7 +17,7 @@ import {
   TimeText,
 } from "@/components/admin/chat-report-shared";
 import { StatusBadge } from "@/components/admin/status-badge";
-import { Button, buttonClassName } from "@/components/ui/button";
+import { buttonClassName } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Toast } from "@/components/ui/toast";
 import { adminApi } from "@/lib/admin";
@@ -23,16 +26,12 @@ import type { AdminChatReport, AdminChatReportStatus } from "@/types/admin";
 type Filters = {
   q: string;
   status: AdminChatReportStatus | "";
-  fromDate: string;
-  toDate: string;
   sortOrder: "asc" | "desc";
 };
 
 const initialFilters: Filters = {
   q: "",
   status: "",
-  fromDate: "",
-  toDate: "",
   sortOrder: "desc",
 };
 
@@ -50,8 +49,6 @@ function parseFilters(params: URLSearchParams) {
     filters: {
       q: params.get("q") ?? "",
       status: isReportStatus(status) ? status : "",
-      fromDate: params.get("fromDate") ?? "",
-      toDate: params.get("toDate") ?? "",
       sortOrder,
     } satisfies Filters,
   };
@@ -62,8 +59,6 @@ function buildQuery(filters: Filters, page: number) {
   if (page > 1) params.set("page", String(page));
   if (filters.q.trim()) params.set("q", filters.q.trim());
   if (filters.status) params.set("status", filters.status);
-  if (filters.fromDate) params.set("fromDate", filters.fromDate);
-  if (filters.toDate) params.set("toDate", filters.toDate);
   if (filters.sortOrder !== "desc") params.set("sortOrder", filters.sortOrder);
   const value = params.toString();
   return value ? `?${value}` : "";
@@ -171,81 +166,99 @@ export default function AdminChatReportsPage() {
       <AdminPageHeader
         title="Báo cáo chat"
         description="Quản trị viên chỉ xem nội dung trò chuyện khi cuộc trò chuyện đã có báo cáo."
+        compact
+        toolbar={
+          <AdminListToolbar
+            onSubmit={submitFilters}
+            onReset={clearFilters}
+            canReset={Boolean(
+              filters.q || filters.status || filters.sortOrder !== "desc",
+            )}
+            loading={loading}
+            submitLabel="Lọc"
+          >
+            <AdminFilterField
+              label="Tìm kiếm"
+              className="min-w-0 flex-1 basis-full"
+            >
+              <Input
+                value={filters.q}
+                onChange={(event) => updateFilter("q", event.target.value)}
+                placeholder="Người mua, người bán, email, sản phẩm..."
+                aria-label="Tìm báo cáo chat"
+              />
+            </AdminFilterField>
+            <AdminFilterField label="Trạng thái">
+              <select
+                value={filters.status}
+                onChange={(event) => updateFilter("status", event.target.value)}
+                className={adminFilterControlClassName}
+                aria-label="Lọc trạng thái báo cáo chat"
+              >
+                <option value="">Tất cả trạng thái</option>
+                <option value="OPEN">Chờ xử lý</option>
+                <option value="PROCESSING">Đang xử lý</option>
+                <option value="RESOLVED">Đã giải quyết</option>
+                <option value="REJECTED">Đã từ chối</option>
+              </select>
+            </AdminFilterField>
+            <AdminFilterField
+              label="Sắp xếp"
+              className="lg:max-w-56"
+            >
+              <select
+                value={filters.sortOrder}
+                onChange={(event) =>
+                  updateFilter("sortOrder", event.target.value)
+                }
+                className={adminFilterControlClassName}
+                aria-label="Sắp xếp báo cáo chat"
+              >
+                <option value="desc">Mới nhất</option>
+                <option value="asc">Cũ nhất</option>
+              </select>
+            </AdminFilterField>
+          </AdminListToolbar>
+        }
       />
-
-      <form onSubmit={submitFilters} className="neo-card mb-6 bg-white p-4">
-        <div className="grid grid-cols-1 gap-3 lg:grid-cols-5">
-          <Input
-            value={filters.q}
-            onChange={(event) => updateFilter("q", event.target.value)}
-            placeholder="Tìm người mua, người bán, email, sản phẩm hoặc ID chat"
-          />
-          <select
-            value={filters.status}
-            onChange={(event) => updateFilter("status", event.target.value)}
-            className="border-2 border-black bg-white px-3 py-3 font-bold shadow-brutal-sm outline-none focus:ring-4 focus:ring-acid"
-          >
-            <option value="">Tất cả trạng thái</option>
-            <option value="OPEN">Chờ xử lý</option>
-            <option value="PROCESSING">Đang xử lý</option>
-            <option value="RESOLVED">Đã giải quyết</option>
-            <option value="REJECTED">Đã từ chối</option>
-          </select>
-          <Input
-            type="date"
-            value={filters.fromDate}
-            onChange={(event) => updateFilter("fromDate", event.target.value)}
-            aria-label="Ngày bắt đầu"
-          />
-          <Input
-            type="date"
-            value={filters.toDate}
-            onChange={(event) => updateFilter("toDate", event.target.value)}
-            aria-label="Ngày kết thúc"
-          />
-          <select
-            value={filters.sortOrder}
-            onChange={(event) => updateFilter("sortOrder", event.target.value)}
-            className="border-2 border-black bg-white px-3 py-3 font-bold shadow-brutal-sm outline-none focus:ring-4 focus:ring-acid"
-          >
-            <option value="desc">Mới nhất</option>
-            <option value="asc">Cũ nhất</option>
-          </select>
-        </div>
-        <div className="mt-4 flex flex-wrap gap-3">
-          <Button type="submit" variant="yellow" disabled={loading}>
-            <Search aria-hidden="true" className="h-5 w-5" />
-            {loading ? "Đang lọc..." : "Tìm kiếm"}
-          </Button>
-          <Button type="button" variant="secondary" onClick={clearFilters}>
-            Xóa lọc
-          </Button>
-        </div>
-      </form>
 
       <section className="neo-card bg-white p-4">
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[1100px] text-left">
+          <table className="w-full min-w-[1180px] table-fixed text-left">
             <colgroup>
+              <col className="w-[120px]" />
+              <col className="w-[190px]" />
+              <col className="w-[190px]" />
+              <col className="w-[200px]" />
+              <col className="w-[240px]" />
+              <col className="w-[150px]" />
               <col className="w-[160px]" />
-              <col className="w-[210px]" />
-              <col className="w-[210px]" />
-              <col className="w-[220px]" />
-              <col className="w-[220px]" />
-              <col className="w-[170px]" />
-              <col className="w-[170px]" />
-              <col className="w-[140px]" />
+              <col className="w-[136px]" />
             </colgroup>
             <thead>
               <tr className="border-b-2 border-black">
-                <th className="p-3 font-black uppercase">ID</th>
-                <th className="p-3 font-black uppercase">Người báo cáo</th>
-                <th className="p-3 font-black uppercase">Người bị báo cáo</th>
-                <th className="p-3 font-black uppercase">Sản phẩm</th>
-                <th className="p-3 font-black uppercase">Lý do</th>
-                <th className="p-3 font-black uppercase">Trạng thái</th>
-                <th className="p-3 font-black uppercase">Ngày tạo</th>
-                <th className="p-3 text-right font-black uppercase">
+                <th className="whitespace-normal p-3 font-black uppercase leading-tight">
+                  ID
+                </th>
+                <th className="whitespace-normal p-3 font-black uppercase leading-tight">
+                  Người báo cáo
+                </th>
+                <th className="whitespace-normal p-3 font-black uppercase leading-tight">
+                  Người bị báo cáo
+                </th>
+                <th className="whitespace-normal p-3 font-black uppercase leading-tight">
+                  Sản phẩm
+                </th>
+                <th className="whitespace-normal p-3 font-black uppercase leading-tight">
+                  Lý do
+                </th>
+                <th className="whitespace-normal p-3 font-black uppercase leading-tight">
+                  Trạng thái
+                </th>
+                <th className="whitespace-normal p-3 font-black uppercase leading-tight">
+                  Ngày tạo
+                </th>
+                <th className="whitespace-normal p-3 text-right font-black uppercase leading-tight">
                   Chi tiết
                 </th>
               </tr>
@@ -258,78 +271,88 @@ export default function AdminChatReportsPage() {
                   </td>
                 </tr>
               ) : null}
+              {!loading && items.length === 0 ? (
+                <tr>
+                  <td colSpan={8} className="p-0">
+                    <div className="grid min-h-32 place-items-center p-6 text-center">
+                      <p className="font-black uppercase text-black">
+                        Chưa có báo cáo chat.
+                      </p>
+                    </div>
+                  </td>
+                </tr>
+              ) : null}
               {items.map((item) => {
-                    const reporterIsBuyer =
-                      item.reporterId === item.conversation.buyerId;
-                    const reportedUser = reporterIsBuyer
-                      ? item.conversation.seller.user
-                      : item.conversation.buyer;
-                    return (
-                      <tr
-                        key={item.id}
-                        className="border-b-2 border-black last:border-b-0"
+                const reporterIsBuyer =
+                  item.reporterId === item.conversation.buyerId;
+                const reportedUser = reporterIsBuyer
+                  ? item.conversation.seller.user
+                  : item.conversation.buyer;
+                return (
+                  <tr
+                    key={item.id}
+                    className="border-b-2 border-black last:border-b-0"
+                  >
+                    <td className="truncate p-3 font-bold" title={item.id}>
+                      {item.id}
+                    </td>
+                    <td className="min-w-0 p-3">
+                      <p className="truncate font-black">
+                        {displayChatUserName(item.reporter)}
+                      </p>
+                      <p className="truncate text-xs font-semibold text-muted">
+                        {item.reporter.email}
+                      </p>
+                    </td>
+                    <td className="min-w-0 p-3">
+                      <p className="truncate font-black">
+                        {displayChatUserName(reportedUser)}
+                      </p>
+                      <p className="truncate text-xs font-semibold text-muted">
+                        {reportedUser.email}
+                      </p>
+                    </td>
+                    <td className="truncate p-3 font-bold">
+                      {item.conversation.product.title}
+                    </td>
+                    <td className="line-clamp-2 p-3 font-semibold">
+                      {item.reason}
+                    </td>
+                    <td className="p-3">
+                      <StatusBadge
+                        value={item.status}
+                        domain="chat_report"
+                        label={
+                          chatReportStatusLabels[item.status] ?? "Chưa xác định"
+                        }
+                      />
+                    </td>
+                    <td className="p-3 font-semibold">
+                      <TimeText value={item.createdAt} />
+                    </td>
+                    <td className="p-3 text-right">
+                      <Link
+                        href={reportDetailHref(item.id)}
+                        onClick={saveListScroll}
+                        className={buttonClassName(
+                          "secondary",
+                          "inline-flex h-10",
+                        )}
                       >
-                        <td className="truncate p-3 font-bold" title={item.id}>
-                          {item.id}
-                        </td>
-                        <td className="min-w-0 p-3">
-                          <p className="truncate font-black">
-                            {displayChatUserName(item.reporter)}
-                          </p>
-                          <p className="truncate text-xs font-semibold text-muted">
-                            {item.reporter.email}
-                          </p>
-                        </td>
-                        <td className="min-w-0 p-3">
-                          <p className="truncate font-black">
-                            {displayChatUserName(reportedUser)}
-                          </p>
-                          <p className="truncate text-xs font-semibold text-muted">
-                            {reportedUser.email}
-                          </p>
-                        </td>
-                        <td className="truncate p-3 font-bold">
-                          {item.conversation.product.title}
-                        </td>
-                        <td className="line-clamp-2 p-3 font-semibold">
-                          {item.reason}
-                        </td>
-                        <td className="p-3">
-                          <StatusBadge
-                            value={item.status}
-                            domain="chat_report"
-                            label={
-                              chatReportStatusLabels[item.status] ??
-                              "Chưa xác định"
-                            }
-                          />
-                        </td>
-                        <td className="p-3 font-semibold">
-                          <TimeText value={item.createdAt} />
-                        </td>
-                        <td className="p-3 text-right">
-                          <Link
-                            href={reportDetailHref(item.id)}
-                            onClick={saveListScroll}
-                            className={buttonClassName(
-                              "secondary",
-                              "inline-flex h-10",
-                            )}
-                          >
-                            Xem chi tiết
-                          </Link>
-                        </td>
-                      </tr>
-                    );
-                  })}
+                        Xem chi tiết
+                      </Link>
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
         </div>
-        {!loading && items.length === 0 ? (
-          <AdminEmptyState title="Chưa có báo cáo chat." />
-        ) : null}
         {loading && items.length > 0 ? (
-          <p className="mt-3 text-sm font-black uppercase text-muted" role="status">
+          <p
+            className="mt-3 text-sm font-black uppercase text-muted"
+            role="status"
+          >
             Đang cập nhật báo cáo chat...
           </p>
         ) : null}

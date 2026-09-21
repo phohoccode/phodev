@@ -34,7 +34,10 @@ import { MailService } from "../auth/mail.service";
 import { PrismaService } from "../prisma/prisma.service";
 import { CouponsService } from "../coupons/coupons.service";
 import { AdminQueryDto } from "./dto/admin-query.dto";
+import { AdminProductQueryDto } from "./dto/admin-product-query.dto";
+import { AdminReviewQueryDto } from "./dto/admin-review-query.dto";
 import { AdminSellerQueryDto } from "./dto/admin-seller-query.dto";
+import { AdminUserQueryDto } from "./dto/admin-user-query.dto";
 import {
   AdminChatReportDetailQueryDto,
   AdminChatReportQueryDto,
@@ -119,10 +122,12 @@ export class AdminService {
     );
   }
 
-  async users(query: AdminQueryDto) {
+  async users(query: AdminUserQueryDto) {
     const { page, limit, skip } = this.page(query);
     const where = {
       deletedAt: null,
+      ...(query.status ? { status: query.status } : {}),
+      ...(query.role ? { role: { name: query.role } } : {}),
       ...(query.q
         ? {
             OR: [
@@ -361,10 +366,11 @@ export class AdminService {
     return this.seller(id);
   }
 
-  async products(query: AdminQueryDto) {
+  async products(query: AdminProductQueryDto) {
     const { page, limit, skip } = this.page(query);
     const where = {
       deletedAt: null,
+      ...(query.status ? { status: query.status } : {}),
       ...(query.q
         ? {
             OR: [
@@ -561,11 +567,7 @@ export class AdminService {
         publishedAt: true,
         createdAt: true,
       },
-      orderBy: [
-        { publishedAt: "desc" },
-        { createdAt: "desc" },
-        { id: "desc" },
-      ],
+      orderBy: [{ publishedAt: "desc" }, { createdAt: "desc" }, { id: "desc" }],
       take: limit + 1,
     });
     const page = productVersionHistoryCursorPage(productId, rows, limit);
@@ -1011,6 +1013,16 @@ export class AdminService {
     const where = {
       deletedAt: null,
       ...(query.status ? { status: query.status } : {}),
+      ...(query.q
+        ? {
+            OR: [
+              { orderNumber: { contains: query.q } },
+              { user: { email: { contains: query.q } } },
+              { user: { fullName: { contains: query.q } } },
+              { items: { some: { productTitle: { contains: query.q } } } },
+            ],
+          }
+        : {}),
     };
     const [items, total] = await Promise.all([
       this.prisma.order.findMany({
@@ -1287,11 +1299,21 @@ export class AdminService {
     return this.orderSerialize(order);
   }
 
-  async reviews(query: AdminQueryDto) {
+  async reviews(query: AdminReviewQueryDto) {
     const { page, limit, skip } = this.page(query);
     const where = {
       deletedAt: null,
-      ...(query.q ? { content: { contains: query.q } } : {}),
+      ...(query.status ? { status: query.status } : {}),
+      ...(query.q
+        ? {
+            OR: [
+              { content: { contains: query.q } },
+              { product: { title: { contains: query.q } } },
+              { user: { email: { contains: query.q } } },
+              { user: { fullName: { contains: query.q } } },
+            ],
+          }
+        : {}),
     };
     const [items, total] = await Promise.all([
       this.prisma.review.findMany({

@@ -1,12 +1,16 @@
 "use client";
 
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { Eye, EyeOff, Pencil, Plus, Trash2 } from "lucide-react";
 import { AdminEmptyState } from "@/components/admin/admin-empty-state";
 import { AdminErrorState } from "@/components/admin/admin-error-state";
 import { AdminLoadingState } from "@/components/admin/admin-loading-state";
 import { AdminPagination, pageMeta } from "@/components/admin/admin-pagination";
 import { AdminPageHeader } from "@/components/admin/admin-page-header";
+import {
+  AdminFilterField,
+  AdminListToolbar,
+} from "@/components/admin/admin-list-toolbar";
 import { StatusBadge } from "@/components/admin/status-badge";
 import { ActionMenu } from "@/components/ui/action-menu";
 import { Button } from "@/components/ui/button";
@@ -21,6 +25,8 @@ export default function AdminCategoriesPage() {
   const [items, setItems] = useState<AdminCategory[]>([]);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
+  const [q, setQ] = useState("");
+  const appliedQRef = useRef("");
   const [meta, setMeta] = useState({ page: 1, totalPages: 1, total: 0 });
   const [message, setMessage] = useState("");
   const [loadError, setLoadError] = useState("");
@@ -50,11 +56,14 @@ export default function AdminCategoriesPage() {
     [editTarget],
   );
 
-  async function load(nextPage = meta.page) {
+  async function load(nextPage = meta.page, nextQ = appliedQRef.current) {
     try {
       setLoading(true);
       setLoadError("");
-      const result = await adminApi.categories({ page: nextPage });
+      const result = await adminApi.categories({
+        q: nextQ.trim() || undefined,
+        page: nextPage,
+      });
       setItems(result.items);
       setMeta(pageMeta(result));
     } catch (error) {
@@ -150,11 +159,43 @@ export default function AdminCategoriesPage() {
     void load(1);
   }, []);
 
+  function submitFilters(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    appliedQRef.current = q.trim();
+    void load(1, appliedQRef.current);
+  }
+
+  function resetFilters() {
+    setQ("");
+    appliedQRef.current = "";
+    void load(1);
+  }
+
   return (
     <div>
       <AdminPageHeader
         title="Quản lý danh mục"
         description="Danh sách danh mục, trạng thái và thông tin liên quan."
+        toolbar={
+          <AdminListToolbar
+            onSubmit={submitFilters}
+            onReset={resetFilters}
+            canReset={Boolean(q.trim())}
+            loading={loading}
+          >
+            <AdminFilterField
+              label="Tìm kiếm"
+              className="min-w-0 flex-1 basis-full"
+            >
+              <Input
+                value={q}
+                onChange={(event) => setQ(event.target.value)}
+                placeholder="Tên danh mục, slug..."
+                aria-label="Tìm danh mục"
+              />
+            </AdminFilterField>
+          </AdminListToolbar>
+        }
       />
 
       <form

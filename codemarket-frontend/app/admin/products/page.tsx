@@ -1,17 +1,21 @@
 "use client";
 
 import Link from "next/link";
+import type { FormEvent } from "react";
 import {
   CheckCircle2,
   Eye,
   EyeOff,
   FileArchive,
-  Loader2,
-  Search,
   Trash2,
   XCircle,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import {
+  AdminFilterField,
+  AdminListToolbar,
+  adminFilterControlClassName,
+} from "@/components/admin/admin-list-toolbar";
+import { useEffect, useRef, useState } from "react";
 import { AdminErrorState } from "@/components/admin/admin-error-state";
 import { AdminLoadingState } from "@/components/admin/admin-loading-state";
 import { AdminPageHeader } from "@/components/admin/admin-page-header";
@@ -24,6 +28,7 @@ import { Input } from "@/components/ui/input";
 import { Toast } from "@/components/ui/toast";
 import { adminApi } from "@/lib/admin";
 import { formatCurrency } from "@/lib/utils";
+import { getProductStatusLabel } from "@/lib/i18n/status-mapper";
 import type { AdminProduct } from "@/types/admin";
 import { VI } from "@/lib/i18n/vi";
 
@@ -40,6 +45,9 @@ type PendingAction = {
 export default function AdminProductsPage() {
   const [items, setItems] = useState<AdminProduct[]>([]);
   const [q, setQ] = useState("");
+  const [status, setStatus] = useState<AdminProduct["status"] | "">("");
+  const appliedQRef = useRef("");
+  const appliedStatusRef = useRef<AdminProduct["status"] | "">("");
   const [meta, setMeta] = useState({ page: 1, totalPages: 1, total: 0 });
   const [message, setMessage] = useState("");
   const [loadError, setLoadError] = useState("");
@@ -50,11 +58,19 @@ export default function AdminProductsPage() {
     null,
   );
 
-  async function load(nextPage = meta.page) {
+  async function load(
+    nextPage = meta.page,
+    nextQ = appliedQRef.current,
+    nextStatus = appliedStatusRef.current,
+  ) {
     try {
       setLoading(true);
       setLoadError("");
-      const result = await adminApi.products({ q, page: nextPage });
+      const result = await adminApi.products({
+        q: nextQ.trim() || undefined,
+        status: nextStatus || undefined,
+        page: nextPage,
+      });
       setItems(result.items);
       setMeta(pageMeta(result));
     } catch (error) {
@@ -70,6 +86,21 @@ export default function AdminProductsPage() {
     } finally {
       setLoading(false);
     }
+  }
+
+  function submitFilters(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    appliedQRef.current = q.trim();
+    appliedStatusRef.current = status;
+    void load(1, appliedQRef.current, appliedStatusRef.current);
+  }
+
+  function resetFilters() {
+    setQ("");
+    setStatus("");
+    appliedQRef.current = "";
+    appliedStatusRef.current = "";
+    void load(1);
   }
 
   async function runPendingAction() {
@@ -117,29 +148,50 @@ export default function AdminProductsPage() {
         title="Quản lý sản phẩm"
         description="Danh sách sản phẩm, trạng thái và thông tin liên quan."
         toolbar={
-          <div className="grid gap-3 sm:grid-cols-[1fr_auto]">
-            <Input
-              value={q}
-              onChange={(e) => setQ(e.target.value)}
-              placeholder="Tìm sản phẩm..."
-            />
-            <Button
-              type="button"
-              variant="pink"
-              disabled={loading}
-              onClick={() => load(1)}
+          <AdminListToolbar
+            onSubmit={submitFilters}
+            onReset={resetFilters}
+            canReset={Boolean(q.trim() || status)}
+            loading={loading}
+          >
+            <AdminFilterField
+              label="Tìm kiếm"
+              className="min-w-0 flex-1 basis-full"
             >
-              {loading ? (
-                <Loader2
-                  aria-hidden="true"
-                  className="h-4 w-4 shrink-0 animate-spin"
-                />
-              ) : (
-                <Search aria-hidden="true" className="h-4 w-4 shrink-0" />
-              )}
-              {loading ? "Đang tìm..." : "Tìm kiếm"}
-            </Button>
-          </div>
+              <Input
+                value={q}
+                onChange={(e) => setQ(e.target.value)}
+                placeholder="Sản phẩm, slug..."
+                aria-label="Tìm sản phẩm"
+              />
+            </AdminFilterField>
+            <AdminFilterField label="Trạng thái">
+              <select
+                value={status}
+                onChange={(event) =>
+                  setStatus(event.target.value as AdminProduct["status"] | "")
+                }
+                className={adminFilterControlClassName}
+                aria-label="Lọc trạng thái sản phẩm"
+              >
+                <option value="">Tất cả trạng thái</option>
+                {(
+                  [
+                    "draft",
+                    "pending",
+                    "approved",
+                    "rejected",
+                    "hidden",
+                    "admin_hidden",
+                  ] as AdminProduct["status"][]
+                ).map((option) => (
+                  <option key={option} value={option}>
+                    {getProductStatusLabel(option)}
+                  </option>
+                ))}
+              </select>
+            </AdminFilterField>
+          </AdminListToolbar>
         }
       />
 

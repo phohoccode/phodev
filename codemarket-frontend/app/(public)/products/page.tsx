@@ -41,8 +41,7 @@ export default async function ProductsPage({ searchParams }: ProductsPageProps) 
           {VI.PRODUCTS.ALL_PRODUCTS}
         </h1>
         <p className="mt-3 max-w-2xl text-sm font-bold leading-6 text-black">
-          Tìm kiếm, lọc, sắp xếp và so sánh mã nguồn, mẫu giao diện, tập lệnh
-          phía sau, plugin và các bộ khởi động.
+        Tìm kiếm và khám phá các sản phẩm mã nguồn, giao diện và công cụ phục vụ phát triển phần mềm.
         </p>
       </div>
       <Suspense
