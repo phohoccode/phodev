@@ -98,6 +98,7 @@ const orderListPaymentInclude = {
     status: true,
     checkoutUrl: true,
     expiredAt: true,
+    providerData: true,
   },
 };
 
@@ -626,7 +627,12 @@ export class OrdersService {
       orderBy: [{ createdAt: "desc" }, { id: "desc" }],
     });
 
-    return orders.map((order) => this.serializeOrder(order));
+    return orders.map((order) =>
+      this.serializeOrder(order, {
+        audience: "seller",
+        includePaymentDetails: false,
+      }),
+    );
   }
 
   async findOne(userId: string, role: RoleName, orderId: string) {
@@ -654,10 +660,13 @@ export class OrdersService {
 
       if (seller && order.items.some((item) => item.sellerId === seller.id)) {
         await this.sellerApprovalService.assertApproved(userId, role);
-        return this.serializeOrder({
-          ...order,
-          items: order.items.filter((item) => item.sellerId === seller.id),
-        });
+        return this.serializeOrder(
+          {
+            ...order,
+            items: order.items.filter((item) => item.sellerId === seller.id),
+          },
+          { audience: "seller", includePaymentDetails: false },
+        );
       }
     }
 

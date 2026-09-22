@@ -45,6 +45,7 @@ export interface Payment {
   checkoutUrl?: string | null;
   qrCode?: string | null;
   expiredAt?: string | null;
+  isExpired?: boolean;
   failedReason?: string | null;
   providerStatus?: string;
   requiresManualReview?: boolean;
@@ -56,6 +57,7 @@ export interface PayosPaymentResponse {
   orderId: string;
   orderNumber: string;
   status: OrderStatus;
+  paymentAction?: 'RESUME' | 'RETRY' | 'NONE';
   payment: Payment | null;
 }
 
@@ -65,6 +67,7 @@ export interface OrderPaymentStatus {
   status: OrderStatus;
   paidAt?: string | null;
   total: number;
+  paymentAction?: 'RESUME' | 'RETRY' | 'NONE';
   payment: Payment | null;
 }
 
@@ -111,6 +114,8 @@ export interface Order {
   total: number;
   paidAt?: string | null;
   createdAt: string;
+  paymentAction?: 'RESUME' | 'RETRY' | 'NONE';
+  paymentExpiresAt?: string | null;
   items: OrderItem[];
   payments: Payment[];
 }

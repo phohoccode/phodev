@@ -51,6 +51,24 @@ function isTransientPaymentStatusError(error: unknown) {
   );
 }
 
+function shouldResolvePayment(status: OrderPaymentStatus) {
+  if (status.status !== "pending") return false;
+  if (
+    status.payment?.status === "success" ||
+    status.payment?.providerStatus?.toUpperCase() === "PAID"
+  ) {
+    return false;
+  }
+  if (status.paymentAction === "RETRY") return true;
+  return Boolean(
+    status.payment?.isExpired ||
+      (status.paymentAction === "RESUME" &&
+        (!status.payment ||
+          status.payment.status !== "pending" ||
+          !status.payment.checkoutUrl)),
+  );
+}
+
 function CheckoutContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -94,6 +112,58 @@ function CheckoutContent() {
     }
   }
 
+  function applyPaymentResult(
+    result: PayosPaymentResponse,
+    fallbackTotal = 0,
+  ) {
+    setPayment(result);
+    setStatus({
+      orderId: result.orderId,
+      orderNumber: result.orderNumber,
+      status: result.status,
+      total: result.payment?.amount ?? fallbackTotal,
+      paymentAction: result.paymentAction,
+      payment: result.payment,
+    });
+  }
+
+  async function requestPayosPayment(orderId: string, fallbackTotal = 0) {
+    const result = await paymentApi.createPayos(orderId);
+    applyPaymentResult(result, fallbackTotal);
+    router.replace(`/checkout?orderId=${result.orderId}`);
+    return result;
+  }
+
+  async function resumePayosPayment(orderId: string, total: number) {
+    if (creatingRef.current) return null;
+    creatingRef.current = true;
+    setCreating(true);
+    setMessage("");
+    try {
+      return await requestPayosPayment(orderId, total);
+    } finally {
+      creatingRef.current = false;
+      setCreating(false);
+    }
+  }
+
+  async function renewPaymentFromCheckout(orderId: string, total: number) {
+    try {
+      const result = await resumePayosPayment(orderId, total);
+      if (result) {
+        setToastType("success");
+        setMessage("Đã tạo mã thanh toán mới.");
+      }
+    } catch (error) {
+      setToastType("error");
+      setMessage(
+        error instanceof Error
+          ? error.message
+          : "Không thể tạo mã thanh toán.",
+      );
+    }
+  }
+
   useEffect(() => {
     let active = true;
 
@@ -109,11 +179,39 @@ function CheckoutContent() {
             );
             return;
           }
+          if (shouldResolvePayment(nextStatus)) {
+            setStatus(nextStatus);
+            setPayment(
+              nextStatus.payment
+                ? {
+                    orderId: nextStatus.orderId,
+                    orderNumber: nextStatus.orderNumber,
+                    status: nextStatus.status,
+                    paymentAction: nextStatus.paymentAction,
+                    payment: nextStatus.payment,
+                  }
+                : null,
+            );
+            const result = await resumePayosPayment(
+              nextStatus.orderId,
+              nextStatus.total,
+            );
+            if (result) {
+              setToastType("success");
+              setMessage(
+                result.paymentAction === "RESUME"
+                  ? "Đã khôi phục phiên thanh toán."
+                  : "Đã tạo mã thanh toán mới.",
+              );
+            }
+            return;
+          }
           setStatus(nextStatus);
           setPayment({
             orderId: nextStatus.orderId,
             orderNumber: nextStatus.orderNumber,
             status: nextStatus.status,
+            paymentAction: nextStatus.paymentAction,
             payment: nextStatus.payment,
           });
           if (nextStatus.status === "paid") {
@@ -141,6 +239,7 @@ function CheckoutContent() {
                 orderId: nextStatus.orderId,
                 orderNumber: nextStatus.orderNumber,
                 status: nextStatus.status,
+                paymentAction: nextStatus.paymentAction,
                 payment: nextStatus.payment,
               });
               emitCartChanged(null);
@@ -156,6 +255,7 @@ function CheckoutContent() {
                 orderId: nextStatus.orderId,
                 orderNumber: nextStatus.orderNumber,
                 status: nextStatus.status,
+                paymentAction: nextStatus.paymentAction,
                 payment: nextStatus.payment,
               });
               router.replace(`/checkout?orderId=${nextStatus.orderId}`);
@@ -211,7 +311,7 @@ function CheckoutContent() {
       checkoutAttemptRef.current = updateCheckoutAttempt(attempt, {
         orderId: order.id,
       });
-      const result = await paymentApi.createPayos(order.id);
+      const result = await requestPayosPayment(order.id, order.total);
       checkoutAttemptRef.current = updateCheckoutAttempt(
         checkoutAttemptRef.current,
         {
@@ -219,15 +319,6 @@ function CheckoutContent() {
           paymentId: result.payment?.id,
         },
       );
-      setPayment(result);
-      setStatus({
-        orderId: result.orderId,
-        orderNumber: result.orderNumber,
-        status: result.status,
-        total: result.payment?.amount ?? order.total,
-        payment: result.payment,
-      });
-      router.replace(`/checkout?orderId=${result.orderId}`);
       setToastType("success");
       setMessage("Đã tạo mã thanh toán payOS.");
     } catch (error) {
@@ -260,8 +351,15 @@ function CheckoutContent() {
     setChecking(true);
     try {
       const nextStatus = await paymentApi.getOrderStatus(payment.orderId);
-      setStatus(nextStatus);
       if (nextStatus.status === "paid") {
+        setStatus(nextStatus);
+        setPayment({
+          orderId: nextStatus.orderId,
+          orderNumber: nextStatus.orderNumber,
+          status: nextStatus.status,
+          paymentAction: nextStatus.paymentAction,
+          payment: nextStatus.payment,
+        });
         clearCheckoutAttempt(nextStatus.orderId);
         checkoutAttemptRef.current = null;
         emitCartChanged(null);
@@ -272,7 +370,37 @@ function CheckoutContent() {
           nextStatus.orderId,
           "Lượt thanh toán trước đã kết thúc. Hệ thống đã sẵn sàng tạo đơn hàng mới.",
         );
-      } else if (showToast) {
+      } else if (shouldResolvePayment(nextStatus)) {
+        setStatus(nextStatus);
+        setPayment(
+          nextStatus.payment
+            ? {
+                orderId: nextStatus.orderId,
+                orderNumber: nextStatus.orderNumber,
+                status: nextStatus.status,
+                paymentAction: nextStatus.paymentAction,
+                payment: nextStatus.payment,
+              }
+            : null,
+        );
+        if (showToast) {
+          setToastType("warning");
+          setMessage(
+            nextStatus.payment?.isExpired
+              ? "Mã thanh toán đã hết hạn. Hãy tạo mã mới để tiếp tục."
+              : "Đơn hàng cần tạo lại phiên thanh toán.",
+          );
+        }
+      } else {
+        setStatus(nextStatus);
+        setPayment({
+          orderId: nextStatus.orderId,
+          orderNumber: nextStatus.orderNumber,
+          status: nextStatus.status,
+          paymentAction: nextStatus.paymentAction,
+          payment: nextStatus.payment,
+        });
+        if (!showToast) return;
         setToastType("warning");
         setMessage("Đơn hàng vẫn đang chờ xác nhận thanh toán.");
       }
@@ -337,7 +465,44 @@ function CheckoutContent() {
         </div>
       ) : null}
 
-      {!loading && !payment && (!cart || cart.items.length === 0) ? (
+      {!loading &&
+      orderIdFromUrl &&
+      status?.status === "pending" &&
+      !payment ? (
+        <div className="neo-card bg-white p-8 text-center">
+          <h2 className="neo-card-title">Chưa có phiên thanh toán</h2>
+          <p className="mt-2 font-semibold text-muted">
+            Đơn hàng vẫn có thể thanh toán. Hãy thử tạo lại mã thanh toán.
+          </p>
+          {status.paymentAction === "RETRY" ? (
+            <Button
+              type="button"
+              variant="pink"
+              className="mt-5"
+              disabled={creating}
+              onClick={() => {
+                void resumePayosPayment(status.orderId, status.total).catch(
+                  (error) => {
+                    setToastType("error");
+                    setMessage(
+                      error instanceof Error
+                        ? error.message
+                        : "Không thể tạo mã thanh toán.",
+                    );
+                  },
+                );
+              }}
+            >
+              {creating ? "Đang tạo..." : "Tạo mã thanh toán mới"}
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
+
+      {!loading &&
+      !orderIdFromUrl &&
+      !payment &&
+      (!cart || cart.items.length === 0) ? (
         <div className="neo-card bg-white p-8 text-center">
           <h2 className="neo-card-title">Không có gì để thanh toán</h2>
           <Link href="/products" className={buttonClassName("yellow", "mt-5")}>
@@ -427,7 +592,9 @@ function CheckoutContent() {
         <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
           <section className="neo-card bg-white p-6">
             <h2 className="neo-card-title">
-              {externallyPaidPending
+              {currentPayment?.isExpired
+                ? "Mã thanh toán đã hết hạn"
+                : externallyPaidPending
                 ? "Thanh toán đã được ghi nhận, hệ thống đang đồng bộ"
                 : "Quét QR hoặc mở link payOS"}
             </h2>
@@ -448,7 +615,9 @@ function CheckoutContent() {
               </button>{" "}
               để được hỗ trợ nhanh chóng.
             </p>
-            {currentPayment?.qrCode && !externallyPaidPending ? (
+            {currentPayment?.qrCode &&
+            !currentPayment.isExpired &&
+            !externallyPaidPending ? (
               <div className="mt-5 inline-block sm:w-auto w-full border-2 border-black bg-white p-3 shadow-brutal">
                 <div className="sm:h-64 sm:w-64 w-full h-full object-contain">
                   <QRCode
@@ -463,7 +632,24 @@ function CheckoutContent() {
               </div>
             ) : null}
             <div className="mt-5 flex flex-col gap-3 sm:flex-row">
-              {currentPayment?.checkoutUrl && !externallyPaidPending ? (
+              {currentPayment?.isExpired ? (
+                <Button
+                  type="button"
+                  variant="pink"
+                  disabled={creating || checking}
+                  onClick={() =>
+                    void renewPaymentFromCheckout(
+                      payment.orderId,
+                      status?.total ?? currentPayment.amount,
+                    )
+                  }
+                >
+                  {creating ? "Đang tạo..." : "Tạo mã thanh toán mới"}
+                </Button>
+              ) : null}
+              {currentPayment?.checkoutUrl &&
+              !currentPayment.isExpired &&
+              !externallyPaidPending ? (
                 <a
                   href={currentPayment.checkoutUrl}
                   target="_blank"

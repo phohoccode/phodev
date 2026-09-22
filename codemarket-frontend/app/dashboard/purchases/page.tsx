@@ -304,10 +304,20 @@ export default function PurchasesPage() {
                 Tổng cộng: {formatCurrency(order.total)}
               </p>
               <div className="flex flex-wrap gap-2">
+                {order.status === "pending" &&
+                order.paymentAction &&
+                order.paymentAction !== "NONE" ? (
+                  <Link
+                    href={`/checkout?orderId=${encodeURIComponent(order.id)}`}
+                    className={buttonClassName("yellow")}
+                  >
+                    Thanh toán
+                  </Link>
+                ) : null}
                 {order.status === "pending" ? (
                   <Button
                     type="button"
-                    variant="pink"
+                    variant="secondary"
                     onClick={() => setOrderToCancel(order)}
                   >
                     Hủy đơn hàng

@@ -152,10 +152,10 @@ export default function CartPage() {
           <section className="grid gap-4">
             {cart.items.map((item) => (
               <article key={item.id} className="neo-card bg-white p-4">
-                <div className="grid min-w-0 gap-4 sm:grid-cols-[120px_minmax(0,1fr)] lg:grid-cols-[120px_minmax(0,1fr)_auto] lg:items-end">
+                <div className="grid min-w-0 gap-4 sm:grid-cols-[160px_minmax(0,1fr)] lg:grid-cols-[160px_minmax(0,1fr)_auto] lg:items-end">
                   <Link
                     href={`/products/${item.product.slug}`}
-                    className="relative aspect-square w-full overflow-hidden border-2 border-black bg-surface shadow-brutal-sm sm:w-[120px]"
+                    className="relative aspect-video w-full overflow-hidden border-2 border-black bg-surface shadow-brutal-sm sm:w-[160px]"
                     aria-label={`Xem chi tiết ${item.product.title}`}
                   >
                     <ImageWithLoading
@@ -169,7 +169,7 @@ export default function CartPage() {
                   <div className="min-w-0 self-center">
                     <Link
                       href={`/products/${item.product.slug}`}
-                      className="line-clamp-2 break-words text-lg font-black uppercase text-black sm:text-xl"
+                      className="line-clamp-2 hover:underline break-words text-lg font-black uppercase text-black sm:text-xl"
                       title={item.product.title}
                     >
                       {item.product.title}

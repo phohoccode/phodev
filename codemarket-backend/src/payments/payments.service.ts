@@ -954,8 +954,13 @@ export class PaymentsService {
       this.activePayosPayment(order.payments) ??
       order.payments.find((item) => item.method === PaymentMethod.payos) ??
       order.payments[0];
+    const externallyPaidUnfinalized = order.payments.some((item) =>
+      this.isExternallyPaidUnfinalized(item),
+    );
     const paymentAction =
-      order.status !== OrderStatus.pending
+      order.status !== OrderStatus.pending ||
+      externallyPaidUnfinalized ||
+      payment?.status === PaymentStatus.success
         ? "NONE"
         : this.activePayosPayment(order.payments)
           ? "RESUME"
