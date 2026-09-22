@@ -29,6 +29,10 @@ import {
 import { ReadMessagesDto } from "./dto/read-messages.dto";
 import { ReportConversationDto } from "./dto/report-conversation.dto";
 import { SendMessageDto } from "./dto/send-message.dto";
+import {
+  detectBlockedContactReason,
+  type BlockedContactReason,
+} from "./content-policy.util";
 
 const BLOCKED_CONTACT_MESSAGE =
   "Tin nhắn chứa thông tin liên hệ hoặc liên kết ngoài và không được phép gửi.";
@@ -373,7 +377,10 @@ export class ChatService {
       throw new BadRequestException("Vui lòng nhập tin nhắn hoặc chọn ảnh.");
     }
 
-    if (text && this.containsBlockedContact(text)) {
+    const blockedMessageReason = text
+      ? detectBlockedContactReason(text)
+      : null;
+    if (blockedMessageReason) {
       await this.audit(
         userId,
         "chat.message.blocked",
@@ -901,7 +908,12 @@ export class ChatService {
 
   async createQuickReply(userId: string, dto: CreateQuickReplyDto) {
     const seller = await this.requireSellerProfile(userId);
-    this.validateQuickReplyContent(dto.title, dto.content);
+    await this.validateQuickReplyContent(
+      userId,
+      seller.id,
+      dto.title,
+      dto.content,
+    );
     const item = await this.prisma.$transaction(async (tx) => {
       // Serialize concurrent creates for the same seller so the business cap
       // cannot be bypassed by two requests observing the same count.
@@ -938,9 +950,12 @@ export class ChatService {
       throw new NotFoundException("Không tìm thấy tin nhắn mẫu.");
     }
 
-    this.validateQuickReplyContent(
+    await this.validateQuickReplyContent(
+      userId,
+      seller.id,
       dto.title ?? existing.title,
       dto.content ?? existing.content,
+      existing.id,
     );
 
     const item = await this.prisma.quickReply.update({
@@ -1587,45 +1602,46 @@ export class ChatService {
     return Array.from(unique.values());
   }
 
-  private validateQuickReplyContent(title: string, content: string) {
-    if (this.containsBlockedContact(`${title}\n${content}`)) {
+  private async validateQuickReplyContent(
+    userId: string,
+    sellerId: string,
+    title: string,
+    content: string,
+    entityId?: string,
+  ) {
+    const reason = detectBlockedContactReason(`${title}\n${content}`);
+    if (reason) {
+      await this.recordQuickReplyValidationRejection(
+        userId,
+        sellerId,
+        reason,
+        entityId,
+      );
       throw new BadRequestException(BLOCKED_QUICK_REPLY_MESSAGE);
     }
   }
 
-  private containsBlockedContact(content: string) {
-    const normalized = content
-      .toLowerCase()
-      .normalize("NFD")
-      .replace(/[\u0300-\u036f]/g, "")
-      .replace(/\b(cham|dot)\b/g, ".")
-      .replace(/\b(a cong|at)\b/g, "@");
-    const compact = normalized.replace(/[^a-z0-9@.+]/g, "");
-    const digitsOnly = normalized.replace(/\D/g, "");
-    const patterns = [
-      /[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/i,
-      /(?:\+?84|0)(?:[\s.-]?\d){8,10}\b/,
-      /\b(?:https?:\/\/|www\.)\S+/i,
-      /\b[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:com|vn|net|org|io|dev|xyz|store|shop|me|co|info|biz|app|site|online|tech|cloud)\b/i,
-      /\b(?:facebook|fb\.me|messenger|zalo|telegram|discord|skype|whatsapp|instagram|tiktok|linkedin|github)\b/i,
-      /\b(?:m\.me|wa\.me|t\.me|bit\.ly|tinyurl|linktr\.ee)\b/i,
-    ];
-    const compactPatterns = [
-      /[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}/i,
-      /(?:https?:\/\/|www\.)/i,
-      /[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:com|vn|net|org|io|dev|xyz|store|shop|me|co|info|biz|app|site|online|tech|cloud)/i,
-      /(?:facebook|fb\.me|messenger|zalo|telegram|discord|skype|whatsapp|instagram|tiktok|linkedin|github|mme|wame|tme|bitly|tinyurl|linktree)/i,
-    ];
-
-    const hasPhoneLikeNumber =
-      digitsOnly.length >= 9 &&
-      (digitsOnly.startsWith("0") || digitsOnly.startsWith("84"));
-
-    return (
-      hasPhoneLikeNumber ||
-      patterns.some((pattern) => pattern.test(normalized)) ||
-      compactPatterns.some((pattern) => pattern.test(compact))
-    );
+  private async recordQuickReplyValidationRejection(
+    userId: string,
+    sellerId: string,
+    reason: BlockedContactReason,
+    entityId?: string,
+  ) {
+    try {
+      await this.audit(
+        userId,
+        "quick_reply.validation_rejected",
+        "quick_reply",
+        entityId,
+        { sellerId, reason },
+      );
+    } catch (error) {
+      this.logger.warn(
+        `Could not record quick-reply validation rejection: ${
+          error instanceof Error ? error.message : "unknown error"
+        }`,
+      );
+    }
   }
 
   private async audit(
