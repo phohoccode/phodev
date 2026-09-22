@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
+import { ArrowLeft, Loader2, Save } from "lucide-react";
 import { StatusBadge } from "@/components/admin/status-badge";
 import { Button, buttonClassName } from "@/components/ui/button";
 import { Toast } from "@/components/ui/toast";
@@ -228,6 +229,11 @@ export default function BuyerRefundDetailPage() {
                 }
                 onClick={saveDestination}
               >
+                {saving ? (
+                  <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />
+                ) : (
+                  <Save aria-hidden="true" className="h-4 w-4" />
+                )}
                 {saving ? "Đang lưu..." : "Lưu thông tin nhận tiền"}
               </Button>
             ) : (
@@ -249,6 +255,7 @@ export default function BuyerRefundDetailPage() {
           href="/dashboard/purchases"
           className={`${buttonClassName("secondary")} mt-5`}
         >
+          <ArrowLeft aria-hidden="true" className="h-4 w-4" />
           Quay lại đơn mua
         </Link>
       </section>

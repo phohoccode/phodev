@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { cache } from "react";
-import { ArrowLeft, ExternalLink, ShieldCheck, Star } from "lucide-react";
+import { ArrowLeft, ArrowRight, ExternalLink, ShieldCheck, Star } from "lucide-react";
 import { ProductDetailActions } from "@/components/product/product-detail-actions";
 import { ProductReportButton } from "@/components/product/product-report-button";
 import { PriceTag } from "@/components/product/price-tag";
@@ -129,7 +129,7 @@ export default async function ProductDetailPage({
         href="/products"
         className="inline-flex items-center gap-2 font-black uppercase underline decoration-4 underline-offset-4"
       >
-        <ArrowLeft className="h-4 w-4" />
+        <ArrowLeft aria-hidden="true" className="h-4 w-4" />
         {VI.NAV.PRODUCTS}
       </Link>
 
@@ -233,13 +233,13 @@ export default async function ProductDetailPage({
               className={buttonClassName("secondary", "mt-3 w-full")}
             >
               Demo
-              <ExternalLink className="h-4 w-4" />
+              <ExternalLink aria-hidden="true" className="h-4 w-4" />
             </Link>
           ) : null}
 
           <div className="mt-6 border-2 border-black bg-acid p-4 shadow-brutal-sm">
             <div className="flex items-start gap-3">
-              <ShieldCheck className="mt-0.5 h-5 w-5 flex-shrink-0 text-black" />
+              <ShieldCheck aria-hidden="true" className="mt-0.5 h-5 w-5 flex-shrink-0 text-black" />
               <div className="min-w-0">
                 <p className="break-words font-black uppercase text-black">
                   {VI.PRODUCTS.PROTECTED_DOWNLOAD}
@@ -261,7 +261,7 @@ export default async function ProductDetailPage({
               title={product.seller.shopName}
             >
               {product.seller.shopName}
-              <ExternalLink className="h-4 w-4" />
+              <ArrowRight aria-hidden="true" className="h-4 w-4" />
             </Link>
             <p className="mt-1 text-sm font-semibold text-muted">
               <span> {sellerProfile?.totalProducts || 0} sản phẩm</span> -

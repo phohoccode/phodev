@@ -2,6 +2,7 @@
 
 import { FormEvent, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { ChevronDown, Loader2, Send } from 'lucide-react';
 import { productsApi } from '@/lib/products';
 import type { ProductReview } from '@/types/product';
 import { RatingStars } from './rating-stars';
@@ -83,7 +84,14 @@ export function ReviewPanel({ productId, initialReviews, totalReviews = initialR
             <span className="neo-label">Nội dung</span>
             <textarea value={content} onChange={(event) => setContent(event.target.value)} className="neo-input min-h-28 p-3" placeholder="Chia sẻ trải nghiệm của bạn" />
           </label>
-          <Button type="submit" disabled={loading}>{loading ? 'Đang gửi...' : 'Gửi đánh giá'}</Button>
+        <Button type="submit" disabled={loading}>
+          {loading ? (
+            <Loader2 aria-hidden="true" className="h-4 w-4 shrink-0 animate-spin" />
+          ) : (
+            <Send aria-hidden="true" className="h-4 w-4 shrink-0" />
+          )}
+          {loading ? 'Đang gửi...' : 'Gửi đánh giá'}
+        </Button>
         </form>
       ) : null}
 
@@ -105,6 +113,11 @@ export function ReviewPanel({ productId, initialReviews, totalReviews = initialR
       </div>
       {hasMoreReviews ? (
         <Button type="button" variant="secondary" className="mt-4" disabled={loadingMoreReviews} onClick={() => void loadMoreReviews()}>
+          {loadingMoreReviews ? (
+            <Loader2 aria-hidden="true" className="h-4 w-4 shrink-0 animate-spin" />
+          ) : (
+            <ChevronDown aria-hidden="true" className="h-4 w-4 shrink-0" />
+          )}
           {loadingMoreReviews ? 'Đang tải...' : 'Xem thêm đánh giá'}
         </Button>
       ) : null}

@@ -17,7 +17,7 @@ export function SearchBar({
 }: SearchBarProps) {
   return (
     <label className="relative block">
-      <Search className="pointer-events-none absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-black" />
+      <Search aria-hidden="true" className="pointer-events-none absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-black" />
       <Input
         value={value}
         onChange={(event) => onChange(event.target.value)}

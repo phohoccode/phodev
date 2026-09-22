@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { Filter } from "lucide-react";
 import { Button } from "../ui/button";
 import { useRouter } from "next/navigation";
 
@@ -74,6 +75,7 @@ const FilterBars = ({ query, categories }: FilterBarsProps) => {
           <option value="highest_rating">Đánh giá cao</option>
         </select>
         <Button variant="yellow" onClick={handleSubmit}>
+          <Filter aria-hidden="true" className="h-4 w-4 shrink-0" />
           Lọc
         </Button>
       </div>

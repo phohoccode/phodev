@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { AlertTriangle } from "lucide-react";
+import { AlertTriangle, ArrowRight } from "lucide-react";
 import { StatusBadge } from "@/components/admin/status-badge";
 import { buttonClassName } from "@/components/ui/button";
 import {
@@ -52,6 +52,7 @@ export function SellerApprovalNotice({
               className={buttonClassName("secondary", "mt-4 w-full sm:w-auto")}
             >
               Xem và cập nhật hồ sơ
+              <ArrowRight aria-hidden="true" className="h-4 w-4" />
             </Link>
           ) : null}
         </div>

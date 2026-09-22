@@ -3,7 +3,7 @@
 import { FormEvent, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { LogIn } from "lucide-react";
+import { Loader2, LogIn } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PasswordInput } from "@/components/ui/password-input";
@@ -124,6 +124,11 @@ export function LoginForm() {
           className="mt-5 w-full"
           disabled={loading}
         >
+          {loading ? (
+            <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />
+          ) : (
+            <LogIn aria-hidden="true" className="h-4 w-4" />
+          )}
           {loading ? VI.COMMON.LOADING : VI.AUTH.LOGIN}
         </Button>
 

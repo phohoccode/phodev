@@ -25,7 +25,7 @@ export function PolicyPage({ path, title, intro, sections }: PolicyPageProps) {
         href="/"
         className="inline-flex items-center gap-2 font-black uppercase underline decoration-4 underline-offset-4"
       >
-        <ArrowLeft className="h-4 w-4" />
+        <ArrowLeft aria-hidden="true" className="h-4 w-4" />
         Về trang chủ
       </Link>
 

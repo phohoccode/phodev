@@ -58,7 +58,7 @@ export function HomePageClient({ data }: { data: HomePageInitialData }) {
               className={`${buttonClassName("pink")} flex-1 sm:flex-none`}
             >
               {VI.PRODUCTS.BROWSE_PRODUCTS}
-              <ArrowRight className="h-4 w-4" />
+              <ArrowRight aria-hidden="true" className="h-4 w-4" />
             </Link>
 
             <Link

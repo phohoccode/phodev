@@ -3,6 +3,7 @@
 import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
+import { ArrowLeft, Download, ReceiptText } from "lucide-react";
 import { buttonClassName } from "@/components/ui/button";
 import { paymentApi } from "@/lib/commerce";
 import type { OrderPaymentStatus } from "@/types/order";
@@ -37,11 +38,20 @@ function CheckoutSuccessContent() {
         <p className="mt-3 font-semibold text-muted">{message}</p>
         <div className="mt-6 flex flex-col justify-center gap-3 sm:flex-row">
           {status?.status === "paid" ? (
-            <Link href="/dashboard/downloads" className={buttonClassName("yellow")}>Tải sản phẩm</Link>
+            <Link href="/dashboard/downloads" className={buttonClassName("yellow")}>
+              <Download aria-hidden="true" className="h-4 w-4 shrink-0" />
+              Tải sản phẩm
+            </Link>
           ) : (
-            <Link href="/checkout" className={buttonClassName("yellow")}>Quay lại checkout</Link>
+            <Link href="/checkout" className={buttonClassName("yellow")}>
+              <ArrowLeft aria-hidden="true" className="h-4 w-4 shrink-0" />
+              Quay lại checkout
+            </Link>
           )}
-          <Link href="/dashboard/purchases" className={buttonClassName("secondary")}>Đơn mua</Link>
+          <Link href="/dashboard/purchases" className={buttonClassName("secondary")}>
+            <ReceiptText aria-hidden="true" className="h-4 w-4 shrink-0" />
+            Đơn mua
+          </Link>
         </div>
       </div>
     </div>

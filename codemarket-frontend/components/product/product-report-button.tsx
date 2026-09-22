@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Flag } from "lucide-react";
+import { Flag, Loader2, Send } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/components/auth/auth-provider";
 import { Button } from "@/components/ui/button";
@@ -53,7 +53,7 @@ export function ProductReportButton({ productId }: { productId: string }) {
   return (
     <div className="relative z-[9999]">
       <Button type="button" variant="secondary" className="mt-3 w-full" onClick={() => setOpen(true)}>
-        <Flag className="h-4 w-4" />
+        <Flag aria-hidden="true" className="h-4 w-4" />
         Báo cáo sản phẩm
       </Button>
       <Dialog open={open} title="Báo cáo sản phẩm" onClose={() => setOpen(false)}>
@@ -83,7 +83,12 @@ export function ProductReportButton({ productId }: { productId: string }) {
             />
           </label>
           <Button type="button" variant="pink" onClick={submit} disabled={loading}>
-            {loading ? "Đang gửi..." : "Gửi báo cáo"}
+          {loading ? (
+            <Loader2 aria-hidden="true" className="h-4 w-4 shrink-0 animate-spin" />
+          ) : (
+            <Send aria-hidden="true" className="h-4 w-4 shrink-0" />
+          )}
+          {loading ? "Đang gửi..." : "Gửi báo cáo"}
           </Button>
         </div>
       </Dialog>

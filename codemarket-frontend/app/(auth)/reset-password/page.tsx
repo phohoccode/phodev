@@ -4,6 +4,7 @@ import { FormEvent, useState } from "react";
 import { Suspense } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
+import { ArrowLeft, KeyRound, Loader2 } from "lucide-react";
 import { Button, buttonClassName } from "@/components/ui/button";
 import { PasswordInput } from "@/components/ui/password-input";
 import { Toast } from "@/components/ui/toast";
@@ -100,12 +101,18 @@ function ResetPasswordContent() {
           className="mt-5 w-full"
           disabled={loading}
         >
+          {loading ? (
+            <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />
+          ) : (
+            <KeyRound aria-hidden="true" className="h-4 w-4" />
+          )}
           {loading ? "Đang xử lý..." : "Đặt lại mật khẩu"}
         </Button>
         <Link
           href="/login"
           className={buttonClassName("secondary", "mt-3 w-full")}
         >
+          <ArrowLeft aria-hidden="true" className="h-4 w-4" />
           Về đăng nhập
         </Link>
       </form>

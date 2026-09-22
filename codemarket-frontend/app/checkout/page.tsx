@@ -3,7 +3,17 @@
 import { Suspense, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { CheckCircle2, ExternalLink } from "lucide-react";
+import {
+  CheckCircle2,
+  CreditCard,
+  Download,
+  ExternalLink,
+  ArrowRight,
+  Loader2,
+  ReceiptText,
+  RefreshCw,
+  SearchCheck,
+} from "lucide-react";
 import { Button, buttonClassName } from "@/components/ui/button";
 import { Toast } from "@/components/ui/toast";
 import { ApiError } from "@/lib/api";
@@ -443,7 +453,7 @@ function CheckoutContent() {
 
       {status?.status === "paid" ? (
         <div className="neo-card bg-white p-8 text-center">
-          <CheckCircle2 className="mx-auto h-16 w-16 fill-grass text-black" />
+          <CheckCircle2 aria-hidden="true" className="mx-auto h-16 w-16 fill-grass text-black" />
           <h2 className="mt-4 neo-section-title">Đã thanh toán</h2>
           <p className="mt-2 font-semibold text-muted">
             Đơn hàng {status.orderNumber} đã được xác nhận thanh toán.
@@ -453,12 +463,14 @@ function CheckoutContent() {
               href="/dashboard/purchases"
               className={buttonClassName("secondary")}
             >
+              <ReceiptText aria-hidden="true" className="h-4 w-4 shrink-0" />
               Đơn mua
             </Link>
             <Link
               href="/dashboard/downloads"
               className={buttonClassName("yellow")}
             >
+              <Download aria-hidden="true" className="h-4 w-4 shrink-0" />
               Tải xuống
             </Link>
           </div>
@@ -493,6 +505,11 @@ function CheckoutContent() {
                 );
               }}
             >
+              {creating ? (
+                <Loader2 aria-hidden="true" className="h-4 w-4 shrink-0 animate-spin" />
+              ) : (
+                <RefreshCw aria-hidden="true" className="h-4 w-4 shrink-0" />
+              )}
               {creating ? "Đang tạo..." : "Tạo mã thanh toán mới"}
             </Button>
           ) : null}
@@ -506,6 +523,7 @@ function CheckoutContent() {
         <div className="neo-card bg-white p-8 text-center">
           <h2 className="neo-card-title">Không có gì để thanh toán</h2>
           <Link href="/products" className={buttonClassName("yellow", "mt-5")}>
+            <ArrowRight aria-hidden="true" className="h-4 w-4 shrink-0" />
             Xem sản phẩm
           </Link>
         </div>
@@ -582,6 +600,11 @@ function CheckoutContent() {
               disabled={creating}
               onClick={createPayosPayment}
             >
+              {creating ? (
+                <Loader2 aria-hidden="true" className="h-4 w-4 shrink-0 animate-spin" />
+              ) : (
+                <CreditCard aria-hidden="true" className="h-4 w-4 shrink-0" />
+              )}
               {creating ? "Đang tạo..." : "Tạo thanh toán payOS"}
             </Button>
           </aside>
@@ -644,6 +667,11 @@ function CheckoutContent() {
                     )
                   }
                 >
+                  {creating ? (
+                    <Loader2 aria-hidden="true" className="h-4 w-4 shrink-0 animate-spin" />
+                  ) : (
+                    <RefreshCw aria-hidden="true" className="h-4 w-4 shrink-0" />
+                  )}
                   {creating ? "Đang tạo..." : "Tạo mã thanh toán mới"}
                 </Button>
               ) : null}
@@ -656,8 +684,9 @@ function CheckoutContent() {
                   rel="noreferrer"
                   className={buttonClassName("pink")}
                 >
+                  <CreditCard aria-hidden="true" className="h-4 w-4 shrink-0" />
                   Thanh toán qua payOS
-                  <ExternalLink className="h-4 w-4" />
+                  <ExternalLink aria-hidden="true" className="h-4 w-4" />
                 </a>
               ) : null}
               <Button
@@ -666,9 +695,12 @@ function CheckoutContent() {
                 disabled={checking}
                 onClick={() => checkStatus(true)}
               >
-                {checking
-                  ? "Đang kiểm tra trạng thái..."
-                  : "Tôi đã thanh toán, kiểm tra trạng thái"}
+                {checking ? (
+                  <Loader2 aria-hidden="true" className="h-4 w-4 shrink-0 animate-spin" />
+                ) : (
+                  <SearchCheck aria-hidden="true" className="h-4 w-4 shrink-0" />
+                )}
+                {checking ? "Đang kiểm tra trạng thái..." : "Tôi đã thanh toán, kiểm tra trạng thái"}
               </Button>
             </div>
           </section>

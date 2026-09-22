@@ -1,4 +1,5 @@
 import { Button } from "@/components/ui/button";
+import { RefreshCw } from "lucide-react";
 
 type AdminErrorStateProps = {
   message?: string;
@@ -21,6 +22,7 @@ export function AdminErrorState({
           className="mt-4"
           onClick={onRetry}
         >
+          <RefreshCw aria-hidden="true" className="h-4 w-4 shrink-0" />
           {retryText}
         </Button>
       ) : null}

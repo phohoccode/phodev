@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { AlertTriangle } from "lucide-react";
+import { AlertTriangle, ArrowLeft, RefreshCw } from "lucide-react";
 import { Button, buttonClassName } from "@/components/ui/button";
 
 export default function ProductDetailError({ reset }: { reset: () => void }) {
@@ -15,9 +15,11 @@ export default function ProductDetailError({ reset }: { reset: () => void }) {
         </p>
         <div className="mt-7 flex flex-wrap justify-center gap-3">
           <Button type="button" onClick={reset}>
+            <RefreshCw aria-hidden="true" className="h-4 w-4" />
             Thử lại
           </Button>
           <Link href="/products" className={buttonClassName("secondary")}>
+            <ArrowLeft aria-hidden="true" className="h-4 w-4" />
             Về danh sách sản phẩm
           </Link>
         </div>

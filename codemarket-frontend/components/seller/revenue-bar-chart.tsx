@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertTriangle, Loader2 } from "lucide-react";
+import { AlertTriangle, Loader2, RefreshCw } from "lucide-react";
 import { useId, useMemo, useState } from "react";
 import { EmptyState } from "@/components/common/empty-state";
 import { formatCurrency } from "@/lib/utils";
@@ -84,9 +84,10 @@ export function RevenueBarChart({
             {onRetry ? (
               <button
                 type="button"
-                className="mt-3 border-2 border-black bg-white px-3 py-2 text-sm font-black uppercase shadow-brutal-sm transition hover:-translate-x-0.5 hover:-translate-y-0.5 hover:bg-acid focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-acid"
+                className="mt-3 inline-flex items-center gap-1.5 border-2 border-black bg-white px-3 py-2 text-sm font-black uppercase shadow-brutal-sm transition hover:-translate-x-0.5 hover:-translate-y-0.5 hover:bg-acid focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-acid"
                 onClick={onRetry}
               >
+                <RefreshCw aria-hidden="true" className="h-4 w-4" />
                 Thử lại
               </button>
             ) : null}
@@ -116,9 +117,10 @@ export function RevenueBarChart({
           {onRetry ? (
             <button
               type="button"
-              className="w-fit border-2 border-black bg-white px-3 py-2 text-xs font-black uppercase shadow-brutal-sm transition hover:-translate-x-0.5 hover:-translate-y-0.5 hover:bg-acid focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-acid"
+              className="inline-flex w-fit items-center gap-1.5 border-2 border-black bg-white px-3 py-2 text-xs font-black uppercase shadow-brutal-sm transition hover:-translate-x-0.5 hover:-translate-y-0.5 hover:bg-acid focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-acid"
               onClick={onRetry}
             >
+              <RefreshCw aria-hidden="true" className="h-4 w-4" />
               Thử lại
             </button>
           ) : null}

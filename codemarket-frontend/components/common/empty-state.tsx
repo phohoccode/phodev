@@ -14,7 +14,7 @@ export function EmptyState({
     <div className="neo-panel grid min-h-56 place-items-center p-5 text-center sm:min-h-72 sm:p-8">
       <div>
         <div className="mx-auto grid h-14 w-14 place-items-center border-2 border-black bg-paper shadow-brutal">
-          <SearchX className="h-8 w-8 text-black" />
+          <SearchX aria-hidden="true" className="h-8 w-8 text-black" />
         </div>
         <h3 className="mt-5 neo-card-title">
           {title}

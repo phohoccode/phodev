@@ -189,7 +189,7 @@ export function Header() {
             className="flex min-w-fit items-center gap-2 text-base font-black uppercase text-black sm:text-lg"
           >
             <span className="grid h-10 w-10 place-items-center border-2 border-black bg-acid shadow-brutal-sm">
-              <Code2 className="h-5 w-5" />
+              <Code2 aria-hidden="true" className="h-5 w-5" />
             </span>
             <span className="hidden xs:inline sm:inline">{APP_NAME}</span>
           </Link>
@@ -209,7 +209,7 @@ export function Header() {
                 aria-expanded={exploreOpen}
               >
                 Khám phá
-                <ChevronDown className="h-4 w-4" />
+                <ChevronDown aria-hidden="true" className="h-4 w-4" />
               </button>
               {exploreOpen ? (
                 <DropdownPanel align="left">
@@ -219,7 +219,7 @@ export function Header() {
                       href={item.href}
                       onClick={() => setExploreOpen(false)}
                     >
-                      <Compass className="h-4 w-4" />
+                      <Compass aria-hidden="true" className="h-4 w-4 shrink-0" />
                       {item.label}
                     </DropdownLink>
                   ))}
@@ -234,7 +234,7 @@ export function Header() {
               title="Tìm kiếm"
               onClick={() => setSearchOpen(true)}
             >
-              <Search className="h-5 w-5" />
+              <Search aria-hidden="true" className="h-5 w-5" />
             </IconButton>
             {user ? (
               <div className="sm:block hidden">
@@ -243,7 +243,7 @@ export function Header() {
                   label="Tin nhắn"
                   badgeCount={chatUnreadCount}
                 >
-                  <MessageCircle className="h-5 w-5" />
+                  <MessageCircle aria-hidden="true" className="h-5 w-5" />
                 </IconLink>
               </div>
             ) : null}
@@ -254,7 +254,7 @@ export function Header() {
               tone="yellow"
               badgeCount={cartCount}
             >
-              <ShoppingCart className="h-5 w-5" />
+              <ShoppingCart aria-hidden="true" className="h-5 w-5" />
             </IconLink>
 
             {!loading && !user ? (
@@ -263,7 +263,7 @@ export function Header() {
                   href="/login"
                   className={buttonClassName("secondary", "h-10 px-3")}
                 >
-                  <UserRound className="h-4 w-4" />
+                  <UserRound aria-hidden="true" className="h-4 w-4" />
                   <span className="hidden sm:inline">Đăng nhập</span>
                 </Link>
                 <Link
@@ -288,11 +288,11 @@ export function Header() {
                   onClick={() => setAccountOpen((current) => !current)}
                   aria-expanded={accountOpen}
                 >
-                  <UserRound className="h-4 w-4 shrink-0" />
+                  <UserRound aria-hidden="true" className="h-4 w-4 shrink-0" />
                   <span className="min-w-0 truncate leading-none">
                     {displayName}
                   </span>
-                  <ChevronDown className="h-4 w-4 shrink-0" />
+                  <ChevronDown aria-hidden="true" className="h-4 w-4 shrink-0" />
                 </button>
 
                 {accountOpen ? (
@@ -301,21 +301,21 @@ export function Header() {
                       href="/dashboard"
                       onClick={() => setAccountOpen(false)}
                     >
-                      <LayoutDashboard className="h-4 w-4" />
+                      <LayoutDashboard aria-hidden="true" className="h-4 w-4" />
                       Tài khoản
                     </DropdownLink>
                     <DropdownLink
                       href="/dashboard/purchases"
                       onClick={() => setAccountOpen(false)}
                     >
-                      <ReceiptText className="h-4 w-4" />
+                      <ReceiptText aria-hidden="true" className="h-4 w-4" />
                       Đơn mua
                     </DropdownLink>
                     <DropdownLink
                       href="/dashboard/settings/notifications"
                       onClick={() => setAccountOpen(false)}
                     >
-                      <Settings className="h-4 w-4" />
+                      <Settings aria-hidden="true" className="h-4 w-4" />
                       Cài đặt thông báo
                     </DropdownLink>
                     <DropdownLink
@@ -324,21 +324,21 @@ export function Header() {
                       className="md:hidden"
                       badgeCount={unreadCount}
                     >
-                      <Bell className="h-4 w-4" />
+                      <Bell aria-hidden="true" className="h-4 w-4" />
                       Thông báo
                     </DropdownLink>
                     <DropdownLink
                       href="/dashboard/downloads"
                       onClick={() => setAccountOpen(false)}
                     >
-                      <Download className="h-4 w-4" />
+                      <Download aria-hidden="true" className="h-4 w-4" />
                       Tải xuống
                     </DropdownLink>
                     <DropdownLink
                       href="/messages"
                       onClick={() => setAccountOpen(false)}
                     >
-                      <MessageCircle className="h-4 w-4" />
+                      <MessageCircle aria-hidden="true" className="h-4 w-4" />
                       Tin nhắn
                     </DropdownLink>
                     <button
@@ -358,7 +358,7 @@ export function Header() {
                       }
                       onClick={() => setAccountOpen(false)}
                     >
-                      <Store className="h-4 w-4" />
+                      <Store aria-hidden="true" className="h-4 w-4" />
                       {user.hasSellerProfile
                         ? "Trang người bán"
                         : "Trở thành người bán"}
@@ -368,7 +368,7 @@ export function Header() {
                         href="/admin"
                         onClick={() => setAccountOpen(false)}
                       >
-                        <Shield className="h-4 w-4" />
+                        <Shield aria-hidden="true" className="h-4 w-4" />
                         Quản trị
                       </DropdownLink>
                     ) : null}
@@ -378,7 +378,7 @@ export function Header() {
                       onClick={handleLogout}
                       disabled={loggingOut}
                     >
-                      <LogOut className="h-4 w-4" />
+                      <LogOut aria-hidden="true" className="h-4 w-4" />
                       {loggingOut ? "Đang đăng xuất..." : "Đăng xuất"}
                     </button>
                   </DropdownPanel>
@@ -465,6 +465,7 @@ function IconLink({
         tone === "yellow" ? "hover:bg-acid" : "hover:bg-paper",
       )}
       aria-label={label}
+      title={label}
     >
       {children}
       {badgeCount > 0 ? (

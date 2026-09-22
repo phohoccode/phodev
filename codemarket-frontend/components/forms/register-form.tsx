@@ -2,7 +2,7 @@
 
 import { FormEvent, useState } from "react";
 import Link from "next/link";
-import { UserPlus } from "lucide-react";
+import { Loader2, UserPlus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PasswordInput } from "@/components/ui/password-input";
@@ -58,7 +58,7 @@ export function RegisterForm() {
       <form onSubmit={handleSubmit} className="neo-card p-6">
         <div className="flex items-center gap-3 border-b-2 border-black pb-4">
           <span className="grid h-12 w-12 place-items-center border-2 border-black bg-acid shadow-brutal-sm">
-            <UserPlus className="h-6 w-6" />
+            <UserPlus aria-hidden="true" className="h-6 w-6" />
           </span>
           <div>
             <h1 className="neo-section-title">Đăng ký</h1>
@@ -123,6 +123,11 @@ export function RegisterForm() {
         ) : null}
 
         <Button type="submit" variant="pink" className="mt-5 w-full" disabled={loading}>
+          {loading ? (
+            <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />
+          ) : (
+            <UserPlus aria-hidden="true" className="h-4 w-4" />
+          )}
           {loading ? "Đang xử lý..." : "Tạo tài khoản"}
         </Button>
 

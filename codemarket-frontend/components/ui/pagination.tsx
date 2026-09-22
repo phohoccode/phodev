@@ -1,6 +1,7 @@
 "use client";
 
 import type { PageResult } from "@/types/admin";
+import { ArrowLeft, ArrowRight } from "lucide-react";
 import { Button } from "./button";
 
 export interface PaginationProps {
@@ -39,6 +40,7 @@ export function Pagination({
           onClick={() => onPageChange(Math.max(1, page - 1))}
           aria-label="Trang trước"
         >
+          <ArrowLeft aria-hidden="true" className="h-4 w-4 shrink-0" />
           Trước
         </Button>
         <Button
@@ -50,6 +52,7 @@ export function Pagination({
           aria-label="Trang sau"
         >
           Tiếp theo
+          <ArrowRight aria-hidden="true" className="h-4 w-4 shrink-0" />
         </Button>
       </div>
     </nav>

@@ -159,6 +159,7 @@ export function ActionMenu({
           className,
         )}
         aria-label={label}
+        title={label}
         aria-haspopup="menu"
         aria-expanded={open}
         disabled={disabled}

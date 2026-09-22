@@ -11,6 +11,7 @@ import {
   MessageSquareWarning,
   Package,
   ReceiptText,
+  RefreshCw,
   Scale,
   Store,
   Users,
@@ -134,9 +135,10 @@ export default function AdminOverviewPage() {
             {actionCountsError ? (
               <button
                 type="button"
-                className="mt-3 font-black uppercase text-black underline decoration-2 underline-offset-4 focus:outline-none focus:ring-4 focus:ring-acid"
+                className="mt-3 inline-flex items-center gap-1.5 font-black uppercase text-black underline decoration-2 underline-offset-4 focus:outline-none focus:ring-4 focus:ring-acid"
                 onClick={() => void refreshActionCounts()}
               >
+                <RefreshCw aria-hidden="true" className="h-4 w-4" />
                 Dữ liệu có thể đã cũ · Thử tải lại
               </button>
             ) : null}

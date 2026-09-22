@@ -2,6 +2,7 @@
 
 import { FormEvent, useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { ArrowRight } from "lucide-react";
 import { ErrorState } from "@/components/common/error-state";
 import { AdminPagination, pageMeta } from "@/components/admin/admin-pagination";
 import {
@@ -193,6 +194,7 @@ export function DisputeListPage({ scope }: { scope: Scope }) {
               className={buttonClassName("yellow", "mt-4")}
             >
               Xem chi tiết
+              <ArrowRight aria-hidden="true" className="h-4 w-4 shrink-0" />
             </Link>
           </article>
         ))}

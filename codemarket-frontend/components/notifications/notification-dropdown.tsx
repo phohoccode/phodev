@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { CheckCheck, X } from "lucide-react";
+import { ArrowRight, CheckCheck, X } from "lucide-react";
 import type { UserNotification } from "@/types/notification";
 import { Button, buttonClassName } from "@/components/ui/button";
 import { NotificationList } from "./notification-list";
@@ -71,6 +71,7 @@ export function NotificationDropdown({
           onClick={onClose}
           className={buttonClassName("secondary", "h-10 w-full")}
         >
+          <ArrowRight aria-hidden="true" className="h-4 w-4 shrink-0" />
           Xem tất cả thông báo
         </Link>
       </div>

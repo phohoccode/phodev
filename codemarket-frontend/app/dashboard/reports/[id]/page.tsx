@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
+import { ArrowLeft, ArrowRight } from "lucide-react";
 import { StatusBadge } from "@/components/admin/status-badge";
 import { buttonClassName } from "@/components/ui/button";
 import { Toast } from "@/components/ui/toast";
@@ -120,6 +121,7 @@ export default function MyReportDetailPage() {
             href="/dashboard/reports"
             className={buttonClassName("secondary")}
           >
+            <ArrowLeft aria-hidden="true" className="h-4 w-4 shrink-0" />
             Quay lại
           </Link>
           <Link
@@ -127,6 +129,7 @@ export default function MyReportDetailPage() {
             className={buttonClassName("yellow")}
           >
             Xem sản phẩm
+            <ArrowRight aria-hidden="true" className="h-4 w-4 shrink-0" />
           </Link>
         </div>
       </section>

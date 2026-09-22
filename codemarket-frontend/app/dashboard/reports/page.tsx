@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { ErrorState } from "@/components/common/error-state";
 import Link from "next/link";
+import { ArrowLeft, ArrowRight, Filter, Loader2 } from "lucide-react";
 import { AdminPagination, pageMeta } from "@/components/admin/admin-pagination";
 import { StatusBadge } from "@/components/admin/status-badge";
 import { Button, buttonClassName } from "@/components/ui/button";
@@ -77,6 +78,11 @@ export default function MyReportsPage() {
             <option value="rejected">Đã từ chối</option>
           </select>
           <Button type="button" disabled={loading} onClick={() => load(1)}>
+            {loading ? (
+              <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />
+            ) : (
+              <Filter aria-hidden="true" className="h-4 w-4" />
+            )}
             {loading ? "Đang lọc..." : "Lọc"}
           </Button>
         </div>
@@ -100,6 +106,7 @@ export default function MyReportsPage() {
         <div className="neo-card bg-white p-8 text-center">
           <h2 className="neo-card-title">Bạn chưa gửi báo cáo nào.</h2>
           <Link href="/products" className={buttonClassName("yellow", "mt-5")}>
+            <ArrowLeft aria-hidden="true" className="h-4 w-4" />
             Quay lại danh sách sản phẩm
           </Link>
         </div>
@@ -136,6 +143,7 @@ export default function MyReportsPage() {
               href={`/dashboard/reports/${item.id}`}
               className={buttonClassName("yellow", "mt-4")}
             >
+              <ArrowRight aria-hidden="true" className="h-4 w-4" />
               Xem chi tiết
             </Link>
           </article>

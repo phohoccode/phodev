@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import { Link2, Loader2 } from "lucide-react";
 import { useAuth } from "@/components/auth/auth-provider";
 import { Button } from "@/components/ui/button";
 import { confirmMessengerLink } from "@/lib/messenger-account-link";
@@ -106,6 +107,11 @@ export function MessengerLinkConfirmation() {
               onClick={confirm}
               disabled={!token || !user || status === "SUBMITTING"}
             >
+              {status === "SUBMITTING" ? (
+                <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />
+              ) : (
+                <Link2 aria-hidden="true" className="h-4 w-4" />
+              )}
               {status === "SUBMITTING" ? "Đang liên kết…" : "Xác nhận liên kết"}
             </Button>
             <Button

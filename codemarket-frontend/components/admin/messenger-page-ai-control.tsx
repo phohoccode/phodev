@@ -6,6 +6,7 @@ import {
   ChevronDown,
   Pause,
   Play,
+  RefreshCw,
   SlidersHorizontal,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -73,6 +74,7 @@ export function MessengerPageAiControl({
               onClick={onRetry}
               aria-label="Thử tải lại trạng thái AI Messenger"
             >
+              <RefreshCw aria-hidden="true" className="h-4 w-4" />
               Thử lại
             </Button>
           ) : null}
@@ -138,6 +140,7 @@ export function MessengerPageAiControl({
               Không thể tải cấu hình AI cho các Trang Facebook.
             </p>
             <Button type="button" variant="secondary" onClick={onRetry}>
+              <RefreshCw aria-hidden="true" className="h-4 w-4" />
               Thử tải lại
             </Button>
           </div>

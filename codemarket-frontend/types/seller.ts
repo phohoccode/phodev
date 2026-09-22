@@ -51,6 +51,75 @@ export interface SellerProductSource {
   updatedAt: string;
 }
 
+export interface SellerOrderVersionSnapshot {
+  id: string;
+  version: string | null;
+  publishedAt?: string | null;
+}
+
+export interface SellerOrderRefund {
+  id: string;
+  status: string;
+  source: string;
+  walletStatus: string;
+  amount: number;
+  requestedAt: string;
+  completedAt?: string | null;
+  failureReason?: string | null;
+}
+
+export interface SellerOrderDispute {
+  id: string;
+  orderItemId: string;
+  reason: string;
+  status: string;
+  createdAt: string;
+  resolvedAt?: string | null;
+}
+
+export interface SellerOrderTransaction {
+  id: string;
+  orderItemId?: string | null;
+  type: SellerTransactionType;
+  status: SellerTransactionStatus;
+  grossAmount: number;
+  platformFee: number;
+  platformFeeRate: number;
+  netAmount: number;
+  availableAt?: string | null;
+  releasedAt?: string | null;
+  createdAt: string;
+}
+
+export interface SellerOrderFinance {
+  grossAmount: number;
+  platformFee: number;
+  netAmount: number;
+  status: SellerTransactionStatus | 'multiple';
+  transactions: SellerOrderTransaction[];
+}
+
+export interface SellerOrderTimelineEvent {
+  key: string;
+  at: string;
+}
+
+export interface SellerOrderItem {
+  id: string;
+  productId: string;
+  productTitle: string;
+  productSlug: string;
+  quantity: number;
+  unitPrice: number;
+  totalPrice: number;
+  discountAmount?: number;
+  couponCode?: string | null;
+  purchasedVersion?: SellerOrderVersionSnapshot | null;
+  currentVersion?: SellerOrderVersionSnapshot | null;
+  refund?: SellerOrderRefund | null;
+  dispute?: SellerOrderDispute | null;
+}
+
 export interface SellerOrder {
   id: string;
   orderNumber: string;
@@ -59,17 +128,11 @@ export interface SellerOrder {
   createdAt: string;
   paidAt?: string | null;
   user?: { id: string; email: string; fullName?: string | null };
-  items: Array<{
-    id: string;
-    productId: string;
-    productTitle: string;
-    productSlug: string;
-    quantity: number;
-    unitPrice: number;
-    totalPrice: number;
-    discountAmount?: number;
-    couponCode?: string | null;
-  }>;
+  items: SellerOrderItem[];
+  sellerFinance?: SellerOrderFinance | null;
+  transactions?: SellerOrderTransaction[];
+  disputes?: SellerOrderDispute[];
+  timeline?: SellerOrderTimelineEvent[];
 }
 
 export interface SellerRevenue {

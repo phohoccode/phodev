@@ -90,7 +90,7 @@ export function ProductImageViewer({
         className="absolute right-[max(0.5rem,env(safe-area-inset-right))] top-[max(0.5rem,env(safe-area-inset-top))] z-30 grid h-11 w-11 place-items-center border-2 border-black bg-white/90 text-black shadow-brutal-sm backdrop-blur-sm transition hover:-translate-x-0.5 hover:-translate-y-0.5 hover:bg-punch focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-acid md:right-5 md:top-5 md:h-12 md:w-12"
         aria-label="Đóng trình xem ảnh"
       >
-        <X className="h-5 w-5 md:h-6 md:w-6" />
+        <X aria-hidden="true" className="h-5 w-5 md:h-6 md:w-6" />
       </button>
 
       <div className="relative flex min-h-0 min-w-0 flex-1 items-center justify-center md:px-16">
@@ -105,7 +105,7 @@ export function ProductImageViewer({
             className="absolute left-1 top-1/2 z-20 hidden h-12 w-12 -translate-y-1/2 place-items-center border-2 border-black bg-white/90 text-black shadow-brutal-sm backdrop-blur-sm transition hover:bg-acid focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-acid disabled:cursor-not-allowed disabled:opacity-30 md:grid"
             aria-label="Ảnh trước"
           >
-            <ChevronLeft className="h-6 w-6" />
+            <ChevronLeft aria-hidden="true" className="h-6 w-6" />
           </button>
         ) : null}
 
@@ -130,7 +130,7 @@ export function ProductImageViewer({
             className="absolute right-1 top-1/2 z-20 hidden h-12 w-12 -translate-y-1/2 place-items-center border-2 border-black bg-white/90 text-black shadow-brutal-sm backdrop-blur-sm transition hover:bg-acid focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-acid disabled:cursor-not-allowed disabled:opacity-30 md:grid"
             aria-label="Ảnh tiếp theo"
           >
-            <ChevronRight className="h-6 w-6" />
+            <ChevronRight aria-hidden="true" className="h-6 w-6" />
           </button>
         ) : null}
       </div>
@@ -147,7 +147,7 @@ export function ProductImageViewer({
             className="grid h-11 w-11 place-items-center border-2 border-black bg-white/90 text-black shadow-brutal-sm backdrop-blur-sm transition hover:bg-acid focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-acid disabled:cursor-not-allowed disabled:opacity-30 md:hidden"
             aria-label="Ảnh trước"
           >
-            <ChevronLeft className="h-5 w-5" />
+            <ChevronLeft aria-hidden="true" className="h-5 w-5" />
           </button>
 
           <p
@@ -164,7 +164,7 @@ export function ProductImageViewer({
             className="grid h-11 w-11 place-items-center border-2 border-black bg-white/90 text-black shadow-brutal-sm backdrop-blur-sm transition hover:bg-acid focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-acid disabled:cursor-not-allowed disabled:opacity-30 md:hidden"
             aria-label="Ảnh tiếp theo"
           >
-            <ChevronRight className="h-5 w-5" />
+            <ChevronRight aria-hidden="true" className="h-5 w-5" />
           </button>
         </div>
       ) : null}

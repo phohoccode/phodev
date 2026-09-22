@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { Suspense } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
+import { ArrowLeft } from "lucide-react";
 import { buttonClassName } from "@/components/ui/button";
 import { Toast } from "@/components/ui/toast";
 import { verifyEmail } from "@/lib/auth";
@@ -49,6 +50,7 @@ function VerifyEmailContent() {
           href="/login"
           className={buttonClassName("yellow", "mt-5 w-full")}
         >
+          <ArrowLeft aria-hidden="true" className="h-4 w-4" />
           Về đăng nhập
         </Link>
       </div>

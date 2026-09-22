@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Pause, Pencil, Play, Plus, TicketPercent, X } from "lucide-react";
+import { Loader2, Pause, Pencil, Play, Plus, Save, TicketPercent, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { Pagination } from "@/components/ui/pagination";
@@ -252,7 +252,7 @@ export function SellerCouponManager({
             setMessage("");
           }}
         >
-          <Plus className="h-4 w-4" /> Tạo mã
+          <Plus aria-hidden="true" className="h-4 w-4" /> Tạo mã
         </Button>
       </div>
 
@@ -280,7 +280,7 @@ export function SellerCouponManager({
               className="grid h-10 w-10 place-items-center border-2 border-black bg-paper shadow-brutal-sm"
               aria-label="Đóng biểu mẫu mã giảm giá"
             >
-              <X className="h-4 w-4" />
+              <X aria-hidden="true" className="h-4 w-4" />
             </button>
           </div>
           <div className="mt-4">
@@ -294,6 +294,13 @@ export function SellerCouponManager({
             disabled={saving}
             onClick={save}
           >
+            {saving ? (
+              <Loader2 aria-hidden="true" className="h-4 w-4 shrink-0 animate-spin" />
+            ) : editingId ? (
+              <Save aria-hidden="true" className="h-4 w-4 shrink-0" />
+            ) : (
+              <Plus aria-hidden="true" className="h-4 w-4 shrink-0" />
+            )}
             {saving ? "Đang lưu..." : editingId ? "Lưu thay đổi" : "Tạo mã"}
           </Button>
         </div>
@@ -653,7 +660,7 @@ function ActionButtons({
         onClick={() => onEdit(coupon)}
         aria-label={`Chỉnh sửa mã ${coupon.code}`}
       >
-        <Pencil className="h-4 w-4" />
+        <Pencil aria-hidden="true" className="h-4 w-4" />
         {mobile ? "Chỉnh sửa" : null}
       </Button>
       <Button
@@ -665,9 +672,9 @@ function ActionButtons({
         aria-label={`${coupon.isActive ? "Tạm dừng" : "Kích hoạt"} mã ${coupon.code}`}
       >
         {coupon.isActive ? (
-          <Pause className="h-4 w-4" />
+          <Pause aria-hidden="true" className="h-4 w-4" />
         ) : (
-          <Play className="h-4 w-4" />
+          <Play aria-hidden="true" className="h-4 w-4" />
         )}
         {mobile
           ? busy

@@ -9,7 +9,7 @@ import {
   useState,
 } from "react";
 import { AdminLoadingState } from "@/components/admin/admin-loading-state";
-import { Bell, Pencil, Plus, Trash2 } from "lucide-react";
+import { Bell, Eye, EyeOff, Loader2, Pencil, Plus, Save, Trash2 } from "lucide-react";
 import { adminApi } from "@/lib/admin";
 import { cn } from "@/lib/utils";
 import type { Announcement, AnnouncementType } from "@/types/admin";
@@ -283,7 +283,7 @@ export default function AdminAnnouncementsPage() {
         description="Tạo và quản lý thông báo hiển thị cho người dùng trên toàn website."
         actions={
           <span className="grid h-14 w-14 place-items-center border-2 border-black bg-acid shadow-brutal-sm">
-            <Bell className="h-6 w-6" />
+            <Bell aria-hidden="true" className="h-6 w-6" />
           </span>
         }
       />
@@ -401,7 +401,13 @@ export default function AdminAnnouncementsPage() {
 
         <div className="flex flex-wrap gap-3">
           <Button type="submit" disabled={saving}>
-            <Plus className="h-4 w-4" />
+            {saving ? (
+              <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />
+            ) : editingId ? (
+              <Save aria-hidden="true" className="h-4 w-4" />
+            ) : (
+              <Plus aria-hidden="true" className="h-4 w-4" />
+            )}
             {saving
               ? "Đang lưu..."
               : editingId
@@ -514,7 +520,7 @@ export default function AdminAnnouncementsPage() {
                           className="h-10 px-3 text-xs"
                           onClick={() => handleEdit(item)}
                         >
-                          <Pencil className="h-4 w-4" />
+                          <Pencil aria-hidden="true" className="h-4 w-4" />
                           Sửa
                         </Button>
                         <ActionMenu
@@ -525,6 +531,11 @@ export default function AdminAnnouncementsPage() {
                               label: item.isActive
                                 ? "Tắt thông báo"
                                 : "Bật thông báo",
+                              icon: item.isActive ? (
+                                <EyeOff aria-hidden="true" className="h-4 w-4" />
+                              ) : (
+                                <Eye aria-hidden="true" className="h-4 w-4" />
+                              ),
                               onSelect: () => openToggleConfirm(item),
                             },
                             {

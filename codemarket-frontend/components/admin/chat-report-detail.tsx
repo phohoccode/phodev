@@ -3,14 +3,18 @@
 import Link from "next/link";
 import {
   ArrowLeft,
+  ArrowRight,
+  Check,
   CheckCheck,
   ImageIcon,
   Lock,
   MessageSquareWarning,
   Pin,
+  Play,
   RotateCcw,
   Search,
   Unlock,
+  X,
 } from "lucide-react";
 import {
   Fragment,
@@ -478,6 +482,7 @@ export function ChatReportDetail({
             className={buttonClassName("yellow", "w-full")}
           >
             Xem sản phẩm
+            <ArrowRight aria-hidden="true" className="h-4 w-4 shrink-0" />
           </Link>
           <InfoCard
             label="Giá"
@@ -537,6 +542,7 @@ export function ChatReportDetail({
                   disabled={actionLoading}
                   onClick={() => void updateStatus("PROCESSING")}
                 >
+                  <Play aria-hidden="true" className="h-4 w-4 shrink-0" />
                   Chuyển sang xử lý
                 </Button>
               ) : null}
@@ -548,6 +554,7 @@ export function ChatReportDetail({
                     disabled={actionLoading}
                     onClick={() => setConfirmStatus("RESOLVED")}
                   >
+                    <Check aria-hidden="true" className="h-4 w-4 shrink-0" />
                     Giải quyết
                   </Button>
                   <Button
@@ -556,6 +563,7 @@ export function ChatReportDetail({
                     disabled={actionLoading}
                     onClick={() => setConfirmStatus("REJECTED")}
                   >
+                    <X aria-hidden="true" className="h-4 w-4 shrink-0" />
                     Từ chối
                   </Button>
                 </>
@@ -566,6 +574,7 @@ export function ChatReportDetail({
                   disabled={actionLoading}
                   onClick={() => void updateStatus("OPEN")}
                 >
+                  <RotateCcw aria-hidden="true" className="h-4 w-4 shrink-0" />
                   Mở lại
                 </Button>
               )}

@@ -9,6 +9,7 @@
     Home,
     Landmark,
     ReceiptText,
+    RefreshCw,
     ShieldAlert,
     Store,
     UserRound,
@@ -202,6 +203,7 @@
               className="mt-4"
               onClick={() => void loadProfile()}
             >
+              <RefreshCw aria-hidden="true" className="h-4 w-4 shrink-0" />
               Thử lại
             </Button>
           </div>

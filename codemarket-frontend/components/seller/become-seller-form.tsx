@@ -1,7 +1,7 @@
 "use client";
 
 import { type FormEvent, useEffect, useState } from "react";
-import { Upload, X } from "lucide-react";
+import { Loader2, Upload, UserPlus, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useAuth } from "@/components/auth/auth-provider";
 import { Button } from "@/components/ui/button";
@@ -190,6 +190,11 @@ export function BecomeSellerForm() {
             className="h-12 w-full"
             disabled={saving}
           >
+            {saving ? (
+              <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />
+            ) : (
+              <UserPlus aria-hidden="true" className="h-4 w-4" />
+            )}
             {saving ? "Đang tạo hồ sơ..." : "Tạo hồ sơ người bán"}
           </Button>
         </div>

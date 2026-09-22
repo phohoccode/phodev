@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Star, Trophy } from "lucide-react";
+import { ArrowRight, Star, Trophy } from "lucide-react";
 import { ShopAvatar } from "@/components/seller/shop-avatar";
 import { cn } from "@/lib/utils";
 import {
@@ -111,9 +111,10 @@ export function SellerRankingCard({
           </span>
           <Link
             href={`/sellers/${seller.slug}`}
-            className="shrink-0 border-2 border-black bg-white px-3 py-2 text-xs font-black uppercase shadow-brutal-sm transition hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-brutal"
+            className="inline-flex shrink-0 items-center gap-1.5 border-2 border-black bg-white px-3 py-2 text-xs font-black uppercase shadow-brutal-sm transition hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-brutal"
           >
             Xem cửa hàng
+            <ArrowRight aria-hidden="true" className="h-4 w-4" />
           </Link>
         </div>
       ) : null}

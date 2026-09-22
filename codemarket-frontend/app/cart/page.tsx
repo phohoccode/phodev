@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { ErrorState } from "@/components/common/error-state";
-import { Receipt, ShoppingCart, TicketPercent, Trash2, X } from "lucide-react";
+import { ArrowRight, Receipt, ShoppingCart, TicketPercent, Trash2, X } from "lucide-react";
 import { Button, buttonClassName } from "@/components/ui/button";
 import { ImageWithLoading } from "@/components/ui/image-with-loading";
 import { Toast } from "@/components/ui/toast";
@@ -142,6 +142,7 @@ export default function CartPage() {
             Thêm mã nguồn hoặc template trước khi thanh toán
           </p>
           <Link href="/products" className={buttonClassName("yellow", "mt-5")}>
+            <ArrowRight aria-hidden="true" className="h-4 w-4 shrink-0" />
             Khám phá thêm sản phẩm
           </Link>
         </div>
@@ -196,7 +197,7 @@ export default function CartPage() {
                       onClick={() => removeItem(item.id)}
                       disabled={pendingItemId === item.id}
                     >
-                      <Trash2 className="h-4 w-4" />
+                      <Trash2 aria-hidden="true" className="h-4 w-4" />
                       Xóa
                     </Button>
                   </div>
@@ -206,7 +207,7 @@ export default function CartPage() {
                     htmlFor={`coupon-${item.id}`}
                     className="flex items-center gap-2 text-xs font-black uppercase"
                   >
-                    <TicketPercent className="h-4 w-4" /> Mã giảm giá cho sản
+                    <TicketPercent aria-hidden="true" className="h-4 w-4" /> Mã giảm giá cho sản
                     phẩm này
                   </label>
                   <div className="mt-2 grid min-w-0 gap-2 sm:grid-cols-[minmax(0,1fr)_auto]">
@@ -231,6 +232,7 @@ export default function CartPage() {
                       disabled={pendingItemId === item.id}
                       onClick={() => void applyCoupon(item.id)}
                     >
+                      <TicketPercent aria-hidden="true" className="h-4 w-4" />
                       Áp dụng
                     </Button>
                   </div>
@@ -266,7 +268,7 @@ export default function CartPage() {
                           disabled={pendingItemId === item.id}
                           onClick={() => void removeCoupon(item.id)}
                         >
-                          <X className="h-4 w-4" /> Xóa mã
+                          <X aria-hidden="true" className="h-4 w-4" /> Xóa mã
                         </Button>
                       </div>
                       {item.couponError ? (
@@ -298,7 +300,7 @@ export default function CartPage() {
 
           <aside className="neo-card h-fit bg-white p-5">
             <h2 className="border-b-2 border-black pb-3 neo-card-title flex items-center gap-1">
-              <Receipt />
+              <Receipt aria-hidden="true" />
               Chi tiết đơn hàng
             </h2>
             <div className="mt-4 flex justify-between text-sm font-black uppercase">
@@ -331,7 +333,7 @@ export default function CartPage() {
               href="/checkout"
               className={buttonClassName("pink", "mt-5 w-full")}
             >
-              <ShoppingCart size={18} />
+              <ShoppingCart aria-hidden="true" size={18} />
               Thanh toán ngay
             </Link>
           </aside>

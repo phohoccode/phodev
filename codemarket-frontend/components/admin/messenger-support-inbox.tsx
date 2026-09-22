@@ -12,10 +12,12 @@ import {
   Bot,
   ChevronLeft,
   ChevronRight,
+  Loader2,
   Maximize2,
   Minimize2,
   Pause,
   Play,
+  RefreshCw,
   Search,
   Send,
   UserRound,
@@ -469,7 +471,7 @@ export function MessengerSupportInbox() {
           ))}
         </select>
         <Button type="submit" variant="yellow" className="shrink-0">
-          <Search className="h-4 w-4" />
+          <Search aria-hidden="true" className="h-4 w-4" />
           Tìm kiếm
         </Button>
       </form>
@@ -510,6 +512,7 @@ export function MessengerSupportInbox() {
                   className="mt-3 h-9"
                   onClick={() => void loadList()}
                 >
+                  <RefreshCw aria-hidden="true" className="h-4 w-4" />
                   Thử tải lại
                 </Button>
               </div>
@@ -549,7 +552,7 @@ export function MessengerSupportInbox() {
               disabled={page <= 1}
               onClick={() => setPage((value) => value - 1)}
             >
-              <ChevronLeft className="h-4 w-4" /> Trước
+              <ChevronLeft aria-hidden="true" className="h-4 w-4" /> Trước
             </Button>
             <span className="text-xs font-black">
               {page}/{totalPages}
@@ -561,7 +564,7 @@ export function MessengerSupportInbox() {
               disabled={page >= totalPages}
               onClick={() => setPage((value) => value + 1)}
             >
-              Sau <ChevronRight className="h-4 w-4" />
+              Sau <ChevronRight aria-hidden="true" className="h-4 w-4" />
             </Button>
           </div>
         </section>
@@ -816,7 +819,11 @@ export function MessengerSupportInbox() {
                     disabled={!canReply || busy || !reply.trim()}
                     aria-label="Gửi tin nhắn cho khách qua Messenger"
                   >
-                    <Send aria-hidden="true" className="h-4 w-4" />
+                    {sendingReply ? (
+                      <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />
+                    ) : (
+                      <Send aria-hidden="true" className="h-4 w-4" />
+                    )}
                     {sendingReply ? "Đang gửi..." : "Gửi"}
                   </Button>
                 </div>

@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ErrorState } from "@/components/common/error-state";
-import { Download, Loader2 } from "lucide-react";
+import { ArrowRight, ChevronDown, Download, Loader2, RefreshCw } from "lucide-react";
 import { Button, buttonClassName } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { Pagination } from "@/components/ui/pagination";
@@ -97,6 +97,7 @@ export default function DownloadsPage() {
             Chưa có sản phẩm nào được mua.
           </h2>
           <Link href="/products" className={buttonClassName("yellow", "mt-5")}>
+            <ArrowRight aria-hidden="true" className="h-4 w-4 shrink-0" />
             Mua sắm ngay
           </Link>
         </div>
@@ -247,6 +248,7 @@ function PurchasedProductCard({
               disabled={loadingMore}
               onClick={() => void loadMore()}
             >
+              <RefreshCw aria-hidden="true" className="h-4 w-4 shrink-0" />
               Thử lại
             </Button>
           </div>
@@ -259,6 +261,11 @@ function PurchasedProductCard({
             disabled={loadingMore}
             onClick={() => void loadMore()}
           >
+            {loadingMore ? (
+              <Loader2 aria-hidden="true" className="h-4 w-4 shrink-0 animate-spin" />
+            ) : (
+              <ChevronDown aria-hidden="true" className="h-4 w-4 shrink-0" />
+            )}
             {loadingMore ? "Đang tải..." : "Xem thêm phiên bản"}
           </Button>
         ) : null}

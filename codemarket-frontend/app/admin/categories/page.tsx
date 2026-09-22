@@ -1,7 +1,7 @@
 "use client";
 
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
-import { Eye, EyeOff, Pencil, Plus, Trash2 } from "lucide-react";
+import { Eye, EyeOff, Loader2, Pencil, Plus, Trash2 } from "lucide-react";
 import { AdminEmptyState } from "@/components/admin/admin-empty-state";
 import { AdminErrorState } from "@/components/admin/admin-error-state";
 import { AdminLoadingState } from "@/components/admin/admin-loading-state";
@@ -214,7 +214,14 @@ export default function AdminCategoriesPage() {
           placeholder="Mô tả"
         />
         <Button type="submit" variant="pink" disabled={saving}>
-          <Plus aria-hidden="true" className="h-4 w-4 shrink-0" />
+          {saving ? (
+            <Loader2
+              aria-hidden="true"
+              className="h-4 w-4 shrink-0 animate-spin"
+            />
+          ) : (
+            <Plus aria-hidden="true" className="h-4 w-4 shrink-0" />
+          )}
           {saving ? "Đang tạo..." : "Tạo"}
         </Button>
       </form>

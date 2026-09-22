@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ArrowLeft } from "lucide-react";
 import { buttonClassName } from "@/components/ui/button";
 import { VI } from "@/lib/i18n/vi";
 
@@ -14,6 +15,7 @@ export default function NotFound() {
           Trang này không tồn tại hoặc đã được di chuyển.
         </p>
         <Link href="/" className={buttonClassName("pink", "mt-6")}>
+          <ArrowLeft aria-hidden="true" className="h-4 w-4" />
           {VI.COMMON.BACK}
         </Link>
       </div>

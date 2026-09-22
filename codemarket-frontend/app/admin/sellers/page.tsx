@@ -8,6 +8,7 @@ import {
   type FormEvent,
 } from "react";
 import {
+  ArrowRight,
   Ban,
   CheckCircle2,
   Eye,
@@ -661,6 +662,7 @@ export default function AdminSellersPage() {
                     }
                     onClick={() => setPendingAdjustment(true)}
                   >
+                    <ArrowRight aria-hidden="true" className="h-4 w-4" />
                     Tiếp tục xác nhận
                   </Button>
                 </div>

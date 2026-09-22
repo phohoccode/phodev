@@ -52,14 +52,14 @@ export function ProductImageGallery({
               className="gallery-prev absolute left-5 top-1/2 z-10 grid h-10 w-10 -translate-y-1/2 place-items-center border-2 border-black bg-white shadow-brutal-sm transition hover:bg-acid"
               aria-label="Ảnh trước"
             >
-              <ChevronLeft className="h-5 w-5" />
+              <ChevronLeft aria-hidden="true" className="h-5 w-5" />
             </button>
             <button
               type="button"
               className="gallery-next absolute right-5 top-1/2 z-10 grid h-10 w-10 -translate-y-1/2 place-items-center border-2 border-black bg-white shadow-brutal-sm transition hover:bg-acid"
               aria-label="Ảnh tiếp theo"
             >
-              <ChevronRight className="h-5 w-5" />
+              <ChevronRight aria-hidden="true" className="h-5 w-5" />
             </button>
           </div>
         ) : null}

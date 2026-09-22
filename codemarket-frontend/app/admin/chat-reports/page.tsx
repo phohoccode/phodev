@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
+import { ArrowRight } from "lucide-react";
 import {
   AdminFilterField,
   AdminListToolbar,
@@ -340,6 +341,7 @@ export default function AdminChatReportsPage() {
                         )}
                       >
                         Xem chi tiết
+                        <ArrowRight aria-hidden="true" className="h-4 w-4 shrink-0" />
                       </Link>
                     </td>
                   </tr>

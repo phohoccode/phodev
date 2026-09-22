@@ -5,9 +5,10 @@ import { useParams } from "next/navigation";
 import {
   ArrowLeft,
   Download,
-  ExternalLink,
+  ArrowRight,
   FileArchive,
   Loader2,
+  RefreshCw,
 } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { AdminLoadingState } from "@/components/admin/admin-loading-state";
@@ -137,6 +138,7 @@ export default function AdminProductFilesPage() {
         <p className="font-black">{error || "Không tìm thấy sản phẩm."}</p>
         <div className="mt-4 flex flex-wrap gap-3">
           <Button type="button" variant="yellow" onClick={() => void load()}>
+            <RefreshCw aria-hidden="true" className="h-4 w-4" />
             Thử lại
           </Button>
           <Link href="/admin/products" className={buttonClassName("secondary")}>
@@ -184,7 +186,7 @@ export default function AdminProductFilesPage() {
               href={`/admin/sellers/${data.product.seller.id}`}
               className={buttonClassName("secondary")}
             >
-              <ExternalLink aria-hidden="true" className="h-4 w-4" />
+              <ArrowRight aria-hidden="true" className="h-4 w-4" />
               Trang người bán
             </Link>
             {data.product.status === "approved" && !data.product.deletedAt ? (
@@ -192,6 +194,7 @@ export default function AdminProductFilesPage() {
                 href={`/products/${data.product.slug}`}
                 className={buttonClassName("secondary")}
               >
+                <ArrowRight aria-hidden="true" className="h-4 w-4" />
                 Xem sản phẩm
               </Link>
             ) : null}
@@ -254,6 +257,7 @@ export default function AdminProductFilesPage() {
                 )
               }
             >
+              <RefreshCw aria-hidden="true" className="h-4 w-4" />
               Thử lại
             </Button>
           </div>

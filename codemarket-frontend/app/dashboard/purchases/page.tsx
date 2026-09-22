@@ -3,6 +3,16 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import {
+  CreditCard,
+  Download,
+  ArrowRight,
+  Loader2,
+  RotateCcw,
+  Send,
+  ShieldAlert,
+  X,
+} from "lucide-react";
 import { ErrorState } from "@/components/common/error-state";
 import { buttonClassName } from "@/components/ui/button";
 import { Pagination } from "@/components/ui/pagination";
@@ -224,6 +234,7 @@ export default function PurchasesPage() {
         <div className="neo-card bg-white p-8 text-center">
           <h2 className="neo-card-title">{VI.EMPTY_STATES.NO_ORDERS}</h2>
           <Link href="/products" className={buttonClassName("yellow", "mt-5")}>
+            <ArrowRight aria-hidden="true" className="h-4 w-4 shrink-0" />
             {VI.PRODUCTS.BROWSE_PRODUCTS}
           </Link>
         </div>
@@ -283,6 +294,7 @@ export default function PurchasesPage() {
                           className="!h-10"
                           onClick={() => setRefundSelection({ order, item })}
                         >
+                          <RotateCcw aria-hidden="true" className="h-4 w-4 shrink-0" />
                           Yêu cầu hoàn tiền
                         </Button>
                         <Button
@@ -291,6 +303,7 @@ export default function PurchasesPage() {
                           className="!h-10"
                           onClick={() => setDisputeSelection({ order, item })}
                         >
+                          <ShieldAlert aria-hidden="true" className="h-4 w-4 shrink-0" />
                           Tạo tranh chấp
                         </Button>
                       </>
@@ -311,6 +324,7 @@ export default function PurchasesPage() {
                     href={`/checkout?orderId=${encodeURIComponent(order.id)}`}
                     className={buttonClassName("yellow")}
                   >
+                    <CreditCard aria-hidden="true" className="h-4 w-4 shrink-0" />
                     Thanh toán
                   </Link>
                 ) : null}
@@ -320,6 +334,7 @@ export default function PurchasesPage() {
                     variant="secondary"
                     onClick={() => setOrderToCancel(order)}
                   >
+                    <X aria-hidden="true" className="h-4 w-4 shrink-0" />
                     Hủy đơn hàng
                   </Button>
                 ) : null}
@@ -328,6 +343,7 @@ export default function PurchasesPage() {
                     href="/dashboard/downloads"
                     className={buttonClassName("secondary")}
                   >
+                    <Download aria-hidden="true" className="h-4 w-4 shrink-0" />
                     Tải xuống
                   </Link>
                 ) : null}
@@ -418,6 +434,11 @@ export default function PurchasesPage() {
             disabled={submitting || description.trim().length < 10}
             onClick={submitDispute}
           >
+            {submitting ? (
+              <Loader2 aria-hidden="true" className="h-4 w-4 shrink-0 animate-spin" />
+            ) : (
+              <Send aria-hidden="true" className="h-4 w-4 shrink-0" />
+            )}
             {submitting ? "Đang gửi..." : "Gửi tranh chấp"}
           </Button>
         </div>
@@ -522,6 +543,11 @@ export default function PurchasesPage() {
             }
             onClick={submitRefund}
           >
+            {submitting ? (
+              <Loader2 aria-hidden="true" className="h-4 w-4 shrink-0 animate-spin" />
+            ) : (
+              <RotateCcw aria-hidden="true" className="h-4 w-4 shrink-0" />
+            )}
             {submitting ? "Đang gửi..." : "Gửi yêu cầu hoàn tiền"}
           </Button>
         </div>

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import Link from "next/link";
+import { Eye } from "lucide-react";
 import { AdminEmptyState } from "@/components/admin/admin-empty-state";
 import { AdminErrorState } from "@/components/admin/admin-error-state";
 import { AdminLoadingState } from "@/components/admin/admin-loading-state";
@@ -178,6 +179,7 @@ export default function AdminRefundsPage() {
               href={`/admin/refunds/${refund.id}`}
               className={buttonClassName("yellow", "mt-4")}
             >
+              <Eye aria-hidden="true" className="h-4 w-4 shrink-0" />
               Xem chi tiết
             </Link>
           </article>

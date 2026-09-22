@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import {
+  ArrowRight,
   MessageCircle,
   Search,
   ShieldCheck,
@@ -199,9 +200,9 @@ export function DisputeDetailPage({ admin = false }: { admin?: boolean }) {
         </p>
         <Link
           href={`/products/${dispute.product.slug}`}
-          className="mt-4 inline-block font-black underline decoration-4 underline-offset-4"
+          className="mt-4 inline-flex items-center gap-1.5 font-black underline decoration-4 underline-offset-4"
         >
-          Xem sản phẩm
+          Xem sản phẩm <ArrowRight aria-hidden="true" className="h-4 w-4" />
         </Link>
       </section>
 

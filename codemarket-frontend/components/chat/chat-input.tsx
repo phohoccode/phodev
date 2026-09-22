@@ -1,6 +1,6 @@
 "use client";
 
-import { ImagePlus, Send, Zap } from "lucide-react";
+import { ImagePlus, Loader2, Send, Zap } from "lucide-react";
 import { useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { ChatImagePreview } from "./chat-image-preview";
@@ -144,7 +144,7 @@ export function ChatInput({
               onClick={() => inputRef.current?.click()}
               disabled={disabled}
             >
-              <ImagePlus className="h-4 w-4" />
+              <ImagePlus aria-hidden="true" className="h-4 w-4" />
               Ảnh
             </button>
             {hasQuickReplies ? (
@@ -154,7 +154,7 @@ export function ChatInput({
                 disabled={disabled}
                 onClick={() => setQuickReplyOpen((current) => !current)}
               >
-                <Zap className="h-4 w-4" />
+                <Zap aria-hidden="true" className="h-4 w-4" />
                 Tin nhắn mẫu
               </button>
             ) : null}
@@ -211,7 +211,11 @@ export function ChatInput({
           disabled={disabled}
         />
         <Button type="submit" variant="yellow" disabled={!canSend}>
-          <Send className="h-4 w-4" />
+          {disabled ? (
+            <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />
+          ) : (
+            <Send aria-hidden="true" className="h-4 w-4" />
+          )}
           {disabled ? "Đang gửi..." : "Gửi"}
         </Button>
       </div>

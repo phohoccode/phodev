@@ -3,7 +3,7 @@
 import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Loader2, MailX } from "lucide-react";
+import { ArrowLeft, Loader2, MailX } from "lucide-react";
 import { Button, buttonClassName } from "@/components/ui/button";
 import { shopFollowEmailApi } from "@/lib/sellers";
 
@@ -76,6 +76,7 @@ function ShopFollowUnsubscribeContent() {
               được thay đổi.
             </p>
             <Link href="/" className={buttonClassName("secondary", "mt-6")}>
+              <ArrowLeft aria-hidden="true" className="h-4 w-4" />
               Về trang chủ
             </Link>
           </div>
@@ -91,6 +92,7 @@ function ShopFollowUnsubscribeContent() {
               web.
             </p>
             <Link href="/" className={buttonClassName("secondary", "mt-6")}>
+              <ArrowLeft aria-hidden="true" className="h-4 w-4" />
               Về trang chủ
             </Link>
           </div>
@@ -106,6 +108,7 @@ function ShopFollowUnsubscribeContent() {
             </p>
             <div className="mt-6 flex flex-col gap-3 sm:flex-row">
               <Link href="/" className={buttonClassName("secondary", "flex-1")}>
+                <ArrowLeft aria-hidden="true" className="h-4 w-4" />
                 Giữ email
               </Link>
               <Button
@@ -115,6 +118,11 @@ function ShopFollowUnsubscribeContent() {
                 disabled={submitting}
                 onClick={unsubscribe}
               >
+                {submitting ? (
+                  <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />
+                ) : (
+                  <MailX aria-hidden="true" className="h-4 w-4" />
+                )}
                 {submitting ? "Đang xử lý..." : "Tắt email"}
               </Button>
             </div>

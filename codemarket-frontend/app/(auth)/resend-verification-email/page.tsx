@@ -2,6 +2,7 @@
 
 import { FormEvent, useState } from "react";
 import Link from "next/link";
+import { ArrowLeft, Loader2, MailCheck } from "lucide-react";
 import { Button, buttonClassName } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Toast } from "@/components/ui/toast";
@@ -73,12 +74,18 @@ export default function ResendVerificationEmailPage() {
           className="mt-5 w-full"
           disabled={loading}
         >
+          {loading ? (
+            <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />
+          ) : (
+            <MailCheck aria-hidden="true" className="h-4 w-4" />
+          )}
           {loading ? "Đang gửi..." : "Gửi lại email"}
         </Button>
         <Link
           href="/login"
           className={buttonClassName("secondary", "mt-3 w-full")}
         >
+          <ArrowLeft aria-hidden="true" className="h-4 w-4" />
           Về đăng nhập
         </Link>
       </form>

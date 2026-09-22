@@ -3,7 +3,7 @@
 import { FormEvent, useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import {
-  ExternalLink,
+  ArrowRight,
   Loader2,
   RotateCcw,
   Search,
@@ -258,6 +258,7 @@ export function FollowedShopsManager({
                 href="/top-sellers"
                 className={buttonClassName("yellow", "mt-5")}
               >
+                <ArrowRight aria-hidden="true" className="h-4 w-4" />
                 Khám phá gian hàng
               </Link>
             ) : null}
@@ -318,7 +319,7 @@ export function FollowedShopsManager({
                           "w-full sm:w-auto",
                         )}
                       >
-                        <ExternalLink aria-hidden="true" className="h-4 w-4" />
+                        <ArrowRight aria-hidden="true" className="h-4 w-4" />
                         Xem gian hàng
                       </Link>
                     ) : null}

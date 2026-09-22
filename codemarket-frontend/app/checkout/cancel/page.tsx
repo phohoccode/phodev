@@ -3,6 +3,7 @@
 import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
+import { ArrowLeft, ReceiptText, ShoppingCart } from "lucide-react";
 import { buttonClassName } from "@/components/ui/button";
 import { orderApi, paymentApi } from "@/lib/commerce";
 import { clearCheckoutAttempt } from "@/lib/checkout-attempt";
@@ -77,14 +78,17 @@ function CheckoutCancelContent() {
               href="/dashboard/purchases"
               className={buttonClassName("yellow")}
             >
+              <ReceiptText aria-hidden="true" className="h-4 w-4 shrink-0" />
               Xem đơn mua
             </Link>
           ) : (
             <Link href="/cart" className={buttonClassName("yellow")}>
+              <ArrowLeft aria-hidden="true" className="h-4 w-4 shrink-0" />
               Về giỏ hàng
             </Link>
           )}
           <Link href="/products" className={buttonClassName("secondary")}>
+            <ShoppingCart aria-hidden="true" className="h-4 w-4 shrink-0" />
             Tiếp tục mua sắm
           </Link>
         </div>

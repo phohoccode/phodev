@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertTriangle } from "lucide-react";
+import { AlertTriangle, RefreshCw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 
 export default function TopSellersError({ reset }: { reset: () => void }) {
@@ -13,6 +13,7 @@ export default function TopSellersError({ reset }: { reset: () => void }) {
         </h1>
         <p className="mt-2 font-semibold">Vui lòng thử lại sau giây lát.</p>
         <Button type="button" className="mt-5" onClick={reset}>
+          <RefreshCw aria-hidden="true" className="h-4 w-4" />
           Thử lại
         </Button>
       </div>

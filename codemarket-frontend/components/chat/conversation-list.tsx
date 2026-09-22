@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { ChevronDown, RefreshCw } from "lucide-react";
 import { AdminLoadingState } from "@/components/admin/admin-loading-state";
 import { useChatSocket } from "@/components/providers/chat-socket-provider";
 import { Button } from "@/components/ui/button";
@@ -187,6 +188,7 @@ export function ConversationList({
             className="mt-4"
             onClick={() => load({ reset: true, showLoading: true })}
           >
+            <RefreshCw aria-hidden="true" className="h-4 w-4 shrink-0" />
             Thử lại
           </Button>
         </div>
@@ -208,6 +210,11 @@ export function ConversationList({
               disabled={loadingMore || !nextCursor}
               onClick={() => load({ cursor: nextCursor })}
             >
+              {loadingMore ? (
+                <RefreshCw aria-hidden="true" className="h-4 w-4 shrink-0 animate-spin" />
+              ) : (
+                <ChevronDown aria-hidden="true" className="h-4 w-4 shrink-0" />
+              )}
               {loadingMore ? "Đang tải..." : "Tải thêm cuộc trò chuyện"}
             </Button>
           ) : null}

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { ArrowRight } from "lucide-react";
 import { AdminEmptyState } from "@/components/admin/admin-empty-state";
 import { AdminErrorState } from "@/components/admin/admin-error-state";
 import { AdminLoadingState } from "@/components/admin/admin-loading-state";
@@ -167,6 +168,7 @@ export default function AdminProductReportsPage() {
               className={buttonClassName("yellow", "mt-4")}
             >
               Xem chi tiết
+              <ArrowRight aria-hidden="true" className="h-4 w-4 shrink-0" />
             </Link>
           </article>
         ))}

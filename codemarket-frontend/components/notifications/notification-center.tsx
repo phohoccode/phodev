@@ -1,6 +1,6 @@
 "use client";
 
-import { CheckCheck, RefreshCw } from "lucide-react";
+import { CheckCheck, ChevronDown, Loader2, RefreshCw } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
@@ -176,6 +176,11 @@ export function NotificationCenter() {
           disabled={loadingMore}
           onClick={() => void load(page + 1, true)}
         >
+          {loadingMore ? (
+            <Loader2 aria-hidden="true" className="h-4 w-4 shrink-0 animate-spin" />
+          ) : (
+            <ChevronDown aria-hidden="true" className="h-4 w-4 shrink-0" />
+          )}
           {loadingMore ? "Đang tải..." : "Tải thêm"}
         </Button>
       ) : null}

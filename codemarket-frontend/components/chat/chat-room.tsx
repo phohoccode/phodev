@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Flag, Loader2, RefreshCw } from "lucide-react";
 import { AdminLoadingState } from "@/components/admin/admin-loading-state";
 import { useAuth } from "@/components/auth/auth-provider";
 import { useChatSocket } from "@/components/providers/chat-socket-provider";
@@ -792,6 +793,7 @@ export function ChatRoom({
             className="mt-4"
             onClick={() => loadInitialConversation()}
           >
+            <RefreshCw aria-hidden="true" className="h-4 w-4 shrink-0" />
             Thử lại
           </Button>
         </div>
@@ -917,9 +919,10 @@ export function ChatRoom({
             Không gửi được tin nhắn.
             <button
               type="button"
-              className="ml-2 underline decoration-2 underline-offset-4"
+              className="ml-2 inline-flex items-center gap-1 underline decoration-2 underline-offset-4"
               onClick={() => send(failedPayload)}
             >
+              <RefreshCw aria-hidden="true" className="h-3.5 w-3.5" />
               Gửi lại
             </button>
           </div>
@@ -962,6 +965,11 @@ export function ChatRoom({
           disabled={reporting}
           onClick={report}
         >
+          {reporting ? (
+            <Loader2 aria-hidden="true" className="h-4 w-4 shrink-0 animate-spin" />
+          ) : (
+            <Flag aria-hidden="true" className="h-4 w-4 shrink-0" />
+          )}
           {reporting ? "Đang gửi..." : "Gửi báo cáo"}
         </Button>
       </Dialog>

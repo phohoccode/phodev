@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { ArrowRight } from "lucide-react";
 import { ErrorState } from "@/components/common/error-state";
 import { buttonClassName } from "@/components/ui/button";
 import { Pagination } from "@/components/ui/pagination";
@@ -96,13 +97,14 @@ export default function SellerOrdersPage() {
               </div>
               <div className="mt-4 flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
                 <p className="text-lg font-black text-black">
-                  Tổng của người bán: {formatCurrency(order.total)}
+                  Giá trị sản phẩm shop: {formatCurrency(order.total)}
                 </p>
                 <Link
                   href={`/seller/orders/${order.id}`}
                   className={buttonClassName("secondary", "h-10")}
                 >
                   Chi tiết
+                  <ArrowRight aria-hidden="true" className="h-4 w-4 shrink-0" />
                 </Link>
               </div>
             </article>

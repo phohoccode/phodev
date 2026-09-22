@@ -134,7 +134,7 @@ export function AnnouncementPopup() {
             className="grid h-10 w-10 shrink-0 place-items-center border-2 border-black bg-paper shadow-brutal-sm transition hover:-translate-x-0.5 hover:-translate-y-0.5 hover:bg-punch focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black"
             aria-label="Đóng thông báo"
           >
-            <X className="h-5 w-5" />
+            <X aria-hidden="true" className="h-5 w-5" />
           </button>
         </div>
 

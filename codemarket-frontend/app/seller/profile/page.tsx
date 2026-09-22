@@ -1,7 +1,7 @@
 "use client";
 
 import { FormEvent, useEffect, useState } from "react";
-import { Upload } from "lucide-react";
+import { Loader2, Save, Upload } from "lucide-react";
 import { ShopAvatar } from "@/components/seller/shop-avatar";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -125,7 +125,11 @@ export default function SellerProfilePage() {
             </p>
           </div>
           <label className="inline-flex h-11 cursor-pointer items-center justify-center gap-2 border-2 border-black bg-acid px-4 text-sm font-black uppercase shadow-brutal-sm transition hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-brutal focus-within:bg-acid">
-            <Upload className="h-4 w-4" />
+            {uploadingAvatar ? (
+              <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />
+            ) : (
+              <Upload aria-hidden="true" className="h-4 w-4" />
+            )}
             {uploadingAvatar ? "Đang tải..." : "Thay ảnh"}
             <input
               type="file"
@@ -167,6 +171,11 @@ export default function SellerProfilePage() {
           className="mt-5 w-full"
           disabled={saving || uploadingAvatar}
         >
+          {saving ? (
+            <Loader2 aria-hidden="true" className="h-4 w-4 shrink-0 animate-spin" />
+          ) : (
+            <Save aria-hidden="true" className="h-4 w-4 shrink-0" />
+          )}
           {saving ? "Đang lưu..." : "Lưu hồ sơ"}
         </Button>
       </form>

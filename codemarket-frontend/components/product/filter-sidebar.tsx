@@ -1,6 +1,7 @@
 'use client';
 
 import { memo } from 'react';
+import { RotateCcw } from 'lucide-react';
 import type { Category, ProductFilters } from '@/types/product';
 import { Input } from '@/components/ui/input';
 import type { TechnologyOption } from '@/lib/technology';
@@ -28,7 +29,7 @@ function FilterSidebarComponent({
         <h2 className="text-lg font-black uppercase text-black">Lọc</h2>
         <button
           type="button"
-          className="border-2 border-black bg-surface px-2 py-1 text-xs font-black uppercase shadow-brutal-sm transition hover:-translate-x-0.5 hover:-translate-y-0.5 hover:bg-punch"
+          className="inline-flex items-center gap-1.5 border-2 border-black bg-surface px-2 py-1 text-xs font-black uppercase shadow-brutal-sm transition hover:-translate-x-0.5 hover:-translate-y-0.5 hover:bg-punch"
           onClick={() =>
             onChange({
               keyword: '',
@@ -41,6 +42,7 @@ function FilterSidebarComponent({
             })
           }
         >
+          <RotateCcw aria-hidden="true" className="h-3.5 w-3.5" />
           Làm mới
         </button>
       </div>

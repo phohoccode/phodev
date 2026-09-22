@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Download, FileArchive, Loader2 } from "lucide-react";
+import { ArrowRight, Download, FileArchive, Loader2 } from "lucide-react";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   AdminFilterField,
@@ -423,6 +423,7 @@ export default function AdminProductFilesInventoryPage() {
                       className={buttonClassName("secondary", "h-10")}
                     >
                       Xem sản phẩm
+                      <ArrowRight aria-hidden="true" className="h-4 w-4" />
                     </Link>
                     <ActionMenu
                       label={`Thao tác khác cho tệp ${file.originalName}`}

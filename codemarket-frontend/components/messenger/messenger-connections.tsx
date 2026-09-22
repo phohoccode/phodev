@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { Unlink } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Toast } from "@/components/ui/toast";
@@ -104,6 +105,7 @@ export function MessengerConnections() {
                 </p>
               </div>
               <Button variant="pink" onClick={() => requestUnlink(item)}>
+                <Unlink aria-hidden="true" className="h-4 w-4" />
                 Ngắt liên kết
               </Button>
             </div>

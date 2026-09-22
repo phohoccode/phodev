@@ -15,6 +15,7 @@ import {
   Landmark,
   Loader2,
   ReceiptText,
+  RefreshCw,
   ShieldCheck,
   TriangleAlert,
   UserRound,
@@ -564,6 +565,7 @@ export function PayoutDetail({ admin = false }: { admin?: boolean }) {
               className="mt-4"
               onClick={() => void load()}
             >
+              <RefreshCw aria-hidden="true" className="h-4 w-4 shrink-0" />
               Thử lại
             </Button>
           </section>

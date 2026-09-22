@@ -254,7 +254,7 @@ export default function SellerPayoutMethodPage() {
       <section className="neo-card mb-6 bg-acid p-5">
         <div className="flex items-start gap-3">
           <span className="grid h-11 w-11 shrink-0 place-items-center border-2 border-black bg-white shadow-brutal-sm">
-            <AlertTriangle className="h-5 w-5 text-black" />
+            <AlertTriangle aria-hidden="true" className="h-5 w-5 text-black" />
           </span>
           <div className="min-w-0">
             <h2 className="text-xl font-black uppercase text-black">
@@ -313,7 +313,7 @@ export default function SellerPayoutMethodPage() {
                 />
               ) : (
                 <span className="grid h-8 w-8 shrink-0 place-items-center border-2 border-black bg-acid">
-                  <Building2 className="h-4 w-4" />
+                  <Building2 aria-hidden="true" className="h-4 w-4" />
                 </span>
               )}
               <span className="min-w-0">
@@ -330,7 +330,7 @@ export default function SellerPayoutMethodPage() {
               </span>
             </span>
             {bankLoading ? (
-              <Loader2 className="h-5 w-5 shrink-0 animate-spin" />
+              <Loader2 aria-hidden="true" className="h-5 w-5 shrink-0 animate-spin" />
             ) : (
               <span className="shrink-0 text-lg font-black">▾</span>
             )}

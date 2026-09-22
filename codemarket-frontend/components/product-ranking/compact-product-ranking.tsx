@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { AlertTriangle, ArrowRight } from "lucide-react";
+import { AlertTriangle, ArrowRight, RotateCcw } from "lucide-react";
 import { EmptyState } from "@/components/common/empty-state";
 import { buttonClassName } from "@/components/ui/button";
 import {
@@ -73,6 +73,7 @@ export function CompactProductRanking({
                 className={buttonClassName("secondary", "mt-3 h-10")}
                 onClick={onRetry}
               >
+                <RotateCcw aria-hidden="true" className="h-4 w-4" />
                 Thử lại
               </button>
             ) : null}
@@ -106,6 +107,7 @@ export function CompactProductRanking({
               className={buttonClassName("secondary", "h-10 w-fit")}
               onClick={onRetry}
             >
+              <RotateCcw aria-hidden="true" className="h-4 w-4" />
               Thử lại
             </button>
           ) : null}

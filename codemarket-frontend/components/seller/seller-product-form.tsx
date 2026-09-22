@@ -2,7 +2,7 @@
 
 import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { X } from "lucide-react";
+import { Loader2, Save, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { FileUploadField } from "@/components/ui/FileUploadField";
@@ -482,7 +482,7 @@ export function SellerProductForm({ productId }: SellerProductFormProps) {
                         onClick={() => setImageToDelete(image.id)}
                         aria-label="Xóa ảnh demo"
                       >
-                        <X className="h-4 w-4" />
+                        <X aria-hidden="true" className="h-4 w-4" />
                       </button>
                     </div>
                   ))}
@@ -509,7 +509,7 @@ export function SellerProductForm({ productId }: SellerProductFormProps) {
                         }
                         aria-label="Xóa ảnh đã chọn"
                       >
-                        <X className="h-4 w-4" />
+                        <X aria-hidden="true" className="h-4 w-4" />
                       </button>
                     </div>
                   ))}
@@ -550,6 +550,7 @@ export function SellerProductForm({ productId }: SellerProductFormProps) {
                       variant="secondary"
                       onClick={() => sourceUploadAbortRef.current?.abort()}
                     >
+                      <X aria-hidden="true" className="h-4 w-4" />
                       Hủy tải lên
                     </Button>
                   ) : null}
@@ -588,6 +589,11 @@ export function SellerProductForm({ productId }: SellerProductFormProps) {
             (!productId && !sourceFile)
           }
         >
+          {saving ? (
+            <Loader2 aria-hidden="true" className="h-4 w-4 shrink-0 animate-spin" />
+          ) : (
+            <Save aria-hidden="true" className="h-4 w-4 shrink-0" />
+          )}
           {saving ? VI.COMMON.LOADING : "Lưu sản phẩm"}
         </Button>
       </form>

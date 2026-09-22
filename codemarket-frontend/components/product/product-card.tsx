@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { Download } from "lucide-react";
+import { ArrowRight, Download } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { buttonClassName } from "@/components/ui/button";
 import { ExpandableText } from "@/components/ui/expandable-text";
@@ -51,7 +51,7 @@ export function ProductCard({ product }: { product: Product }) {
           <div className="flex min-w-0 items-center justify-between gap-3">
             <PriceTag value={product.price} />
             <span className="inline-flex shrink-0 items-center gap-1 border-2 border-black bg-paper px-2 py-1 text-xs font-black text-black shadow-brutal-sm">
-              <Download className="h-3.5 w-3.5" />
+              <Download aria-hidden="true" className="h-3.5 w-3.5" />
               {product.salesCount}
             </span>
           </div>
@@ -60,6 +60,7 @@ export function ProductCard({ product }: { product: Product }) {
               href={`/products/${product.slug}`}
               className={buttonClassName("secondary")}
             >
+              <ArrowRight aria-hidden="true" className="h-4 w-4 shrink-0" />
               Chi tiết
             </Link>
             <AddToCartButton productId={product.id} compact />

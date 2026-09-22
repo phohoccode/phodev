@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { AdminLoadingState } from "@/components/admin/admin-loading-state";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { EyeOff, Search, ShieldCheck, XCircle } from "lucide-react";
+import { ArrowRight, EyeOff, Search, ShieldCheck, XCircle } from "lucide-react";
 import { StatusBadge } from "@/components/admin/status-badge";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -110,10 +110,11 @@ export default function AdminProductReportDetailPage() {
             }}
           />
           <Link
-            className="font-black underline decoration-4 underline-offset-4"
+            className="inline-flex items-center gap-1.5 font-black underline decoration-4 underline-offset-4"
             href={`/products/${report.product.slug}`}
           >
             Xem sản phẩm
+            <ArrowRight aria-hidden="true" className="h-4 w-4" />
           </Link>
         </div>
         <div className="mt-5 grid gap-3 font-semibold">

@@ -8,6 +8,7 @@ import {
   Clock3,
   Eye,
   Landmark,
+  Loader2,
   TriangleAlert,
   Wallet,
   WalletCards,
@@ -316,7 +317,11 @@ export default function SellerPayoutsPage() {
             disabled={!canCreatePayout}
             className="inline-flex items-center gap-2"
           >
-            <WalletCards aria-hidden="true" className="h-5 w-5" />
+            {submitting ? (
+              <Loader2 aria-hidden="true" className="h-5 w-5 animate-spin" />
+            ) : (
+              <WalletCards aria-hidden="true" className="h-5 w-5" />
+            )}
             {submitting ? "Đang gửi..." : "Tạo yêu cầu"}
           </Button>
         </form>

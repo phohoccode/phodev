@@ -1,7 +1,14 @@
 "use client";
 
 import { useState } from "react";
-import { Check, Copy, TicketPercent } from "lucide-react";
+import {
+  Check,
+  ChevronDown,
+  ChevronUp,
+  Copy,
+  Loader2,
+  TicketPercent,
+} from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { formatCurrency } from "@/lib/utils";
 import { productsApi } from "@/lib/products";
@@ -63,7 +70,7 @@ export function ProductCoupons({
   return (
     <section className="mt-5 border-2 border-black bg-paper p-3 shadow-brutal-sm" aria-labelledby="product-coupon-title">
       <h2 id="product-coupon-title" className="flex items-center gap-2 text-xs font-black uppercase">
-        <TicketPercent className="h-4 w-4" /> Mã giảm giá
+        <TicketPercent aria-hidden="true" className="h-4 w-4" /> Mã giảm giá
       </h2>
       <div className="mt-3 grid gap-2">
         {visible.map((coupon) => (
@@ -86,16 +93,25 @@ export function ProductCoupons({
               </p>
             </div>
             <Button type="button" variant="yellow" className="!h-10 w-full px-3 sm:w-auto" onClick={() => void copy(coupon.code)}>
-              {copied === coupon.code ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
+              {copied === coupon.code ? (
+                <Check aria-hidden="true" className="h-4 w-4" />
+              ) : (
+                <Copy aria-hidden="true" className="h-4 w-4" />
+              )}
               {copied === coupon.code ? "Đã sao chép" : "Sao chép"}
             </Button>
           </div>
         ))}
       </div>
       {coupons.length > 3 ? (
-        <button type="button" className="mt-3 font-black uppercase underline decoration-2 underline-offset-4" onClick={() => setExpanded((current) => !current)}>
-          {expanded ? "Thu gọn ưu đãi" : "Xem tất cả ưu đãi"}
-        </button>
+      <button type="button" className="mt-3 inline-flex items-center gap-1.5 font-black uppercase underline decoration-2 underline-offset-4" onClick={() => setExpanded((current) => !current)}>
+        {expanded ? (
+          <ChevronUp aria-hidden="true" className="h-4 w-4" />
+        ) : (
+          <ChevronDown aria-hidden="true" className="h-4 w-4" />
+        )}
+        {expanded ? "Thu gọn ưu đãi" : "Xem tất cả ưu đãi"}
+      </button>
       ) : null}
       {expanded && hasMore ? (
         <Button
@@ -105,6 +121,11 @@ export function ProductCoupons({
           disabled={loadingMore}
           onClick={() => void loadMore()}
         >
+          {loadingMore ? (
+            <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />
+          ) : (
+            <ChevronDown aria-hidden="true" className="h-4 w-4" />
+          )}
           {loadingMore ? "Đang tải..." : "Tải thêm ưu đãi"}
         </Button>
       ) : null}

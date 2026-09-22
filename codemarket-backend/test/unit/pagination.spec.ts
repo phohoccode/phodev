@@ -226,6 +226,56 @@ describe('pagination/scalability regressions', () => {
     expect(prisma.order.findMany).not.toHaveBeenCalled();
   });
 
+  it('returns seller-scoped order detail with authoritative ledger and snapshot fields', async () => {
+    const order = {
+      id: 'order-1',
+      orderNumber: 'CM-1',
+      status: 'paid',
+      createdAt: new Date('2026-01-01T10:00:00Z'),
+      paidAt: new Date('2026-01-01T10:05:00Z'),
+      user: { id: 'buyer-1', email: 'buyer@example.com', fullName: 'Buyer' },
+      items: [{
+        id: 'item-1', productId: 'product-1', productTitle: 'Product', productSlug: 'product',
+        quantity: 1, unitPrice: 100, totalPrice: 100, discountAmount: 0,
+        productFile: { id: 'file-1', version: '1.0.0', publishedAt: new Date('2026-01-01T09:00:00Z') },
+        product: { currentProductFile: { id: 'file-2', version: '1.1.0', publishedAt: new Date('2026-01-02T09:00:00Z') } },
+        refunds: [],
+      }],
+      sellerTransactions: [{
+        id: 'tx-1', orderItemId: 'item-1', type: 'sale', status: 'held',
+        grossAmount: 100, platformFee: 10, platformFeeRate: 10, netAmount: 90,
+        availableAt: new Date('2026-01-08T10:00:00Z'), releasedAt: null,
+        createdAt: new Date('2026-01-01T10:05:00Z'),
+      }],
+      disputes: [],
+    };
+    const prisma = {
+      sellerProfile: { findUnique: jest.fn().mockResolvedValue({ id: 'seller-1' }) },
+      order: { findFirst: jest.fn().mockResolvedValue(order), findMany: jest.fn() },
+    } as any;
+    const service = new SellerService(prisma, {} as any, {} as any, {} as any);
+
+    const result = await service.getOrder('seller-user', 'seller' as any, 'order-1');
+
+    expect(result.items[0]).toMatchObject({
+      purchasedVersion: { version: '1.0.0' },
+      currentVersion: { version: '1.1.0' },
+    });
+    expect(result.sellerFinance).toMatchObject({ grossAmount: 100, platformFee: 10, netAmount: 90, status: 'held' });
+    expect(result.timeline).toEqual(expect.arrayContaining([
+      expect.objectContaining({ key: 'order_created' }),
+      expect.objectContaining({ key: 'order_paid' }),
+      expect.objectContaining({ key: 'transaction_sale' }),
+    ]));
+    expect(prisma.order.findFirst).toHaveBeenCalledWith(expect.objectContaining({
+      include: expect.objectContaining({
+        items: expect.objectContaining({ where: { sellerId: 'seller-1' } }),
+        sellerTransactions: expect.objectContaining({ where: { sellerId: 'seller-1' } }),
+        disputes: expect.objectContaining({ where: { sellerId: 'seller-1' } }),
+      }),
+    }));
+  });
+
   it('pages seller products without hiding non-public product states', async () => {
     const prisma = {
       sellerProfile: { findUnique: jest.fn().mockResolvedValue({ id: 'seller-1' }) },

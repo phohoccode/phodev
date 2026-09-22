@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { ArrowLeft, ExternalLink, Store } from "lucide-react";
+import { ArrowLeft, ArrowRight, RefreshCw, Store } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { AdminLoadingState } from "@/components/admin/admin-loading-state";
 import { AdminPageHeader } from "@/components/admin/admin-page-header";
@@ -47,6 +47,7 @@ export default function AdminSellerDetailPage() {
         <p className="font-black">{error || "Không tìm thấy người bán."}</p>
         <div className="mt-4 flex flex-wrap gap-3">
           <Button type="button" variant="yellow" onClick={() => void load()}>
+            <RefreshCw aria-hidden="true" className="h-4 w-4" />
             Thử lại
           </Button>
           <Link href="/admin/sellers" className={buttonClassName("secondary")}>
@@ -96,7 +97,7 @@ export default function AdminSellerDetailPage() {
               href={`/sellers/${seller.slug}`}
               className={buttonClassName("secondary")}
             >
-              <ExternalLink aria-hidden="true" className="h-4 w-4" />
+              <ArrowRight aria-hidden="true" className="h-4 w-4" />
               Trang công khai
             </Link>
           ) : null}

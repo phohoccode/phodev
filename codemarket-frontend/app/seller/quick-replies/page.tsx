@@ -1,7 +1,15 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { ArrowDown, ArrowUp, Pencil, Plus, Trash2 } from "lucide-react";
+import {
+  ArrowDown,
+  ArrowUp,
+  Loader2,
+  Pencil,
+  Plus,
+  RotateCcw,
+  Trash2,
+} from "lucide-react";
 import { AdminLoadingState } from "@/components/admin/admin-loading-state";
 import { ActionMenu } from "@/components/ui/action-menu";
 import { Button } from "@/components/ui/button";
@@ -193,10 +201,12 @@ export default function SellerQuickRepliesPage() {
         </div>
         <div className="flex flex-wrap gap-2">
           <Button type="submit" variant="yellow" disabled={saving}>
-            {editingId ? (
-              <Pencil className="h-4 w-4" />
+            {saving ? (
+              <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />
+            ) : editingId ? (
+              <Pencil aria-hidden="true" className="h-4 w-4" />
             ) : (
-              <Plus className="h-4 w-4" />
+              <Plus aria-hidden="true" className="h-4 w-4" />
             )}
             {saving ? "Đang lưu..." : editingId ? "Cập nhật mẫu" : "Thêm mẫu"}
           </Button>
@@ -222,6 +232,7 @@ export default function SellerQuickRepliesPage() {
             className="mt-4"
             onClick={load}
           >
+            <RotateCcw aria-hidden="true" className="h-4 w-4 shrink-0" />
             Thử lại
           </Button>
         </div>
@@ -254,7 +265,7 @@ export default function SellerQuickRepliesPage() {
                     className="h-10 px-3"
                     onClick={() => edit(item)}
                   >
-                    <Pencil className="h-4 w-4" />
+                    <Pencil aria-hidden="true" className="h-4 w-4" />
                     Sửa
                   </Button>
                   <ActionMenu
@@ -312,6 +323,7 @@ export default function SellerQuickRepliesPage() {
             if (deletingItem) void remove(deletingItem);
           }}
         >
+          <Trash2 aria-hidden="true" className="h-4 w-4 shrink-0" />
           Xóa tin nhắn mẫu
         </Button>
       </Dialog>

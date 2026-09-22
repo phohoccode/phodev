@@ -55,7 +55,7 @@ export function ChatHeader({
             className="grid h-10 w-10 shrink-0 place-items-center border-2 border-black bg-paper shadow-brutal-sm lg:hidden"
             aria-label="Quay lại danh sách"
           >
-            <ArrowLeft className="h-5 w-5" />
+            <ArrowLeft aria-hidden="true" className="h-5 w-5" />
           </Link>
           <div className="sm:block hidden">
             <ChatAvatar

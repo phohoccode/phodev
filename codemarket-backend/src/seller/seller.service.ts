@@ -1003,26 +1003,145 @@ export class SellerService {
     );
   }
 
-  private serializeSellerOrder(order: any) {
-    return {
+  private serializeSellerOrder(
+    order: any,
+    options: { detail?: boolean } = {},
+  ): any {
+    const total = order.items.reduce(
+      (sum: number, item: any) => sum + Number(item.totalPrice),
+      0,
+    );
+    const baseItems = order.items.map((item: any) => ({
+      id: item.id,
+      productId: item.productId,
+      productTitle: item.productTitle,
+      productSlug: item.productSlug,
+      quantity: item.quantity,
+      unitPrice: Number(item.unitPrice),
+      totalPrice: Number(item.totalPrice),
+      discountAmount: Number(item.discountAmount),
+      couponCode: item.couponCode,
+    }));
+    const base = {
       id: order.id,
       orderNumber: order.orderNumber,
       status: order.status,
-      total: order.items.reduce((sum, item) => sum + Number(item.totalPrice), 0),
+      total,
       createdAt: order.createdAt,
       paidAt: order.paidAt,
       user: order.user,
-      items: order.items.map((item) => ({
-        id: item.id,
-        productId: item.productId,
-        productTitle: item.productTitle,
-        productSlug: item.productSlug,
-        quantity: item.quantity,
-        unitPrice: Number(item.unitPrice),
-        totalPrice: Number(item.totalPrice),
-        discountAmount: Number(item.discountAmount),
-        couponCode: item.couponCode,
-      })),
+      items: baseItems,
+    };
+
+    if (!options.detail) return base;
+
+    const disputes = (order.disputes ?? []).map((dispute: any) => ({
+      id: dispute.id,
+      orderItemId: dispute.orderItemId,
+      reason: dispute.reason,
+      status: dispute.status,
+      createdAt: dispute.createdAt,
+      resolvedAt: dispute.resolvedAt,
+    }));
+    const disputeByItem = new Map(
+      disputes.map((dispute: any) => [dispute.orderItemId, dispute]),
+    );
+    const items = order.items.map((item: any) => ({
+      ...baseItems.find((baseItem: any) => baseItem.id === item.id),
+      purchasedVersion: item.productFile
+        ? {
+            id: item.productFile.id,
+            version: item.productFile.version,
+            publishedAt: item.productFile.publishedAt,
+          }
+        : null,
+      currentVersion: item.product?.currentProductFile
+        ? {
+            id: item.product.currentProductFile.id,
+            version: item.product.currentProductFile.version,
+            publishedAt: item.product.currentProductFile.publishedAt,
+          }
+        : null,
+      refund: item.refunds?.[0]
+        ? {
+            id: item.refunds[0].id,
+            status: item.refunds[0].status,
+            source: item.refunds[0].source,
+            walletStatus: item.refunds[0].walletStatus,
+            amount: Number(item.refunds[0].amount),
+            requestedAt: item.refunds[0].requestedAt,
+            completedAt: item.refunds[0].completedAt,
+            failureReason: item.refunds[0].failureReason,
+          }
+        : null,
+      dispute: disputeByItem.get(item.id) ?? null,
+    }));
+    const transactions = (order.sellerTransactions ?? []).map((transaction: any) => ({
+      id: transaction.id,
+      orderItemId: transaction.orderItemId,
+      type: transaction.type,
+      status: transaction.status,
+      grossAmount: Number(transaction.grossAmount),
+      platformFee: Number(transaction.platformFee),
+      platformFeeRate: Number(transaction.platformFeeRate ?? 0),
+      netAmount: Number(transaction.netAmount),
+      availableAt: transaction.availableAt,
+      releasedAt: transaction.releasedAt,
+      createdAt: transaction.createdAt,
+    }));
+    const saleTransactions = transactions.filter(
+      (transaction: any) => transaction.type === 'sale',
+    );
+    const sellerFinance = saleTransactions.length
+      ? {
+          grossAmount: saleTransactions.reduce(
+            (sum: number, transaction: any) => sum + transaction.grossAmount,
+            0,
+          ),
+          platformFee: saleTransactions.reduce(
+            (sum: number, transaction: any) => sum + transaction.platformFee,
+            0,
+          ),
+          netAmount: saleTransactions.reduce(
+            (sum: number, transaction: any) => sum + transaction.netAmount,
+            0,
+          ),
+          status: saleTransactions.length === 1 ? saleTransactions[0].status : 'multiple',
+          transactions: saleTransactions,
+        }
+      : null;
+    const timeline = [
+      { key: 'order_created', at: order.createdAt },
+      ...(order.paidAt ? [{ key: 'order_paid', at: order.paidAt }] : []),
+      ...transactions.flatMap((transaction: any) => [
+        { key: `transaction_${transaction.type}`, at: transaction.createdAt },
+        ...(transaction.releasedAt
+          ? [{ key: 'seller_transaction_released', at: transaction.releasedAt }]
+          : []),
+      ]),
+      ...items.flatMap((item: any) => [
+        ...(item.refund?.requestedAt
+          ? [{ key: 'refund_requested', at: item.refund.requestedAt }]
+          : []),
+        ...(item.refund?.completedAt
+          ? [{ key: 'refund_completed', at: item.refund.completedAt }]
+          : []),
+        ...(item.dispute?.createdAt
+          ? [{ key: 'dispute_created', at: item.dispute.createdAt }]
+          : []),
+        ...(item.dispute?.resolvedAt
+          ? [{ key: 'dispute_resolved', at: item.dispute.resolvedAt }]
+          : []),
+      ]),
+    ].sort((left, right) => new Date(left.at).getTime() - new Date(right.at).getTime());
+
+    return {
+      ...base,
+      items,
+      sellerFinance,
+      transactions,
+      disputes,
+      timeline,
     };
   }
 
@@ -1039,13 +1158,68 @@ export class SellerService {
         items: {
           where: { sellerId: seller.id },
           include: {
-            product: { select: { id: true, title: true, slug: true } },
+            product: {
+              select: {
+                id: true,
+                title: true,
+                slug: true,
+                currentProductFile: {
+                  select: { id: true, version: true, publishedAt: true },
+                },
+              },
+            },
+            productFile: {
+              select: { id: true, version: true, publishedAt: true },
+            },
+            refunds: {
+              orderBy: [{ requestedAt: 'desc' }, { id: 'desc' }],
+              take: 1,
+              select: {
+                id: true,
+                status: true,
+                source: true,
+                walletStatus: true,
+                amount: true,
+                requestedAt: true,
+                completedAt: true,
+                failureReason: true,
+              },
+            },
           },
+        },
+        sellerTransactions: {
+          where: { sellerId: seller.id },
+          select: {
+            id: true,
+            orderItemId: true,
+            type: true,
+            status: true,
+            grossAmount: true,
+            platformFee: true,
+            platformFeeRate: true,
+            netAmount: true,
+            availableAt: true,
+            releasedAt: true,
+            createdAt: true,
+          },
+          orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+        },
+        disputes: {
+          where: { sellerId: seller.id },
+          select: {
+            id: true,
+            orderItemId: true,
+            reason: true,
+            status: true,
+            createdAt: true,
+            resolvedAt: true,
+          },
+          orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
         },
       },
     });
     if (!order) throw new NotFoundException('Không tìm thấy đơn hàng.');
-    return this.serializeSellerOrder(order);
+    return this.serializeSellerOrder(order, { detail: true });
   }
 
   async getRevenue(userId: string, role: RoleName) {
