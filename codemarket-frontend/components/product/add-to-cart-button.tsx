@@ -15,6 +15,7 @@ import {
 } from "@/lib/cart-state";
 import { cartApi } from "@/lib/commerce";
 import { VI } from "@/lib/i18n/vi";
+import { getUserFacingErrorMessage } from "@/lib/api";
 import type { Cart, CartItem } from "@/types/order";
 
 interface AddToCartButtonProps {
@@ -94,7 +95,7 @@ export function AddToCartButton({ productId, compact }: AddToCartButtonProps) {
     } catch (error) {
       setType("error");
       setMessage(
-        error instanceof Error ? error.message : VI.MESSAGES.CANNOT_UPDATE_CART,
+        getUserFacingErrorMessage(error, VI.MESSAGES.CANNOT_UPDATE_CART),
       );
     } finally {
       setLoading(false);

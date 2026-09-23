@@ -21,6 +21,7 @@ import { ConfirmationSummary } from "@/components/ui/confirmation-summary";
 import { Toast } from "@/components/ui/toast";
 import { Input } from "@/components/ui/input";
 import { adminApi } from "@/lib/admin";
+import { getUserFacingErrorMessage } from "@/lib/api";
 import { formatCurrency } from "@/lib/utils";
 import type { AdminOrder } from "@/types/admin";
 
@@ -60,8 +61,10 @@ export default function AdminOrdersPage() {
         setItems(result.items);
         setMeta(pageMeta(result));
       } catch (error) {
-        const errorMessage =
-          error instanceof Error ? error.message : "Không thể tải đơn hàng";
+        const errorMessage = getUserFacingErrorMessage(
+          error,
+          "Không thể tải đơn hàng.",
+        );
         setLoadError(errorMessage);
         setMessageType("error");
         setMessage(errorMessage);
@@ -94,9 +97,7 @@ export default function AdminOrdersPage() {
     } catch (error) {
       setMessageType("error");
       setMessage(
-        error instanceof Error
-          ? error.message
-          : "Không thể duyệt thủ công đơn hàng",
+        getUserFacingErrorMessage(error, "Không thể duyệt thủ công đơn hàng."),
       );
     } finally {
       setApproving(false);
@@ -115,7 +116,7 @@ export default function AdminOrdersPage() {
     } catch (error) {
       setMessageType("error");
       setMessage(
-        error instanceof Error ? error.message : "Không thể hủy đơn hàng",
+        getUserFacingErrorMessage(error, "Không thể hủy đơn hàng."),
       );
     } finally {
       setApproving(false);

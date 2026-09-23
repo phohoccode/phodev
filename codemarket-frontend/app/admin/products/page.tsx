@@ -27,6 +27,7 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
 import { Toast } from "@/components/ui/toast";
 import { adminApi } from "@/lib/admin";
+import { getUserFacingErrorMessage } from "@/lib/api";
 import { formatCurrency } from "@/lib/utils";
 import { getProductStatusLabel } from "@/lib/i18n/status-mapper";
 import type { AdminProduct } from "@/types/admin";
@@ -75,13 +76,11 @@ export default function AdminProductsPage() {
       setMeta(pageMeta(result));
     } catch (error) {
       setLoadError(
-        error instanceof Error
-          ? error.message
-          : "Không thể tải danh sách sản phẩm.",
+        getUserFacingErrorMessage(error, "Không thể tải danh sách sản phẩm."),
       );
       setToastType("error");
       setMessage(
-        error instanceof Error ? error.message : "Không thể tải sản phẩm",
+        getUserFacingErrorMessage(error, "Không thể tải sản phẩm."),
       );
     } finally {
       setLoading(false);
@@ -114,7 +113,7 @@ export default function AdminProductsPage() {
       await load();
     } catch (error) {
       setToastType("error");
-      setMessage(error instanceof Error ? error.message : "Thao tác thất bại");
+      setMessage(getUserFacingErrorMessage(error, "Không thể hoàn tất thao tác."));
     } finally {
       setActionId(null);
     }
@@ -146,7 +145,7 @@ export default function AdminProductsPage() {
     <div>
       <AdminPageHeader
         title="Quản lý sản phẩm"
-        description="Danh sách sản phẩm, trạng thái và thông tin liên quan."
+        description="Xem, tìm kiếm và cập nhật sản phẩm trong gian hàng."
         toolbar={
           <AdminListToolbar
             onSubmit={submitFilters}
@@ -161,7 +160,7 @@ export default function AdminProductsPage() {
               <Input
                 value={q}
                 onChange={(e) => setQ(e.target.value)}
-                placeholder="Sản phẩm, slug..."
+                placeholder="Tên sản phẩm hoặc đường dẫn..."
                 aria-label="Tìm sản phẩm"
               />
             </AdminFilterField>

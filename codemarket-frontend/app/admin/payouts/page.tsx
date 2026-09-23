@@ -18,6 +18,7 @@ import { buttonClassName } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Toast } from "@/components/ui/toast";
 import { adminApi } from "@/lib/admin";
+import { getUserFacingErrorMessage } from "@/lib/api";
 import { formatCurrency } from "@/lib/utils";
 import { getPayoutStatusLabel } from "@/lib/i18n/status-mapper";
 import type { PayoutRequest } from "@/types/seller";
@@ -74,14 +75,10 @@ export default function AdminPayoutsPage() {
       setMeta(pageMeta(result));
     } catch (error) {
       setLoadError(
-        error instanceof Error
-          ? error.message
-          : "Không thể tải yêu cầu rút tiền.",
+        getUserFacingErrorMessage(error, "Không thể tải yêu cầu rút tiền."),
       );
       setMessage(
-        error instanceof Error
-          ? error.message
-          : "Không thể tải yêu cầu rút tiền.",
+        getUserFacingErrorMessage(error, "Không thể tải yêu cầu rút tiền."),
       );
     } finally {
       setLoading(false);
@@ -127,7 +124,7 @@ export default function AdminPayoutsPage() {
               <Input
                 value={q}
                 onChange={(event) => setQ(event.target.value)}
-                placeholder="Mã yêu cầu, shop, email..."
+                placeholder="Mã yêu cầu, cửa hàng, email..."
                 aria-label="Tìm yêu cầu rút tiền"
               />
             </AdminFilterField>
@@ -139,7 +136,7 @@ export default function AdminPayoutsPage() {
                 aria-label="Lọc trạng thái rút tiền"
               >
                 <option value="">Tất cả trạng thái</option>
-                <option value="reconciliation">Cần đối soát</option>
+                  <option value="reconciliation">Cần kiểm tra giao dịch</option>
                 {PAYOUT_STATUSES.map((option) => (
                   <option key={option} value={option}>
                     {getPayoutStatusLabel(option)}
@@ -211,7 +208,7 @@ export default function AdminPayoutsPage() {
                   aria-hidden="true"
                   className="mt-0.5 h-4 w-4 shrink-0"
                 />
-                Người bán báo chưa nhận được tiền — cần đối soát.
+                Người bán báo chưa nhận được tiền — cần kiểm tra giao dịch.
               </p>
             ) : null}
             <Link

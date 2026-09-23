@@ -42,6 +42,7 @@ import { ImageWithLoading } from "@/components/ui/image-with-loading";
 import { Input } from "@/components/ui/input";
 import { Toast } from "@/components/ui/toast";
 import { adminApi } from "@/lib/admin";
+import { getUserFacingErrorMessage } from "@/lib/api";
 import { formatCurrency } from "@/lib/utils";
 import type { AdminChatReport, AdminChatReportStatus } from "@/types/admin";
 import type { ChatMessage } from "@/types/chat";
@@ -87,6 +88,10 @@ function messageSearchText(message: ChatMessage, role: string) {
 function displayChatRole(role: string) {
   return (
     {
+      "Người mua": "Người mua",
+      "Người bán": "Người bán",
+      "Quản trị viên": "Quản trị viên",
+      "Hệ thống": "Hệ thống",
       Buyer: "Người mua",
       Seller: "Người bán",
       Admin: "Quản trị viên",
@@ -231,9 +236,10 @@ export function ChatReportDetail({
       setLockReason(detail.conversation.lockReason ?? "");
     } catch (loadError) {
       setError(
-        loadError instanceof Error
-          ? loadError.message
-          : "Không thể tải chi tiết báo cáo chat.",
+        getUserFacingErrorMessage(
+          loadError,
+          "Không thể tải chi tiết báo cáo tin nhắn.",
+        ),
       );
     } finally {
       setLoading(false);
@@ -285,9 +291,7 @@ export function ChatReportDetail({
       });
     } catch (loadError) {
       showToast(
-        loadError instanceof Error
-          ? loadError.message
-          : "Không thể tải tin nhắn cũ.",
+        getUserFacingErrorMessage(loadError, "Không thể tải tin nhắn cũ."),
         "error",
       );
     } finally {
@@ -346,9 +350,10 @@ export function ChatReportDetail({
       showToast("Đã cập nhật trạng thái báo cáo.");
     } catch (updateError) {
       showToast(
-        updateError instanceof Error
-          ? updateError.message
-          : "Không thể cập nhật báo cáo chat.",
+        getUserFacingErrorMessage(
+          updateError,
+          "Không thể cập nhật báo cáo tin nhắn.",
+        ),
         "error",
       );
     } finally {
@@ -386,9 +391,10 @@ export function ChatReportDetail({
       );
     } catch (lockError) {
       showToast(
-        lockError instanceof Error
-          ? lockError.message
-          : "Không thể cập nhật trạng thái khóa chat.",
+        getUserFacingErrorMessage(
+          lockError,
+          "Không thể cập nhật trạng thái khóa cuộc trò chuyện.",
+        ),
         "error",
       );
     } finally {
@@ -397,13 +403,13 @@ export function ChatReportDetail({
   }
 
   if (loading) {
-    return <AdminLoadingState label="ĐANG TẢI CHI TIẾT BÁO CÁO CHAT..." />;
+    return <AdminLoadingState label="ĐANG TẢI CHI TIẾT BÁO CÁO TIN NHẮN..." />;
   }
 
   if (error) {
     return (
       <AdminErrorState
-        message={error || "Không thể tải chi tiết báo cáo chat."}
+        message={error || "Không thể tải chi tiết báo cáo tin nhắn."}
         retryText="Thử lại"
         onRetry={() => void loadDetail()}
       />
@@ -411,7 +417,7 @@ export function ChatReportDetail({
   }
 
   if (!report) {
-    return <AdminEmptyState title="Không tìm thấy báo cáo chat." />;
+    return <AdminEmptyState title="Không tìm thấy báo cáo tin nhắn." />;
   }
 
   return (
@@ -432,7 +438,7 @@ export function ChatReportDetail({
               </span>
               <div className="min-w-0">
                 <p className="text-sm font-black uppercase text-black">
-                  Báo cáo chat
+                  Báo cáo tin nhắn
                 </p>
                 <h1 className="neo-page-title break-words">
                   {report.conversation.product.title}
@@ -440,19 +446,19 @@ export function ChatReportDetail({
               </div>
             </div>
             <p className="mt-3 break-all text-sm font-bold text-muted">
-              Conversation ID: {report.conversationId}
+              Mã cuộc trò chuyện: {report.conversationId}
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
             <StatusBadge
               value={report.status}
               domain="chat_report"
-              label={chatReportStatusLabels[report.status] ?? "Chưa xác định"}
+              label={chatReportStatusLabels[report.status] ?? "Không xác định"}
             />
             {report.conversation.isLocked ? (
               <StatusBadge
                 value="blocked"
-                presentation={{ label: "Đã khóa chat", variant: "danger" }}
+                presentation={{ label: "Đã khóa cuộc trò chuyện", variant: "danger" }}
               />
             ) : (
               <StatusBadge
@@ -593,7 +599,7 @@ export function ChatReportDetail({
               rows={3}
               disabled={report.conversation.isLocked}
               className="mt-3 w-full border-2 border-black bg-white p-3 text-sm font-semibold shadow-brutal-sm outline-none focus:ring-4 focus:ring-acid disabled:opacity-60"
-              placeholder="Lý do khóa chat"
+              placeholder="Lý do khóa cuộc trò chuyện"
             />
             <Button
               type="button"
@@ -608,7 +614,7 @@ export function ChatReportDetail({
               {report.conversation.isLocked ? (
                 <>
                   <Unlock aria-hidden="true" className="h-4 w-4" />
-                  Mở khóa chat
+                  Mở khóa cuộc trò chuyện
                 </>
               ) : (
                 <>
@@ -622,7 +628,7 @@ export function ChatReportDetail({
           <div className="neo-card bg-surface p-4">
             <div className="mb-4 flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
               <p className="text-sm font-black uppercase">
-                Lịch sử chat chỉ đọc
+                Lịch sử tin nhắn (chỉ xem)
               </p>
               <span className="text-xs font-black uppercase text-muted">
                 {filteredMessages.length}/{messages.length} tin nhắn đang hiển
@@ -640,7 +646,7 @@ export function ChatReportDetail({
                   onChange={(event) => setMessageQuery(event.target.value)}
                   className="pl-9"
                   placeholder="Tìm trong cuộc trò chuyện"
-                  aria-label="Tìm trong lịch sử chat"
+                  aria-label="Tìm trong lịch sử tin nhắn"
                 />
               </div>
               <div className="flex flex-wrap gap-2">
@@ -693,7 +699,7 @@ export function ChatReportDetail({
                 ) : null}
                 {filteredMessages.map((message, index) => {
                   const role = chatMessageRole(report, message);
-                  const isBuyer = role === "Buyer";
+                  const isBuyer = role === "Người mua";
                   const previousMessage = filteredMessages[index - 1];
                   const content = message.content ?? message.text ?? "";
                   const messageImages = getChatMessageImages(message);
@@ -778,7 +784,7 @@ export function ChatReportDetail({
                                   {messageImages.length > 0 ? (
                                     <ChatImageGallery
                                       images={messageImages}
-                                      altPrefix="Ảnh gốc trong chat đã thu hồi"
+                                      altPrefix="Ảnh gốc trong tin nhắn đã thu hồi"
                                       onPreview={(src, alt) =>
                                         setPreviewImage({ src, alt })
                                       }
@@ -800,7 +806,7 @@ export function ChatReportDetail({
                               {messageImages.length > 0 ? (
                                 <ChatImageGallery
                                   images={messageImages}
-                                  altPrefix="Ảnh trong chat"
+                                  altPrefix="Ảnh trong tin nhắn"
                                   onPreview={(src, alt) =>
                                     setPreviewImage({ src, alt })
                                   }
@@ -821,7 +827,7 @@ export function ChatReportDetail({
 
       <Dialog
         open={Boolean(previewImage)}
-        title="Xem ảnh trong chat"
+        title="Xem ảnh trong tin nhắn"
         size="5xl"
         onClose={() => setPreviewImage(null)}
       >
@@ -871,7 +877,7 @@ export function ChatReportDetail({
           </p>
           <p>
             Trạng thái hiện tại:{" "}
-            {chatReportStatusLabels[report.status] ?? "Chưa xác định"}
+            {chatReportStatusLabels[report.status] ?? "Không xác định"}
           </p>
         </div>
       </ConfirmDialog>

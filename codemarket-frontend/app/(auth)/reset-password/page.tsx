@@ -9,6 +9,7 @@ import { Button, buttonClassName } from "@/components/ui/button";
 import { PasswordInput } from "@/components/ui/password-input";
 import { Toast } from "@/components/ui/toast";
 import { resetPassword } from "@/lib/auth";
+import { getUserFacingErrorMessage } from "@/lib/api";
 
 function ResetPasswordContent() {
   const router = useRouter();
@@ -49,7 +50,10 @@ function ResetPasswordContent() {
       window.setTimeout(() => router.push("/login"), 1200);
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : "Đặt lại mật khẩu thất bại.",
+        getUserFacingErrorMessage(
+          err,
+          "Không thể đặt lại mật khẩu. Vui lòng thử lại.",
+        ),
       );
     } finally {
       setLoading(false);

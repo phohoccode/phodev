@@ -8,6 +8,7 @@ import { SellerStatCard } from "@/components/seller/seller-stat-card";
 import { Toast } from "@/components/ui/toast";
 import { Pagination } from "@/components/ui/pagination";
 import { sellerApi } from "@/lib/seller";
+import { getUserFacingErrorMessage } from "@/lib/api";
 import { formatCurrency, formatStatus } from "@/lib/utils";
 import type { SellerTransaction, SellerWallet, SellerWalletAdjustment } from "@/types/seller";
 
@@ -40,14 +41,12 @@ export default function SellerWalletPage() {
         setAdjustmentPage(nextAdjustments.page);
         setAdjustmentTotalPages(nextAdjustments.totalPages);
       } catch (error) {
-        setLoadError(
-          error instanceof Error ? error.message : "Không thể tải ví người bán.",
+        const safeMessage = getUserFacingErrorMessage(
+          error,
+          "Không thể tải ví người bán.",
         );
-        setMessage(
-          error instanceof Error
-            ? error.message
-            : "Không thể tải ví người bán.",
-        );
+        setLoadError(safeMessage);
+        setMessage(safeMessage);
       } finally {
         setLoading(false);
       }

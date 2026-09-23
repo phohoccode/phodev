@@ -28,12 +28,14 @@ export function getOrderStatusLabel(status: string): string {
 export function getPaymentStatusLabel(status: string): string {
   const statusMap: Record<string, string> = {
     pending: VI.STATUS.PENDING,
+    awaiting_confirmation: VI.MESSAGES.PAYMENT_CHECKING,
     success: VI.STATUS.SUCCESS,
     failed: VI.STATUS.FAILED,
     processing: VI.STATUS.PROCESSING,
     completed: VI.STATUS.COMPLETED,
     cancelled: VI.STATUS.CANCELLED,
     refunded: VI.STATUS.REFUNDED,
+    expired: VI.MESSAGES.PAYMENT_EXPIRED,
   };
 
   return statusMap[status?.toLowerCase()] ?? VI.MESSAGES.UNKNOWN;

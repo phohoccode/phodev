@@ -8,6 +8,7 @@ import { Pagination } from "@/components/ui/pagination";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { sellerApi } from "@/lib/seller";
+import { getUserFacingErrorMessage } from "@/lib/api";
 import { formatCurrency } from "@/lib/utils";
 import type { ProductCoupon, ProductCouponPayload } from "@/types/product";
 
@@ -149,7 +150,7 @@ export function SellerCouponManager({
       setTotalPages(result.totalPages);
     } catch (error) {
       setMessage(
-        error instanceof Error ? error.message : "Không thể tải mã giảm giá.",
+        getUserFacingErrorMessage(error, "Không thể tải mã giảm giá."),
       );
     } finally {
       setLoading(false);
@@ -205,7 +206,7 @@ export function SellerCouponManager({
       setEditingId(null);
     } catch (error) {
       setMessage(
-        error instanceof Error ? error.message : "Không thể lưu mã giảm giá.",
+        getUserFacingErrorMessage(error, "Không thể lưu mã giảm giá."),
       );
     } finally {
       setSaving(false);
@@ -227,7 +228,7 @@ export function SellerCouponManager({
       );
     } catch (error) {
       setMessage(
-        error instanceof Error ? error.message : "Không thể đổi trạng thái mã.",
+        getUserFacingErrorMessage(error, "Không thể đổi trạng thái mã."),
       );
     } finally {
       setTogglingId(null);

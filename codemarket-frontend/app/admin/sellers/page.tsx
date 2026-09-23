@@ -34,6 +34,7 @@ import { Dialog } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Toast } from "@/components/ui/toast";
 import { adminApi } from "@/lib/admin";
+import { getUserFacingErrorMessage } from "@/lib/api";
 import { formatCurrency } from "@/lib/utils";
 import type { AdminSeller } from "@/types/admin";
 import type {
@@ -230,7 +231,7 @@ export default function AdminSellersPage() {
     } catch (error) {
       setAdjustSeller(null);
       setMessage(
-        error instanceof Error ? error.message : "Không thể tải ví người bán.",
+        getUserFacingErrorMessage(error, "Không thể tải ví người bán."),
       );
       setToastType("error");
     } finally {
@@ -257,9 +258,7 @@ export default function AdminSellersPage() {
       await openAdjustment(adjustSeller);
     } catch (error) {
       setMessage(
-        error instanceof Error
-          ? error.message
-          : "Không thể điều chỉnh số dư ví.",
+        getUserFacingErrorMessage(error, "Không thể điều chỉnh số dư ví."),
       );
       setToastType("error");
     } finally {
@@ -281,15 +280,11 @@ export default function AdminSellersPage() {
         setMeta(pageMeta(result));
       } catch (error) {
         setLoadError(
-          error instanceof Error
-            ? error.message
-            : "Không thể tải danh sách người bán.",
+          getUserFacingErrorMessage(error, "Không thể tải danh sách người bán."),
         );
         setToastType("error");
         setMessage(
-          error instanceof Error
-            ? error.message
-            : "Không thể tải danh sách người bán.",
+          getUserFacingErrorMessage(error, "Không thể tải danh sách người bán."),
         );
       } finally {
         setLoading(false);
@@ -335,7 +330,7 @@ export default function AdminSellersPage() {
       setMessage(content.successMessage);
     } catch (error) {
       setToastType("error");
-      setMessage(error instanceof Error ? error.message : "Thao tác thất bại.");
+      setMessage(getUserFacingErrorMessage(error, "Không thể hoàn tất thao tác."));
     } finally {
       mutationInFlightRef.current = false;
       setMutationLoading(false);
@@ -367,7 +362,7 @@ export default function AdminSellersPage() {
               <Input
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
-                placeholder="Tên shop, slug, email..."
+                placeholder="Tên cửa hàng, đường dẫn hoặc email..."
                 aria-label="Tìm người bán"
               />
             </AdminFilterField>
@@ -627,13 +622,13 @@ export default function AdminSellersPage() {
                       className="mt-1 h-11 w-full border-2 border-black bg-white px-2"
                     >
                       <option value="MANUAL_RECONCILIATION">
-                        Đối soát thủ công
+                        Điều chỉnh số dư thủ công
                       </option>
                       <option value="REFUND_RECONCILIATION">
-                        Đối soát hoàn tiền
+                        Điều chỉnh do hoàn tiền
                       </option>
                       <option value="PAYOUT_RECONCILIATION">
-                        Đối soát rút tiền
+                        Điều chỉnh do yêu cầu rút tiền
                       </option>
                       <option value="TRANSACTION_CORRECTION">
                         Điều chỉnh giao dịch

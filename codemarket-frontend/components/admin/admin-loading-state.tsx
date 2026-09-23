@@ -3,7 +3,7 @@ type AdminLoadingStateProps = {
 };
 
 export function AdminLoadingState({
-  label = "ĐANG TẢI DỮ LIỆU...",
+  label = "Đang tải...",
 }: AdminLoadingStateProps) {
   return (
     <div

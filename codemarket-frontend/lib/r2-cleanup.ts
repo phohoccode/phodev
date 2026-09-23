@@ -1,11 +1,11 @@
 import type { R2CleanupBucket, R2CleanupJobStatus } from "@/types/admin";
 
 const STATUS_LABELS: Record<R2CleanupJobStatus, string> = {
-  PENDING: "Đang chờ",
+  PENDING: "Đang chờ kiểm tra",
   PROCESSING: "Đang xử lý",
-  SUCCEEDED: "Thành công",
+  SUCCEEDED: "Đã xóa",
   FAILED: "Thất bại",
-  SKIPPED_REFERENCED: "Bỏ qua vì tệp đang được sử dụng",
+  SKIPPED_REFERENCED: "Chưa xóa vì tệp còn được dùng",
 };
 
 const BUCKET_LABELS: Record<R2CleanupBucket, string> = {
@@ -18,29 +18,19 @@ const REASON_LABELS: Record<string, string> = {
   product_image_deleted: "Ảnh sản phẩm đã bị xóa",
   product_source_replaced: "Tệp nguồn sản phẩm đã được thay thế",
   seller_avatar_replaced: "Ảnh đại diện người bán đã được thay thế",
-  chat_image_recalled: "Ảnh chat đã được thu hồi",
+  chat_image_recalled: "Ảnh tin nhắn đã được thu hồi",
   dispute_attachment_cleanup: "Dọn tệp đính kèm tranh chấp",
   test_cleanup: "Kiểm thử dọn dẹp",
 };
 
 export function getR2CleanupStatusLabel(status: R2CleanupJobStatus) {
-  return STATUS_LABELS[status] ?? humanize(status);
+  return STATUS_LABELS[status] ?? "Không xác định";
 }
 
 export function getR2CleanupBucketLabel(bucket: R2CleanupBucket) {
-  return BUCKET_LABELS[bucket] ?? humanize(bucket);
+  return BUCKET_LABELS[bucket] ?? "Không xác định";
 }
 
 export function getR2CleanupReasonLabel(reason: string) {
-  return REASON_LABELS[reason] ?? humanize(reason);
-}
-
-function humanize(value: string) {
-  const normalized = value
-    .trim()
-    .replace(/[_-]+/g, " ")
-    .toLocaleLowerCase("vi-VN");
-  return normalized
-    ? normalized.charAt(0).toLocaleUpperCase("vi-VN") + normalized.slice(1)
-    : "Không xác định";
+  return REASON_LABELS[reason] ?? "Không xác định";
 }

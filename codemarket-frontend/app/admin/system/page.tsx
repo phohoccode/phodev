@@ -9,7 +9,7 @@ export default function AdminSystemPage() {
     <div className="space-y-6">
       <AdminPageHeader
         title="Hệ thống"
-        description="Quản lý các chức năng vận hành và cấu hình hệ thống."
+        description="Quản lý bảo trì và các chức năng vận hành của nền tảng."
         actions={
           <span className="grid h-14 w-14 place-items-center border-2 border-black bg-acid shadow-brutal-sm">
             <Settings aria-hidden="true" className="h-6 w-6" />
@@ -28,16 +28,16 @@ export default function AdminSystemPage() {
         />
         <OperationCard
           eyebrow="Vận hành lưu trữ"
-          title="Dọn dẹp Cloudflare R2"
-          description="Theo dõi hàng đợi thử lại, lỗi kết thúc và đưa tác vụ thất bại vào hàng đợi an toàn."
+          title="Xử lý tệp không còn sử dụng"
+          description="Theo dõi các tệp đang chờ xử lý và thử lại những tệp chưa xóa được."
           href="/admin/system/r2-cleanup"
           icon={<HardDrive aria-hidden="true" className="h-5 w-5" />}
-          label="Mở vận hành R2"
+          label="Mở xử lý tệp"
         />
         <OperationCard
           eyebrow="Kiểm tra tệp sản phẩm"
           title="Quản lý tệp"
-          description="Tìm kiếm tệp nguồn theo sản phẩm, người bán và phiên bản trong dữ liệu hệ thống."
+          description="Tìm tệp nguồn theo sản phẩm, người bán và phiên bản."
           href="/admin/system/files"
           icon={<FileArchive aria-hidden="true" className="h-5 w-5" />}
           label="Mở quản lý tệp"

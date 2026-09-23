@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { ChevronDown, Loader2, Send } from 'lucide-react';
 import { productsApi } from '@/lib/products';
 import type { ProductReview } from '@/types/product';
+import { getUserFacingErrorMessage } from '@/lib/api';
 import { RatingStars } from './rating-stars';
 import { Button } from '../ui/button';
 import { Toast } from '../ui/toast';
@@ -45,7 +46,7 @@ export function ReviewPanel({ productId, initialReviews, totalReviews = initialR
       router.refresh();
     } catch (error) {
       setToastType('error');
-      setMessage(error instanceof Error ? error.message : 'Gửi đánh giá thất bại.');
+      setMessage(getUserFacingErrorMessage(error, 'Không thể gửi đánh giá. Vui lòng thử lại.'));
     } finally {
       setLoading(false);
     }

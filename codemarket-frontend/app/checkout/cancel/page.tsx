@@ -7,6 +7,7 @@ import { ArrowLeft, ReceiptText, ShoppingCart } from "lucide-react";
 import { buttonClassName } from "@/components/ui/button";
 import { orderApi, paymentApi } from "@/lib/commerce";
 import { clearCheckoutAttempt } from "@/lib/checkout-attempt";
+import { getUserFacingErrorMessage } from "@/lib/api";
 
 type CancelState = "loading" | "cancelled" | "paid" | "error";
 
@@ -55,9 +56,7 @@ function CheckoutCancelContent() {
           // Preserve the cancellation error when status lookup also fails.
         }
         setState("error");
-        setMessage(
-          error instanceof Error ? error.message : "Không thể hủy đơn hàng.",
-        );
+        setMessage(getUserFacingErrorMessage(error, "Không thể hủy đơn hàng."));
       }
     }
     void cancel();

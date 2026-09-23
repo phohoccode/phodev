@@ -77,7 +77,7 @@ export function ContactAdminDialog({
             </div>
           ) : (
             <p className="border-2 border-black bg-acid p-4 text-sm font-black leading-6 text-black">
-              Telegram support chưa được cấu hình. Vui lòng thử lại sau.
+              Kênh hỗ trợ hiện chưa khả dụng. Vui lòng thử lại sau.
             </p>
           )}
 

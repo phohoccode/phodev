@@ -9,6 +9,7 @@ import { AdminPageHeader } from "@/components/admin/admin-page-header";
 import { StatusBadge } from "@/components/admin/status-badge";
 import { Button, buttonClassName } from "@/components/ui/button";
 import { adminApi } from "@/lib/admin";
+import { getUserFacingErrorMessage } from "@/lib/api";
 import type { AdminSeller } from "@/types/admin";
 
 export default function AdminSellerDetailPage() {
@@ -24,9 +25,10 @@ export default function AdminSellerDetailPage() {
       setSeller(await adminApi.seller(id));
     } catch (loadError) {
       setError(
-        loadError instanceof Error
-          ? loadError.message
-          : "Không thể tải thông tin người bán.",
+        getUserFacingErrorMessage(
+          loadError,
+          "Không thể tải thông tin người bán.",
+        ),
       );
     } finally {
       setLoading(false);

@@ -96,7 +96,7 @@ export function formatStatus(value?: string | null) {
     awaiting_admin_review: "Chờ Quản trị viên xử lý",
     manual_refund_required: "Cần hoàn tiền thủ công",
     manual: "Thủ công",
-    manual_required: "Cần đối soát thủ công",
+    manual_required: "Cần kiểm tra thủ công",
     reversed: "Đã thu hồi",
     released: "Đã giải phóng",
     buyer_request: "Yêu cầu từ người mua",
@@ -108,7 +108,7 @@ export function formatStatus(value?: string | null) {
     adjustment: "Điều chỉnh",
   };
 
-  return value ? (labels[value.toLowerCase()] ?? "Chưa xác định") : "-";
+  return value ? (labels[value.toLowerCase()] ?? "Không xác định") : "Không xác định";
 }
 
 export const neo = {

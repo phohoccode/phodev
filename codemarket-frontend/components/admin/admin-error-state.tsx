@@ -8,7 +8,7 @@ type AdminErrorStateProps = {
 };
 
 export function AdminErrorState({
-  message = "KHÔNG THỂ TẢI DỮ LIỆU. VUI LÒNG THỬ LẠI.",
+  message = "Không thể tải nội dung. Vui lòng thử lại.",
   retryText = "Thử lại",
   onRetry,
 }: AdminErrorStateProps) {

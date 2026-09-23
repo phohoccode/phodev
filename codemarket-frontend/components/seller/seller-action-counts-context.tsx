@@ -11,6 +11,7 @@ import {
   type ReactNode,
 } from "react";
 import { sellerApi } from "@/lib/seller";
+import { getUserFacingErrorMessage } from "@/lib/api";
 import { SELLER_ACTION_COUNTS_CHANGED_EVENT } from "@/lib/seller-action-counts";
 
 export type SellerActionCounts = {
@@ -55,9 +56,10 @@ export function SellerActionCountsProvider({
     } catch (refreshError) {
       if (requestId === latestRequestRef.current) {
         setError(
-          refreshError instanceof Error
-            ? refreshError.message
-            : "Không thể tải số lượng công việc người bán.",
+          getUserFacingErrorMessage(
+            refreshError,
+            "Không thể tải số lượng công việc người bán.",
+          ),
         );
       }
     } finally {

@@ -20,6 +20,7 @@ import { ConfirmationSummary } from "@/components/ui/confirmation-summary";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Toast } from "@/components/ui/toast";
 import { sellerApi } from "@/lib/seller";
+import { getUserFacingErrorMessage } from "@/lib/api";
 import { cn, formatCurrency } from "@/lib/utils";
 import type {
   PayoutRequest,
@@ -92,17 +93,13 @@ export default function SellerPayoutsPage() {
         ),
       );
     } catch (error) {
-      setLoadError(
-        error instanceof Error
-          ? error.message
-          : "Không thể tải yêu cầu rút tiền.",
+      const safeMessage = getUserFacingErrorMessage(
+        error,
+        "Không thể tải yêu cầu rút tiền.",
       );
+      setLoadError(safeMessage);
       setToastType("error");
-      setMessage(
-        error instanceof Error
-          ? error.message
-          : "Không thể tải yêu cầu rút tiền.",
-      );
+      setMessage(safeMessage);
     } finally {
       setLoading(false);
     }
@@ -132,14 +129,12 @@ export default function SellerPayoutsPage() {
       setSelectedAmount(null);
       setConfirmPayout(false);
       setToastType("success");
-      setMessage("Tạo yêu cầu rút tiền thành công.");
+      setMessage("Đã tạo yêu cầu rút tiền.");
       await load(page);
     } catch (error) {
       setToastType("error");
       setMessage(
-        error instanceof Error
-          ? error.message
-          : "Không thể tạo yêu cầu rút tiền.",
+        getUserFacingErrorMessage(error, "Không thể tạo yêu cầu rút tiền."),
       );
     } finally {
       setSubmitting(false);
@@ -380,7 +375,7 @@ export default function SellerPayoutsPage() {
             {item.issue?.status === "OPEN" ? (
               <p className="mt-4 flex items-start gap-2 border-2 border-black bg-acid/50 p-3 text-sm font-black">
                 <TriangleAlert aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0" />
-                Người bán báo chưa nhận được tiền — đang chờ đối soát.
+                Người bán báo chưa nhận được tiền — đang chờ kiểm tra.
               </p>
             ) : null}
             <Link

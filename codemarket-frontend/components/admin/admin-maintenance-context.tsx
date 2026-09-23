@@ -9,6 +9,7 @@ import {
   useState,
 } from "react";
 import { maintenanceApi } from "@/lib/maintenance";
+import { getUserFacingErrorMessage } from "@/lib/api";
 import type { MaintenanceStatus } from "@/types/maintenance";
 
 type AdminMaintenanceContextValue = {
@@ -40,9 +41,10 @@ export function AdminMaintenanceProvider({
       return current;
     } catch (requestError) {
       setError(
-        requestError instanceof Error
-          ? requestError.message
-          : "Không thể tải trạng thái hệ thống.",
+        getUserFacingErrorMessage(
+          requestError,
+          "Không thể tải trạng thái hệ thống.",
+        ),
       );
       return null;
     } finally {

@@ -18,6 +18,7 @@ import { ActionMenu } from "@/components/ui/action-menu";
 import { Input } from "@/components/ui/input";
 import { Toast } from "@/components/ui/toast";
 import { adminApi } from "@/lib/admin";
+import { getUserFacingErrorMessage } from "@/lib/api";
 import { formatFileSize } from "@/lib/utils";
 import type {
   AdminProduct,
@@ -99,9 +100,10 @@ export default function AdminProductFilesInventoryPage() {
     } catch (loadError) {
       if (requestId !== requestRef.current) return;
       setError(
-        loadError instanceof Error
-          ? loadError.message
-          : "Không thể tải danh sách tệp sản phẩm.",
+        getUserFacingErrorMessage(
+          loadError,
+          "Không thể tải danh sách tệp sản phẩm.",
+        ),
       );
     } finally {
       if (requestId === requestRef.current) setLoading(false);
@@ -165,9 +167,7 @@ export default function AdminProductFilesInventoryPage() {
     } catch (error) {
       setToast({
         message:
-          error instanceof Error
-            ? error.message
-            : "Không thể tải tệp sản phẩm.",
+          getUserFacingErrorMessage(error, "Không thể tải tệp sản phẩm."),
         type: "error",
       });
     } finally {
@@ -179,7 +179,7 @@ export default function AdminProductFilesInventoryPage() {
     <div className="space-y-6">
       <AdminPageHeader
         title="Quản lý tệp"
-        description="Danh sách tệp sản phẩm từ dữ liệu hệ thống; không truy cập hoặc duyệt đối tượng R2 trực tiếp."
+        description="Tìm tệp nguồn theo sản phẩm, người bán và phiên bản."
         actions={
           <span className="grid h-14 w-14 place-items-center border-2 border-black bg-acid shadow-brutal-sm">
             <FileArchive aria-hidden="true" className="h-6 w-6" />
@@ -217,7 +217,7 @@ export default function AdminProductFilesInventoryPage() {
               <Input
                 value={seller}
                 onChange={(event) => setSeller(event.target.value)}
-                placeholder="Tên hoặc slug..."
+                placeholder="Tên hoặc đường dẫn..."
                 aria-label="Lọc người bán"
                 className="sm:w-52"
               />

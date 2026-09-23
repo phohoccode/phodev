@@ -25,6 +25,7 @@ import { Dialog } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Toast } from "@/components/ui/toast";
 import { adminApi } from "@/lib/admin";
+import { getUserFacingErrorMessage } from "@/lib/api";
 import {
   getR2CleanupBucketLabel,
   getR2CleanupReasonLabel,
@@ -209,7 +210,7 @@ export function R2CleanupOperations() {
       } catch (requestError) {
         if (!silent)
           setError(
-            errorMessage(requestError, "Không thể tải tác vụ dọn dẹp R2."),
+            errorMessage(requestError, "Không thể tải danh sách xử lý tệp."),
           );
       } finally {
         refreshInFlightRef.current = false;
@@ -343,7 +344,7 @@ export function R2CleanupOperations() {
       if (version === detailVersionRef.current) setDetail(nextDetail);
     } catch (requestError) {
       setToast({
-        message: errorMessage(requestError, "Không thể tải chi tiết tác vụ."),
+        message: errorMessage(requestError, "Không thể tải chi tiết xử lý."),
         type: "error",
       });
     } finally {
@@ -366,13 +367,13 @@ export function R2CleanupOperations() {
           current?.id === updated.id ? updated : current,
         );
         setToast({
-          message: "Đã đưa tác vụ vào hàng đợi xử lý lại.",
+          message: "Đã lên lịch thử lại.",
           type: "success",
         });
       } else {
         const result = await adminApi.retryR2CleanupJobs([...selectedIds]);
         setToast({
-          message: `Đã đưa ${result.acceptedCount}/${result.requestedCount} tác vụ vào hàng đợi.${result.skippedCount ? ` Bỏ qua ${result.skippedCount} tác vụ không còn hợp lệ.` : ""}`,
+          message: `Đã lên lịch thử lại cho ${result.acceptedCount}/${result.requestedCount} mục.${result.skippedCount ? ` Bỏ qua ${result.skippedCount} mục không còn phù hợp.` : ""}`,
           type: result.skippedCount ? "warning" : "success",
         });
       }
@@ -388,7 +389,7 @@ export function R2CleanupOperations() {
       setToast({
         message: errorMessage(
           requestError,
-          "Không thể đưa tác vụ vào hàng đợi.",
+          "Không thể thử lại lúc này.",
         ),
         type: "error",
       });
@@ -416,7 +417,7 @@ export function R2CleanupOperations() {
   }
 
   if (loading && !summary && jobs.length === 0) {
-    return <AdminLoadingState label="Đang tải trạng thái dọn dẹp R2..." />;
+    return <AdminLoadingState label="Đang tải trạng thái xử lý tệp..." />;
   }
   if (error && !summary) {
     return <AdminErrorState message={error} onRetry={manualRefresh} />;
@@ -425,8 +426,8 @@ export function R2CleanupOperations() {
   return (
     <div className="space-y-6">
       <AdminPageHeader
-        title="Dọn dẹp Cloudflare R2"
-        description="Theo dõi các tệp đang chờ được xóa khỏi Cloudflare R2. Sau khi dữ liệu liên quan đã được xóa khỏi MySQL, hệ thống sẽ đưa tệp vào hàng đợi dọn dẹp. Trước khi xóa thực tế, hệ thống sẽ kiểm tra lại để đảm bảo tệp không còn được sử dụng ở bất kỳ đâu. Nếu tác vụ xóa thất bại, bạn có thể thử lại để đưa tác vụ trở lại hàng đợi."
+        title="Xử lý tệp không còn sử dụng"
+        description="Kiểm tra các tệp không còn được sử dụng và xử lý yêu cầu xóa. Trước khi xóa, tệp sẽ được kiểm tra lại để tránh xóa nhầm tệp đang cần dùng. Nếu việc xóa chưa hoàn tất, bạn có thể thử lại."
         actions={
           <Button
             type="button"
@@ -484,7 +485,7 @@ export function R2CleanupOperations() {
           <Metric label="Đã lên lịch thử lại" value={summary.retryScheduled} />
           <Metric label="Đang xử lý quá hạn" value={summary.processingStale} />
           <Metric
-            label="Tác vụ chờ lâu nhất"
+            label="Mục chờ lâu nhất"
             value={formatAge(summary.oldestPendingAgeSeconds)}
           />
         </section>
@@ -492,7 +493,7 @@ export function R2CleanupOperations() {
 
       <form
         onSubmit={applyFilters}
-        aria-label="Bộ lọc dọn dẹp R2"
+        aria-label="Bộ lọc xử lý tệp"
         className="neo-card grid gap-3 bg-white p-3 sm:grid-cols-2 sm:p-4 xl:grid-cols-4"
       >
         <SelectField
@@ -511,7 +512,7 @@ export function R2CleanupOperations() {
           emptyLabel="Tất cả trạng thái"
         />
         <SelectField
-          label="Kho lưu trữ"
+          label="Loại tệp"
           value={draftFilters.bucket}
           onChange={(value) =>
             setDraftFilters((current) => ({
@@ -523,14 +524,14 @@ export function R2CleanupOperations() {
             value: bucket,
             label: getR2CleanupBucketLabel(bucket),
           }))}
-          emptyLabel="Tất cả kho lưu trữ"
+          emptyLabel="Tất cả loại tệp"
         />
         <label className="grid gap-2">
           <span className="neo-label">Lý do</span>
           <Input
             value={draftFilters.reason}
             maxLength={191}
-            placeholder="Ví dụ: source_replaced"
+            placeholder="Ví dụ: tệp sản phẩm đã thay thế"
             onChange={(event) =>
               setDraftFilters((current) => ({
                 ...current,
@@ -609,7 +610,7 @@ export function R2CleanupOperations() {
             }
           >
             <RotateCcw aria-hidden="true" className="h-4 w-4" />
-            Thử lại {selectedIds.size} tác vụ
+            Thử lại {selectedIds.size} mục
           </Button>
         </div>
       </form>
@@ -629,7 +630,7 @@ export function R2CleanupOperations() {
                 <th className="w-12 p-3">
                   <input
                     type="checkbox"
-                    aria-label="Chọn mọi tác vụ thất bại trên trang"
+                      aria-label="Chọn mọi mục thất bại trên trang"
                     checked={allFailedSelected}
                     disabled={failedOnPage.length === 0}
                     onChange={toggleAllFailed}
@@ -637,7 +638,7 @@ export function R2CleanupOperations() {
                   />
                 </th>
                 <th className="p-3">Trạng thái</th>
-                <th className="p-3">Đối tượng</th>
+                <th className="p-3">Tệp liên quan</th>
                 <th className="p-3">Lý do</th>
                 <th className="p-3">Lần thử</th>
                 <th className="p-3">Cập nhật</th>
@@ -650,7 +651,7 @@ export function R2CleanupOperations() {
                   <td className="p-3">
                     <input
                       type="checkbox"
-                      aria-label={`Chọn tác vụ ${job.id}`}
+                            aria-label={`Chọn mục xử lý ${job.id}`}
                       checked={selectedIds.has(job.id)}
                       disabled={job.status !== "FAILED"}
                       onChange={() => toggleSelected(job.id)}
@@ -728,7 +729,7 @@ export function R2CleanupOperations() {
         {!jobs.length && !loading ? (
           <div className="p-5">
             <AdminEmptyState
-              title="Không có tác vụ phù hợp."
+              title="Không có mục phù hợp."
               description="Điều chỉnh bộ lọc hoặc làm mới dữ liệu."
             />
           </div>
@@ -740,7 +741,7 @@ export function R2CleanupOperations() {
 
       <Dialog
         open={Boolean(detail)}
-        title="Chi tiết tác vụ dọn dẹp R2"
+        title="Chi tiết xử lý tệp"
         size="3xl"
         onClose={closeDetail}
         closeOnEscape={!acting}
@@ -765,25 +766,25 @@ export function R2CleanupOperations() {
                   }}
                 >
                   <RotateCcw aria-hidden="true" className="h-4 w-4" />
-                  Đưa vào hàng đợi lại
+                  Thử lại
                 </Button>
               ) : null}
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
-              <Detail label="Job ID" value={detail.id} mono />
+              <Detail label="Mã xử lý" value={detail.id} mono />
               <Detail
-                label="Kho lưu trữ"
+                label="Loại tệp"
                 value={getR2CleanupBucketLabel(detail.logicalBucket)}
                 secondary={detail.logicalBucket}
               />
-              <Detail label="Storage key" value={detail.storageKey} mono />
+              <Detail label="Đường dẫn tệp" value={detail.storageKey} mono />
               <Detail
                 label="Lý do"
                 value={getR2CleanupReasonLabel(detail.reason)}
                 secondary={detail.reason}
               />
               <Detail
-                label="Đối tượng"
+                label="Tệp liên quan"
                 value={detail.entityType}
                 secondary={detail.entityId || undefined}
               />
@@ -801,7 +802,7 @@ export function R2CleanupOperations() {
                 }
               />
               <Detail
-                label="Lease xử lý"
+                label="Bắt đầu xử lý"
                 value={
                   detail.status === "PROCESSING"
                     ? formatDateTime(detail.lockedAt)
@@ -842,15 +843,15 @@ export function R2CleanupOperations() {
         open={Boolean(confirmation)}
         title={
           confirmation?.type === "bulk"
-            ? `Thử lại ${confirmation.count} tác vụ?`
-            : "Đưa tác vụ vào hàng đợi lại?"
+            ? `Thử lại ${confirmation.count} mục?`
+            : "Thử lại mục này?"
         }
         description={
           confirmation?.type === "bulk"
-            ? `Hệ thống chỉ xếp lại tối đa ${confirmation.count} tác vụ thất bại đã chọn. Tác vụ nền sẽ kiểm tra lại tham chiếu trước khi thực hiện.`
-            : "Bạn có chắc muốn đưa tác vụ này vào hàng đợi xử lý lại? Tác vụ nền sẽ kiểm tra lại dữ liệu MySQL trước khi xóa đối tượng."
+            ? `Các mục thất bại đã chọn sẽ được thử lại và kiểm tra trước khi xóa.`
+            : "Mục xử lý sẽ được kiểm tra trước khi thử xóa lại."
         }
-        confirmText="Đưa vào hàng đợi"
+        confirmText="Thử lại"
         loading={acting}
         onConfirm={confirmRetry}
         onClose={() => {
@@ -975,5 +976,5 @@ function formatAge(value?: number | null) {
 }
 
 function errorMessage(error: unknown, fallback: string) {
-  return error instanceof Error ? error.message : fallback;
+  return getUserFacingErrorMessage(error, fallback);
 }

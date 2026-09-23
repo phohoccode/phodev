@@ -11,6 +11,7 @@ import {
 import { AdminLoadingState } from "@/components/admin/admin-loading-state";
 import { Bell, Eye, EyeOff, Loader2, Pencil, Plus, Save, Trash2 } from "lucide-react";
 import { adminApi } from "@/lib/admin";
+import { getUserFacingErrorMessage } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import type { Announcement, AnnouncementType } from "@/types/admin";
 import { Button } from "@/components/ui/button";
@@ -79,7 +80,7 @@ function toIsoOrNull(value: string) {
 }
 
 function getErrorMessage(error: unknown) {
-  return error instanceof Error ? error.message : "Đã có lỗi xảy ra.";
+  return getUserFacingErrorMessage(error, "Không thể hoàn tất thao tác.");
 }
 
 export default function AdminAnnouncementsPage() {

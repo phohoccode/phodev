@@ -23,6 +23,7 @@
   } from "@/components/layout/dashboard-layout-shell";
   import { VI } from "@/lib/i18n/vi";
   import { sellerApi } from "@/lib/seller";
+import { getUserFacingErrorMessage } from "@/lib/api";
   import type { SellerProfile } from "@/types/seller";
   import { SellerApprovalNotice } from "./seller-approval-notice";
   import { Button } from "@/components/ui/button";
@@ -126,9 +127,10 @@
       } catch (loadError) {
         setProfile(null);
         setError(
-          loadError instanceof Error
-            ? loadError.message
-            : "Không thể tải trạng thái người bán.",
+          getUserFacingErrorMessage(
+            loadError,
+            "Không thể tải trạng thái người bán.",
+          ),
         );
       } finally {
         setLoading(false);

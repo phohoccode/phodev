@@ -18,6 +18,7 @@ import {
   validateCouponPayload,
 } from "@/components/seller/seller-product-coupons";
 import { VI } from "@/lib/i18n/vi";
+import { getUserFacingErrorMessage } from "@/lib/api";
 import {
   MAX_IMAGE_SIZE_MB,
   MAX_PRODUCT_IMAGES,
@@ -120,9 +121,7 @@ export function SellerProductForm({ productId }: SellerProductFormProps) {
         if ((error as Error).name !== "AbortError") {
           setToastType("error");
           setMessage(
-            error instanceof Error
-              ? error.message
-              : VI.MESSAGES.SOMETHING_WENT_WRONG,
+            getUserFacingErrorMessage(error, VI.MESSAGES.SOMETHING_WENT_WRONG),
           );
         }
       } finally {
@@ -152,7 +151,7 @@ export function SellerProductForm({ productId }: SellerProductFormProps) {
       } catch (error) {
         setToastType("error");
         setMessage(
-          error instanceof Error ? error.message : VI.DASHBOARD.LOADING_PRODUCT,
+          getUserFacingErrorMessage(error, "Không thể tải sản phẩm."),
         );
       } finally {
         setLoading(false);
@@ -242,9 +241,7 @@ export function SellerProductForm({ productId }: SellerProductFormProps) {
       setSourceUploadProgress(null);
       setToastType("error");
       setMessage(
-        error instanceof Error
-          ? error.message
-          : VI.MESSAGES.SOMETHING_WENT_WRONG,
+        getUserFacingErrorMessage(error, VI.MESSAGES.SOMETHING_WENT_WRONG),
       );
     } finally {
       sourceUploadAbortRef.current = null;
@@ -327,7 +324,7 @@ export function SellerProductForm({ productId }: SellerProductFormProps) {
     } catch (error) {
       setToastType("error");
       setMessage(
-        error instanceof Error ? error.message : "Không thể xóa ảnh demo",
+        getUserFacingErrorMessage(error, "Không thể xóa ảnh xem trước."),
       );
     }
   }

@@ -16,6 +16,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { Toast } from "@/components/ui/toast";
 import { chatApi } from "@/lib/chat";
+import { getUserFacingErrorMessage } from "@/lib/api";
 import type { QuickReply } from "@/types/chat";
 
 const EMPTY_FORM = { title: "", content: "" };
@@ -48,9 +49,7 @@ export default function SellerQuickRepliesPage() {
       setItems(result);
       setError("");
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : "Không thể tải tin nhắn mẫu.",
-      );
+      setError(getUserFacingErrorMessage(err, "Không thể tải tin nhắn mẫu."));
     } finally {
       setLoading(false);
     }
@@ -105,10 +104,7 @@ export default function SellerQuickRepliesPage() {
       }
       resetForm();
     } catch (err) {
-      showToast(
-        err instanceof Error ? err.message : "Không thể lưu tin nhắn mẫu.",
-        "error",
-      );
+      showToast(getUserFacingErrorMessage(err, "Không thể lưu tin nhắn mẫu."), "error");
     } finally {
       setSaving(false);
     }
@@ -122,10 +118,7 @@ export default function SellerQuickRepliesPage() {
       setDeletingItem(null);
       showToast("Đã xóa tin nhắn mẫu.");
     } catch (err) {
-      showToast(
-        err instanceof Error ? err.message : "Không thể xóa tin nhắn mẫu.",
-        "error",
-      );
+      showToast(getUserFacingErrorMessage(err, "Không thể xóa tin nhắn mẫu."), "error");
     }
   }
 
@@ -143,7 +136,7 @@ export default function SellerQuickRepliesPage() {
     } catch (err) {
       await load();
       showToast(
-        err instanceof Error ? err.message : "Không thể sắp xếp tin nhắn mẫu.",
+        getUserFacingErrorMessage(err, "Không thể sắp xếp tin nhắn mẫu."),
         "error",
       );
     }
@@ -164,7 +157,7 @@ export default function SellerQuickRepliesPage() {
       <form onSubmit={save} className="neo-card grid gap-4 bg-white p-5 sm:p-6">
         <div className="grid gap-2">
           <label className="text-sm font-black uppercase" htmlFor="quick-title">
-            Tiêu đề
+            Tiêu đề tin nhắn mẫu
           </label>
           <input
             id="quick-title"
@@ -182,7 +175,7 @@ export default function SellerQuickRepliesPage() {
             className="text-sm font-black uppercase"
             htmlFor="quick-content"
           >
-            Nội dung
+            Nội dung tin nhắn mẫu
           </label>
           <textarea
             id="quick-content"
@@ -238,11 +231,9 @@ export default function SellerQuickRepliesPage() {
         </div>
       ) : sortedItems.length === 0 ? (
         <div className="neo-card bg-white p-6">
-          <p className="font-black uppercase text-black">
-            Chưa có tin nhắn mẫu.
-          </p>
+          <p className="font-black uppercase text-black">Chưa có tin nhắn mẫu.</p>
           <p className="mt-2 text-sm font-semibold text-muted">
-            Tạo mẫu đầu tiên để dùng nhanh trong cửa sổ chat.
+            Tạo mẫu đầu tiên để dùng nhanh trong cửa sổ nhắn tin.
           </p>
         </div>
       ) : (

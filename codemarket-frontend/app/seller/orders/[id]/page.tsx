@@ -9,15 +9,16 @@ import { buttonClassName } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { Toast } from "@/components/ui/toast";
 import { sellerApi } from "@/lib/seller";
+import { getUserFacingErrorMessage } from "@/lib/api";
 import { formatCurrency } from "@/lib/utils";
 import type { SellerOrder } from "@/types/seller";
 
 const timelineLabels: Record<string, string> = {
   order_created: "Đơn hàng được tạo",
   order_paid: "Đơn hàng đã thanh toán",
-  transaction_sale: "Ghi nhận doanh thu seller",
-  transaction_refund: "Ghi nhận bút toán hoàn tiền",
-  seller_transaction_released: "Doanh thu được giải phóng",
+  transaction_sale: "Ghi nhận doanh thu người bán",
+  transaction_refund: "Ghi nhận hoàn tiền",
+  seller_transaction_released: "Doanh thu đã được ghi nhận",
   refund_requested: "Yêu cầu hoàn tiền",
   refund_completed: "Hoàn tiền hoàn tất",
   dispute_created: "Mở tranh chấp",
@@ -51,9 +52,7 @@ export default function SellerOrderDetailPage() {
       } catch (error) {
         setOrder(null);
         setMessage(
-          error instanceof Error
-            ? error.message
-            : "Không thể tải chi tiết đơn hàng.",
+        getUserFacingErrorMessage(error, "Không thể tải chi tiết đơn hàng."),
         );
       } finally {
         setLoading(false);
@@ -110,13 +109,13 @@ export default function SellerOrderDetailPage() {
             <dl className="mt-5 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
               <Summary label="Ngày tạo" value={formatDate(order.createdAt)} />
               <Summary label="Thanh toán" value={formatDate(order.paidAt)} />
-              <Summary label="Sản phẩm của shop" value={formatCurrency(order.total)} />
+              <Summary label="Sản phẩm của cửa hàng" value={formatCurrency(order.total)} />
               <Summary label="Số mặt hàng" value={String(order.items.length)} />
             </dl>
           </section>
 
           <section className="neo-card bg-white p-5 sm:p-6">
-            <SectionTitle title="Sản phẩm thuộc shop" />
+            <SectionTitle title="Sản phẩm thuộc cửa hàng" />
             <div className="mt-4 grid gap-4">
               {order.items.map((item) => (
                 <article key={item.id} className="border-2 border-black bg-paper p-4 shadow-brutal-sm">
@@ -140,22 +139,22 @@ export default function SellerOrderDetailPage() {
           </section>
 
           <section className="neo-card bg-white p-5 sm:p-6">
-            <SectionTitle title="Tài chính của shop" />
+            <SectionTitle title="Tài chính của cửa hàng" />
             {order.sellerFinance ? (
               <>
                 <div className="mt-4 grid gap-3 sm:grid-cols-3">
-                  <Metric label="Gross" value={formatCurrency(order.sellerFinance.grossAmount)} />
+                  <Metric label="Tổng doanh thu" value={formatCurrency(order.sellerFinance.grossAmount)} />
                   <Metric label="Phí nền tảng" value={formatCurrency(order.sellerFinance.platformFee)} />
-                  <Metric label="Net seller" value={formatCurrency(order.sellerFinance.netAmount)} />
+                  <Metric label="Doanh thu thực nhận" value={formatCurrency(order.sellerFinance.netAmount)} />
                 </div>
                 <div className="mt-4 flex flex-wrap items-center gap-3">
-                  <span className="text-sm font-black uppercase">Trạng thái bút toán</span>
+                  <span className="text-sm font-black uppercase">Trạng thái doanh thu</span>
                   <StatusBadge value={order.sellerFinance.status} domain="seller_transaction" />
                 </div>
               </>
             ) : (
               <p className="mt-4 border-2 border-black bg-acid p-4 text-sm font-bold text-black">
-                Chưa có bút toán seller được ghi nhận cho đơn này. Không suy diễn số tiền net từ dữ liệu hiển thị.
+                Chưa có thông tin doanh thu người bán cho đơn này.
               </p>
             )}
           </section>

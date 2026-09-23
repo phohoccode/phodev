@@ -31,7 +31,7 @@ export function StatusBadge({
   showIcon = true,
 }: StatusBadgeProps) {
   const mapped = presentation ?? getStatusPresentation(domain, value);
-  const badgeLabel = label ?? mapped?.label ?? "Chưa xác định";
+  const badgeLabel = label ?? mapped?.label ?? "Không xác định";
   const Icon: LucideIcon | undefined = mapped?.icon;
   const sizeClasses = size === "md" ? "px-3 py-1.5 text-sm" : "px-2 py-1 text-xs";
 

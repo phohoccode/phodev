@@ -12,6 +12,7 @@ import {
 } from "react";
 import { ADMIN_ACTION_COUNTS_CHANGED_EVENT } from "@/lib/admin-action-counts";
 import { adminApi } from "@/lib/admin";
+import { getUserFacingErrorMessage } from "@/lib/api";
 import type { AdminActionCounts } from "@/types/admin";
 
 type AdminActionCountsContextValue = {
@@ -44,9 +45,10 @@ export function AdminActionCountsProvider({ children }: { children: ReactNode })
     } catch (refreshError) {
       if (requestId === latestRequestRef.current) {
         setError(
-          refreshError instanceof Error
-            ? refreshError.message
-            : "Không thể tải số lượng công việc quản trị.",
+            getUserFacingErrorMessage(
+              refreshError,
+              "Không thể tải số lượng công việc quản trị.",
+            ),
         );
       }
     } finally {

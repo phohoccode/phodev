@@ -69,7 +69,7 @@ export function MaintenanceBanner() {
     status.message ||
     (status.mode === "READ_ONLY"
       ? "Hệ thống đang được bảo trì. Bạn vẫn có thể xem nội dung, nhưng các thao tác như mua hàng, đăng bán hoặc chỉnh sửa sẽ tạm thời không khả dụng."
-      : `Tạm thời không khả dụng: ${partialModules}.`);
+      : `Các chức năng sau đang tạm thời không khả dụng: ${partialModules}.`);
 
   return (
     <aside

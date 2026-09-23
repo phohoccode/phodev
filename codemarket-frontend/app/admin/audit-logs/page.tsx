@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Toast } from "@/components/ui/toast";
 import { adminApi } from "@/lib/admin";
+import { getUserFacingErrorMessage } from "@/lib/api";
 import type { AuditLog } from "@/types/admin";
 
 const actionLabels: Record<string, string> = {
@@ -104,7 +105,7 @@ function formatAction(value: string) {
 }
 
 function formatEntity(value: string) {
-  return entityLabels[value] ?? "Đối tượng khác";
+  return entityLabels[value] ?? "Nội dung khác";
 }
 
 function formatActorRole(value?: string | null) {
@@ -145,9 +146,7 @@ export default function AdminAuditLogsPage() {
       setMeta(pageMeta(result));
     } catch (error) {
       setMessage(
-        error instanceof Error
-          ? error.message
-          : "Không thể tải nhật ký hệ thống.",
+        getUserFacingErrorMessage(error, "Không thể tải nhật ký hệ thống."),
       );
     } finally {
       setLoading(false);
@@ -180,9 +179,7 @@ export default function AdminAuditLogsPage() {
       setSelectedLog(await adminApi.auditLogDetail(id));
     } catch (error) {
       setMessage(
-        error instanceof Error
-          ? error.message
-          : "Không thể tải chi tiết nhật ký.",
+        getUserFacingErrorMessage(error, "Không thể tải chi tiết nhật ký."),
       );
     } finally {
       setDetailLoading(false);
@@ -206,7 +203,7 @@ export default function AdminAuditLogsPage() {
               <Input
                 value={filters.q}
                 onChange={(event) => updateFilter("q", event.target.value)}
-                placeholder="Email, ID đối tượng, IP..."
+                placeholder="Email, mã nội dung hoặc địa chỉ IP..."
                 aria-label="Tìm nhật ký"
               />
             </AdminFilterField>
@@ -218,13 +215,13 @@ export default function AdminAuditLogsPage() {
                 aria-label="Lọc hành động"
               />
             </AdminFilterField>
-            <AdminFilterField label="Đối tượng">
+            <AdminFilterField label="Nội dung liên quan">
               <Input
                 value={filters.entityType}
                 onChange={(event) =>
                   updateFilter("entityType", event.target.value)
                 }
-                placeholder="Loại đối tượng"
+                placeholder="Loại nội dung"
                 aria-label="Lọc loại đối tượng"
               />
             </AdminFilterField>
@@ -268,7 +265,7 @@ export default function AdminAuditLogsPage() {
                 <th className="p-3 font-black uppercase">Người thực hiện</th>
                 <th className="p-3 font-black uppercase">Vai trò</th>
                 <th className="p-3 font-black uppercase">Hành động</th>
-                <th className="p-3 font-black uppercase">Đối tượng</th>
+                <th className="p-3 font-black uppercase">Nội dung liên quan</th>
                 <th className="p-3 font-black uppercase">IP</th>
                 <th className="p-3 text-right font-black uppercase">
                   Chi tiết
@@ -416,7 +413,7 @@ export default function AdminAuditLogsPage() {
                   title={selectedLog.action}
                 />
                 <Detail
-                  label="Loại đối tượng"
+                  label="Loại nội dung"
                   value={formatEntity(selectedLog.entityType)}
                   title={selectedLog.entityType}
                 />

@@ -10,6 +10,7 @@ import { Pagination } from "@/components/ui/pagination";
 import { Toast } from "@/components/ui/toast";
 import { ExpandableText } from "@/components/ui/expandable-text";
 import { downloadApi } from "@/lib/commerce";
+import { getUserFacingErrorMessage } from "@/lib/api";
 import { formatCurrency, formatFileSize } from "@/lib/utils";
 import type { DownloadFile, PurchasedProduct } from "@/types/order";
 
@@ -34,17 +35,13 @@ export default function DownloadsPage() {
         setPage(result.page);
         setTotalPages(result.totalPages);
       } catch (error) {
-        setLoadError(
-          error instanceof Error
-            ? error.message
-            : "Không thể tải danh sách tải xuống.",
+        const safeMessage = getUserFacingErrorMessage(
+          error,
+          "Không thể tải danh sách tải xuống.",
         );
+        setLoadError(safeMessage);
         setToastType("error");
-        setMessage(
-          error instanceof Error
-            ? error.message
-            : "Không thể tải danh sách tải xuống.",
-        );
+        setMessage(safeMessage);
       } finally {
         setLoading(false);
       }
@@ -58,10 +55,10 @@ export default function DownloadsPage() {
     try {
       await downloadApi.downloadFile(fileId, fileName);
       setToastType("success");
-      setMessage("Đang tải tệp...");
+      setMessage("Đã bắt đầu tải tệp.");
     } catch (error) {
       setToastType("error");
-      setMessage(error instanceof Error ? error.message : "Tải tệp thất bại.");
+      setMessage(getUserFacingErrorMessage(error, "Không thể tải tệp. Vui lòng thử lại."));
     } finally {
       setDownloadingFileId(null);
       window.setTimeout(() => setMessage(""), 2600);
@@ -131,17 +128,13 @@ export default function DownloadsPage() {
               setPage(result.page);
               setTotalPages(result.totalPages);
             } catch (error) {
-              setLoadError(
-                error instanceof Error
-                  ? error.message
-                  : "Không thể tải danh sách tải xuống.",
+              const safeMessage = getUserFacingErrorMessage(
+                error,
+                "Không thể tải danh sách tải xuống.",
               );
+              setLoadError(safeMessage);
               setToastType("error");
-              setMessage(
-                error instanceof Error
-                  ? error.message
-                  : "Không thể tải danh sách tải xuống.",
-              );
+              setMessage(safeMessage);
             } finally {
               setLoading(false);
             }
@@ -187,9 +180,7 @@ function PurchasedProductCard({
       setHasMore(result.hasMore);
     } catch (error) {
       setHistoryError(
-        error instanceof Error
-          ? error.message
-          : "Không thể tải thêm phiên bản.",
+        getUserFacingErrorMessage(error, "Không thể tải thêm phiên bản."),
       );
     } finally {
       historyInFlightRef.current = false;

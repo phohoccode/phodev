@@ -18,6 +18,7 @@ import { buttonClassName } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Toast } from "@/components/ui/toast";
 import { adminApi } from "@/lib/admin";
+import { getUserFacingErrorMessage } from "@/lib/api";
 import {
   getRefundSourceLabel,
   getRefundStatusLabel,
@@ -61,14 +62,10 @@ export default function AdminRefundsPage() {
       setMeta(pageMeta(result));
     } catch (error) {
       setLoadError(
-        error instanceof Error
-          ? error.message
-          : "Không thể tải danh sách hoàn tiền.",
+        getUserFacingErrorMessage(error, "Không thể tải danh sách hoàn tiền."),
       );
       setMessage(
-        error instanceof Error
-          ? error.message
-          : "Không thể tải danh sách hoàn tiền.",
+        getUserFacingErrorMessage(error, "Không thể tải danh sách hoàn tiền."),
       );
     } finally {
       setLoading(false);

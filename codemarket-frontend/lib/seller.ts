@@ -117,11 +117,11 @@ function putFileDirectly(file: File, session: ProductSourceUploadSession, option
         resolve();
         return;
       }
-      reject(new Error("R2 từ chối tệp tải lên. Vui lòng thử lại."));
+      reject(new Error("Không thể tải tệp lên. Vui lòng thử lại."));
     };
     xhr.onerror = () => {
       cleanup();
-      reject(new Error("Không thể tải tệp lên kho lưu trữ. Kiểm tra kết nối hoặc cấu hình CORS rồi thử lại."));
+      reject(new Error("Không thể tải tệp lên. Vui lòng kiểm tra kết nối và thử lại."));
     };
     xhr.onabort = () => {
       cleanup();

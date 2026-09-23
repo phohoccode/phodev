@@ -1,4 +1,4 @@
-import { ApiError } from "@/lib/api";
+import { getUserFacingErrorMessage } from "@/lib/api";
 import type {
   MessengerConversationStatus,
   MessengerHandoffReason,
@@ -47,6 +47,13 @@ const deliveryStatusLabels: Record<string, string> = {
   FAILED: "Gửi thất bại",
 };
 
+const linkStatusLabels: Record<string, string> = {
+  LINKED: "Đã liên kết tài khoản",
+  UNLINKED: "Chưa liên kết tài khoản",
+  PENDING: "Đang chờ liên kết",
+  REVOKED: "Liên kết đã bị thu hồi",
+};
+
 export function getMessengerConversationStatusLabel(status: string) {
   return Object.prototype.hasOwnProperty.call(conversationStatusLabels, status)
     ? conversationStatusLabels[status as MessengerConversationStatus]
@@ -71,13 +78,15 @@ export function getMessengerDeliveryStatusLabel(status: string) {
     : "Không xác định";
 }
 
+export function getMessengerLinkStatusLabel(status: string) {
+  return Object.prototype.hasOwnProperty.call(linkStatusLabels, status)
+    ? linkStatusLabels[status]
+    : "Không xác định";
+}
+
 export function getMessengerAdminErrorMessage(
   error: unknown,
   fallback: string,
 ) {
-  if (!(error instanceof ApiError)) return fallback;
-  if (error.status === 401 || error.status === 403) {
-    return error.message || fallback;
-  }
-  return fallback;
+  return getUserFacingErrorMessage(error, fallback);
 }

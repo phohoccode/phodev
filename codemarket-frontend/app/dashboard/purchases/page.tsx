@@ -22,6 +22,7 @@ import { Dialog } from "@/components/ui/dialog";
 import { Toast } from "@/components/ui/toast";
 import { VI } from "@/lib/i18n/vi";
 import { orderApi, refundApi } from "@/lib/commerce";
+import { getUserFacingErrorMessage } from "@/lib/api";
 import { clearCheckoutAttempt } from "@/lib/checkout-attempt";
 import { fallbackBanks } from "@/lib/banks";
 import { disputeApi } from "@/lib/marketplace";
@@ -77,17 +78,13 @@ export default function PurchasesPage() {
         setPage(result.page);
         setTotalPages(result.totalPages);
       } catch (error) {
-        setLoadError(
-          error instanceof Error
-            ? error.message
-            : "Không thể tải lịch sử mua hàng.",
+        const safeMessage = getUserFacingErrorMessage(
+          error,
+          "Không thể tải lịch sử mua hàng.",
         );
+        setLoadError(safeMessage);
         setToastType("error");
-        setMessage(
-          error instanceof Error
-            ? error.message
-            : "Không thể tải lịch sử mua hàng.",
-        );
+        setMessage(safeMessage);
       } finally {
         setLoading(false);
       }
@@ -108,7 +105,7 @@ export default function PurchasesPage() {
         attachments: disputeAttachments,
       });
       setToastType("success");
-      setMessage("Đã tạo tranh chấp.");
+      setMessage("Đã gửi yêu cầu hỗ trợ.");
       setDisputeSelection(null);
       setDescription("");
       setDisputeAttachments([]);
@@ -116,7 +113,7 @@ export default function PurchasesPage() {
     } catch (error) {
       setToastType("error");
       setMessage(
-        error instanceof Error ? error.message : "Không thể tạo tranh chấp.",
+        getUserFacingErrorMessage(error, "Không thể gửi yêu cầu hỗ trợ."),
       );
     } finally {
       setSubmitting(false);
@@ -138,13 +135,11 @@ export default function PurchasesPage() {
         ),
       );
       setToastType("success");
-      setMessage("Đã hủy đơn hàng và mã giảm giá có thể được sử dụng lại.");
+      setMessage("Đã hủy đơn hàng. Mã giảm giá có thể được sử dụng lại.");
       setOrderToCancel(null);
     } catch (error) {
       setToastType("error");
-      setMessage(
-        error instanceof Error ? error.message : "Không thể hủy đơn hàng.",
-      );
+      setMessage(getUserFacingErrorMessage(error, "Không thể hủy đơn hàng."));
     } finally {
       setSubmitting(false);
       window.setTimeout(() => setMessage(""), 2600);
@@ -201,9 +196,10 @@ export default function PurchasesPage() {
     } catch (error) {
       setToastType("error");
       setMessage(
-        error instanceof Error
-          ? error.message
-          : "Không thể gửi yêu cầu hoàn tiền.",
+        getUserFacingErrorMessage(
+          error,
+          "Không thể gửi yêu cầu hoàn tiền.",
+        ),
       );
     } finally {
       setSubmitting(false);
@@ -369,17 +365,13 @@ export default function PurchasesPage() {
               setPage(result.page);
               setTotalPages(result.totalPages);
             } catch (error) {
-              setLoadError(
-                error instanceof Error
-                  ? error.message
-                  : "Không thể tải lịch sử mua hàng.",
+              const safeMessage = getUserFacingErrorMessage(
+                error,
+                "Không thể tải lịch sử mua hàng.",
               );
+              setLoadError(safeMessage);
               setToastType("error");
-              setMessage(
-                error instanceof Error
-                  ? error.message
-                  : "Không thể tải lịch sử mua hàng.",
-              );
+              setMessage(safeMessage);
             } finally {
               setLoading(false);
             }

@@ -64,10 +64,10 @@ function getPayloadMessage(payload: unknown): string | undefined {
 }
 
 const TECHNICAL_ERROR_PATTERN =
-  /prisma|database|mysql|postgres|sql|transaction|econn|enotfound|etimedout|timeout|smtp|nodemailer|stack trace|internal server|request failed|fetch failed|invalid payload|cannot read propert|undefined|null|typeerror|provider|payos|webhook|signature|at \w+\s*\(/i;
+  /p2028|p2024|prisma|database|mysql|postgres|sql|transaction|reconciliation|đối\s*soát|finalization|payment intent|payload|endpoint|worker|queue|econn|enotfound|etimedout|timeout|hết thời gian chờ|smtp|nodemailer|stack trace|internal server|máy chủ nội bộ|request failed|fetch failed|invalid payload|cannot read propert|undefined|null|typeerror|provider|payos|webhook|callback|signature|at \w+\s*\(/i;
 
 const ENGLISH_ERROR_PATTERN =
-  /\b(bad request|unauthorized|forbidden|not found|conflict|unprocessable entity|internal server error|service unavailable|upload failed|download failed|failed to|unable to|already exists|is required|is missing|not owned|you cannot|you must|cannot|no longer available|before download)\b/i;
+  /\b(bad request|unauthorized|forbidden|not found|conflict|unprocessable entity|internal server error|internal error|system error|service unavailable|unknown error|something went wrong|error occurred|unexpected error|request error|operation failed|upload failed|download failed|failed to|unable to|already exists|is required|is missing|not owned|you cannot|you must|cannot|no longer available|before download)\b/i;
 
 /**
  * Converts API failures into copy that is safe to show to an end user.
@@ -77,7 +77,7 @@ const ENGLISH_ERROR_PATTERN =
 export function getUserFacingApiMessage(
   status: number,
   payload?: unknown,
-  fallback = 'Hệ thống đang gặp sự cố. Vui lòng thử lại sau.',
+  fallback = 'Không thể hoàn tất thao tác lúc này. Vui lòng thử lại sau.',
 ): string {
   const message = getPayloadMessage(payload);
   const code =
@@ -101,9 +101,9 @@ export function getUserFacingApiMessage(
     case 403:
       return 'Bạn không có quyền thực hiện thao tác này.';
     case 404:
-      return 'Không tìm thấy dữ liệu bạn yêu cầu.';
+      return 'Không tìm thấy nội dung này.';
     case 409:
-      return 'Thao tác này không thể thực hiện vì dữ liệu đã thay đổi.';
+      return 'Dữ liệu đã thay đổi. Vui lòng tải lại trang rồi thử lại.';
     case 400:
     case 422:
       return 'Thông tin bạn nhập chưa hợp lệ. Vui lòng kiểm tra lại.';
@@ -117,6 +117,40 @@ export function getUserFacingApiMessage(
     default:
       return fallback;
   }
+}
+
+/**
+ * Returns copy that is safe to show in a toast, dialog, or inline error.
+ * ApiError messages have already gone through the response mapper; ordinary
+ * Error instances are only reused when they contain a short, user-readable
+ * message and no implementation/provider details.
+ */
+export function getUserFacingErrorMessage(
+  error: unknown,
+  fallback = 'Không thể hoàn tất thao tác lúc này. Vui lòng thử lại sau.',
+): string {
+  if (error instanceof MaintenanceModeError) return error.message;
+
+  if (error instanceof ApiError) {
+    return getUserFacingApiMessage(
+      error.status,
+      { message: error.message, code: error.code },
+      fallback,
+    );
+  }
+
+  if (error instanceof Error) {
+    const message = error.message.trim();
+    if (
+      message &&
+      !TECHNICAL_ERROR_PATTERN.test(message) &&
+      !ENGLISH_ERROR_PATTERN.test(message)
+    ) {
+      return message;
+    }
+  }
+
+  return fallback;
 }
 
 export function getMaintenanceModeError(

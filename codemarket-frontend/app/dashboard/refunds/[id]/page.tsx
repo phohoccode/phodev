@@ -9,6 +9,7 @@ import { Button, buttonClassName } from "@/components/ui/button";
 import { Toast } from "@/components/ui/toast";
 import { fallbackBanks } from "@/lib/banks";
 import { refundApi } from "@/lib/commerce";
+import { getUserFacingErrorMessage } from "@/lib/api";
 import {
   getRefundMethodLabel,
 } from "@/lib/refund-status";
@@ -55,9 +56,7 @@ export default function BuyerRefundDetailPage() {
       } catch (error) {
         setToastType("error");
         setMessage(
-          error instanceof Error
-            ? error.message
-            : "Không thể tải yêu cầu hoàn tiền.",
+          getUserFacingErrorMessage(error, "Không thể tải yêu cầu hoàn tiền."),
         );
       } finally {
         setLoading(false);
@@ -95,9 +94,10 @@ export default function BuyerRefundDetailPage() {
     } catch (error) {
       setToastType("error");
       setMessage(
-        error instanceof Error
-          ? error.message
-          : "Không thể cập nhật thông tin nhận hoàn tiền.",
+        getUserFacingErrorMessage(
+          error,
+          "Không thể cập nhật thông tin nhận hoàn tiền.",
+        ),
       );
     } finally {
       setSaving(false);
@@ -161,7 +161,7 @@ export default function BuyerRefundDetailPage() {
             />
           ) : null}
           <DetailRow
-            label="Mã đối soát"
+            label="Mã tham chiếu hoàn tiền"
             value={
               refund.manualRefundReference ?? refund.providerRefundId ?? "—"
             }

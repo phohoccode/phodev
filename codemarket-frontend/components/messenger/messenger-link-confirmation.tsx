@@ -6,6 +6,7 @@ import { Link2, Loader2 } from "lucide-react";
 import { useAuth } from "@/components/auth/auth-provider";
 import { Button } from "@/components/ui/button";
 import { confirmMessengerLink } from "@/lib/messenger-account-link";
+import { getUserFacingErrorMessage } from "@/lib/api";
 
 const TOKEN_KEY = "codemarket_messenger_link_token";
 const POST_AUTH_PATH_KEY = "codemarket_post_auth_path";
@@ -52,9 +53,10 @@ export function MessengerLinkConfirmation() {
     } catch (error) {
       setStatus("ERROR");
       setMessage(
-        error instanceof Error
-          ? error.message
-          : "Không thể liên kết tài khoản. Vui lòng yêu cầu một liên kết mới trong Messenger.",
+        getUserFacingErrorMessage(
+          error,
+          "Không thể liên kết tài khoản. Vui lòng yêu cầu một liên kết mới trong Messenger.",
+        ),
       );
     }
   }

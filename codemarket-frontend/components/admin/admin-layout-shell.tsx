@@ -84,7 +84,7 @@ const baseNavItems: DashboardNavigationEntry[] = [
       { href: "/admin/reports", label: "Báo cáo sản phẩm", icon: Flag },
       {
         href: "/admin/chat-reports",
-        label: "Báo cáo chat",
+        label: "Báo cáo tin nhắn",
         icon: MessageSquareWarning,
       },
     ],

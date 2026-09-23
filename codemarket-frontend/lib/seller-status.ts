@@ -19,7 +19,7 @@ export const SELLER_STATUS_DESCRIPTIONS: Record<SellerStatus, string> = {
 };
 
 export function getSellerStatusLabel(status: SellerStatus | string) {
-  return SELLER_STATUS_LABELS[status as SellerStatus] ?? "Chưa xác định";
+  return SELLER_STATUS_LABELS[status as SellerStatus] ?? "Không xác định";
 }
 
 export function getSellerStatusDescription(status: SellerStatus | string) {

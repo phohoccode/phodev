@@ -270,8 +270,8 @@ export function getStatusLabel(
   domain: StatusDomain,
   value: string | null | undefined,
 ) {
-  if (!value) return "-";
-  return getStatusPresentation(domain, value)?.label ?? "Chưa xác định";
+  if (!value) return "Không xác định";
+  return getStatusPresentation(domain, value)?.label ?? "Không xác định";
 }
 
 export function neutralStatusPresentation(label: string): StatusPresentation {

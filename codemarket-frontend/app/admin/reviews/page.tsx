@@ -18,6 +18,7 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
 import { Toast } from "@/components/ui/toast";
 import { adminApi } from "@/lib/admin";
+import { getUserFacingErrorMessage } from "@/lib/api";
 import type { AdminReview } from "@/types/admin";
 
 type PendingAction = {
@@ -63,11 +64,11 @@ export default function AdminReviewsPage() {
       setMeta(pageMeta(result));
     } catch (error) {
       setLoadError(
-        error instanceof Error ? error.message : "Không thể tải đánh giá.",
+        getUserFacingErrorMessage(error, "Không thể tải đánh giá."),
       );
       setToastType("error");
       setMessage(
-        error instanceof Error ? error.message : "Không thể tải đánh giá",
+        getUserFacingErrorMessage(error, "Không thể tải đánh giá."),
       );
     } finally {
       setLoading(false);
@@ -85,7 +86,7 @@ export default function AdminReviewsPage() {
       await load();
     } catch (error) {
       setToastType("error");
-      setMessage(error instanceof Error ? error.message : "Thao tác thất bại");
+      setMessage(getUserFacingErrorMessage(error, "Không thể hoàn tất thao tác."));
     } finally {
       setActionId(null);
     }

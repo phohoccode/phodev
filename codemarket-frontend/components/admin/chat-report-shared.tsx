@@ -31,9 +31,9 @@ export function displayChatUserName(
 }
 
 export function chatMessageRole(report: AdminChatReport, message: ChatMessage) {
-  if (message.senderId === report.conversation.buyerId) return "Buyer";
-  if (message.senderId === report.conversation.seller.userId) return "Seller";
-  return "System";
+  if (message.senderId === report.conversation.buyerId) return "Người mua";
+  if (message.senderId === report.conversation.seller.userId) return "Người bán";
+  return "Hệ thống";
 }
 
 export function InfoCard({

@@ -36,7 +36,12 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Toast } from "@/components/ui/toast";
 import { adminApi } from "@/lib/admin";
-import { ApiError, apiRequest, authenticatedFetch } from "@/lib/api";
+import {
+  ApiError,
+  apiRequest,
+  authenticatedFetch,
+  getUserFacingErrorMessage,
+} from "@/lib/api";
 import { PUBLIC_API_BASE_URL } from "@/lib/constants";
 import { formatCurrency, formatFileSize } from "@/lib/utils";
 import type { PayoutRequest, PayoutRequestStatus } from "@/types/seller";
@@ -59,8 +64,8 @@ const titles: Record<Action, string> = {
   approve: "Duyệt yêu cầu rút tiền",
   reject: "Từ chối yêu cầu rút tiền",
   paid: "Xác nhận đã thanh toán",
-  issue: "Yêu cầu đối soát",
-  resolve: "Hoàn tất đối soát",
+  issue: "Báo cáo chưa nhận được tiền",
+  resolve: "Xác nhận đã xử lý",
 };
 
 function formatPayoutDate(value?: string | null) {
@@ -196,7 +201,7 @@ function PayoutTimeline({ payout }: { payout: PayoutRequest }) {
   }
 
   return (
-    <ol className="grid gap-0" aria-label="Tiến trình yêu cầu rút tiền">
+    <ol className="grid gap-0" aria-label="Các bước xử lý yêu cầu rút tiền">
       {entries.map((entry, index) => (
         <li
           key={`${entry.label}-${index}`}
@@ -359,9 +364,10 @@ export function PayoutDetail({ admin = false }: { admin?: boolean }) {
       setLoadError(
         loadFailure instanceof ApiError && loadFailure.status === 404
           ? "Không tìm thấy yêu cầu rút tiền."
-          : loadFailure instanceof Error
-            ? loadFailure.message
-            : "Không thể tải yêu cầu rút tiền.",
+          : getUserFacingErrorMessage(
+              loadFailure,
+              "Không thể tải yêu cầu rút tiền.",
+            ),
       );
     } finally {
       setLoading(false);
@@ -457,9 +463,10 @@ export function PayoutDetail({ admin = false }: { admin?: boolean }) {
       );
     } catch (failure) {
       showToast(
-        failure instanceof Error
-          ? failure.message
-          : "Không thể cập nhật yêu cầu. Vui lòng thử lại.",
+        getUserFacingErrorMessage(
+          failure,
+          "Không thể cập nhật yêu cầu. Vui lòng thử lại.",
+        ),
         "error",
       );
     } finally {
@@ -486,9 +493,7 @@ export function PayoutDetail({ admin = false }: { admin?: boolean }) {
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (failure) {
       showToast(
-        failure instanceof Error
-          ? failure.message
-          : "Không thể tải chứng từ xuống.",
+        getUserFacingErrorMessage(failure, "Không thể tải chứng từ xuống."),
         "error",
       );
     } finally {
@@ -516,7 +521,7 @@ export function PayoutDetail({ admin = false }: { admin?: boolean }) {
       setProofViewerOpen(true);
     } catch (failure) {
       showToast(
-        failure instanceof Error ? failure.message : "Không thể xem chứng từ.",
+        getUserFacingErrorMessage(failure, "Không thể xem chứng từ."),
         "error",
       );
     } finally {
@@ -653,7 +658,7 @@ export function PayoutDetail({ admin = false }: { admin?: boolean }) {
 
       <div className="grid min-w-0 gap-5 xl:grid-cols-2">
         <SectionCard
-          title="Tiến trình xử lý"
+          title="Các bước xử lý"
           description="Các mốc thời gian lấy từ trạng thái thực tế của yêu cầu."
           icon={Clock3}
           className="order-1"
@@ -700,7 +705,7 @@ export function PayoutDetail({ admin = false }: { admin?: boolean }) {
         {payout.status === "paid" ? (
           <SectionCard
             title="Thông tin thanh toán"
-            description="Bản ghi thanh toán thủ công đã hoàn tất."
+            description="Thanh toán thủ công đã hoàn tất."
             icon={ReceiptText}
             className="order-3"
           >
@@ -750,7 +755,7 @@ export function PayoutDetail({ admin = false }: { admin?: boolean }) {
         {payout.status === "paid" ? (
           <SectionCard
             title="Chứng từ chuyển khoản"
-            description="Chứng từ được lưu riêng tư và chỉ tải qua endpoint có xác thực."
+            description="Chứng từ được bảo vệ và chỉ người có quyền mới có thể xem hoặc tải xuống."
             icon={FileCheck}
             className="order-4"
           >
@@ -828,7 +833,7 @@ export function PayoutDetail({ admin = false }: { admin?: boolean }) {
 
         {payout.issue ? (
           <SectionCard
-            title="Đối soát"
+            title="Kiểm tra yêu cầu rút tiền"
             description="Lịch sử hỗ trợ được giữ riêng và không tự động thay đổi trạng thái tài chính."
             icon={TriangleAlert}
             className="order-5"
@@ -840,8 +845,8 @@ export function PayoutDetail({ admin = false }: { admin?: boolean }) {
                   presentation={{
                     label:
                       payout.issue.status === "OPEN"
-                        ? "Đang đối soát"
-                        : "Đã đối soát",
+                        ? "Đang kiểm tra"
+                        : "Đã xử lý",
                     variant:
                       payout.issue.status === "OPEN" ? "warning" : "success",
                   }}
@@ -862,7 +867,7 @@ export function PayoutDetail({ admin = false }: { admin?: boolean }) {
               {payout.issue.resolutionNote ? (
                 <div className="border-2 border-black/15 bg-grass/20 p-3">
                   <p className="text-xs font-black uppercase tracking-wide text-muted">
-                    Kết quả đối soát
+                    Kết quả kiểm tra
                   </p>
                   <p className="mt-2 whitespace-pre-wrap break-words font-semibold">
                     {payout.issue.resolutionNote}
@@ -877,7 +882,7 @@ export function PayoutDetail({ admin = false }: { admin?: boolean }) {
               {admin && payout.issue.status === "OPEN" ? (
                 <Button type="button" onClick={() => open("resolve")}>
                   <ShieldCheck aria-hidden="true" className="h-4 w-4" />
-                  Ghi kết quả đối soát
+                  Ghi kết quả kiểm tra
                 </Button>
               ) : null}
             </div>
@@ -954,7 +959,7 @@ export function PayoutDetail({ admin = false }: { admin?: boolean }) {
         confirmText={action ? titles[action] : "Xác nhận"}
         description={
           action === "issue"
-            ? "Hệ thống ghi nhận yêu cầu đã được thanh toán. Hãy kiểm tra tài khoản nhận và gửi mô tả để đối soát."
+            ? "Yêu cầu này đã được xác nhận thanh toán. Hãy kiểm tra tài khoản nhận và mô tả vấn đề nếu bạn chưa nhận được tiền."
             : action === "paid"
               ? "Chỉ xác nhận sau khi đã chuyển đúng số tiền đến đúng tài khoản."
               : "Thao tác sẽ được ghi lại trong lịch sử xử lý."
@@ -1054,7 +1059,7 @@ export function PayoutDetail({ admin = false }: { admin?: boolean }) {
               {action === "paid"
                 ? "Ghi chú quản trị viên"
                 : action === "resolve"
-                  ? "Kết quả đối soát (người bán sẽ xem được)"
+                  ? "Kết quả kiểm tra (người bán sẽ xem được)"
                   : action === "reject"
                     ? "Lý do từ chối (người bán sẽ xem được)"
                     : "Mô tả vấn đề (không gửi mật khẩu hoặc thông tin ngân hàng không cần thiết)"}

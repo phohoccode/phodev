@@ -13,6 +13,7 @@ import { Dialog } from "@/components/ui/dialog";
 import { ActionMenu } from "@/components/ui/action-menu";
 import { Toast } from "@/components/ui/toast";
 import { adminApi } from "@/lib/admin";
+import { getUserFacingErrorMessage } from "@/lib/api";
 import {
   getRefundSourceLabel,
   getRefundStatusLabel,
@@ -87,9 +88,7 @@ export default function AdminRefundDetailPage() {
     } catch (error) {
       setToastType("error");
       setMessage(
-        error instanceof Error
-          ? error.message
-          : "Không thể tải yêu cầu hoàn tiền.",
+        getUserFacingErrorMessage(error, "Không thể tải yêu cầu hoàn tiền."),
       );
     } finally {
       setLoading(false);
@@ -120,7 +119,7 @@ export default function AdminRefundDetailPage() {
     } catch (error) {
       setToastType("error");
       setMessage(
-        error instanceof Error ? error.message : "Không thể xử lý hoàn tiền.",
+        getUserFacingErrorMessage(error, "Không thể xử lý hoàn tiền."),
       );
     } finally {
       setSaving(false);
@@ -219,7 +218,7 @@ export default function AdminRefundDetailPage() {
             value={
               refund.sourceTransaction
                 ? `${getStatusLabel("seller_transaction", refund.sourceTransaction.status)} · ${refund.sourceTransaction.id}`
-                : "Chưa có / cần đối soát thủ công"
+                : "Chưa có giao dịch nguồn; cần kiểm tra thủ công"
             }
           />
           <DetailRow
@@ -404,7 +403,7 @@ export default function AdminRefundDetailPage() {
           </p>
           <label className="grid gap-2">
             <span className="text-sm font-black uppercase">
-              Mã giao dịch / mã đối soát
+              Mã giao dịch hoặc mã tham chiếu
             </span>
             <input
               value={manualRefundReference}

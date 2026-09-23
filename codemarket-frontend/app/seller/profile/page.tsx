@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Toast } from "@/components/ui/toast";
 import { VI } from "@/lib/i18n/vi";
+import { getUserFacingErrorMessage } from "@/lib/api";
 import { sellerApi } from "@/lib/seller";
 import type { SellerProfile } from "@/types/seller";
 
@@ -32,9 +33,7 @@ export default function SellerProfilePage() {
       } catch (error) {
         showToast(
           "error",
-          error instanceof Error
-            ? error.message
-            : VI.MESSAGES.SOMETHING_WENT_WRONG,
+          getUserFacingErrorMessage(error, "Không thể tải hồ sơ người bán."),
         );
       } finally {
         setLoading(false);
@@ -61,9 +60,7 @@ export default function SellerProfilePage() {
     } catch (error) {
       showToast(
         "error",
-        error instanceof Error
-          ? error.message
-          : VI.MESSAGES.SOMETHING_WENT_WRONG,
+        getUserFacingErrorMessage(error, "Không thể lưu hồ sơ người bán."),
       );
     } finally {
       setSaving(false);
@@ -91,9 +88,7 @@ export default function SellerProfilePage() {
     } catch (error) {
       showToast(
         "error",
-        error instanceof Error
-          ? error.message
-          : VI.MESSAGES.SOMETHING_WENT_WRONG,
+        getUserFacingErrorMessage(error, "Không thể tải ảnh đại diện."),
       );
     } finally {
       setUploadingAvatar(false);
@@ -146,7 +141,7 @@ export default function SellerProfilePage() {
 
         <div className="grid gap-4">
           <label className="grid gap-2">
-            <span className="neo-label">Tên shop</span>
+            <span className="neo-label">Tên cửa hàng</span>
             <Input
               required
               minLength={3}

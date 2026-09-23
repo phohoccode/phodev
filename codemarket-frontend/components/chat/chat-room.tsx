@@ -11,7 +11,7 @@ import { Dialog } from "@/components/ui/dialog";
 import { Toast } from "@/components/ui/toast";
 import { chatApi } from "@/lib/chat";
 import { emitChatUnreadChanged } from "@/lib/chat-state";
-import { getUserFacingApiMessage } from "@/lib/api";
+import { getUserFacingApiMessage, getUserFacingErrorMessage } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { useFullscreenWorkspace } from "@/components/layout/use-fullscreen-workspace";
 import { ChatBubble } from "./chat-bubble";
@@ -348,7 +348,7 @@ export function ChatRoom({
       scrollToBottom();
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : "Không thể tải cuộc trò chuyện.",
+        getUserFacingErrorMessage(err, "Không thể tải cuộc trò chuyện."),
       );
     } finally {
       loadingRef.current = false;
@@ -406,7 +406,7 @@ export function ChatRoom({
     } catch (err) {
       setToastType("error");
       setToast(
-        err instanceof Error ? err.message : "Không thể tải tin nhắn cũ.",
+        getUserFacingErrorMessage(err, "Không thể tải tin nhắn cũ."),
       );
       window.setTimeout(() => setToast(""), 2600);
     } finally {
@@ -558,7 +558,7 @@ export function ChatRoom({
         getUserFacingApiMessage(
           500,
           { message: payload.message },
-          "Kết nối chat gặp lỗi. Vui lòng thử lại.",
+          "Kết nối tin nhắn gặp lỗi. Vui lòng thử lại.",
         ),
       );
       window.setTimeout(() => setToast(""), 2600);
@@ -620,7 +620,7 @@ export function ChatRoom({
     } catch (err) {
       setFailedPayload(payload);
       setToastType("error");
-      setToast(err instanceof Error ? err.message : "Không gửi được tin nhắn.");
+      setToast(getUserFacingErrorMessage(err, "Không gửi được tin nhắn."));
       setInputShake(true);
       window.setTimeout(() => setInputShake(false), 320);
       throw err;
@@ -646,9 +646,7 @@ export function ChatRoom({
       setToast("Đã thu hồi tin nhắn.");
     } catch (err) {
       setToastType("error");
-      setToast(
-        err instanceof Error ? err.message : "Không thể thu hồi tin nhắn.",
-      );
+      setToast(getUserFacingErrorMessage(err, "Không thể thu hồi tin nhắn."));
     } finally {
       setRevokingId(null);
       window.setTimeout(() => setToast(""), 2600);
@@ -678,7 +676,7 @@ export function ChatRoom({
       setToast("Đã ghim tin nhắn.");
     } catch (err) {
       setToastType("error");
-      setToast(err instanceof Error ? err.message : "Không thể ghim tin nhắn.");
+      setToast(getUserFacingErrorMessage(err, "Không thể ghim tin nhắn."));
     } finally {
       setPinningId(null);
       window.setTimeout(() => setToast(""), 2600);
@@ -700,9 +698,7 @@ export function ChatRoom({
       setToast("Đã bỏ ghim tin nhắn.");
     } catch (err) {
       setToastType("error");
-      setToast(
-        err instanceof Error ? err.message : "Không thể bỏ ghim tin nhắn.",
-      );
+      setToast(getUserFacingErrorMessage(err, "Không thể bỏ ghim tin nhắn."));
     } finally {
       setPinningId(null);
       window.setTimeout(() => setToast(""), 2600);
@@ -762,7 +758,7 @@ export function ChatRoom({
       setToast("Đã gửi báo cáo cuộc trò chuyện.");
     } catch (err) {
       setToastType("error");
-      setToast(err instanceof Error ? err.message : "Không thể gửi báo cáo.");
+      setToast(getUserFacingErrorMessage(err, "Không thể gửi báo cáo."));
     } finally {
       setReporting(false);
       window.setTimeout(() => setToast(""), 2600);

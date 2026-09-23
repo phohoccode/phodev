@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { ImageWithLoading } from "@/components/ui/image-with-loading";
 import { Input } from "@/components/ui/input";
 import { Toast } from "@/components/ui/toast";
-import { apiRequest } from "@/lib/api";
+import { apiRequest, getUserFacingErrorMessage } from "@/lib/api";
 import { sellerApi } from "@/lib/seller";
 
 export function BecomeSellerForm() {
@@ -52,7 +52,7 @@ export function BecomeSellerForm() {
     }
 
     if (file.size > 2 * 1024 * 1024) {
-      setMessage("Ảnh đại diện shop tối đa 2MB.");
+      setMessage("Ảnh đại diện cửa hàng tối đa 2MB.");
       return;
     }
 
@@ -80,9 +80,7 @@ export function BecomeSellerForm() {
       router.push("/seller/profile");
     } catch (error) {
       setMessage(
-        error instanceof Error
-          ? error.message
-          : "Không thể tạo hồ sơ người bán.",
+        getUserFacingErrorMessage(error, "Không thể tạo hồ sơ người bán."),
       );
     } finally {
       setSaving(false);
@@ -102,14 +100,14 @@ export function BecomeSellerForm() {
       <form onSubmit={handleSubmit} className="neo-card bg-white p-5 md:p-6">
         <div className="grid min-w-0 gap-6">
           <div className="grid min-w-0 gap-3">
-            <span className="neo-label">Ảnh đại diện shop</span>
+            <span className="neo-label">Ảnh đại diện cửa hàng</span>
 
             <div className="flex min-w-0 flex-col items-center gap-4 overflow-hidden border-2 border-black bg-paper p-4 shadow-brutal-sm sm:flex-row sm:items-center lg:p-5">
               <div className="grid h-24 w-24 shrink-0 place-items-center overflow-hidden border-2 border-black bg-acid text-3xl font-black uppercase shadow-brutal-sm sm:h-28 sm:w-28 sm:text-4xl">
                 {avatarPreview ? (
                   <ImageWithLoading
                     src={avatarPreview}
-                    alt="Ảnh đại diện shop"
+                    alt="Ảnh đại diện cửa hàng"
                     wrapperClassName="h-full w-full bg-acid"
                     className="h-full w-full object-cover"
                     fallbackContent={
@@ -164,7 +162,7 @@ export function BecomeSellerForm() {
           </div>
 
           <label className="grid gap-2">
-            <span className="neo-label">Tên shop</span>
+            <span className="neo-label">Tên cửa hàng</span>
             <Input
               required
               minLength={3}
@@ -179,7 +177,7 @@ export function BecomeSellerForm() {
             <textarea
               value={bio}
               onChange={(event) => setBio(event.target.value)}
-              placeholder="Giới thiệu ngắn về shop, sản phẩm bạn bán hoặc thế mạnh của bạn..."
+              placeholder="Giới thiệu ngắn về cửa hàng, sản phẩm bạn bán hoặc thế mạnh của bạn..."
               className="min-h-36 resize-y border-2 border-black bg-white p-3 text-sm font-semibold outline-none shadow-brutal-sm focus:bg-acid"
             />
           </label>

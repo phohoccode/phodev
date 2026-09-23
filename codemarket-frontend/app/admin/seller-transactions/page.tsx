@@ -18,6 +18,7 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Toast } from "@/components/ui/toast";
 import { Input } from "@/components/ui/input";
 import { adminApi } from "@/lib/admin";
+import { getUserFacingErrorMessage } from "@/lib/api";
 import { getStatusLabel } from "@/lib/status-presentation";
 import { formatCurrency } from "@/lib/utils";
 import type { SellerTransaction } from "@/types/seller";
@@ -57,9 +58,7 @@ export default function AdminSellerTransactionsPage() {
       setTotalPages(result.totalPages);
     } catch (error) {
       showToast(
-        error instanceof Error
-          ? error.message
-          : "Không thể tải giao dịch chờ duyệt.",
+        getUserFacingErrorMessage(error, "Không thể tải giao dịch chờ duyệt."),
         "error",
       );
     } finally {
@@ -106,7 +105,7 @@ export default function AdminSellerTransactionsPage() {
       showToast("Đã giải ngân cho người bán.", "success");
     } catch (error) {
       showToast(
-        error instanceof Error ? error.message : "Không thể duyệt giao dịch.",
+        getUserFacingErrorMessage(error, "Không thể duyệt giao dịch."),
         "error",
       );
     } finally {
@@ -124,7 +123,7 @@ export default function AdminSellerTransactionsPage() {
       showToast("Đã chuyển giao dịch sang trạng thái giữ tiền.", "success");
     } catch (error) {
       showToast(
-        error instanceof Error ? error.message : "Không thể giữ giao dịch.",
+        getUserFacingErrorMessage(error, "Không thể giữ giao dịch."),
         "error",
       );
     } finally {

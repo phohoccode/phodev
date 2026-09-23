@@ -86,14 +86,14 @@ function FilterSidebarComponent({
             <Input
               type="number"
               min="0"
-              placeholder="Min"
+            placeholder="Tối thiểu"
               value={priceDraft.minPrice}
               onChange={(event) => onPriceDraftChange({ ...priceDraft, minPrice: event.target.value })}
             />
             <Input
               type="number"
               min="0"
-              placeholder="Max"
+            placeholder="Tối đa"
               value={priceDraft.maxPrice}
               onChange={(event) => onPriceDraftChange({ ...priceDraft, maxPrice: event.target.value })}
             />

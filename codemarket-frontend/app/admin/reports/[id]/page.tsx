@@ -11,6 +11,7 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { ActionMenu } from "@/components/ui/action-menu";
 import { Toast } from "@/components/ui/toast";
 import { productReportApi } from "@/lib/marketplace";
+import { getUserFacingErrorMessage } from "@/lib/api";
 import { formatStatus } from "@/lib/utils";
 import { getStatusLabel } from "@/lib/status-presentation";
 import type { ProductReport, ProductReportStatus } from "@/types/marketplace";
@@ -37,7 +38,7 @@ export default function AdminProductReportDetailPage() {
     } catch (error) {
       setToastType("error");
       setMessage(
-        error instanceof Error ? error.message : "Không thể tải báo cáo.",
+        getUserFacingErrorMessage(error, "Không thể tải báo cáo."),
       );
     } finally {
       setLoading(false);
@@ -53,7 +54,7 @@ export default function AdminProductReportDetailPage() {
     } catch (error) {
       setToastType("error");
       setMessage(
-        error instanceof Error ? error.message : "Không thể cập nhật.",
+        getUserFacingErrorMessage(error, "Không thể cập nhật báo cáo."),
       );
     } finally {
       setSaving(false);
@@ -71,7 +72,7 @@ export default function AdminProductReportDetailPage() {
     } catch (error) {
       setToastType("error");
       setMessage(
-        error instanceof Error ? error.message : "Không thể ẩn sản phẩm.",
+        getUserFacingErrorMessage(error, "Không thể ẩn sản phẩm."),
       );
     } finally {
       setSaving(false);

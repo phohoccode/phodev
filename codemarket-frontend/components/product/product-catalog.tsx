@@ -7,6 +7,7 @@ import { ErrorState } from "@/components/common/error-state";
 import { LoadingSkeleton } from "@/components/common/loading-skeleton";
 import { Button } from "@/components/ui/button";
 import { Pagination } from "@/components/ui/pagination";
+import { getUserFacingErrorMessage } from "@/lib/api";
 import { SORT_OPTIONS } from "@/lib/constants";
 import {
   buildProductCatalogSearchParams,
@@ -218,9 +219,7 @@ export function ProductCatalog({
       })
       .catch((caught) => {
         if (caught instanceof Error && caught.name === "AbortError") return;
-        setError(
-          caught instanceof Error ? caught.message : "Không thể tải sản phẩm",
-        );
+        setError(getUserFacingErrorMessage(caught, "Không thể tải sản phẩm."));
         setProducts([]);
       })
       .finally(() => {

@@ -30,7 +30,7 @@ async function parseResponse<T>(response: Response): Promise<T> {
       getUserFacingApiMessage(
         response.status,
         data,
-        "Không thể xử lý yêu cầu chat. Vui lòng thử lại.",
+        "Không thể xử lý yêu cầu nhắn tin. Vui lòng thử lại.",
       ),
     );
   }
@@ -82,7 +82,7 @@ function uploadFormData<T>(
       const maintenanceError = getMaintenanceModeError(
         xhr.status,
         data,
-        "Không thể xử lý yêu cầu chat.",
+        "Không thể xử lý yêu cầu nhắn tin.",
       );
       if (maintenanceError) {
         reject(maintenanceError);
@@ -93,7 +93,7 @@ function uploadFormData<T>(
           getUserFacingApiMessage(
             xhr.status,
             data,
-            "Không thể xử lý yêu cầu chat. Vui lòng thử lại.",
+            "Không thể xử lý yêu cầu nhắn tin. Vui lòng thử lại.",
           ),
           xhr.status,
         ),
@@ -101,7 +101,7 @@ function uploadFormData<T>(
     };
 
     xhr.onerror = () =>
-      reject(new ChatHttpError("Không thể kết nối máy chủ chat.", 0));
+      reject(new ChatHttpError("Không thể kết nối dịch vụ nhắn tin.", 0));
     xhr.send(formData);
   });
 }

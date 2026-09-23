@@ -19,6 +19,7 @@ import { Toast } from "@/components/ui/toast";
 import { DisputeAttachmentList } from "@/components/marketplace/dispute-attachment-list";
 import { DisputeAttachmentPicker } from "@/components/marketplace/dispute-attachment-picker";
 import { disputeApi } from "@/lib/marketplace";
+import { getUserFacingErrorMessage } from "@/lib/api";
 import type {
   Dispute,
   DisputeResolutionOutcome,
@@ -65,7 +66,7 @@ export function DisputeDetailPage({ admin = false }: { admin?: boolean }) {
     } catch (error) {
       setToastType("error");
       setMessage(
-        error instanceof Error ? error.message : "Không thể tải tranh chấp.",
+        getUserFacingErrorMessage(error, "Không thể tải tranh chấp."),
       );
     } finally {
       setLoading(false);
@@ -86,7 +87,7 @@ export function DisputeDetailPage({ admin = false }: { admin?: boolean }) {
     } catch (error) {
       setToastType("error");
       setMessage(
-        error instanceof Error ? error.message : "Không thể tải trao đổi.",
+        getUserFacingErrorMessage(error, "Không thể tải trao đổi."),
       );
     } finally {
       setCommentsLoading(false);
@@ -115,7 +116,7 @@ export function DisputeDetailPage({ admin = false }: { admin?: boolean }) {
     } catch (error) {
       setToastType("error");
       setMessage(
-        error instanceof Error ? error.message : "Không thể gửi phản hồi.",
+        getUserFacingErrorMessage(error, "Không thể gửi phản hồi."),
       );
     } finally {
       setSaving(false);
@@ -141,9 +142,7 @@ export function DisputeDetailPage({ admin = false }: { admin?: boolean }) {
     } catch (error) {
       setToastType("error");
       setMessage(
-        error instanceof Error
-          ? error.message
-          : "Không thể cập nhật tranh chấp.",
+        getUserFacingErrorMessage(error, "Không thể cập nhật tranh chấp."),
       );
     } finally {
       setSaving(false);

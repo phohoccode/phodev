@@ -34,7 +34,7 @@ export default function BecomeSellerPage() {
             Trước khi bắt đầu
           </h2>
           <ul className="mt-4 grid gap-3 text-sm font-semibold leading-6 text-muted">
-            <li>Chọn tên shop rõ ràng để khách hàng nhận biết gian hàng.</li>
+            <li>Chọn tên cửa hàng rõ ràng để khách hàng nhận biết gian hàng.</li>
             <li>Giới thiệu ngắn về sản phẩm hoặc thế mạnh của bạn.</li>
             <li>Chỉ đăng sản phẩm bạn sở hữu hoặc có quyền phân phối.</li>
           </ul>

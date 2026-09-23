@@ -40,6 +40,7 @@ import {
   getMessengerConversationStatusLabel,
   getMessengerDeliveryStatusLabel,
   getMessengerHandoffReasonLabel,
+  getMessengerLinkStatusLabel,
   getMessengerMessageSenderLabel,
 } from "@/lib/messenger-admin-copy";
 import { cn } from "@/lib/utils";
@@ -637,9 +638,7 @@ export function MessengerSupportInbox() {
                       <h2 className="truncate font-black">{customerName}</h2>
                       <p className="text-xs font-bold text-muted">
                         {getMessengerConversationStatusLabel(detail.status)} ·{" "}
-                        {detail.linkStatus === "LINKED"
-                          ? "Đã liên kết tài khoản CodeMarket"
-                          : "Chưa liên kết tài khoản CodeMarket"}
+                        {getMessengerLinkStatusLabel(detail.linkStatus)}
                       </p>
                     </div>
                   </div>

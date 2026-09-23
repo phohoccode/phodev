@@ -8,6 +8,7 @@ import { Button, buttonClassName } from "@/components/ui/button";
 import { ImageWithLoading } from "@/components/ui/image-with-loading";
 import { Toast } from "@/components/ui/toast";
 import { VI } from "@/lib/i18n/vi";
+import { getUserFacingErrorMessage } from "@/lib/api";
 import { emitCartChanged } from "@/lib/cart-state";
 import { cartApi } from "@/lib/commerce";
 import { mediaUrl } from "@/lib/constants";
@@ -31,15 +32,13 @@ export default function CartPage() {
       setCart(nextCart);
       emitCartChanged(nextCart);
     } catch (error) {
-      setLoadError(
-        error instanceof Error ? error.message : "Không thể tải giỏ hàng.",
+      const safeMessage = getUserFacingErrorMessage(
+        error,
+        "Không thể tải giỏ hàng.",
       );
+      setLoadError(safeMessage);
       setToastType("error");
-      setMessage(
-        error instanceof Error
-          ? error.message
-          : VI.MESSAGES.SOMETHING_WENT_WRONG,
-      );
+      setMessage(safeMessage);
     } finally {
       setLoading(false);
     }
@@ -56,11 +55,7 @@ export default function CartPage() {
       window.setTimeout(() => setMessage(""), 2200);
     } catch (error) {
       setToastType("error");
-      setMessage(
-        error instanceof Error
-          ? error.message
-          : VI.MESSAGES.SOMETHING_WENT_WRONG,
-      );
+      setMessage(getUserFacingErrorMessage(error, "Không thể xóa sản phẩm khỏi giỏ hàng."));
     } finally {
       setPendingItemId(null);
     }
@@ -83,9 +78,7 @@ export default function CartPage() {
     } catch (error) {
       setToastType("error");
       setMessage(
-        error instanceof Error
-          ? error.message
-          : "Không thể áp dụng mã giảm giá.",
+        getUserFacingErrorMessage(error, "Không thể áp dụng mã giảm giá."),
       );
     } finally {
       setPendingItemId(null);
@@ -105,7 +98,7 @@ export default function CartPage() {
     } catch (error) {
       setToastType("error");
       setMessage(
-        error instanceof Error ? error.message : "Không thể xóa mã giảm giá.",
+        getUserFacingErrorMessage(error, "Không thể xóa mã giảm giá."),
       );
     } finally {
       setPendingItemId(null);

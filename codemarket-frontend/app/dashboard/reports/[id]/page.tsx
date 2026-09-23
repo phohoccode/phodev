@@ -8,6 +8,7 @@ import { StatusBadge } from "@/components/admin/status-badge";
 import { buttonClassName } from "@/components/ui/button";
 import { Toast } from "@/components/ui/toast";
 import { productReportApi } from "@/lib/marketplace";
+import { getUserFacingErrorMessage } from "@/lib/api";
 import type { MyProductReport } from "@/types/marketplace";
 
 const reasonLabels: Record<string, string> = {
@@ -30,9 +31,7 @@ export default function MyReportDetailPage() {
         setReport(await productReportApi.myDetail(id));
       } catch (error) {
         setMessage(
-          error instanceof Error
-            ? error.message
-            : "Không thể tải chi tiết báo cáo.",
+          getUserFacingErrorMessage(error, "Không thể tải chi tiết báo cáo."),
         );
       } finally {
         setLoading(false);

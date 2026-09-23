@@ -9,6 +9,7 @@ import { StatusBadge } from "@/components/admin/status-badge";
 import { Button, buttonClassName } from "@/components/ui/button";
 import { Toast } from "@/components/ui/toast";
 import { productReportApi } from "@/lib/marketplace";
+import { getUserFacingErrorMessage } from "@/lib/api";
 import type { MyProductReport, ProductReportStatus } from "@/types/marketplace";
 
 const reasonLabels: Record<string, string> = {
@@ -39,14 +40,10 @@ export default function MyReportsPage() {
       setMeta(pageMeta(result));
     } catch (error) {
       setLoadError(
-        error instanceof Error
-          ? error.message
-          : "Không thể tải báo cáo của tôi.",
+        getUserFacingErrorMessage(error, "Không thể tải báo cáo của bạn."),
       );
       setMessage(
-        error instanceof Error
-          ? error.message
-          : "Không thể tải báo cáo của tôi.",
+        getUserFacingErrorMessage(error, "Không thể tải báo cáo của bạn."),
       );
     } finally {
       setLoading(false);

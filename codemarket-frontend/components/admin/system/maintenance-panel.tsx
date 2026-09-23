@@ -11,6 +11,7 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Input } from "@/components/ui/input";
 import { Toast } from "@/components/ui/toast";
 import { maintenanceApi } from "@/lib/maintenance";
+import { getUserFacingErrorMessage } from "@/lib/api";
 import {
   getMaintenanceModeLabel,
   getMaintenanceScopeLabel,
@@ -38,7 +39,7 @@ const modes: Array<{
   { value: "OFF", description: "Website hoạt động bình thường." },
   {
     value: "HARD",
-    description: "Khóa toàn bộ trải nghiệm user/seller.",
+    description: "Tạm khóa toàn bộ chức năng của người dùng và người bán.",
   },
   {
     value: "READ_ONLY",
@@ -56,11 +57,11 @@ const scopes: Array<{
 }> = [
   {
     value: "CHECKOUT",
-    description: "Giỏ hàng, tạo đơn và tạo payment.",
+    description: "Giỏ hàng, tạo đơn và thanh toán.",
   },
   {
     value: "CHAT",
-    description: "Tin nhắn, quick reply và realtime chat.",
+    description: "Tin nhắn, mẫu trả lời nhanh và nhắn tin theo thời gian thực.",
   },
   {
     value: "UPLOADS",
@@ -151,9 +152,10 @@ export default function MaintenancePanel() {
     } catch (requestError) {
       setToast({
         message:
-          requestError instanceof Error
-            ? requestError.message
-            : "Không thể cập nhật chế độ bảo trì.",
+          getUserFacingErrorMessage(
+            requestError,
+            "Không thể cập nhật chế độ bảo trì.",
+          ),
         type: "error",
       });
     } finally {
@@ -587,7 +589,7 @@ function confirmationDescription(
   startMode: MaintenanceStartMode,
 ) {
   if (form.mode === "OFF")
-    return "Cấu hình và lịch hiện tại sẽ được hủy; user/seller hoạt động bình thường trở lại.";
+    return "Cấu hình và lịch hiện tại sẽ được hủy; chức năng của người dùng và người bán sẽ hoạt động bình thường trở lại.";
   if (startMode === "SCHEDULED" && form.startsAt) {
     const start = formatDateTime(toIsoOrNull(form.startsAt)!);
     const end = form.endsAt

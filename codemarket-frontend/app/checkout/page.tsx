@@ -16,7 +16,7 @@ import {
 } from "lucide-react";
 import { Button, buttonClassName } from "@/components/ui/button";
 import { Toast } from "@/components/ui/toast";
-import { ApiError } from "@/lib/api";
+import { ApiError, getUserFacingErrorMessage } from "@/lib/api";
 import { emitCartChanged } from "@/lib/cart-state";
 import {
   clearCheckoutAttempt,
@@ -167,9 +167,7 @@ function CheckoutContent() {
     } catch (error) {
       setToastType("error");
       setMessage(
-        error instanceof Error
-          ? error.message
-          : "Không thể tạo mã thanh toán.",
+        getUserFacingErrorMessage(error, "Không thể tạo mã thanh toán."),
       );
     }
   }
@@ -185,7 +183,7 @@ function CheckoutContent() {
           if (isTerminalCheckout(nextStatus)) {
             await resetTerminalCheckout(
               orderIdFromUrl,
-              "Đơn hàng trước đã kết thúc. Hệ thống đã sẵn sàng tạo đơn hàng mới.",
+              "Đơn hàng trước đã kết thúc. Bạn có thể tạo đơn hàng mới.",
             );
             return;
           }
@@ -210,7 +208,7 @@ function CheckoutContent() {
               setToastType("success");
               setMessage(
                 result.paymentAction === "RESUME"
-                  ? "Đã khôi phục phiên thanh toán."
+                  ? "Đã tạo lại mã thanh toán."
                   : "Đã tạo mã thanh toán mới.",
               );
             }
@@ -257,7 +255,7 @@ function CheckoutContent() {
               checkoutAttemptRef.current = rotateCheckoutAttempt(nextCart);
               setToastType("warning");
               setMessage(
-                "Đơn hàng trước đã kết thúc. Hệ thống đã tạo lượt thanh toán mới.",
+                "Đơn hàng trước đã kết thúc. Đã tạo mã thanh toán mới.",
               );
             } else if (nextStatus.payment) {
               setStatus(nextStatus);
@@ -276,9 +274,7 @@ function CheckoutContent() {
         if (!active) return;
         setToastType("error");
         setMessage(
-          error instanceof Error
-            ? error.message
-            : "Không thể tải trang thanh toán.",
+          getUserFacingErrorMessage(error, "Không thể tải trang thanh toán."),
         );
       } finally {
         if (active) setLoading(false);
@@ -330,7 +326,7 @@ function CheckoutContent() {
         },
       );
       setToastType("success");
-      setMessage("Đã tạo mã thanh toán payOS.");
+      setMessage("Đã tạo mã thanh toán.");
     } catch (error) {
       if (error instanceof ApiError && error.code === ORDER_NOT_PAYABLE_CODE) {
         const staleOrderId = checkoutAttemptRef.current?.orderId;
@@ -344,9 +340,7 @@ function CheckoutContent() {
       }
       setToastType("error");
       setMessage(
-        error instanceof Error
-          ? error.message
-          : "Không thể tạo thanh toán payOS.",
+        getUserFacingErrorMessage(error, "Không thể tạo mã thanh toán."),
       );
     } finally {
       creatingRef.current = false;
@@ -378,7 +372,7 @@ function CheckoutContent() {
       } else if (isTerminalCheckout(nextStatus)) {
         await resetTerminalCheckout(
           nextStatus.orderId,
-          "Lượt thanh toán trước đã kết thúc. Hệ thống đã sẵn sàng tạo đơn hàng mới.",
+          "Lượt thanh toán trước đã kết thúc. Bạn có thể tạo mã mới để tiếp tục.",
         );
       } else if (shouldResolvePayment(nextStatus)) {
         setStatus(nextStatus);
@@ -398,7 +392,7 @@ function CheckoutContent() {
           setMessage(
             nextStatus.payment?.isExpired
               ? "Mã thanh toán đã hết hạn. Hãy tạo mã mới để tiếp tục."
-              : "Đơn hàng cần tạo lại phiên thanh toán.",
+              : "Bạn cần tạo mã thanh toán mới để tiếp tục.",
           );
         }
       } else {
@@ -412,20 +406,18 @@ function CheckoutContent() {
         });
         if (!showToast) return;
         setToastType("warning");
-        setMessage("Đơn hàng vẫn đang chờ xác nhận thanh toán.");
+        setMessage("Thanh toán chưa được xác nhận. Vui lòng đợi trong giây lát.");
       }
     } catch (error) {
       if (isTransientPaymentStatusError(error)) {
         setToastType("warning");
         setMessage(
-          "Đang xác nhận thanh toán. Kết nối tạm thời gián đoạn; hệ thống sẽ tự kiểm tra lại. Không thanh toán lần nữa.",
+          "Đang kiểm tra thanh toán. Kết nối tạm thời gián đoạn; chúng tôi sẽ tự kiểm tra lại. Bạn không cần thanh toán lần nữa.",
         );
       } else {
         setToastType("error");
         setMessage(
-          error instanceof Error
-            ? error.message
-            : "Không thể kiểm tra trạng thái.",
+          getUserFacingErrorMessage(error, "Không thể kiểm tra thanh toán lúc này. Vui lòng thử lại."),
         );
       }
     } finally {
@@ -497,9 +489,10 @@ function CheckoutContent() {
                   (error) => {
                     setToastType("error");
                     setMessage(
-                      error instanceof Error
-                        ? error.message
-                        : "Không thể tạo mã thanh toán.",
+                      getUserFacingErrorMessage(
+                        error,
+                        "Không thể tạo mã thanh toán.",
+                      ),
                     );
                   },
                 );
@@ -510,7 +503,7 @@ function CheckoutContent() {
               ) : (
                 <RefreshCw aria-hidden="true" className="h-4 w-4 shrink-0" />
               )}
-              {creating ? "Đang tạo..." : "Tạo mã thanh toán mới"}
+              {creating ? "Đang tạo mã thanh toán..." : "Tạo mã thanh toán mới"}
             </Button>
           ) : null}
         </div>
@@ -605,7 +598,7 @@ function CheckoutContent() {
               ) : (
                 <CreditCard aria-hidden="true" className="h-4 w-4 shrink-0" />
               )}
-              {creating ? "Đang tạo..." : "Tạo thanh toán payOS"}
+              {creating ? "Đang tạo mã thanh toán..." : "Tạo mã thanh toán"}
             </Button>
           </aside>
         </div>
@@ -618,13 +611,12 @@ function CheckoutContent() {
               {currentPayment?.isExpired
                 ? "Mã thanh toán đã hết hạn"
                 : externallyPaidPending
-                ? "Thanh toán đã được ghi nhận, hệ thống đang đồng bộ"
-                : "Quét QR hoặc mở link payOS"}
+                ? "Thanh toán đã được ghi nhận, đang kiểm tra"
+                : "Quét mã QR hoặc mở trang thanh toán"}
             </h2>
             <p className="mt-2 font-semibold text-muted">
-              Đơn hàng #{payment.orderNumber} đang được xử lý thanh toán. Bạn sẽ
-              có thể tải file ngay sau khi hệ thống xác nhận thanh toán thành
-              công.
+              Đơn hàng #{payment.orderNumber} đang chờ xác nhận thanh toán. Bạn có
+              thể tải tệp ngay sau khi thanh toán được xác nhận.
             </p>
             <p className="mt-2 font-semibold text-muted">
               Nếu bạn đã thanh toán thành công nhưng trạng thái vẫn chưa cập
@@ -700,7 +692,7 @@ function CheckoutContent() {
                 ) : (
                   <SearchCheck aria-hidden="true" className="h-4 w-4 shrink-0" />
                 )}
-                {checking ? "Đang kiểm tra trạng thái..." : "Tôi đã thanh toán, kiểm tra trạng thái"}
+                {checking ? "Đang kiểm tra thanh toán..." : "Tôi đã thanh toán — kiểm tra lại"}
               </Button>
             </div>
           </section>

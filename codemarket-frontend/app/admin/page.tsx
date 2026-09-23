@@ -79,11 +79,11 @@ export default function AdminOverviewPage() {
         </div>
 
         {actionCountsLoading && !counts ? (
-          <AdminLoadingState label="ĐANG TẢI HÀNG ĐỢI QUẢN TRỊ..." />
+          <AdminLoadingState label="ĐANG TẢI VIỆC CẦN XỬ LÝ..." />
         ) : null}
         {!actionCountsLoading && !counts && actionCountsError ? (
           <AdminErrorState
-            message="Không thể tải hàng đợi quản trị. Menu vẫn có thể sử dụng bình thường."
+            message="Không thể tải danh sách việc cần xử lý. Menu vẫn có thể sử dụng bình thường."
             onRetry={() => void refreshActionCounts()}
           />
         ) : null}
@@ -109,7 +109,7 @@ export default function AdminOverviewPage() {
               />
               <AdminActionCard
                 href="/admin/chat-reports"
-                label="Báo cáo trò chuyện"
+                label="Báo cáo tin nhắn"
                 count={counts.chatReports}
                 description="Đang mở hoặc đang xử lý"
                 tone="blue"

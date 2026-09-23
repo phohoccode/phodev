@@ -22,6 +22,7 @@ import {
 import { chatApi } from "@/lib/chat";
 import { cartApi } from "@/lib/commerce";
 import { VI } from "@/lib/i18n/vi";
+import { getUserFacingErrorMessage } from "@/lib/api";
 import type { Cart, CartItem } from "@/types/order";
 
 export function ProductDetailActions({
@@ -109,7 +110,7 @@ export function ProductDetailActions({
     } catch (error) {
       setToastType("error");
       setToast(
-        error instanceof Error ? error.message : VI.MESSAGES.CANNOT_ADD_TO_CART,
+        getUserFacingErrorMessage(error, VI.MESSAGES.CANNOT_ADD_TO_CART),
       );
     } finally {
       setLoading(false);
@@ -132,11 +133,7 @@ export function ProductDetailActions({
       router.push(`/messages/${conversation.id}`);
     } catch (error) {
       setToastType("error");
-      setToast(
-        error instanceof Error
-          ? error.message
-          : "Không thể tạo cuộc trò chuyện.",
-      );
+      setToast(getUserFacingErrorMessage(error, "Không thể tạo cuộc trò chuyện."));
     } finally {
       setChatLoading(false);
       window.setTimeout(() => setToast(""), 2600);
@@ -190,7 +187,7 @@ export function ProductDetailActions({
               <MessageCircle aria-hidden="true" className="h-4 w-4" />
             )}
             {chatLoading
-              ? "Đang mở chat..."
+              ? "Đang mở tin nhắn..."
               : userId
                 ? "Nhắn cho người bán"
                 : "Đăng nhập để nhắn người bán"}

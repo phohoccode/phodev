@@ -70,7 +70,7 @@ const sections: PolicySection[] = [
       <p>
         Nền tảng có thể lưu mã giao dịch, mã tham chiếu do đơn vị thanh toán
         cung cấp, số tiền, trạng thái và thời điểm thanh toán để xử lý đơn hàng,
-        đối soát và hỗ trợ. Chính sách này không khẳng định PHODEV.STORE lưu
+        kiểm tra và hỗ trợ. Chính sách này không khẳng định PHODEV.STORE lưu
         thông tin thẻ thanh toán của bạn.
       </p>
     ),

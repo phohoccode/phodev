@@ -7,6 +7,7 @@ import { Button, buttonClassName } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Toast } from "@/components/ui/toast";
 import { resendVerificationEmail } from "@/lib/auth";
+import { getUserFacingErrorMessage } from "@/lib/api";
 
 export default function ResendVerificationEmailPage() {
   const [email, setEmail] = useState("");
@@ -30,9 +31,10 @@ export default function ResendVerificationEmailPage() {
       setMessage(result.message);
     } catch (err) {
       setError(
-        err instanceof Error
-          ? err.message
-          : "Không thể gửi lại email xác thực.",
+        getUserFacingErrorMessage(
+          err,
+          "Không thể gửi lại email xác thực. Vui lòng thử lại.",
+        ),
       );
     } finally {
       setLoading(false);

@@ -18,6 +18,7 @@ import { buttonClassName } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Toast } from "@/components/ui/toast";
 import { productReportApi } from "@/lib/marketplace";
+import { getUserFacingErrorMessage } from "@/lib/api";
 import type { ProductReport, ProductReportStatus } from "@/types/marketplace";
 
 export default function AdminProductReportsPage() {
@@ -48,14 +49,10 @@ export default function AdminProductReportsPage() {
       setMeta(pageMeta(result));
     } catch (error) {
       setLoadError(
-        error instanceof Error
-          ? error.message
-          : "Không thể tải báo cáo sản phẩm.",
+        getUserFacingErrorMessage(error, "Không thể tải báo cáo sản phẩm."),
       );
       setMessage(
-        error instanceof Error
-          ? error.message
-          : "Không thể tải báo cáo sản phẩm.",
+        getUserFacingErrorMessage(error, "Không thể tải báo cáo sản phẩm."),
       );
     } finally {
       setLoading(false);

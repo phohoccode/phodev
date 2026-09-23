@@ -22,6 +22,7 @@ import { Toast } from "@/components/ui/toast";
 import { StatusBadge } from "@/components/ui/status-badge";
 import { ExpandableText } from "@/components/ui/expandable-text";
 import { MAX_SOURCE_FILE_SIZE_MB } from "@/lib/constants";
+import { getUserFacingErrorMessage } from "@/lib/api";
 import { sellerApi, type ProductSourceUploadProgress } from "@/lib/seller";
 import { ProductSourceUploadProgressView } from "@/components/seller/product-source-upload-progress";
 import { formatFileSize } from "@/lib/utils";
@@ -83,9 +84,7 @@ export function SellerProductFileSection({
       setCurrentVersion(await sellerApi.getProductSource(productId));
     } catch (error) {
       setCurrentError(
-        error instanceof Error
-          ? error.message
-          : "Không thể tải phiên bản hiện tại.",
+          getUserFacingErrorMessage(error, "Không thể tải phiên bản hiện tại."),
       );
     } finally {
       setCurrentLoading(false);
@@ -120,9 +119,7 @@ export function SellerProductFileSection({
       } catch (error) {
         if (requestId !== historyRequestRef.current) return;
         setHistoryError(
-          error instanceof Error
-            ? error.message
-            : "Không thể tải lịch sử phiên bản.",
+            getUserFacingErrorMessage(error, "Không thể tải lịch sử phiên bản."),
         );
       } finally {
         if (requestId === historyRequestRef.current) {
@@ -253,10 +250,10 @@ export function SellerProductFileSection({
       });
     } catch (error) {
       setUploadProgress(null);
-      const cause =
-        error instanceof Error
-          ? error.message
-          : "Không thể tạo phiên bản sản phẩm.";
+      const cause = getUserFacingErrorMessage(
+        error,
+        "Không thể tạo phiên bản sản phẩm.",
+      );
       const message = reachedFinalizing
         ? `Tệp đã tải lên nhưng không thể hoàn tất phiên bản. ${cause}`
         : cause;
@@ -282,8 +279,7 @@ export function SellerProductFileSection({
       setToast({ message: "Đang tải phiên bản...", type: "success" });
     } catch (error) {
       setToast({
-        message:
-          error instanceof Error ? error.message : "Không thể tải phiên bản.",
+        message: getUserFacingErrorMessage(error, "Không thể tải phiên bản."),
         type: "error",
       });
     } finally {

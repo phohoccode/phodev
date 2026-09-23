@@ -15,6 +15,7 @@ import {
   findBankBySavedValue,
 } from "@/lib/banks";
 import { sellerApi } from "@/lib/seller";
+import { getUserFacingErrorMessage } from "@/lib/api";
 
 type PayoutMethodForm = {
   bankName: string;
@@ -138,9 +139,10 @@ export default function SellerPayoutMethodPage() {
         } else if (methodResult.status === "rejected") {
           setToastType("error");
           setMessage(
-            methodResult.reason instanceof Error
-              ? methodResult.reason.message
-              : "Không thể tải thông tin ngân hàng.",
+            getUserFacingErrorMessage(
+              methodResult.reason,
+              "Không thể tải thông tin ngân hàng.",
+            ),
           );
         }
 
@@ -153,9 +155,7 @@ export default function SellerPayoutMethodPage() {
         );
         setToastType("error");
         setMessage(
-          error instanceof Error
-            ? error.message
-            : "Không thể tải thông tin ngân hàng.",
+          getUserFacingErrorMessage(error, "Không thể tải thông tin ngân hàng."),
         );
       } finally {
         if (active) {
@@ -232,9 +232,7 @@ export default function SellerPayoutMethodPage() {
     } catch (error) {
       setToastType("error");
       setMessage(
-        error instanceof Error
-          ? error.message
-          : "Không thể lưu thông tin ngân hàng.",
+        getUserFacingErrorMessage(error, "Không thể lưu thông tin ngân hàng."),
       );
     } finally {
       setSaving(false);

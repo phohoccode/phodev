@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { PasswordInput } from "@/components/ui/password-input";
 import { Toast } from "@/components/ui/toast";
 import { register } from "@/lib/auth";
+import { getUserFacingErrorMessage } from "@/lib/api";
 
 export function RegisterForm() {
   const [fullName, setFullName] = useState("");
@@ -47,7 +48,12 @@ export function RegisterForm() {
           "Đăng ký thành công. Vui lòng kiểm tra email để xác thực tài khoản.",
       );
     } catch (err) {
-      setError(err instanceof Error ? err.message : "Đăng ký thất bại.");
+      setError(
+        getUserFacingErrorMessage(
+          err,
+          "Không thể tạo tài khoản. Vui lòng thử lại.",
+        ),
+      );
     } finally {
       setLoading(false);
     }

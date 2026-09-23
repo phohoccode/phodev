@@ -8,6 +8,7 @@ import { ArrowLeft } from "lucide-react";
 import { buttonClassName } from "@/components/ui/button";
 import { Toast } from "@/components/ui/toast";
 import { verifyEmail } from "@/lib/auth";
+import { getUserFacingErrorMessage } from "@/lib/api";
 
 function VerifyEmailContent() {
   const searchParams = useSearchParams();
@@ -27,7 +28,10 @@ function VerifyEmailContent() {
         setMessage(result.message);
       } catch (err) {
         setError(
-          err instanceof Error ? err.message : "Xác thực email thất bại.",
+          getUserFacingErrorMessage(
+            err,
+            "Không thể xác thực email. Vui lòng thử lại.",
+          ),
         );
         setMessage("");
       }

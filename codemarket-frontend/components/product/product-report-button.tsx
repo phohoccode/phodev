@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { Toast } from "@/components/ui/toast";
 import { productReportApi } from "@/lib/marketplace";
+import { getUserFacingErrorMessage } from "@/lib/api";
 import type { ProductReportReason } from "@/types/marketplace";
 
 const reasons: Array<{ value: ProductReportReason; label: string }> = [
@@ -43,7 +44,7 @@ export function ProductReportButton({ productId }: { productId: string }) {
       setDescription("");
     } catch (error) {
       setToastType("error");
-      setMessage(error instanceof Error ? error.message : "Không thể gửi báo cáo.");
+      setMessage(getUserFacingErrorMessage(error, "Không thể gửi báo cáo."));
     } finally {
       setLoading(false);
       window.setTimeout(() => setMessage(""), 2600);

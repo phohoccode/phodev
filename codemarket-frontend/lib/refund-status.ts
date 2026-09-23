@@ -15,7 +15,7 @@ const REFUND_STATUS_LABELS: Record<RefundStatus, string> = {
 
 const REFUND_WALLET_STATUS_LABELS: Record<RefundWalletStatus, string> = {
   HELD: "Đã giữ tiền người bán",
-  MANUAL_REQUIRED: "Cần đối soát thủ công",
+  MANUAL_REQUIRED: "Cần kiểm tra thủ công",
   REVERSED: "Đã thu hồi tiền người bán",
   RELEASED: "Đã trả lại tiền giữ",
 };
@@ -51,8 +51,8 @@ function getMappedLabel(
   value: string | null | undefined,
   labels: Record<string, string>,
 ) {
-  if (!value) return "-";
-  return labels[value] ?? labels[value.toLowerCase()] ?? "Chưa xác định";
+  if (!value) return "Không xác định";
+  return labels[value] ?? labels[value.toLowerCase()] ?? "Không xác định";
 }
 
 export function getRefundStatusLabel(status: RefundStatus | string) {

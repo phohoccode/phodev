@@ -89,7 +89,7 @@ export function ChatHeader({
             aria-label={
               isFullscreen
                 ? "Thoát chế độ toàn màn hình"
-                : "Mở chat toàn màn hình"
+                : "Mở cửa sổ nhắn tin toàn màn hình"
             }
             aria-pressed={isFullscreen}
             title={isFullscreen ? "Thoát toàn màn hình" : "Toàn màn hình"}

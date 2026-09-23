@@ -12,6 +12,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { formatCurrency } from "@/lib/utils";
 import { productsApi } from "@/lib/products";
+import { getUserFacingErrorMessage } from "@/lib/api";
 import type { ProductCoupon } from "@/types/product";
 
 export function ProductCoupons({
@@ -60,7 +61,7 @@ export function ProductCoupons({
       setHasMore(result.hasNext);
     } catch (error) {
       setLoadError(
-        error instanceof Error ? error.message : "Không thể tải thêm ưu đãi.",
+        getUserFacingErrorMessage(error, "Không thể tải thêm ưu đãi."),
       );
     } finally {
       setLoadingMore(false);

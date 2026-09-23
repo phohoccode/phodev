@@ -20,6 +20,7 @@ import { Toast } from "@/components/ui/toast";
 import { AdminPagination, pageMeta } from "@/components/admin/admin-pagination";
 import { StatusBadge } from "@/components/admin/status-badge";
 import { adminApi } from "@/lib/admin";
+import { getUserFacingErrorMessage } from "@/lib/api";
 import type { AdminUser } from "@/types/admin";
 import type { UserRole } from "@/types/user";
 import { useAuth } from "@/components/auth/auth-provider";
@@ -64,11 +65,11 @@ export default function AdminUsersPage() {
       setMeta(pageMeta(result));
     } catch (error) {
       setLoadError(
-        error instanceof Error ? error.message : "Không thể tải người dùng.",
+        getUserFacingErrorMessage(error, "Không thể tải người dùng."),
       );
       setToastType("error");
       setMessage(
-        error instanceof Error ? error.message : "Không thể tải người dùng",
+        getUserFacingErrorMessage(error, "Không thể tải người dùng."),
       );
     } finally {
       setLoading(false);
@@ -84,7 +85,7 @@ export default function AdminUsersPage() {
       await load();
     } catch (error) {
       setToastType("error");
-      setMessage(error instanceof Error ? error.message : "Thao tác thất bại");
+      setMessage(getUserFacingErrorMessage(error, "Không thể hoàn tất thao tác."));
     } finally {
       setActionId(null);
     }
@@ -209,7 +210,7 @@ export default function AdminUsersPage() {
               <th className="p-3">Người dùng</th>
               <th className="p-3">Vai trò</th>
               <th className="p-3">Trạng thái</th>
-              <th className="p-3">Shop</th>
+              <th className="p-3">Cửa hàng</th>
               <th className="p-3">Thao tác</th>
             </tr>
           </thead>

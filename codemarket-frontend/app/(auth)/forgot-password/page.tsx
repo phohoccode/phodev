@@ -7,6 +7,7 @@ import { Button, buttonClassName } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Toast } from "@/components/ui/toast";
 import { forgotPassword } from "@/lib/auth";
+import { getUserFacingErrorMessage } from "@/lib/api";
 
 export default function ForgotPasswordPage() {
   const [email, setEmail] = useState("");
@@ -30,9 +31,10 @@ export default function ForgotPasswordPage() {
       setMessage(result.message);
     } catch (err) {
       setError(
-        err instanceof Error
-          ? err.message
-          : "Không thể gửi hướng dẫn đặt lại mật khẩu.",
+        getUserFacingErrorMessage(
+          err,
+          "Không thể gửi hướng dẫn đặt lại mật khẩu. Vui lòng thử lại.",
+        ),
       );
     } finally {
       setLoading(false);

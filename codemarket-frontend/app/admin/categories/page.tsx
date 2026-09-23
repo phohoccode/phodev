@@ -19,6 +19,7 @@ import { Input } from "@/components/ui/input";
 import { InputDialog } from "@/components/ui/input-dialog";
 import { Toast } from "@/components/ui/toast";
 import { adminApi } from "@/lib/admin";
+import { getUserFacingErrorMessage } from "@/lib/api";
 import type { AdminCategory } from "@/types/admin";
 
 export default function AdminCategoriesPage() {
@@ -67,13 +68,13 @@ export default function AdminCategoriesPage() {
       setItems(result.items);
       setMeta(pageMeta(result));
     } catch (error) {
-      setLoadError(
-        error instanceof Error ? error.message : "Không thể tải danh mục.",
+      const safeMessage = getUserFacingErrorMessage(
+        error,
+        "Không thể tải danh mục.",
       );
+      setLoadError(safeMessage);
       setToastType("error");
-      setMessage(
-        error instanceof Error ? error.message : "Không thể tải danh mục",
-      );
+      setMessage(safeMessage);
     } finally {
       setLoading(false);
     }
@@ -91,9 +92,7 @@ export default function AdminCategoriesPage() {
       await load();
     } catch (error) {
       setToastType("error");
-      setMessage(
-        error instanceof Error ? error.message : "Tạo danh mục thất bại",
-      );
+      setMessage(getUserFacingErrorMessage(error, "Không thể tạo danh mục."));
     } finally {
       setSaving(false);
     }
@@ -110,9 +109,7 @@ export default function AdminCategoriesPage() {
       await load();
     } catch (error) {
       setToastType("error");
-      setMessage(
-        error instanceof Error ? error.message : "Xóa danh mục thất bại",
-      );
+      setMessage(getUserFacingErrorMessage(error, "Không thể xóa danh mục."));
     } finally {
       setActionId(null);
     }
@@ -132,7 +129,7 @@ export default function AdminCategoriesPage() {
       await load();
     } catch (error) {
       setToastType("error");
-      setMessage(error instanceof Error ? error.message : "Cập nhật thất bại");
+      setMessage(getUserFacingErrorMessage(error, "Không thể cập nhật danh mục."));
     } finally {
       setActionId(null);
     }
@@ -149,7 +146,7 @@ export default function AdminCategoriesPage() {
       await load();
     } catch (error) {
       setToastType("error");
-      setMessage(error instanceof Error ? error.message : "Cập nhật thất bại");
+      setMessage(getUserFacingErrorMessage(error, "Không thể cập nhật danh mục."));
     } finally {
       setActionId(null);
     }
@@ -175,7 +172,7 @@ export default function AdminCategoriesPage() {
     <div>
       <AdminPageHeader
         title="Quản lý danh mục"
-        description="Danh sách danh mục, trạng thái và thông tin liên quan."
+        description="Tạo và sắp xếp danh mục để người mua dễ tìm sản phẩm."
         toolbar={
           <AdminListToolbar
             onSubmit={submitFilters}
@@ -190,7 +187,7 @@ export default function AdminCategoriesPage() {
               <Input
                 value={q}
                 onChange={(event) => setQ(event.target.value)}
-                placeholder="Tên danh mục, slug..."
+                placeholder="Tên danh mục hoặc đường dẫn..."
                 aria-label="Tìm danh mục"
               />
             </AdminFilterField>

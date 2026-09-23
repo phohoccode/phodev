@@ -29,7 +29,7 @@ export function Pagination({
     >
       <p className="text-sm font-black uppercase text-muted">
         Trang {page} / {totalPages}
-        {typeof total === "number" ? ` - ${total} bản ghi` : ""}
+        {typeof total === "number" ? ` · ${total} mục` : ""}
       </p>
       <div className="flex gap-2">
         <Button

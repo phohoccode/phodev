@@ -16,6 +16,7 @@ import { buttonClassName } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Toast } from "@/components/ui/toast";
 import { disputeApi } from "@/lib/marketplace";
+import { getUserFacingErrorMessage } from "@/lib/api";
 import type { Dispute, DisputeStatus } from "@/types/marketplace";
 
 type Scope = "buyer" | "seller" | "admin";
@@ -60,10 +61,10 @@ export function DisputeListPage({ scope }: { scope: Scope }) {
       setMeta(pageMeta(result));
     } catch (error) {
       setLoadError(
-        error instanceof Error ? error.message : "Không thể tải tranh chấp.",
+        getUserFacingErrorMessage(error, "Không thể tải tranh chấp."),
       );
       setMessage(
-        error instanceof Error ? error.message : "Không thể tải tranh chấp.",
+        getUserFacingErrorMessage(error, "Không thể tải tranh chấp."),
       );
     } finally {
       setLoading(false);

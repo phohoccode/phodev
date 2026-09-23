@@ -7,6 +7,7 @@ import { useChatSocket } from "@/components/providers/chat-socket-provider";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { chatApi } from "@/lib/chat";
+import { getUserFacingErrorMessage } from "@/lib/api";
 import { ChatConversationItem } from "./chat-conversation-item";
 import { EmptyConversation } from "./empty-conversation";
 import type { ChatConversation } from "@/types/chat";
@@ -84,7 +85,7 @@ export function ConversationList({
         setError("");
       } catch (err) {
         setError(
-          err instanceof Error ? err.message : "Không thể tải cuộc trò chuyện.",
+          getUserFacingErrorMessage(err, "Không thể tải cuộc trò chuyện."),
         );
       } finally {
         loadingRef.current = false;

@@ -9,6 +9,7 @@ import { Button, buttonClassName } from "@/components/ui/button";
 import { Pagination } from "@/components/ui/pagination";
 import { Toast } from "@/components/ui/toast";
 import { VI } from "@/lib/i18n/vi";
+import { getUserFacingErrorMessage } from "@/lib/api";
 import { sellerApi } from "@/lib/seller";
 import { formatCurrency } from "@/lib/utils";
 import type { SellerProduct } from "@/types/seller";
@@ -50,17 +51,13 @@ export default function SellerProductsPage() {
       setPage(result.page);
       setTotalPages(result.totalPages);
     } catch (error) {
-      setLoadError(
-        error instanceof Error
-          ? error.message
-          : VI.MESSAGES.SOMETHING_WENT_WRONG,
+      const safeMessage = getUserFacingErrorMessage(
+        error,
+        "Không thể tải sản phẩm.",
       );
+      setLoadError(safeMessage);
       setToastType("error");
-      setMessage(
-        error instanceof Error
-          ? error.message
-          : VI.MESSAGES.SOMETHING_WENT_WRONG,
-      );
+      setMessage(safeMessage);
     } finally {
       setLoading(false);
     }
@@ -80,9 +77,7 @@ export default function SellerProductsPage() {
       if (pendingAction) setPendingAction(null);
     } catch (error) {
       setToastType("error");
-      setMessage(
-        error instanceof Error ? error.message : VI.MESSAGES.OPERATION_FAILED,
-      );
+      setMessage(getUserFacingErrorMessage(error, VI.MESSAGES.OPERATION_FAILED));
     } finally {
       setActionId(null);
       window.setTimeout(() => setMessage(""), 2400);

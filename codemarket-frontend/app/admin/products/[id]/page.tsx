@@ -18,6 +18,7 @@ import { Button, buttonClassName } from "@/components/ui/button";
 import { Toast } from "@/components/ui/toast";
 import { ExpandableText } from "@/components/ui/expandable-text";
 import { adminApi } from "@/lib/admin";
+import { getUserFacingErrorMessage } from "@/lib/api";
 import { formatFileSize } from "@/lib/utils";
 import type {
   AdminProductFile,
@@ -52,9 +53,10 @@ export default function AdminProductFilesPage() {
       setData(await adminApi.productFileSummary(id));
     } catch (loadError) {
       setError(
-        loadError instanceof Error
-          ? loadError.message
-          : "Không thể tải thông tin tệp sản phẩm.",
+        getUserFacingErrorMessage(
+          loadError,
+          "Không thể tải thông tin tệp sản phẩm.",
+        ),
       );
     } finally {
       setLoading(false);
@@ -89,9 +91,7 @@ export default function AdminProductFilesPage() {
       } catch (loadError) {
         if (requestId !== historyRequestRef.current) return;
         setHistoryError(
-          loadError instanceof Error
-            ? loadError.message
-            : "Không thể tải lịch sử phiên bản.",
+          getUserFacingErrorMessage(loadError, "Không thể tải lịch sử phiên bản."),
         );
       } finally {
         if (requestId === historyRequestRef.current) {
@@ -118,9 +118,7 @@ export default function AdminProductFilesPage() {
     } catch (downloadError) {
       setToast({
         message:
-          downloadError instanceof Error
-            ? downloadError.message
-            : "Không thể tải tệp sản phẩm.",
+          getUserFacingErrorMessage(downloadError, "Không thể tải tệp sản phẩm."),
         type: "error",
       });
     } finally {

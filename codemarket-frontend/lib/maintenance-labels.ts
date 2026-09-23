@@ -12,15 +12,15 @@ export const MAINTENANCE_MODE_META = {
   },
   HARD: {
     label: "Bảo trì toàn hệ thống",
-    bannerLabel: "Hệ thống đang bảo trì toàn bộ",
+    bannerLabel: "Hệ thống đang bảo trì",
   },
   READ_ONLY: {
     label: "Chế độ chỉ đọc",
-    bannerLabel: "Hệ thống đang ở chế độ chỉ đọc",
+    bannerLabel: "Một số thao tác đang tạm thời không khả dụng",
   },
   PARTIAL: {
     label: "Bảo trì một phần",
-    bannerLabel: "Hệ thống đang bảo trì một phần",
+    bannerLabel: "Một số chức năng đang được bảo trì",
   },
 } satisfies Record<MaintenanceMode, MaintenanceModeMeta>;
 

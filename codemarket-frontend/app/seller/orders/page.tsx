@@ -8,6 +8,7 @@ import { buttonClassName } from "@/components/ui/button";
 import { Pagination } from "@/components/ui/pagination";
 import { Toast } from "@/components/ui/toast";
 import { sellerApi } from "@/lib/seller";
+import { getUserFacingErrorMessage } from "@/lib/api";
 import { formatCurrency } from "@/lib/utils";
 import type { SellerOrder } from "@/types/seller";
 import { StatusBadge } from "@/components/admin/status-badge";
@@ -29,12 +30,12 @@ export default function SellerOrdersPage() {
         setPage(result.page);
         setTotalPages(result.totalPages);
       } catch (error) {
-        setLoadError(
-          error instanceof Error ? error.message : "Không thể tải đơn hàng.",
+        const safeMessage = getUserFacingErrorMessage(
+          error,
+          "Không thể tải đơn hàng.",
         );
-        setMessage(
-          error instanceof Error ? error.message : "Không thể tải đơn hàng.",
-        );
+        setLoadError(safeMessage);
+        setMessage(safeMessage);
       } finally {
         setLoading(false);
       }
@@ -97,7 +98,7 @@ export default function SellerOrdersPage() {
               </div>
               <div className="mt-4 flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
                 <p className="text-lg font-black text-black">
-                  Giá trị sản phẩm shop: {formatCurrency(order.total)}
+                  Giá trị sản phẩm của cửa hàng: {formatCurrency(order.total)}
                 </p>
                 <Link
                   href={`/seller/orders/${order.id}`}
@@ -134,16 +135,12 @@ export default function SellerOrdersPage() {
               setOrders(result.items);
               setPage(result.page);
             } catch (error) {
-              setLoadError(
-                error instanceof Error
-                  ? error.message
-                  : "Không thể tải đơn hàng.",
+              const safeMessage = getUserFacingErrorMessage(
+                error,
+                "Không thể tải đơn hàng.",
               );
-              setMessage(
-                error instanceof Error
-                  ? error.message
-                  : "Không thể tải đơn hàng.",
-              );
+              setLoadError(safeMessage);
+              setMessage(safeMessage);
             } finally {
               setLoading(false);
             }

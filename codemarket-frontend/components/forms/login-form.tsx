@@ -9,6 +9,7 @@ import { Input } from "@/components/ui/input";
 import { PasswordInput } from "@/components/ui/password-input";
 import { Toast } from "@/components/ui/toast";
 import { VI } from "@/lib/i18n/vi";
+import { getUserFacingErrorMessage } from "@/lib/api";
 import { useAuth } from "@/components/auth/auth-provider";
 import { googleLoginUrl, login } from "@/lib/auth";
 
@@ -52,9 +53,7 @@ export function LoginForm() {
           : (requestedPath ?? "/dashboard"),
       );
     } catch (err) {
-      setError(
-        err instanceof Error ? err.message : VI.AUTH.INVALID_CREDENTIALS,
-      );
+      setError(getUserFacingErrorMessage(err, VI.AUTH.INVALID_CREDENTIALS));
     } finally {
       setLoading(false);
     }

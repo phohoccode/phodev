@@ -71,7 +71,7 @@ const sections: PolicySection[] = [
         <li>Yêu cầu có thể được chấp thuận, từ chối hoặc cần bổ sung thông tin.</li>
         <li>
           Nếu được chấp thuận, khoản tiền được xử lý thủ công và hoàn tất khi có
-          thông tin đối soát phù hợp.
+          thông tin xác nhận phù hợp.
         </li>
       </ol>
     ),
@@ -90,12 +90,12 @@ const sections: PolicySection[] = [
   },
   {
     id: "khoa-thong-tin-va-doi-soat",
-    title: "Thông tin nhận tiền và mã đối soát",
+    title: "Thông tin nhận tiền và mã tham chiếu",
     content: (
       <p>
         Khi việc xử lý đã bắt đầu, thông tin nhận tiền có thể không còn được
         thay đổi để tránh sai lệch. Giao dịch đã hoàn tất có thể có mã tham
-        chiếu để bạn đối soát; mã này chỉ xác nhận việc xử lý, không phải mã
+         chiếu để bạn kiểm tra; mã này chỉ xác nhận việc xử lý, không phải mã
         đăng nhập hay mã truy cập tài khoản.
       </p>
     ),

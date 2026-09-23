@@ -22,6 +22,7 @@ import { buttonClassName } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Toast } from "@/components/ui/toast";
 import { adminApi } from "@/lib/admin";
+import { getUserFacingErrorMessage } from "@/lib/api";
 import type { AdminChatReport, AdminChatReportStatus } from "@/types/admin";
 
 type Filters = {
@@ -97,7 +98,7 @@ export default function AdminChatReportsPage() {
       setMeta(pageMeta(result));
     } catch (error) {
       showToast(
-        error instanceof Error ? error.message : "Không thể tải báo cáo chat.",
+        getUserFacingErrorMessage(error, "Không thể tải báo cáo tin nhắn."),
         "error",
       );
     } finally {
@@ -165,7 +166,7 @@ export default function AdminChatReportsPage() {
   return (
     <div>
       <AdminPageHeader
-        title="Báo cáo chat"
+        title="Báo cáo tin nhắn"
         description="Quản trị viên chỉ xem nội dung trò chuyện khi cuộc trò chuyện đã có báo cáo."
         compact
         toolbar={
@@ -186,7 +187,7 @@ export default function AdminChatReportsPage() {
                 value={filters.q}
                 onChange={(event) => updateFilter("q", event.target.value)}
                 placeholder="Người mua, người bán, email, sản phẩm..."
-                aria-label="Tìm báo cáo chat"
+                aria-label="Tìm báo cáo tin nhắn"
               />
             </AdminFilterField>
             <AdminFilterField label="Trạng thái">
@@ -194,7 +195,7 @@ export default function AdminChatReportsPage() {
                 value={filters.status}
                 onChange={(event) => updateFilter("status", event.target.value)}
                 className={adminFilterControlClassName}
-                aria-label="Lọc trạng thái báo cáo chat"
+                aria-label="Lọc trạng thái báo cáo tin nhắn"
               >
                 <option value="">Tất cả trạng thái</option>
                 <option value="OPEN">Chờ xử lý</option>
@@ -213,7 +214,7 @@ export default function AdminChatReportsPage() {
                   updateFilter("sortOrder", event.target.value)
                 }
                 className={adminFilterControlClassName}
-                aria-label="Sắp xếp báo cáo chat"
+                aria-label="Sắp xếp báo cáo tin nhắn"
               >
                 <option value="desc">Mới nhất</option>
                 <option value="asc">Cũ nhất</option>
@@ -268,7 +269,7 @@ export default function AdminChatReportsPage() {
               {loading && items.length === 0 ? (
                 <tr>
                   <td colSpan={8} className="p-4">
-                    <AdminLoadingState label="ĐANG TẢI BÁO CÁO CHAT..." />
+                    <AdminLoadingState label="ĐANG TẢI BÁO CÁO TIN NHẮN..." />
                   </td>
                 </tr>
               ) : null}
@@ -277,7 +278,7 @@ export default function AdminChatReportsPage() {
                   <td colSpan={8} className="p-0">
                     <div className="grid min-h-32 place-items-center p-6 text-center">
                       <p className="font-black uppercase text-black">
-                        Chưa có báo cáo chat.
+                        Chưa có báo cáo tin nhắn.
                       </p>
                     </div>
                   </td>
@@ -324,7 +325,7 @@ export default function AdminChatReportsPage() {
                         value={item.status}
                         domain="chat_report"
                         label={
-                          chatReportStatusLabels[item.status] ?? "Chưa xác định"
+                          chatReportStatusLabels[item.status] ?? "Không xác định"
                         }
                       />
                     </td>
@@ -355,7 +356,7 @@ export default function AdminChatReportsPage() {
             className="mt-3 text-sm font-black uppercase text-muted"
             role="status"
           >
-            Đang cập nhật báo cáo chat...
+            Đang cập nhật báo cáo tin nhắn...
           </p>
         ) : null}
         <AdminPagination

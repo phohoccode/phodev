@@ -4,7 +4,7 @@ import { R2CleanupOperations } from "@/components/admin/r2-cleanup-operations";
 
 export default function AdminR2CleanupPage() {
   return (
-    <Suspense fallback={<AdminLoadingState label="Đang tải vận hành R2..." />}>
+    <Suspense fallback={<AdminLoadingState label="Đang tải mục xử lý tệp..." />}>
       <R2CleanupOperations />
     </Suspense>
   );

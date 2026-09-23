@@ -5,6 +5,7 @@ import { Unlink } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Toast } from "@/components/ui/toast";
+import { getUserFacingErrorMessage } from "@/lib/api";
 import {
   listMessengerConnections,
   type MessengerConnection,
@@ -26,9 +27,7 @@ export function MessengerConnections() {
     void listMessengerConnections()
       .then(setItems)
       .catch((reason) =>
-        setError(
-          reason instanceof Error ? reason.message : "Không thể tải liên kết.",
-        ),
+        setError(getUserFacingErrorMessage(reason, "Không thể tải liên kết.")),
       )
       .finally(() => setLoading(false));
   }, []);
@@ -66,7 +65,7 @@ export function MessengerConnections() {
       showToast("Đã ngắt liên kết Messenger.", "success");
     } catch (reason) {
       showToast(
-        reason instanceof Error ? reason.message : "Không thể ngắt liên kết.",
+        getUserFacingErrorMessage(reason, "Không thể ngắt liên kết."),
         "error",
       );
     } finally {

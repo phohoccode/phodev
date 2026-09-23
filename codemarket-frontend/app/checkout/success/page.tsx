@@ -6,13 +6,14 @@ import { useSearchParams } from "next/navigation";
 import { ArrowLeft, Download, ReceiptText } from "lucide-react";
 import { buttonClassName } from "@/components/ui/button";
 import { paymentApi } from "@/lib/commerce";
+import { getUserFacingErrorMessage } from "@/lib/api";
 import type { OrderPaymentStatus } from "@/types/order";
 
 function CheckoutSuccessContent() {
   const searchParams = useSearchParams();
   const orderId = searchParams.get("orderId") ?? "";
   const [status, setStatus] = useState<OrderPaymentStatus | null>(null);
-  const [message, setMessage] = useState("Đang kiểm tra trạng thái thanh toán...");
+  const [message, setMessage] = useState("Đang kiểm tra thanh toán...");
 
   useEffect(() => {
     async function run() {
@@ -23,9 +24,13 @@ function CheckoutSuccessContent() {
       try {
         const result = await paymentApi.getOrderStatus(orderId);
         setStatus(result);
-        setMessage(result.status === "paid" ? "Thanh toán thành công." : "Đang chờ xác nhận thanh toán.");
+        setMessage(
+          result.status === "paid"
+            ? "Thanh toán đã được xác nhận."
+            : "Thanh toán chưa được xác nhận. Vui lòng đợi trong giây lát.",
+        );
       } catch (error) {
-        setMessage(error instanceof Error ? error.message : "Không thể kiểm tra thanh toán.");
+        setMessage(getUserFacingErrorMessage(error, "Không thể kiểm tra thanh toán."));
       }
     }
     void run();

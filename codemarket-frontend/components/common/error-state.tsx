@@ -6,7 +6,7 @@ interface ErrorStateProps {
 }
 
 export function ErrorState({
-  message = VI.MESSAGES.SOMETHING_WENT_WRONG,
+  message = "Không thể tải nội dung. Vui lòng thử lại.",
 }: ErrorStateProps) {
   return (
     <div className="border-2 border-black bg-punch p-4 text-black shadow-brutal">
