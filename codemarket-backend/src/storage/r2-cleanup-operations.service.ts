@@ -109,7 +109,7 @@ export class R2CleanupOperationsService {
 
   async job(id: string) {
     const job = await this.prisma.r2CleanupJob.findUnique({ where: { id } });
-    if (!job) throw new NotFoundException('Không tìm thấy tác vụ dọn dẹp R2.');
+    if (!job) throw new NotFoundException('Không tìm thấy mục xử lý tệp.');
     return this.serialize(job);
   }
 
@@ -209,7 +209,7 @@ export class R2CleanupOperationsService {
           },
         });
         if (!current) {
-          throw new NotFoundException('Không tìm thấy tác vụ dọn dẹp R2.');
+          throw new NotFoundException('Không tìm thấy mục xử lý tệp.');
         }
         if (current.status !== R2CleanupJobStatus.FAILED) {
           throw new ConflictException(

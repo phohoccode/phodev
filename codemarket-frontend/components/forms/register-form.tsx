@@ -42,11 +42,8 @@ export function RegisterForm() {
     setLoading(true);
 
     try {
-      const result = await register({ fullName, username, email, password });
-      setSuccess(
-        result.message ||
-          "Đăng ký thành công. Vui lòng kiểm tra email để xác thực tài khoản.",
-      );
+      await register({ fullName, username, email, password });
+      setSuccess("Đã tạo tài khoản. Vui lòng kiểm tra email để xác thực.");
     } catch (err) {
       setError(
         getUserFacingErrorMessage(
@@ -134,7 +131,7 @@ export function RegisterForm() {
           ) : (
             <UserPlus aria-hidden="true" className="h-4 w-4" />
           )}
-          {loading ? "Đang xử lý..." : "Tạo tài khoản"}
+          {loading ? "Đang tạo tài khoản..." : "Tạo tài khoản"}
         </Button>
 
         <p className="mt-4 text-center text-sm font-semibold text-muted">

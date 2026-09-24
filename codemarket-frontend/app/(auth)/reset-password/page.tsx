@@ -27,7 +27,7 @@ function ResetPasswordContent() {
     setMessage("");
 
     if (!token) {
-      setError("Thiếu token đặt lại mật khẩu.");
+      setError("Liên kết đặt lại mật khẩu không hợp lệ.");
       return;
     }
     if (newPassword.length < 8) {
@@ -41,12 +41,12 @@ function ResetPasswordContent() {
 
     setLoading(true);
     try {
-      const result = await resetPassword({
+      await resetPassword({
         token,
         newPassword,
         confirmPassword,
       });
-      setMessage(result.message || "Đặt lại mật khẩu thành công.");
+      setMessage("Đã đặt lại mật khẩu. Bạn có thể đăng nhập.");
       window.setTimeout(() => router.push("/login"), 1200);
     } catch (err) {
       setError(
@@ -110,7 +110,7 @@ function ResetPasswordContent() {
           ) : (
             <KeyRound aria-hidden="true" className="h-4 w-4" />
           )}
-          {loading ? "Đang xử lý..." : "Đặt lại mật khẩu"}
+          {loading ? "Đang đặt lại..." : "Đặt lại mật khẩu"}
         </Button>
         <Link
           href="/login"

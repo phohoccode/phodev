@@ -50,7 +50,7 @@ function CheckoutSuccessContent() {
           ) : (
             <Link href="/checkout" className={buttonClassName("yellow")}>
               <ArrowLeft aria-hidden="true" className="h-4 w-4 shrink-0" />
-              Quay lại checkout
+              Quay lại thanh toán
             </Link>
           )}
           <Link href="/dashboard/purchases" className={buttonClassName("secondary")}>

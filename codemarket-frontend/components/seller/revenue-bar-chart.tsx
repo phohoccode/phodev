@@ -100,7 +100,7 @@ export function RevenueBarChart({
   if (!data.length) {
     return (
       <EmptyState
-        title="Chưa có dữ liệu doanh thu."
+        title="Chưa có doanh thu trong khoảng thời gian này."
         description="Doanh thu sẽ xuất hiện khi bạn có đơn hàng hợp lệ đã thanh toán."
       />
     );
@@ -129,7 +129,7 @@ export function RevenueBarChart({
       {refreshing ? (
         <p className="mb-2 inline-flex items-center gap-2 text-xs font-black uppercase text-muted" role="status">
           <Loader2 aria-hidden="true" className="h-3.5 w-3.5 animate-spin" />
-          Đang cập nhật dữ liệu...
+          Đang cập nhật doanh thu...
         </p>
       ) : null}
       <div className="h-[260px] min-w-0 sm:h-[300px]">

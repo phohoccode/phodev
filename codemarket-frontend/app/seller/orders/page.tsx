@@ -104,7 +104,7 @@ export default function SellerOrdersPage() {
                   href={`/seller/orders/${order.id}`}
                   className={buttonClassName("secondary", "h-10")}
                 >
-                  Chi tiết
+                  Xem chi tiết
                   <ArrowRight aria-hidden="true" className="h-4 w-4 shrink-0" />
                 </Link>
               </div>

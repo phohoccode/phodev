@@ -150,7 +150,7 @@ const actionDialogContent: Record<
     description: (shopName) =>
       `Gian hàng “${shopName}” sẽ được phép sử dụng đầy đủ các chức năng bán hàng.`,
     confirmText: "Duyệt người bán",
-    successMessage: "Đã duyệt người bán thành công.",
+    successMessage: "Đã duyệt người bán.",
     variant: "default",
   },
   reject: {
@@ -253,7 +253,7 @@ export default function AdminSellersPage() {
       setPendingAdjustment(false);
       setAdjustAmount("");
       setAdjustNote("");
-      setMessage("Đã điều chỉnh số dư ví thành công.");
+      setMessage("Đã điều chỉnh số dư ví.");
       setToastType("success");
       await openAdjustment(adjustSeller);
     } catch (error) {
@@ -330,7 +330,12 @@ export default function AdminSellersPage() {
       setMessage(content.successMessage);
     } catch (error) {
       setToastType("error");
-      setMessage(getUserFacingErrorMessage(error, "Không thể hoàn tất thao tác."));
+      setMessage(
+        getUserFacingErrorMessage(
+          error,
+          `Không thể ${content.confirmText.toLocaleLowerCase("vi-VN")}. Vui lòng thử lại.`,
+        ),
+      );
     } finally {
       mutationInFlightRef.current = false;
       setMutationLoading(false);

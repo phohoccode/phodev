@@ -18,6 +18,8 @@ const userFacingFallbacks = {
 } as const;
 
 const technicalMessageIndicators = [
+  "p2028",
+  "p2024",
   "prisma",
   "sql",
   "stack",
@@ -30,6 +32,17 @@ const technicalMessageIndicators = [
   "access denied",
   "storage",
   "database",
+  "transaction",
+  "reconciliation",
+  "finalization",
+  "payment intent",
+  "payload",
+  "endpoint",
+  "worker",
+  "queue",
+  "connection pool",
+  "webhook",
+  "callback",
   "foreign key",
   "unique constraint",
   "econn",

@@ -100,6 +100,40 @@ const exactMessages: Record<string, string> = {
   "R2_PUBLIC_IMAGES_URL is required for public images":
     "Chưa cấu hình đường dẫn ảnh công khai.",
   "payOS chưa được cấu hình": "Cổng thanh toán chưa được cấu hình.",
+  "Messenger account linking is disabled":
+    "Tính năng liên kết tài khoản Messenger hiện chưa khả dụng.",
+  "Messenger account linking is not configured":
+    "Tính năng liên kết tài khoản Messenger chưa được thiết lập.",
+  "Conversation not found": "Không tìm thấy cuộc trò chuyện.",
+  "Messenger account is already linked":
+    "Tài khoản Messenger này đã được liên kết.",
+  "Please wait before requesting another link":
+    "Vui lòng chờ một chút trước khi yêu cầu liên kết lại.",
+  "Human handoff is disabled":
+    "Tính năng chuyển cho nhân viên hỗ trợ hiện chưa khả dụng.",
+  "Conversation is not AI-active":
+    "Cuộc trò chuyện này hiện không ở chế độ hỗ trợ tự động.",
+  "Conversation has already been claimed":
+    "Cuộc trò chuyện đã có nhân viên tiếp nhận.",
+  "Conversation is assigned to another admin":
+    "Cuộc trò chuyện đang do nhân viên khác phụ trách.",
+  "Conversation cannot be taken over":
+    "Không thể tiếp nhận cuộc trò chuyện này lúc này.",
+  "Admin Messenger reply is disabled":
+    "Tính năng trả lời qua Messenger hiện chưa khả dụng.",
+  "Message text is required": "Vui lòng nhập nội dung tin nhắn.",
+  "clientMessageId was already used":
+    "Tin nhắn này đã được gửi trước đó.",
+  "Invalid message cursor":
+    "Không thể tải tiếp tin nhắn. Vui lòng làm mới và thử lại.",
+  "Invalid conversation transition":
+    "Không thể đổi trạng thái cuộc trò chuyện lúc này.",
+  "Conversation is not under human control":
+    "Hãy tiếp nhận cuộc trò chuyện trước khi trả lời.",
+  "Only the assigned admin can reply":
+    "Chỉ nhân viên đang phụ trách mới có thể trả lời.",
+  "Zalo authentication service unavailable":
+    "Không thể đăng nhập bằng Zalo lúc này. Vui lòng thử lại sau.",
 };
 
 const patterns: Array<[RegExp, string]> = [
@@ -169,6 +203,13 @@ export function translateErrorMessage(
 function translateSingleMessage(message: string | undefined, status: number) {
   const value = message?.trim();
   if (value && exactMessages[value]) return exactMessages[value];
+  if (
+    value &&
+    status >= HttpStatus.INTERNAL_SERVER_ERROR &&
+    looksTechnical(value)
+  ) {
+    return "Hệ thống đang gặp sự cố. Vui lòng thử lại sau.";
+  }
 
   if (value) {
     const matched = patterns.find(([pattern]) => pattern.test(value));
@@ -197,7 +238,7 @@ function hasVietnamese(value: string) {
 }
 
 function looksTechnical(value: string) {
-  return /prisma|database|sql|r2|s3|jwt|token|stack|exception|constraint|undefined|null|object|buffer|mimetype|property .+ should not exist/i.test(
+  return /p2028|p2024|prisma|database|sql|transaction|reconciliation|finalization|payment intent|payload|endpoint|worker|queue|connection pool|provider|webhook|callback|signature|r2|s3|jwt|token|stack|exception|constraint|undefined|null|object|buffer|mimetype|property .+ should not exist/i.test(
     value,
   );
 }

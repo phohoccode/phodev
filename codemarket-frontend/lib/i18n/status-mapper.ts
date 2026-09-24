@@ -27,15 +27,15 @@ export function getOrderStatusLabel(status: string): string {
  */
 export function getPaymentStatusLabel(status: string): string {
   const statusMap: Record<string, string> = {
-    pending: VI.STATUS.PENDING,
-    awaiting_confirmation: VI.MESSAGES.PAYMENT_CHECKING,
-    success: VI.STATUS.SUCCESS,
-    failed: VI.STATUS.FAILED,
-    processing: VI.STATUS.PROCESSING,
-    completed: VI.STATUS.COMPLETED,
-    cancelled: VI.STATUS.CANCELLED,
+    pending: VI.STATUS.PENDING_PAYMENT,
+    awaiting_confirmation: "Đang kiểm tra thanh toán",
+    success: VI.STATUS.PAID,
+    failed: "Thanh toán thất bại",
+    processing: "Đang xử lý thanh toán",
+    completed: VI.STATUS.PAID,
+    cancelled: "Đã hủy thanh toán",
     refunded: VI.STATUS.REFUNDED,
-    expired: VI.MESSAGES.PAYMENT_EXPIRED,
+    expired: "Mã thanh toán đã hết hạn",
   };
 
   return statusMap[status?.toLowerCase()] ?? VI.MESSAGES.UNKNOWN;
@@ -110,7 +110,7 @@ export function getPayoutStatusLabel(status: string): string {
   const statusMap: Record<string, string> = {
     pending: "Đang chờ duyệt",
     approved: "Đã duyệt - chờ thanh toán",
-    rejected: VI.STATUS.REJECTED,
+    rejected: "Bị từ chối",
     paid: "Đã thanh toán",
     cancelled: VI.STATUS.CANCELLED,
   };

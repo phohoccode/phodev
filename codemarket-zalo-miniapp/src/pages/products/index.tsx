@@ -289,6 +289,7 @@ export default function ProductsPage() {
         <LoadingState variant="grid" />
       ) : error ? (
         <ErrorState
+          title="Không thể tải sản phẩm"
           message={error}
           onRetry={() => updateUrl({ q: search, category, sort })}
         />

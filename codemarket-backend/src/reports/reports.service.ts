@@ -52,7 +52,7 @@ export class ReportsService {
       });
       if (recent) {
         throw new BadRequestException(
-          "You already reported this product recently",
+          "Bạn đã báo cáo sản phẩm này gần đây. Vui lòng chờ xử lý.",
         );
       }
 

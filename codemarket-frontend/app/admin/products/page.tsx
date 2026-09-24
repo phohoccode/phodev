@@ -41,6 +41,7 @@ type PendingAction = {
   variant?: "default" | "danger";
   fn: () => Promise<unknown>;
   ok: string;
+  failure: string;
 };
 
 export default function AdminProductsPage() {
@@ -112,7 +113,7 @@ export default function AdminProductsPage() {
     } catch (error) {
       setToastType("error");
       setMessage(
-        getUserFacingErrorMessage(error, "Không thể hoàn tất thao tác."),
+        getUserFacingErrorMessage(error, pendingAction.failure),
       );
     } finally {
       setActionId(null);
@@ -134,6 +135,9 @@ export default function AdminProductsPage() {
       fn: () =>
         isHidden ? adminApi.showProduct(id) : adminApi.hideProduct(id),
       ok: isHidden ? "Đã khôi phục" : "Đã ẩn",
+      failure: isHidden
+        ? "Không thể khôi phục sản phẩm. Vui lòng thử lại."
+        : "Không thể ẩn sản phẩm. Vui lòng thử lại.",
     });
   };
 
@@ -289,6 +293,7 @@ export default function AdminProductsPage() {
                             confirmText: "Duyệt",
                             fn: () => adminApi.approveProduct(p.id),
                             ok: "Đã duyệt",
+                            failure: "Không thể duyệt sản phẩm. Vui lòng thử lại.",
                           })
                         }
                       >
@@ -351,6 +356,7 @@ export default function AdminProductsPage() {
                                           "Bị từ chối bởi quản trị viên",
                                         ),
                                       ok: "Đã từ chối",
+                                      failure: "Không thể từ chối sản phẩm. Vui lòng thử lại.",
                                     }),
                                 },
                               ]
@@ -403,6 +409,7 @@ export default function AdminProductsPage() {
                                 variant: "danger",
                                 fn: () => adminApi.deleteProduct(p.id),
                                 ok: "Đã xóa",
+                                failure: "Không thể xóa sản phẩm. Vui lòng thử lại.",
                               }),
                           },
                         ]}

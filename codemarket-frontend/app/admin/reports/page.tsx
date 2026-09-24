@@ -111,10 +111,10 @@ export default function AdminProductReportsPage() {
                 aria-label="Lọc trạng thái báo cáo"
               >
                 <option value="">Tất cả trạng thái</option>
-                <option value="pending">Chờ xử lý</option>
+                <option value="pending">Đang chờ xử lý</option>
                 <option value="reviewing">Đang xem xét</option>
                 <option value="resolved">Đã xử lý</option>
-                <option value="rejected">Từ chối</option>
+                <option value="rejected">Bị từ chối</option>
               </select>
             </AdminFilterField>
           </AdminListToolbar>

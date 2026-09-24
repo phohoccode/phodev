@@ -270,7 +270,7 @@ export const quickSearchRoutes: readonly QuickSearchRoute[] = [
   {
     id: "admin-payouts",
     label: "Quản lý rút tiền",
-    description: "Xử lý payout của người bán",
+    description: "Xử lý yêu cầu rút tiền của người bán",
     href: "/admin/payouts",
     keywords: ["admin payout", "rút tiền quản trị", "payout"],
     icon: CreditCard,
@@ -320,7 +320,7 @@ export const quickSearchRoutes: readonly QuickSearchRoute[] = [
   {
     id: "admin-categories",
     label: "Danh mục sản phẩm",
-    description: "Quản lý danh mục marketplace",
+    description: "Quản lý danh mục sản phẩm",
     href: "/admin/categories",
     keywords: ["admin categories", "danh mục", "category"],
     icon: FolderTree,

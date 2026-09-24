@@ -28,7 +28,8 @@ import { MaintenanceModeException } from "../maintenance/maintenance-mode.except
 import { MaintenanceService } from "../maintenance/maintenance.service";
 import { UserNotificationRealtimeService } from "../notifications/user-notification-realtime.service";
 import { ChatService } from "./chat.service";
-import { Logger, Optional } from "@nestjs/common";
+import { HttpException, HttpStatus, Logger, Optional } from "@nestjs/common";
+import { translateErrorMessage } from "../common/i18n/error-message.util";
 
 type AuthenticatedSocket = Socket & {
   data: {
@@ -543,8 +544,26 @@ export class ChatGateway
       return;
     }
 
-    const message =
-      error instanceof Error ? error.message : "Không thể xử lý realtime chat.";
+    const status =
+      error instanceof HttpException
+        ? error.getStatus()
+        : HttpStatus.INTERNAL_SERVER_ERROR;
+    const response =
+      error instanceof HttpException ? error.getResponse() : undefined;
+    const rawMessage =
+      typeof response === "string"
+        ? response
+        : response &&
+            typeof response === "object" &&
+            "message" in response
+          ? (response as { message: unknown }).message
+          : error instanceof Error
+            ? error.message
+            : undefined;
+    const translated = translateErrorMessage(rawMessage, status);
+    const message = Array.isArray(translated)
+      ? translated.join(" ")
+      : translated;
     client.emit("socketError", { message });
   }
 }

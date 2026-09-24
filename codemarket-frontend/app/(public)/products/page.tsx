@@ -36,7 +36,7 @@ export default async function ProductsPage({ searchParams }: ProductsPageProps) 
   return (
     <div className="mx-auto max-w-[90rem] px-3 py-4 sm:px-6 sm:py-6 lg:px-8 lg:py-8">
       <div className="neo-panel mb-6 bg-acid p-6">
-        <p className="text-sm font-black uppercase text-black">Marketplace</p>
+        <p className="text-sm font-black uppercase text-black">Chợ sản phẩm số</p>
         <h1 className="mt-2 neo-page-title">
           {VI.PRODUCTS.ALL_PRODUCTS}
         </h1>

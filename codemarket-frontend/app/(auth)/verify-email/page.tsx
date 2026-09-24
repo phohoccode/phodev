@@ -19,13 +19,13 @@ function VerifyEmailContent() {
   useEffect(() => {
     async function run() {
       if (!token) {
-        setError("Thiếu token xác thực email.");
+        setError("Liên kết xác thực email không hợp lệ.");
         setMessage("");
         return;
       }
       try {
-        const result = await verifyEmail(token);
-        setMessage(result.message);
+        await verifyEmail(token);
+        setMessage("Email đã được xác thực. Bạn có thể đăng nhập.");
       } catch (err) {
         setError(
           getUserFacingErrorMessage(

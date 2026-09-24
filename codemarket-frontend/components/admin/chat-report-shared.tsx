@@ -6,10 +6,10 @@ import type { ChatMessage } from "@/types/chat";
 import { formatChatTime, formatChatTimeTitle } from "@/utils/date";
 
 export const chatReportStatusLabels: Record<AdminChatReportStatus, string> = {
-  OPEN: "Chờ xử lý",
+  OPEN: "Đang chờ xử lý",
   PROCESSING: "Đang xử lý",
   RESOLVED: "Đã giải quyết",
-  REJECTED: "Đã từ chối",
+  REJECTED: "Bị từ chối",
 };
 
 export function TimeText({ value }: { value?: string | null }) {

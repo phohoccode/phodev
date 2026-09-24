@@ -176,7 +176,7 @@ export class MaintenanceService {
   ): ConfiguredMaintenanceState {
     if (dto.mode === undefined && dto.enabled === undefined) {
       throw new BadRequestException(
-        "Cần cung cấp mode hoặc enabled để cập nhật chế độ bảo trì.",
+        "Vui lòng chọn chế độ bảo trì.",
       );
     }
 
@@ -185,7 +185,7 @@ export class MaintenanceService {
       dto.enabled !== undefined &&
       dto.enabled !== (dto.mode !== MaintenanceMode.OFF)
     ) {
-      throw new BadRequestException("mode và enabled không nhất quán.");
+      throw new BadRequestException("Trạng thái bật/tắt không khớp với chế độ bảo trì đã chọn.");
     }
 
     const mode =
@@ -224,7 +224,7 @@ export class MaintenanceService {
         : [];
     if (mode === MaintenanceMode.PARTIAL && blockedScopes.length === 0) {
       throw new BadRequestException(
-        "Chế độ PARTIAL cần ít nhất một module bị chặn.",
+        "Bảo trì một phần cần chọn ít nhất một chức năng bị khóa.",
       );
     }
 

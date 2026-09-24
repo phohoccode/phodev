@@ -57,6 +57,9 @@ test("never exposes Prisma timeout codes or technical payment errors", () => {
 });
 
 test("keeps payment status labels user-facing", () => {
-  assert.equal(getPaymentStatusLabel("awaiting_confirmation"), "Đang kiểm tra thanh toán...");
+  assert.equal(getPaymentStatusLabel("pending"), "Đang chờ thanh toán");
+  assert.equal(getPaymentStatusLabel("awaiting_confirmation"), "Đang kiểm tra thanh toán");
+  assert.equal(getPaymentStatusLabel("success"), "Đã thanh toán");
+  assert.equal(getPaymentStatusLabel("failed"), "Thanh toán thất bại");
   assert.equal(getPaymentStatusLabel("unknown_backend_state"), "Không xác định");
 });

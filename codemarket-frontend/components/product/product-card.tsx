@@ -61,7 +61,7 @@ export function ProductCard({ product }: { product: Product }) {
               className={buttonClassName("secondary")}
             >
               <ArrowRight aria-hidden="true" className="h-4 w-4 shrink-0" />
-              Chi tiết
+              Xem chi tiết
             </Link>
             <AddToCartButton productId={product.id} compact />
           </div>

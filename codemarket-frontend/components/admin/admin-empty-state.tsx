@@ -1,10 +1,10 @@
 type AdminEmptyStateProps = {
-  title?: string;
+  title: string;
   description?: string;
 };
 
 export function AdminEmptyState({
-  title = "CHƯA CÓ DỮ LIỆU.",
+  title,
   description,
 }: AdminEmptyStateProps) {
   return (

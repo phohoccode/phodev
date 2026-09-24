@@ -245,7 +245,7 @@ export function SellerProductFileSection({
       setSourceFile(null);
       setUploadProgress(null);
       setToast({
-        message: "Đã tạo phiên bản sản phẩm thành công.",
+        message: "Đã tạo phiên bản sản phẩm.",
         type: "success",
       });
     } catch (error) {

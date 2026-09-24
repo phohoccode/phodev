@@ -14,10 +14,10 @@ export const MESSENGER_CONVERSATION_STATUSES = [
 ] as const satisfies readonly MessengerConversationStatus[];
 
 const conversationStatusLabels: Record<MessengerConversationStatus, string> = {
-  AI_ACTIVE: "AI đang hỗ trợ",
+  AI_ACTIVE: "Đang hỗ trợ tự động",
   HUMAN_REQUIRED: "Chờ nhân viên hỗ trợ",
-  HUMAN_ACTIVE: "Nhân viên đang xử lý",
-  PAUSED: "Đã tạm dừng AI",
+  HUMAN_ACTIVE: "Nhân viên đang hỗ trợ",
+  PAUSED: "Hỗ trợ tự động đang tạm dừng",
   CLOSED: "Đã kết thúc",
 };
 
@@ -28,16 +28,16 @@ const handoffReasonLabels: Record<MessengerHandoffReason, string> = {
   DISPUTE: "Tranh chấp",
   ACCOUNT_ISSUE: "Vấn đề tài khoản",
   PRODUCT_ISSUE: "Vấn đề sản phẩm",
-  AI_UNCERTAIN: "AI cần nhân viên hỗ trợ",
+  AI_UNCERTAIN: "Cần nhân viên hỗ trợ",
   ABUSE_OR_ESCALATION: "Cần ưu tiên xử lý",
   OTHER: "Vấn đề khác",
 };
 
 const messageSenderLabels: Record<MessengerMessageSender, string> = {
   CUSTOMER: "Khách",
-  AI: "AI",
+  AI: "Hỗ trợ tự động",
   ADMIN: "Nhân viên hỗ trợ",
-  SYSTEM: "Hệ thống",
+  SYSTEM: "Thông báo tự động",
 };
 
 const deliveryStatusLabels: Record<string, string> = {

@@ -1,7 +1,7 @@
 import type { StatusVariant } from "@/components/status-badge";
 
 export function orderStatusLabel(status: string): string {
-  return ({ pending: "Chờ thanh toán", paid: "Đã thanh toán", cancelled: "Đã hủy", refunded: "Đã hoàn tiền" } as Record<string, string>)[status] ?? "Đang cập nhật";
+  return ({ pending: "Đang chờ thanh toán", paid: "Đã thanh toán", cancelled: "Đã hủy", refunded: "Đã hoàn tiền" } as Record<string, string>)[status] ?? "Không xác định";
 }
 
 export function orderStatusVariant(status: string): StatusVariant {
@@ -13,7 +13,7 @@ export function orderStatusVariant(status: string): StatusVariant {
 }
 
 export function refundStatusLabel(status: string): string {
-  return ({ REQUESTED: "Đang chờ xử lý", APPROVED: "Đã được duyệt", COMPLETED: "Đã hoàn tiền", REJECTED: "Đã từ chối", FAILED: "Cần xử lý thêm" } as Record<string, string>)[status] ?? "Đang cập nhật";
+  return ({ REQUESTED: "Đang chờ xử lý", APPROVED: "Đã duyệt - chờ hoàn tiền", COMPLETED: "Đã hoàn tiền", REJECTED: "Bị từ chối", FAILED: "Hoàn tiền chưa thành công" } as Record<string, string>)[status] ?? "Không xác định";
 }
 
 export function refundStatusVariant(status: string): StatusVariant {
@@ -24,7 +24,7 @@ export function refundStatusVariant(status: string): StatusVariant {
 }
 
 export function disputeStatusLabel(status: string): string {
-  return ({ open: "Đang xử lý", in_review: "Đang được xem xét", resolved: "Đã giải quyết", rejected: "Không được chấp thuận" } as Record<string, string>)[status] ?? "Đang cập nhật";
+  return ({ open: "Đang mở", in_review: "Đang xem xét", resolved: "Đã xử lý", rejected: "Bị từ chối" } as Record<string, string>)[status] ?? "Không xác định";
 }
 
 export function disputeStatusVariant(status: string): StatusVariant {

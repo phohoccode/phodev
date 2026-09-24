@@ -72,7 +72,7 @@ export default function MyReportsPage() {
             <option value="pending">Đang chờ</option>
             <option value="reviewing">Đang xem xét</option>
             <option value="resolved">Đã xử lý</option>
-            <option value="rejected">Đã từ chối</option>
+            <option value="rejected">Bị từ chối</option>
           </select>
           <Button type="button" disabled={loading} onClick={() => load(1)}>
             {loading ? (

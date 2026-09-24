@@ -198,10 +198,10 @@ export default function AdminChatReportsPage() {
                 aria-label="Lọc trạng thái báo cáo tin nhắn"
               >
                 <option value="">Tất cả trạng thái</option>
-                <option value="OPEN">Chờ xử lý</option>
+                <option value="OPEN">Đang chờ xử lý</option>
                 <option value="PROCESSING">Đang xử lý</option>
                 <option value="RESOLVED">Đã giải quyết</option>
-                <option value="REJECTED">Đã từ chối</option>
+                <option value="REJECTED">Bị từ chối</option>
               </select>
             </AdminFilterField>
             <AdminFilterField label="Sắp xếp" className="lg:max-w-56">

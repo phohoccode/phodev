@@ -49,11 +49,11 @@ export function MessengerPageAiControl({
               aria-hidden="true"
               className="mr-2 h-2 w-2 animate-pulse rounded-full bg-black"
             />
-            Đang tải trạng thái AI...
+            Đang tải trạng thái trả lời tự động...
           </Badge>
         ) : error ? (
           <Badge role="alert" className="bg-punch">
-            Không thể tải trạng thái AI
+            Không thể tải trạng thái trả lời tự động
           </Badge>
         ) : (
           <Badge
@@ -72,7 +72,7 @@ export function MessengerPageAiControl({
               variant="secondary"
               className="h-9 px-2.5"
               onClick={onRetry}
-              aria-label="Thử tải lại trạng thái AI Messenger"
+              aria-label="Thử tải lại trạng thái trả lời tự động trên Messenger"
             >
               <RefreshCw aria-hidden="true" className="h-4 w-4" />
               Thử lại
@@ -84,7 +84,7 @@ export function MessengerPageAiControl({
             variant="secondary"
             className="h-9 px-2.5"
             onClick={() => setSettingsOpen(true)}
-            aria-label="Cấu hình AI Messenger"
+            aria-label="Cài đặt trả lời tự động trên Messenger"
             aria-haspopup="dialog"
             aria-expanded={settingsOpen}
           >
@@ -92,7 +92,7 @@ export function MessengerPageAiControl({
               aria-hidden="true"
               className="h-4 w-4 shrink-0"
             />
-            Cấu hình AI
+            Cài đặt trả lời tự động
             <ChevronDown
               aria-hidden="true"
               className="h-4 w-4 shrink-0"
@@ -103,7 +103,7 @@ export function MessengerPageAiControl({
 
       <Dialog
         open={settingsOpen}
-        title="Cấu hình AI Messenger"
+        title="Cài đặt trả lời tự động"
         size="lg"
         closeOnBackdrop
         closeOnEscape
@@ -125,7 +125,7 @@ export function MessengerPageAiControl({
             className="grid gap-3"
             role="status"
             aria-busy="true"
-            aria-label="Đang tải cấu hình AI Messenger"
+            aria-label="Đang tải cài đặt trả lời tự động trên Messenger"
           >
             <div aria-hidden="true" className="h-5 w-52 animate-pulse bg-surface" />
             <div aria-hidden="true" className="h-12 animate-pulse bg-surface" />
@@ -137,7 +137,7 @@ export function MessengerPageAiControl({
             role="alert"
           >
             <p className="text-sm font-bold">
-              Không thể tải cấu hình AI cho các Trang Facebook.
+              Không thể tải cài đặt trả lời tự động cho các Trang Facebook.
             </p>
             <Button type="button" variant="secondary" onClick={onRetry}>
               <RefreshCw aria-hidden="true" className="h-4 w-4" />
@@ -186,7 +186,7 @@ function MessengerPageAiRow({
   return (
     <article
       role="listitem"
-      aria-label={`Trạng thái AI trên Trang Facebook ${page.pageId}`}
+      aria-label={`Trạng thái trả lời tự động trên Trang Facebook ${page.pageId}`}
       className="grid min-w-0 gap-3 py-4 first:pt-0 last:pb-0 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center"
     >
       <div className="min-w-0">
@@ -215,21 +215,21 @@ function MessengerPageAiRow({
           className="h-10 w-full whitespace-normal sm:w-auto"
           disabled={busy}
           onClick={onToggle}
-          aria-label={`${page.paused ? "Bật lại" : "Tạm dừng"} AI trên Trang Facebook ${page.pageId}`}
+          aria-label={`${page.paused ? "Bật lại" : "Tạm dừng"} trả lời tự động trên Trang Facebook ${page.pageId}`}
         >
           {page.paused ? (
             <Play aria-hidden="true" className="h-4 w-4 shrink-0" />
           ) : (
             <Pause aria-hidden="true" className="h-4 w-4 shrink-0" />
           )}
-          {page.paused ? "Bật lại AI" : "Tạm dừng AI"}
+          {page.paused ? "Bật lại trả lời tự động" : "Tạm dừng trả lời tự động"}
         </Button>
       ) : (
         <p
           className="text-xs font-bold leading-5 text-muted sm:max-w-44 sm:text-right"
           role="status"
         >
-          Cần bật AI trong cấu hình Trang để có thể thay đổi trạng thái tạm dừng.
+          Cần bật trả lời tự động trong cài đặt Trang trước khi có thể tạm dừng.
         </p>
       )}
     </article>
@@ -247,21 +247,21 @@ function getPageStatusCopy(
 ) {
   if (status === "paused") {
     return {
-      label: "AI đang tạm dừng",
+      label: "Đã tạm dừng trả lời tự động",
       description: page.aiEnabled
-        ? "AI sẽ không tự động trả lời cho đến khi được bật lại."
-        : "AI đang tạm dừng; cấu hình AI của Trang này cũng đang tắt.",
+        ? "Tin nhắn sẽ không được trả lời tự động cho đến khi bạn bật lại."
+        : "Trả lời tự động đang tạm dừng và cũng đang tắt trong cài đặt Trang.",
     };
   }
   if (status === "disabled") {
     return {
-      label: "AI đang tắt theo cấu hình",
-      description: "AI chưa được bật trong cấu hình của Trang Facebook này.",
+      label: "Trả lời tự động đang tắt",
+      description: "Trả lời tự động chưa được bật cho Trang Facebook này.",
     };
   }
   return {
-    label: "AI đang hoạt động",
-    description: "AI có thể tự động trả lời các hội thoại đủ điều kiện.",
+    label: "Đang trả lời tự động",
+    description: "Các hội thoại đủ điều kiện có thể được trả lời tự động.",
   };
 }
 
@@ -275,30 +275,30 @@ function getAggregateStatus(pages: MessengerPageSetting[]) {
   }
   if (counts.active === total) {
     return {
-      label: total === 1 ? "AI đang hoạt động" : `AI đang hoạt động · ${total} trang`,
+      label: total === 1 ? "Đang trả lời tự động" : `Đang trả lời tự động · ${total} trang`,
       tone: "active" as const,
     };
   }
   if (counts.paused === total) {
     return {
-      label: total === 1 ? "AI đang tạm dừng" : `AI đang tạm dừng · ${total} trang`,
+      label: total === 1 ? "Đã tạm dừng trả lời tự động" : `Đã tạm dừng · ${total} trang`,
       tone: "paused" as const,
     };
   }
   if (counts.disabled === total) {
     return {
-      label: total === 1 ? "AI đang tắt theo cấu hình" : `AI đang tắt · ${total} trang`,
+      label: total === 1 ? "Trả lời tự động đang tắt" : `Đang tắt · ${total} trang`,
       tone: "disabled" as const,
     };
   }
   if (counts.active > 0) {
     return {
-      label: `${counts.active}/${total} AI đang hoạt động`,
+      label: `${counts.active}/${total} trang đang trả lời tự động`,
       tone: "mixed" as const,
     };
   }
   return {
-    label: `Trạng thái AI hỗn hợp · ${total} trang`,
+    label: `Nhiều trạng thái · ${total} trang`,
     tone: "mixed" as const,
   };
 }

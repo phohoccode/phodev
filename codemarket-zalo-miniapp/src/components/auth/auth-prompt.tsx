@@ -57,7 +57,7 @@ export function AuthPrompt() {
       <span className="mb-3.5 inline-flex h-12 w-12 items-center justify-center rounded-2xl bg-brand text-base font-bold text-white">P</span>
       <Text.Title size="normal">Đăng nhập để tiếp tục</Text.Title>
       <Text size="small" className="mt-2 mb-5 block leading-relaxed text-ink-soft">Sử dụng tài khoản Zalo để truy cập các tính năng cá nhân của CodeMarket.</Text>
-      {error ? <ErrorState message={error} onRetry={() => void login()} /> : <Button fullWidth onClick={() => void login()}>Tiếp tục với Zalo</Button>}
+      {error ? <ErrorState title="Không thể đăng nhập" message={error} onRetry={() => void login()} /> : <Button fullWidth onClick={() => void login()}>Tiếp tục với Zalo</Button>}
     </Box>
   );
 }

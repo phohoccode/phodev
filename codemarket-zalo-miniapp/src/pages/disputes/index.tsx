@@ -89,7 +89,7 @@ function DisputesContent() {
       {loading ? (
         <LoadingState variant="list" />
       ) : error ? (
-        <ErrorState message={error} onRetry={load} />
+        <ErrorState title="Không thể tải tranh chấp" message={error} onRetry={load} />
       ) : items.length ? (
         <>
           <div className="grid gap-2.5">

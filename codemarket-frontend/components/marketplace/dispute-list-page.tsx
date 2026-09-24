@@ -137,7 +137,7 @@ export function DisputeListPage({ scope }: { scope: Scope }) {
               <option value="open">Đang mở</option>
               <option value="in_review">Đang xem xét</option>
               <option value="resolved">Đã xử lý</option>
-              <option value="rejected">Từ chối</option>
+              <option value="rejected">Bị từ chối</option>
             </select>
           </AdminFilterField>
         </AdminListToolbar>

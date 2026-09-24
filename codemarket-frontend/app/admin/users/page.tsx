@@ -76,7 +76,12 @@ export default function AdminUsersPage() {
     }
   }
 
-  async function action(id: string, fn: () => Promise<unknown>, ok: string) {
+  async function action(
+    id: string,
+    fn: () => Promise<unknown>,
+    ok: string,
+    failure: string,
+  ) {
     try {
       setActionId(id);
       await fn();
@@ -85,7 +90,7 @@ export default function AdminUsersPage() {
       await load();
     } catch (error) {
       setToastType("error");
-      setMessage(getUserFacingErrorMessage(error, "Không thể hoàn tất thao tác."));
+      setMessage(getUserFacingErrorMessage(error, failure));
     } finally {
       setActionId(null);
     }
@@ -100,7 +105,14 @@ export default function AdminUsersPage() {
         type === "status"
           ? adminApi.updateUserStatus(user.id, next as "active" | "blocked")
           : adminApi.updateUserRole(user.id, next as UserRole),
-      type === "status" ? "Đã cập nhật trạng thái" : "Đã cập nhật vai trò",
+      type === "status"
+        ? next === "blocked"
+          ? "Đã khóa tài khoản."
+          : "Đã mở khóa tài khoản."
+        : "Đã cập nhật vai trò.",
+      type === "status"
+        ? "Không thể cập nhật trạng thái tài khoản. Vui lòng thử lại."
+        : "Không thể cập nhật vai trò. Vui lòng thử lại.",
     );
     setPendingAction(null);
   }
@@ -108,7 +120,7 @@ export default function AdminUsersPage() {
   const handleCheckSelfAction = (id: string) => {
     if (id === currentUser?.id) {
       setToastType("error");
-      setMessage("Bạn không thể thực hiện thao tác này trên chính mình");
+      setMessage("Bạn không thể thay đổi tài khoản đang đăng nhập.");
       return true;
     }
     return false;

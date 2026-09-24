@@ -97,7 +97,7 @@ export default function SellerDetailPage() {
             message="Gian hàng này không còn hiển thị công khai."
           />
         ) : (
-          <ErrorState message={sellerError} onRetry={loadSeller} />
+          <ErrorState title="Không thể tải gian hàng" message={sellerError} onRetry={loadSeller} />
         )}
         {notFound ? (
           <Button
@@ -200,7 +200,7 @@ export default function SellerDetailPage() {
         {productsLoading ? (
           <LoadingState variant="grid" label="Đang tải sản phẩm..." />
         ) : productsError && !products.length ? (
-          <ErrorState message={productsError} onRetry={retryProducts} />
+          <ErrorState title="Không thể tải sản phẩm" message={productsError} onRetry={retryProducts} />
         ) : products.length ? (
           <>
             <ProductGrid products={products} showSeller={false} />

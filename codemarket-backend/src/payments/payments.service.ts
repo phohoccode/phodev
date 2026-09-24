@@ -1149,7 +1149,7 @@ export class PaymentsService {
         `);
           const locked = lockedRows[0];
           if (!locked) {
-            throw new NotFoundException("Khong tim thay giao dich thanh toan.");
+            throw new NotFoundException("Không tìm thấy giao dịch thanh toán.");
           }
           transactionPhases.PAYMENT_TX_LOCK = Date.now() - phaseStartedAt;
           transactionOperationCounts.PAYMENT_TX_LOCK = 1;
@@ -1166,7 +1166,7 @@ export class PaymentsService {
               };
             }
             throw new ConflictException(
-              "Trang thai thanh toan va don hang khong nhat quan; can doi soat thu cong.",
+              "Trạng thái thanh toán cần được kiểm tra lại trước khi tiếp tục.",
             );
           }
           if (
@@ -1174,7 +1174,7 @@ export class PaymentsService {
             locked.orderStatus !== OrderStatus.cancelled
           ) {
             throw new ConflictException(
-              "Don hang khong con o trang thai co the ghi nhan thanh toan.",
+              "Đơn hàng này không thể ghi nhận thanh toán ở trạng thái hiện tại.",
             );
           }
 
@@ -1188,7 +1188,7 @@ export class PaymentsService {
           });
           if (updatedOrder.count !== 1) {
             throw new ConflictException(
-              "Trang thai don hang da thay doi trong luc ghi nhan thanh toan.",
+              "Trạng thái đơn hàng vừa thay đổi. Vui lòng kiểm tra lại.",
             );
           }
           const updatedPayment = await tx.payment.updateMany({
@@ -1207,7 +1207,7 @@ export class PaymentsService {
           });
           if (updatedPayment.count !== 1) {
             throw new ConflictException(
-              "Trang thai thanh toan da thay doi trong luc doi soat.",
+              "Trạng thái thanh toán vừa thay đổi. Vui lòng kiểm tra lại.",
             );
           }
           transactionPhases.PAYMENT_TX_FINALIZE = Date.now() - phaseStartedAt;

@@ -190,8 +190,8 @@ export default function AdminAnnouncementsPage() {
       );
       setToast({
         message: editingId
-          ? "Cập nhật thông báo thành công."
-          : "Tạo thông báo thành công.",
+          ? "Đã cập nhật thông báo."
+          : "Đã tạo thông báo.",
         type: "success",
       });
       resetForm();
@@ -240,7 +240,7 @@ export default function AdminAnnouncementsPage() {
           current.map((entry) => (entry.id === updated.id ? updated : entry)),
         );
         setToast({
-          message: "Cập nhật trạng thái thông báo thành công.",
+          message: item.isActive ? "Đã tắt thông báo." : "Đã bật thông báo.",
           type: "success",
         });
       },
@@ -257,7 +257,7 @@ export default function AdminAnnouncementsPage() {
         await adminApi.deleteAnnouncement(item.id);
         setItems((current) => current.filter((entry) => entry.id !== item.id));
         if (editingId === item.id) resetForm();
-        setToast({ message: "Xóa thông báo thành công.", type: "success" });
+        setToast({ message: "Đã xóa thông báo.", type: "success" });
       },
     });
   }

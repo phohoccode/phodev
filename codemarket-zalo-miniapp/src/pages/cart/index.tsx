@@ -61,7 +61,7 @@ function CartContent() {
       {loading ? (
         <LoadingState variant="list" label="Đang tải giỏ hàng..." />
       ) : error && !cart ? (
-        <ErrorState message={error} onRetry={load} />
+        <ErrorState title="Không thể tải giỏ hàng" message={error} onRetry={load} />
       ) : cart?.items.length ? (
         <>
           <div className="grid gap-2.5">

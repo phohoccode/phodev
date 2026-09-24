@@ -1,9 +1,11 @@
 import { Box, Button, Icon, Text } from "zmp-ui";
 
 export function ErrorState({
+  title = "Không thể tải nội dung",
   message,
   onRetry,
 }: {
+  title?: string;
   message: string;
   onRetry?: () => void;
 }) {
@@ -15,7 +17,7 @@ export function ErrorState({
       >
         <Icon icon="zi-warning" />
       </span>
-      <Text.Title size="normal">Không thể tải dữ liệu</Text.Title>
+      <Text.Title size="normal">{title}</Text.Title>
       <Text size="small" className="w-full max-w-sm break-words leading-normal">
         {message}
       </Text>

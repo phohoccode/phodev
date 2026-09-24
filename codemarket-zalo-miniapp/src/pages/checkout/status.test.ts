@@ -10,7 +10,7 @@ describe("payment status presentation", () => {
 
   it("maps provider states to clear UI feedback", () => {
     expect(paymentStatusLabel("pending", "pending", "PROCESSING")).toBe(
-      "Đang xác nhận",
+      "Đang kiểm tra thanh toán",
     );
     expect(paymentStatusVariant("pending", "pending", "EXPIRED")).toBe(
       "danger",

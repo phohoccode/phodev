@@ -228,7 +228,7 @@ export default function AdminCategoriesPage() {
           <thead>
             <tr className="border-b-2 border-black">
               <th className="p-3">Tên</th>
-              <th className="p-3">Slug</th>
+              <th className="p-3">Đường dẫn</th>
               <th className="p-3">Trạng thái</th>
               <th className="p-3">Thao tác</th>
             </tr>

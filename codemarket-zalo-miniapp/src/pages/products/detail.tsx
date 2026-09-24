@@ -60,7 +60,7 @@ export default function ProductDetailPage() {
   if (error)
     return (
       <Page className="min-h-page w-full min-w-0">
-        <ErrorState message={error} onRetry={load} />
+        <ErrorState title="Không thể tải sản phẩm" message={error} onRetry={load} />
       </Page>
     );
   if (!product)

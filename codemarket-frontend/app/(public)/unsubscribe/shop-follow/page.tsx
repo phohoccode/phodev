@@ -123,7 +123,7 @@ function ShopFollowUnsubscribeContent() {
                 ) : (
                   <MailX aria-hidden="true" className="h-4 w-4" />
                 )}
-                {submitting ? "Đang xử lý..." : "Tắt email"}
+                {submitting ? "Đang tắt email..." : "Tắt email"}
               </Button>
             </div>
           </div>

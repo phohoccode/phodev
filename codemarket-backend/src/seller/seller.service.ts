@@ -945,7 +945,7 @@ export class SellerService {
   async uploadSourceFile(userId: string, role: RoleName, productId: string, _file: any) {
     await this.findOwnedProduct(userId, role, productId);
     throw new BadRequestException(
-      'Endpoint thay thế tệp đã ngừng dùng. Hãy tạo một phiên bản mới với version và changelog.',
+      'Cách thay thế tệp này không còn được hỗ trợ. Hãy tạo phiên bản mới và ghi rõ nội dung thay đổi.',
     );
   }
 

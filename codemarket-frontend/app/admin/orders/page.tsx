@@ -88,10 +88,10 @@ export default function AdminOrdersPage() {
     try {
       await adminApi.manualApproveOrder(
         selectedOrder.id,
-        "Đã kiểm tra giao dịch QR thành công.",
+        "Đã xác nhận giao dịch QR.",
       );
       setMessageType("success");
-      setMessage("Đã duyệt thủ công đơn hàng thành công.");
+      setMessage("Đã duyệt đơn hàng.");
       setSelectedOrder(null);
       await load(meta.page);
     } catch (error) {
@@ -175,7 +175,7 @@ export default function AdminOrdersPage() {
                 aria-label="Lọc trạng thái đơn hàng"
               >
                 <option value="">Tất cả trạng thái</option>
-                <option value="pending">Chờ xử lý</option>
+                <option value="pending">Đang chờ thanh toán</option>
                 <option value="paid">Đã thanh toán</option>
                 <option value="cancelled">Đã hủy</option>
                 <option value="refunded">Đã hoàn tiền</option>

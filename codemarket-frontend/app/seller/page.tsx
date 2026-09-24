@@ -186,7 +186,7 @@ export default function SellerOverviewPage() {
               error={Boolean(revenueError)}
               onRetry={() => void loadRevenue()}
               emptyTitle="Chưa có sản phẩm phát sinh doanh thu."
-              emptyDescription="Dữ liệu sẽ xuất hiện khi sản phẩm của bạn có đơn hàng đã thanh toán."
+              emptyDescription="Sản phẩm bán chạy sẽ xuất hiện sau khi có đơn hàng được thanh toán."
               ariaLabel="Sản phẩm hàng đầu của gian hàng"
               errorMessage="Không thể tải dữ liệu sản phẩm của gian hàng."
             />

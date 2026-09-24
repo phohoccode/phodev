@@ -401,7 +401,7 @@ export function MessengerSupportInbox() {
       <AdminPageHeader
         compact
         title="Hỗ trợ khách hàng qua Messenger"
-        description="Quản lý hội thoại từ Facebook Messenger, theo dõi AI hỗ trợ và tiếp nhận các trường hợp cần nhân viên xử lý."
+        description="Quản lý hội thoại từ Facebook Messenger, theo dõi trả lời tự động và tiếp nhận các trường hợp cần nhân viên hỗ trợ."
         actions={
           <MessengerPageAiControl
             pages={pages}
@@ -415,18 +415,18 @@ export function MessengerSupportInbox() {
               restorePageAiTriggerFocusRef.current = true;
               setConfirm({
                 title: setting.paused
-                  ? "Bật lại AI trên Trang Facebook này?"
-                  : "Tạm dừng AI trên Trang Facebook này?",
+                  ? "Bật lại trả lời tự động trên Trang Facebook này?"
+                  : "Tạm dừng trả lời tự động trên Trang Facebook này?",
                 description: setting.paused
-                  ? `Trang Facebook ${setting.pageId}. Các tin nhắn mới vẫn được nhận và lưu. Nếu AI đang bật trong cấu hình, AI có thể tự động hỗ trợ khách trở lại.`
-                  : `Trang Facebook ${setting.pageId}. Tin nhắn mới vẫn được nhận và lưu, nhưng AI sẽ không tự động trả lời trên Trang này. Nhân viên vẫn có thể nhận xử lý từng cuộc trò chuyện để hỗ trợ trực tiếp.`,
-                confirmText: setting.paused ? "Bật lại AI" : "Tạm dừng AI",
+                  ? `Trang Facebook ${setting.pageId}. Tin nhắn mới vẫn được nhận và lưu. Các hội thoại đủ điều kiện có thể được trả lời tự động trở lại.`
+                  : `Trang Facebook ${setting.pageId}. Tin nhắn mới vẫn được nhận và lưu nhưng sẽ không được trả lời tự động. Nhân viên vẫn có thể tiếp nhận từng cuộc trò chuyện.`,
+                confirmText: setting.paused ? "Bật lại" : "Tạm dừng",
                 loadingText: "Đang cập nhật...",
                 successMessage: setting.paused
-                  ? `Đã bỏ tạm dừng AI trên Trang Facebook ${setting.pageId}.`
-                  : `Đã tạm dừng AI trên Trang Facebook ${setting.pageId}.`,
+                  ? `Đã bật lại trả lời tự động trên Trang Facebook ${setting.pageId}.`
+                  : `Đã tạm dừng trả lời tự động trên Trang Facebook ${setting.pageId}.`,
                 errorMessage:
-                  "Không thể cập nhật trạng thái AI trên Trang Facebook. Vui lòng thử lại.",
+                  "Không thể cập nhật trạng thái trả lời tự động. Vui lòng thử lại.",
                 run: async () => {
                   await messengerAdminApi.pageSetting(
                     setting.pageId,
@@ -708,14 +708,14 @@ export function MessengerSupportInbox() {
                 {detail.status === "AI_ACTIVE" &&
                 pageSettingForDetail?.paused ? (
                   <p className="mt-2 border-2 border-black bg-acid p-2 text-xs font-bold">
-                    AI đang tạm dừng trên toàn bộ Trang Facebook này. Tin nhắn
-                    vẫn được nhận và lưu.
+                    Trả lời tự động đang tạm dừng trên toàn bộ Trang Facebook
+                    này. Tin nhắn vẫn được nhận và lưu.
                   </p>
                 ) : null}
                 {detail.status === "AI_ACTIVE" &&
                 pageSettingForDetail?.aiEnabled === false ? (
                   <p className="mt-2 border-2 border-black bg-acid p-2 text-xs font-bold">
-                    AI chưa được bật trong cấu hình của Trang Facebook này.
+                    Trả lời tự động chưa được bật cho Trang Facebook này.
                   </p>
                 ) : null}
               </header>
@@ -791,14 +791,14 @@ export function MessengerSupportInbox() {
                       {canReply
                         ? "Tin nhắn sẽ được gửi trực tiếp tới khách trên Facebook Messenger."
                         : detail.status === "HUMAN_REQUIRED"
-                          ? "Nhận xử lý để trở thành người phụ trách. AI đã ngừng tự động trả lời khi cuộc trò chuyện được chuyển cho nhân viên."
+                          ? "Nhận xử lý để trở thành người phụ trách. Cuộc trò chuyện sẽ không còn được trả lời tự động."
                           : detail.status === "HUMAN_ACTIVE" &&
                               detail.assignedAdmin
                             ? `Cuộc trò chuyện đang do ${assigneeName} xử lý. Bạn chưa thể gửi tin nhắn.`
                             : detail.status === "AI_ACTIVE"
-                              ? "AI đang hỗ trợ. Tiếp quản cuộc trò chuyện nếu bạn muốn trực tiếp trả lời khách."
+                              ? "Cuộc trò chuyện đang được hỗ trợ tự động. Tiếp quản nếu bạn muốn trực tiếp trả lời khách."
                               : detail.status === "PAUSED"
-                                ? "AI đang tạm dừng. Tiếp quản để nhân viên tiếp tục trả lời, hoặc bật lại AI."
+                                ? "Trả lời tự động đang tạm dừng. Tiếp quản để nhân viên trả lời hoặc bật lại."
                                 : detail.status === "CLOSED"
                                   ? "Phiên hỗ trợ đã kết thúc. Tin nhắn mới của khách có thể mở lại hội thoại."
                                   : "Chỉ người đang phụ trách mới có thể gửi tin nhắn."}
@@ -976,7 +976,7 @@ function ConversationActions({
     confirm({
       title: "Kết thúc phiên hỗ trợ?",
       description:
-        "Phiên hỗ trợ sẽ kết thúc. Nếu khách nhắn tin mới, hệ thống sẽ mở lại cuộc trò chuyện ở chế độ AI; AI chỉ phản hồi nếu đang được bật trên Trang Facebook.",
+        "Phiên hỗ trợ sẽ kết thúc. Nếu khách nhắn tin mới, cuộc trò chuyện có thể được mở lại và trả lời tự động nếu Trang Facebook đang bật tính năng này.",
       confirmText: "Kết thúc hỗ trợ",
       loadingText: "Đang kết thúc...",
       variant: "danger",
@@ -1029,11 +1029,11 @@ function ConversationActions({
             const takingFromAi = detail.status === "AI_ACTIVE";
             confirm({
               title: takingFromAi
-                ? "Tiếp quản cuộc trò chuyện từ AI?"
+                ? "Tiếp quản cuộc trò chuyện đang được hỗ trợ tự động?"
                 : "Nhận xử lý cuộc trò chuyện đang tạm dừng?",
               description: takingFromAi
-                ? "Bạn sẽ trở thành người phụ trách và có thể nhắn trực tiếp cho khách trên Messenger. Sau khi tiếp quản, AI sẽ ngừng tự động trả lời cho đến khi bạn trả cuộc trò chuyện lại cho AI."
-                : "Bạn sẽ trở thành người phụ trách và có thể nhắn trực tiếp cho khách trên Messenger. AI vẫn sẽ tạm dừng trong khi bạn xử lý.",
+                ? "Bạn sẽ trở thành người phụ trách và có thể nhắn trực tiếp cho khách trên Messenger. Trả lời tự động sẽ tạm dừng cho đến khi bạn bật lại."
+                : "Bạn sẽ trở thành người phụ trách và có thể nhắn trực tiếp cho khách trên Messenger. Trả lời tự động vẫn tạm dừng trong thời gian này.",
               confirmText: takingFromAi ? "Tiếp quản" : "Nhận xử lý",
               loadingText: "Đang nhận xử lý...",
               successMessage: "Bạn đã nhận xử lý cuộc trò chuyện.",
@@ -1044,12 +1044,12 @@ function ConversationActions({
           }}
           aria-label={
             detail.status === "AI_ACTIVE"
-              ? "Tiếp quản cuộc trò chuyện từ AI"
+              ? "Tiếp quản cuộc trò chuyện đang được hỗ trợ tự động"
               : "Nhận xử lý cuộc trò chuyện đang tạm dừng"
           }
         >
           <UserRound aria-hidden="true" className="h-4 w-4" />
-          {detail.status === "AI_ACTIVE" ? "Tiếp quản từ AI" : "Nhận xử lý"}
+          {detail.status === "AI_ACTIVE" ? "Tiếp quản" : "Nhận xử lý"}
         </Button>
       ) : null}
       {detail.status === "HUMAN_ACTIVE" && assignedToMe ? (
@@ -1060,20 +1060,20 @@ function ConversationActions({
           disabled={busy}
           onClick={() =>
             confirm({
-              title: "Trả cuộc trò chuyện lại cho AI?",
+              title: "Bật lại trả lời tự động?",
               description:
-                "Bạn sẽ kết thúc phần hỗ trợ trực tiếp. AI có thể tiếp tục tự động trả lời khi khách gửi tin nhắn mới; tin nhắn cũ sẽ không được xử lý lại.",
-              confirmText: "Trả lại cho AI",
-              loadingText: "Đang trả lại cho AI...",
-              successMessage: "Đã trả cuộc trò chuyện lại cho AI.",
+                "Bạn sẽ kết thúc phần hỗ trợ trực tiếp. Tin nhắn mới có thể được trả lời tự động; tin nhắn cũ sẽ không được xử lý lại.",
+              confirmText: "Bật trả lời tự động",
+              loadingText: "Đang bật...",
+              successMessage: "Đã bật lại trả lời tự động cho cuộc trò chuyện.",
               errorMessage:
-                "Không thể trả cuộc trò chuyện lại cho AI. Vui lòng thử lại.",
+                "Không thể bật lại trả lời tự động. Vui lòng thử lại.",
               run: () => messengerAdminApi.returnToAi(id),
             })
           }
-          aria-label="Trả cuộc trò chuyện lại cho AI"
+          aria-label="Bật lại trả lời tự động cho cuộc trò chuyện"
         >
-          <Bot aria-hidden="true" className="h-4 w-4" /> Trả lại cho AI
+          <Bot aria-hidden="true" className="h-4 w-4" /> Bật trả lời tự động
         </Button>
       ) : null}
       {detail.status === "PAUSED" ? (
@@ -1084,20 +1084,20 @@ function ConversationActions({
           disabled={busy}
           onClick={() =>
             confirm({
-              title: "Bật lại AI cho cuộc trò chuyện?",
+              title: "Bật lại trả lời tự động cho cuộc trò chuyện?",
               description:
-                "Cuộc trò chuyện sẽ trở về chế độ AI. Nếu AI đang được bật trên Trang Facebook này, AI có thể tự động hỗ trợ khi khách gửi tin nhắn mới.",
-              confirmText: "Bật lại AI",
-              loadingText: "Đang bật lại AI...",
-              successMessage: "Đã bật lại chế độ AI cho cuộc trò chuyện.",
+                "Nếu Trang Facebook đang bật tính năng này, tin nhắn mới của khách có thể được trả lời tự động.",
+              confirmText: "Bật lại",
+              loadingText: "Đang bật lại...",
+              successMessage: "Đã bật lại trả lời tự động cho cuộc trò chuyện.",
               errorMessage:
-                "Không thể bật lại AI cho cuộc trò chuyện. Vui lòng thử lại.",
+                "Không thể bật lại trả lời tự động. Vui lòng thử lại.",
               run: () => messengerAdminApi.resume(id),
             })
           }
-          aria-label="Bật lại AI cho cuộc trò chuyện"
+          aria-label="Bật lại trả lời tự động cho cuộc trò chuyện"
         >
-          <Play aria-hidden="true" className="h-4 w-4" /> Bật lại AI
+          <Play aria-hidden="true" className="h-4 w-4" /> Bật lại
         </Button>
       ) : detail.status !== "CLOSED" ? (
         <Button
@@ -1109,19 +1109,19 @@ function ConversationActions({
             confirm({
               title: "Tạm dừng tự động trả lời?",
               description:
-                "Tin nhắn mới vẫn được nhận và lưu, nhưng AI sẽ không tự động trả lời cuộc trò chuyện này. Muốn tiếp tục hỗ trợ thủ công, hãy nhận xử lý cuộc trò chuyện.",
-              confirmText: "Tạm dừng AI",
-              loadingText: "Đang tạm dừng AI...",
+                "Tin nhắn mới vẫn được nhận và lưu nhưng sẽ không được trả lời tự động. Muốn hỗ trợ trực tiếp, hãy nhận xử lý cuộc trò chuyện.",
+              confirmText: "Tạm dừng",
+              loadingText: "Đang tạm dừng...",
               successMessage:
                 "Đã tạm dừng tự động trả lời cho cuộc trò chuyện này.",
               errorMessage:
-                "Không thể tạm dừng AI cho cuộc trò chuyện này. Vui lòng thử lại.",
+                "Không thể tạm dừng trả lời tự động. Vui lòng thử lại.",
               run: () => messengerAdminApi.pause(id),
             })
           }
-          aria-label="Tạm dừng tự động trả lời bằng AI"
+          aria-label="Tạm dừng trả lời tự động"
         >
-          <Pause aria-hidden="true" className="h-4 w-4" /> Tạm dừng AI
+          <Pause aria-hidden="true" className="h-4 w-4" /> Tạm dừng
         </Button>
       ) : null}
       </div>
@@ -1150,7 +1150,7 @@ function getReplyGuidance(
     case "AI_ACTIVE":
       return "Tiếp quản hội thoại nếu bạn muốn trả lời trực tiếp.";
     case "PAUSED":
-      return "Nhận xử lý để trả lời hoặc bật lại AI.";
+      return "Nhận xử lý để trả lời hoặc bật lại trả lời tự động.";
     case "CLOSED":
       return "Tin nhắn mới của khách có thể mở lại hội thoại.";
   }
@@ -1173,7 +1173,7 @@ function getConversationEmptyState(
       return {
         title: "Hiện chưa có khách nào chờ nhân viên hỗ trợ.",
         description:
-          "Khi khách yêu cầu gặp nhân viên hoặc AI cần hỗ trợ thêm, cuộc trò chuyện sẽ xuất hiện tại đây.",
+          "Khi khách yêu cầu gặp nhân viên hoặc hỗ trợ tự động không thể tiếp tục, cuộc trò chuyện sẽ xuất hiện tại đây.",
       };
     case "HUMAN_ACTIVE":
       return {
@@ -1183,13 +1183,13 @@ function getConversationEmptyState(
       };
     case "AI_ACTIVE":
       return {
-        title: "Chưa có cuộc trò chuyện nào đang ở chế độ AI hỗ trợ.",
+        title: "Chưa có cuộc trò chuyện nào đang được hỗ trợ tự động.",
         description:
-          "Các cuộc trò chuyện AI đang phụ trách sẽ xuất hiện tại đây.",
+          "Các cuộc trò chuyện đang được trả lời tự động sẽ xuất hiện tại đây.",
       };
     case "PAUSED":
       return {
-        title: "Không có cuộc trò chuyện nào đang tạm dừng AI.",
+        title: "Không có cuộc trò chuyện nào đang tạm dừng trả lời tự động.",
         description:
           "Bạn có thể chọn bộ lọc khác để xem các cuộc trò chuyện đang hoạt động.",
       };

@@ -74,7 +74,7 @@ export default function HomePage() {
             </span>
           </div>
           <span className="block text-xs font-semibold uppercase tracking-wide text-brand">
-            Digital marketplace
+            Chợ sản phẩm số
           </span>
         </div>
         <Text className="relative z-10 mt-1.5 block max-w-mini-hero text-[28px] font-semibold leading-tight">
@@ -97,7 +97,7 @@ export default function HomePage() {
       {loading ? (
         <LoadingState variant="grid" label="Đang tải sản phẩm..." />
       ) : error ? (
-        <ErrorState message={error} onRetry={load} />
+        <ErrorState title="Không thể tải trang chủ" message={error} onRetry={load} />
       ) : (
         <>
           <Box className="mb-3.5 rounded-mini-lg border border-line bg-surface p-4 shadow-mini-soft">

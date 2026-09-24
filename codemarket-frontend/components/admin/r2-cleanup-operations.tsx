@@ -553,7 +553,7 @@ export function R2CleanupOperations() {
           options={[
             { value: "updatedAt:desc", label: "Cập nhật mới nhất" },
             { value: "updatedAt:asc", label: "Cập nhật cũ nhất" },
-            { value: "createdAt:desc", label: "Tạo mới nhất" },
+            { value: "createdAt:desc", label: "Mới tạo gần đây" },
             { value: "nextAttemptAt:asc", label: "Lần thử kế tiếp" },
             { value: "attempts:desc", label: "Nhiều lần thử nhất" },
           ]}

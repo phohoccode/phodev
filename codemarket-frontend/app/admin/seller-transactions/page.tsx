@@ -194,7 +194,7 @@ export default function AdminSellerTransactionsPage() {
                   Tỷ lệ
                 </th>
                 <th className="p-3 whitespace-nowrap text-right font-black">
-                  Net
+                  Thực nhận
                 </th>
                 <th className="p-3 whitespace-nowrap font-black ">
                   Trạng thái
@@ -309,7 +309,7 @@ export default function AdminSellerTransactionsPage() {
                           aria-hidden="true"
                           className="h-4 w-4 shrink-0"
                         />
-                        {actionId === item.id ? "Đang xử lý..." : "Duyệt tiền"}
+                        {actionId === item.id ? "Đang duyệt..." : "Duyệt tiền"}
                       </Button>
 
                       {item.status === "pending" ? (

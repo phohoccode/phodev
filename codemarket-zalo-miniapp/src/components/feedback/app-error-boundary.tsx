@@ -27,6 +27,7 @@ export class AppErrorBoundary extends React.Component<
     if (this.state.hasError)
       return (
         <ErrorState
+          title="Ứng dụng chưa thể tiếp tục"
           message="Ứng dụng gặp sự cố. Vui lòng thử lại."
           onRetry={this.handleRetry}
         />

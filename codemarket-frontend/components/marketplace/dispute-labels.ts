@@ -4,7 +4,7 @@ export const disputeStatusLabels: Record<DisputeStatus, string> = {
   open: "Đang mở",
   in_review: "Đang xem xét",
   resolved: "Đã xử lý",
-  rejected: "Đã từ chối",
+  rejected: "Bị từ chối",
 };
 
 export const disputeReasonLabels: Record<DisputeReason, string> = {

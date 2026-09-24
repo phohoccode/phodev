@@ -29,7 +29,7 @@ export function ConfirmDialog({
   cancelText = "Hủy",
   variant = "default",
   loading = false,
-  loadingText = "Đang xử lý...",
+  loadingText = "Đang xác nhận...",
   confirmIcon,
   children,
   zIndex,

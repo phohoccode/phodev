@@ -265,7 +265,7 @@ export class WalletService {
       });
       if (created.count !== candidates.length) {
         throw new ConflictException(
-          "Khong the ghi nhan day du giao dich nguoi ban.",
+          "Không thể ghi nhận đầy đủ doanh thu người bán. Vui lòng thử lại.",
         );
       }
     });

@@ -27,8 +27,8 @@ export default function ResendVerificationEmailPage() {
 
     setLoading(true);
     try {
-      const result = await resendVerificationEmail(email);
-      setMessage(result.message);
+      await resendVerificationEmail(email);
+      setMessage("Nếu email hợp lệ, thư xác thực mới đã được gửi.");
     } catch (err) {
       setError(
         getUserFacingErrorMessage(

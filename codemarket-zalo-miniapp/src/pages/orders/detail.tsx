@@ -41,7 +41,7 @@ function OrderDetailContent() {
   if (error) {
     return (
       <Page className="min-h-page w-full min-w-0">
-        <ErrorState message={error} onRetry={load} />
+        <ErrorState title="Không thể tải đơn mua" message={error} onRetry={load} />
       </Page>
     );
   }

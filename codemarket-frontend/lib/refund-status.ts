@@ -10,7 +10,7 @@ const REFUND_STATUS_LABELS: Record<RefundStatus, string> = {
   APPROVED: "Đã chấp thuận - chờ hoàn tiền",
   COMPLETED: "Đã hoàn tiền",
   REJECTED: "Bị từ chối",
-  FAILED: "Hoàn tiền gặp lỗi",
+  FAILED: "Hoàn tiền chưa thành công",
 };
 
 const REFUND_WALLET_STATUS_LABELS: Record<RefundWalletStatus, string> = {
@@ -24,7 +24,7 @@ const REFUND_SOURCE_LABELS: Record<RefundSource, string> = {
   BUYER_REQUEST: "Yêu cầu từ người mua",
   DISPUTE: "Từ tranh chấp",
   LATE_PAYMENT: "Thanh toán đến sau khi hủy",
-  ADMIN: "Quản trị viên khởi tạo",
+  ADMIN: "Do quản trị viên tạo",
 };
 
 const REFUND_METHOD_LABELS: Record<RefundMethod, string> = {

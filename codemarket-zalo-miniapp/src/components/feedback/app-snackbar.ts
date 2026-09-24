@@ -31,13 +31,12 @@ export const SNACKBAR_MESSAGES = {
   couponRemoved: "Đã bỏ mã giảm giá.",
   couponApplyError: "Không thể kiểm tra mã giảm giá. Vui lòng thử lại.",
   couponRemoveError: "Không thể bỏ mã giảm giá. Vui lòng thử lại.",
-  paymentCreateError: "Không thể tạo phiên thanh toán. Vui lòng thử lại.",
+  paymentCreateError: "Không thể tạo mã thanh toán. Vui lòng thử lại.",
   paymentOpenError: "Không thể mở trang thanh toán. Vui lòng thử lại.",
-  paymentStatusError:
-    "Không thể kiểm tra trạng thái thanh toán. Vui lòng thử lại.",
+  paymentStatusError: "Không thể kiểm tra thanh toán. Vui lòng thử lại.",
   paymentPending:
-    "Chưa ghi nhận thanh toán. Vui lòng kiểm tra lại sau ít phút.",
-  paymentProcessing: "Thanh toán đang được xác nhận.",
+    "Thanh toán chưa được xác nhận. Vui lòng đợi trong giây lát.",
+  paymentProcessing: "Đang kiểm tra thanh toán.",
   paymentCopied: "Đã sao chép thông tin chuyển khoản.",
   paymentCopyError: "Không thể sao chép thông tin. Vui lòng thử lại.",
   paymentCancelled: "Đã hủy thanh toán.",

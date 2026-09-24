@@ -418,7 +418,7 @@ export default function AdminAuditLogsPage() {
                   title={selectedLog.entityType}
                 />
                 <Detail
-                  label="ID đối tượng"
+                  label="Mã nội dung"
                   value={selectedLog.entityId ?? "-"}
                 />
                 <Detail
@@ -432,13 +432,13 @@ export default function AdminAuditLogsPage() {
               </div>
               <div className="mt-4">
                 <Detail
-                  label="User agent"
+                  label="Trình duyệt và thiết bị"
                   value={selectedLog.userAgent ?? "-"}
                 />
               </div>
               <div className="mt-4">
                 <p className="text-xs font-black uppercase text-muted">
-                  Metadata
+                  Dữ liệu bổ sung
                 </p>
                 <pre className="mt-2 max-h-[360px] overflow-auto whitespace-pre-wrap break-words border-2 border-black bg-paper p-4 text-xs font-bold leading-6 shadow-brutal-sm">
                   {formatMetadata(selectedLog.metadata)}

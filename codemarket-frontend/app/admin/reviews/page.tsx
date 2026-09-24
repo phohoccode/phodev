@@ -29,6 +29,7 @@ type PendingAction = {
   variant?: "default" | "danger";
   fn: () => Promise<unknown>;
   ok: string;
+  failure: string;
 };
 
 export default function AdminReviewsPage() {
@@ -86,7 +87,7 @@ export default function AdminReviewsPage() {
       await load();
     } catch (error) {
       setToastType("error");
-      setMessage(getUserFacingErrorMessage(error, "Không thể hoàn tất thao tác."));
+      setMessage(getUserFacingErrorMessage(error, pendingAction.failure));
     } finally {
       setActionId(null);
     }
@@ -107,6 +108,10 @@ export default function AdminReviewsPage() {
           ? adminApi.hideReview(review.id)
           : adminApi.showReview(review.id),
       ok: review.status === "visible" ? "Đã ẩn đánh giá" : "Đã hiện đánh giá",
+      failure:
+        review.status === "visible"
+          ? "Không thể ẩn đánh giá. Vui lòng thử lại."
+          : "Không thể hiện đánh giá. Vui lòng thử lại.",
     });
   };
 
@@ -241,6 +246,7 @@ export default function AdminReviewsPage() {
                         variant: "danger",
                         fn: () => adminApi.deleteReview(r.id),
                         ok: "Đã xóa",
+                        failure: "Không thể xóa đánh giá. Vui lòng thử lại.",
                       }),
                   },
                 ]}

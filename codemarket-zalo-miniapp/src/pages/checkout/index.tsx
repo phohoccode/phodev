@@ -114,14 +114,14 @@ function CheckoutContent() {
   if (error && (!cart || Boolean(orderId && !status)))
     return (
       <Page className="min-h-page w-full min-w-0">
-        <ErrorState message={error} onRetry={load} />
+        <ErrorState title="Không thể tải thanh toán" message={error} onRetry={load} />
       </Page>
     );
   if (status?.status === "paid")
     return (
       <Page className="min-h-page w-full min-w-0">
         <Box className={`${cardClass} flex flex-col gap-3 pt-7 text-center`}>
-          <Text.Title size="large">Thanh toán thành công</Text.Title>
+          <Text.Title size="large">Đã thanh toán</Text.Title>
           <Text>Đơn hàng {status.orderNumber} đã được xác nhận.</Text>
           <Button
             fullWidth

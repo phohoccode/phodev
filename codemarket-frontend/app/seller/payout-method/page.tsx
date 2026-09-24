@@ -227,7 +227,7 @@ export default function SellerPayoutMethodPage() {
         bankAccountName: current.bankAccountName.trim().toUpperCase(),
       }));
       setToastType("success");
-      setMessage("Lưu thông tin ngân hàng thành công.");
+      setMessage("Đã lưu thông tin ngân hàng.");
       setConfirmChange(false);
     } catch (error) {
       setToastType("error");

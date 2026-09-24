@@ -337,7 +337,7 @@ export function SellerFollowPanel({
                           ) : (
                             <UserMinus aria-hidden="true" className="h-4 w-4" />
                           )}
-                          {followPending ? "Đang xử lý..." : "Bỏ theo dõi"}
+                          {followPending ? "Đang bỏ theo dõi..." : "Bỏ theo dõi"}
                         </button>
                       </div>
                     </div>
@@ -359,7 +359,7 @@ export function SellerFollowPanel({
                   ) : (
                     <UserPlus aria-hidden="true" className="h-4 w-4" />
                   )}
-                  {followPending ? "Đang xử lý..." : "Theo dõi"}
+                  {followPending ? "Đang theo dõi..." : "Theo dõi"}
                 </Button>
               )
             )}

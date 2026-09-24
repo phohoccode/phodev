@@ -14,7 +14,7 @@ function RefundDetailContent() {
   if (error)
     return (
       <Page className="min-h-page w-full min-w-0">
-        <ErrorState message={error} onRetry={load} />
+        <ErrorState title="Không thể tải yêu cầu hoàn tiền" message={error} onRetry={load} />
       </Page>
     );
   if (!refund)
@@ -56,7 +56,7 @@ function RefundDetailContent() {
         </Text>
         {refund.failureReason ? (
           <Text className="mt-3 block break-words text-sm leading-normal text-danger">
-            {refund.failureReason}
+            Chưa thể hoàn tất hoàn tiền. Vui lòng liên hệ hỗ trợ để được kiểm tra.
           </Text>
         ) : null}
       </Box>

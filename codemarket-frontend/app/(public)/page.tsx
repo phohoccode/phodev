@@ -60,7 +60,7 @@ async function getHomePageData(): Promise<HomePageInitialData> {
       topRated: [],
       total: 0,
       topSellers: [],
-      error: "Không thể tải dữ liệu chợ mã nguồn",
+      error: "Không thể tải chợ sản phẩm lúc này. Vui lòng thử lại.",
     };
   }
 }

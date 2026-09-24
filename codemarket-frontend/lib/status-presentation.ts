@@ -141,9 +141,9 @@ export const PAYOUT_STATUS_PRESENTATION = {
 } satisfies Record<PayoutRequestStatus, StatusPresentation>;
 
 const SELLER_TRANSACTION_LABELS: Record<SellerTransactionStatus, string> = {
-  pending: "Đang chờ",
-  available: "Đã khả dụng",
-  held: "Đang giữ",
+  pending: "Đang chờ giải ngân",
+  available: "Có thể rút",
+  held: "Đang bị giữ",
   paid: "Đã thanh toán",
   refunded: "Đã hoàn tiền",
   cancelled: "Đã hủy",
@@ -166,7 +166,7 @@ export const DISPUTE_STATUS_PRESENTATION = {
 } satisfies Record<DisputeStatus, StatusPresentation>;
 
 const PRODUCT_REPORT_LABELS: Record<ProductReportStatus, string> = {
-  pending: "Chờ xử lý",
+  pending: "Đang chờ xử lý",
   reviewing: "Đang xem xét",
   resolved: "Đã xử lý",
   rejected: "Bị từ chối",
@@ -214,18 +214,18 @@ export const VISIBILITY_PRESENTATION = {
 } as const;
 
 export const CHAT_REPORT_STATUS_PRESENTATION = {
-  OPEN: presentation("Đang mở", "warning", MessageCircle),
+  OPEN: presentation("Đang chờ xử lý", "warning", MessageCircle),
   PROCESSING: presentation("Đang xử lý", "info", LoaderCircle),
   RESOLVED: presentation("Đã xử lý", "success", CheckCircle),
   REJECTED: presentation("Bị từ chối", "danger", XCircle),
 } satisfies Record<AdminChatReportStatus, StatusPresentation>;
 
 export const R2_CLEANUP_STATUS_PRESENTATION = {
-  PENDING: presentation("Đang chờ", "warning", Clock),
+  PENDING: presentation("Đang chờ kiểm tra", "warning", Clock),
   PROCESSING: presentation("Đang xử lý", "info", LoaderCircle),
-  SUCCEEDED: presentation("Đã hoàn tất", "success", CheckCircle),
-  FAILED: presentation("Thất bại", "danger", XCircle),
-  SKIPPED_REFERENCED: presentation("Đã bỏ qua", "neutral", EyeOff),
+  SUCCEEDED: presentation("Đã xóa", "success", CheckCircle),
+  FAILED: presentation("Chưa xóa được", "danger", XCircle),
+  SKIPPED_REFERENCED: presentation("Chưa xóa vì tệp còn được dùng", "neutral", EyeOff),
 } satisfies Record<R2CleanupJobStatus, StatusPresentation>;
 
 export const ROLE_PRESENTATION = {

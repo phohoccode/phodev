@@ -338,7 +338,7 @@ export function FollowedShopsManager({
                       ) : (
                         <UserMinus aria-hidden="true" className="h-4 w-4" />
                       )}
-                      {removing ? "Đang xử lý..." : "Bỏ theo dõi"}
+                      {removing ? "Đang bỏ theo dõi..." : "Bỏ theo dõi"}
                     </Button>
                   </div>
                 </article>

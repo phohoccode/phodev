@@ -27,8 +27,8 @@ export default function ForgotPasswordPage() {
 
     setLoading(true);
     try {
-      const result = await forgotPassword(email);
-      setMessage(result.message);
+      await forgotPassword(email);
+      setMessage("Nếu email tồn tại, hướng dẫn đặt lại mật khẩu đã được gửi.");
     } catch (err) {
       setError(
         getUserFacingErrorMessage(

@@ -4,7 +4,7 @@ const STATUS_LABELS: Record<R2CleanupJobStatus, string> = {
   PENDING: "Đang chờ kiểm tra",
   PROCESSING: "Đang xử lý",
   SUCCEEDED: "Đã xóa",
-  FAILED: "Thất bại",
+  FAILED: "Chưa xóa được",
   SKIPPED_REFERENCED: "Chưa xóa vì tệp còn được dùng",
 };
 

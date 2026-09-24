@@ -16,10 +16,10 @@ export function paymentStatusLabel(
     return "Đã thanh toán";
   if (providerStatus === "CANCELLED" || paymentStatus === "cancelled")
     return "Đã hủy";
-  if (providerStatus === "EXPIRED") return "Đã hết hạn";
-  if (providerStatus === "PROCESSING") return "Đang xác nhận";
-  if (paymentStatus === "failed") return "Phiên thanh toán đã kết thúc";
-  return "Chờ thanh toán";
+  if (providerStatus === "EXPIRED") return "Mã thanh toán đã hết hạn";
+  if (providerStatus === "PROCESSING") return "Đang kiểm tra thanh toán";
+  if (paymentStatus === "failed") return "Thanh toán thất bại";
+  return "Đang chờ thanh toán";
 }
 
 export function paymentStatusVariant(

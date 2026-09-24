@@ -179,7 +179,7 @@ export function FileUploadField({
                 : visibleError
                   ? "Tải lên thất bại"
                   : hasUploadedValue
-                    ? "Tải lên thành công"
+                    ? "Đã tải lên"
                     : hasValue
                       ? "Đã chọn tệp"
                     : helperText}

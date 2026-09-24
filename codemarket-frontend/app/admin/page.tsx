@@ -242,7 +242,7 @@ export default function AdminOverviewPage() {
             loading={reportLoading}
             error={reportError}
             onRetry={() => setReportReloadKey((current) => current + 1)}
-            emptyTitle="Chưa có dữ liệu sản phẩm bán chạy."
+            emptyTitle="Chưa có sản phẩm bán chạy."
             emptyDescription="Sản phẩm sẽ xuất hiện sau khi có đơn hàng đã thanh toán."
             ariaLabel="Sản phẩm bán chạy trên marketplace"
             errorMessage="Không thể tải dữ liệu sản phẩm bán chạy."

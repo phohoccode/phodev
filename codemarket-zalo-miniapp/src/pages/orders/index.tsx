@@ -89,7 +89,7 @@ function OrdersContent() {
       {loading ? (
         <LoadingState variant="list" />
       ) : error ? (
-        <ErrorState message={error} onRetry={load} />
+        <ErrorState title="Không thể tải đơn mua" message={error} onRetry={load} />
       ) : orders.length ? (
         <>
           <div className="mb-3.5 flex flex-wrap gap-2">
