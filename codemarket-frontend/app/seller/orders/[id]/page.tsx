@@ -94,7 +94,7 @@ export default function SellerOrderDetailPage() {
       {order ? (
         <div className="space-y-6">
           <section className="neo-card bg-white p-5 sm:p-6">
-            <div className="flex flex-col gap-4 border-b-2 border-black pb-5 sm:flex-row sm:items-start sm:justify-between">
+            <div className="flex flex-col gap-4 border-b-2 border-black pb-5 sm:flex-row items-start sm:justify-between">
               <div className="min-w-0">
                 <p className="text-xs font-black uppercase tracking-wide text-muted">Mã đơn hàng</p>
                 <h2 className="mt-1 break-words text-2xl font-black uppercase text-black sm:text-3xl">{order.orderNumber}</h2>

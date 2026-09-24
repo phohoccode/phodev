@@ -52,7 +52,7 @@ export function ProductReportButton({ productId }: { productId: string }) {
   }
 
   return (
-    <div className="relative z-[9999]">
+    <div className="relative">
       <Button type="button" variant="secondary" className="mt-3 w-full" onClick={() => setOpen(true)}>
         <Flag aria-hidden="true" className="h-4 w-4" />
         Báo cáo sản phẩm

@@ -166,8 +166,10 @@ export default function AdminProductFilesInventoryPage() {
       setToast({ message: "Đang tải tệp sản phẩm...", type: "success" });
     } catch (error) {
       setToast({
-        message:
-          getUserFacingErrorMessage(error, "Không thể tải tệp sản phẩm."),
+        message: getUserFacingErrorMessage(
+          error,
+          "Không thể tải tệp sản phẩm.",
+        ),
         type: "error",
       });
     } finally {
@@ -318,7 +320,7 @@ export default function AdminProductFilesInventoryPage() {
       ) : null}
 
       <section className="neo-card overflow-x-auto bg-white p-4">
-        <table className="w-full min-w-[1180px] table-fixed text-left">
+        <table className="w-full min-w-[1180px]  text-left">
           <colgroup>
             <col className="w-[250px]" />
             <col className="w-[220px]" />

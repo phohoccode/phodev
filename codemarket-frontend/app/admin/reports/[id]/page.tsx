@@ -168,7 +168,7 @@ export default function AdminProductReportDetailPage() {
                     label: "Từ chối báo cáo",
                     icon: <XCircle aria-hidden="true" className="h-4 w-4" />,
                     destructive: true,
-                    separatorBefore: true,
+                    separatorBefore: false,
                     onSelect: () => setConfirmStatus("rejected"),
                   },
                   {

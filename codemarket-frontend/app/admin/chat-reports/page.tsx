@@ -204,10 +204,7 @@ export default function AdminChatReportsPage() {
                 <option value="REJECTED">Đã từ chối</option>
               </select>
             </AdminFilterField>
-            <AdminFilterField
-              label="Sắp xếp"
-              className="lg:max-w-56"
-            >
+            <AdminFilterField label="Sắp xếp" className="lg:max-w-56">
               <select
                 value={filters.sortOrder}
                 onChange={(event) =>
@@ -226,7 +223,7 @@ export default function AdminChatReportsPage() {
 
       <section className="neo-card bg-white p-4">
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[1180px] table-fixed text-left">
+          <table className="w-full min-w-[1180px]  text-left">
             <colgroup>
               <col className="w-[120px]" />
               <col className="w-[190px]" />
@@ -325,7 +322,8 @@ export default function AdminChatReportsPage() {
                         value={item.status}
                         domain="chat_report"
                         label={
-                          chatReportStatusLabels[item.status] ?? "Không xác định"
+                          chatReportStatusLabels[item.status] ??
+                          "Không xác định"
                         }
                       />
                     </td>
@@ -342,7 +340,10 @@ export default function AdminChatReportsPage() {
                         )}
                       >
                         Xem chi tiết
-                        <ArrowRight aria-hidden="true" className="h-4 w-4 shrink-0" />
+                        <ArrowRight
+                          aria-hidden="true"
+                          className="h-4 w-4 shrink-0"
+                        />
                       </Link>
                     </td>
                   </tr>

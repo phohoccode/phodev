@@ -79,9 +79,7 @@ export default function AdminProductsPage() {
         getUserFacingErrorMessage(error, "Không thể tải danh sách sản phẩm."),
       );
       setToastType("error");
-      setMessage(
-        getUserFacingErrorMessage(error, "Không thể tải sản phẩm."),
-      );
+      setMessage(getUserFacingErrorMessage(error, "Không thể tải sản phẩm."));
     } finally {
       setLoading(false);
     }
@@ -113,7 +111,9 @@ export default function AdminProductsPage() {
       await load();
     } catch (error) {
       setToastType("error");
-      setMessage(getUserFacingErrorMessage(error, "Không thể hoàn tất thao tác."));
+      setMessage(
+        getUserFacingErrorMessage(error, "Không thể hoàn tất thao tác."),
+      );
     } finally {
       setActionId(null);
     }
@@ -195,7 +195,7 @@ export default function AdminProductsPage() {
       />
 
       <div className="neo-card overflow-x-auto bg-white p-4">
-        <table className="w-full min-w-[1080px] table-fixed text-left">
+        <table className="w-full min-w-[1080px]  text-left">
           <colgroup>
             <col className="w-[280px]" />
             <col className="w-[180px]" />

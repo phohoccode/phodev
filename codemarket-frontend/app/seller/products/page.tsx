@@ -77,7 +77,9 @@ export default function SellerProductsPage() {
       if (pendingAction) setPendingAction(null);
     } catch (error) {
       setToastType("error");
-      setMessage(getUserFacingErrorMessage(error, VI.MESSAGES.OPERATION_FAILED));
+      setMessage(
+        getUserFacingErrorMessage(error, VI.MESSAGES.OPERATION_FAILED),
+      );
     } finally {
       setActionId(null);
       window.setTimeout(() => setMessage(""), 2400);
@@ -107,7 +109,7 @@ export default function SellerProductsPage() {
       </div>
 
       <div className="neo-card overflow-x-auto bg-white p-4">
-        <table className="w-full min-w-[820px] table-fixed border-collapse text-left">
+        <table className="w-full min-w-[820px]  border-collapse text-left">
           <colgroup>
             <col className="w-[280px]" />
             <col className="w-[130px]" />

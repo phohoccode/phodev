@@ -193,7 +193,7 @@ export default function SellerQuickRepliesPage() {
           />
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button type="submit" variant="yellow" disabled={saving}>
+          <Button className="sm:w-auto w-full" type="submit" variant="yellow" disabled={saving}>
             {saving ? (
               <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" />
             ) : editingId ? (
